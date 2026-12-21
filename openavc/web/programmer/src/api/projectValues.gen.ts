@@ -139,6 +139,11 @@ export const PROJECT_VALUES = {
       "min": 0,
       "max": 20,
       "integer": true
+    },
+    "duration_seconds": {
+      "default": 0,
+      "finite": true,
+      "integer": false
     }
   },
   "OverlayConfig": {
@@ -156,6 +161,11 @@ export const PROJECT_VALUES = {
     }
   },
   "PageBackground": {
+    "image_opacity": {
+      "default": 1.0,
+      "finite": true,
+      "integer": false
+    },
     "image_size": {
       "default": "cover",
       "words": [
@@ -197,6 +207,18 @@ export const PROJECT_VALUES = {
         ""
       ],
       "otherwise": "unknown"
+    }
+  },
+  "SnapConfig": {
+    "x": {
+      "default": 8.333333333333334,
+      "finite": true,
+      "integer": false
+    },
+    "y": {
+      "default": 12.5,
+      "finite": true,
+      "integer": false
     }
   },
   "TriggerConfig": {

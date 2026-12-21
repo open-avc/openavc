@@ -38,6 +38,8 @@ from typing import Annotated, Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
 
+from openavc.core.finite_numbers import refuse_non_finite
+
 
 class _ForwardCompatModel(BaseModel):
     """Base for project schema models.
@@ -46,9 +48,17 @@ class _ForwardCompatModel(BaseModel):
     file written by a newer platform isn't destructively re-saved by an older
     one. Unknown fields land in `__pydantic_extra__` and round-trip through
     `model_dump()`.
+
+    Each model refuses a number that is not finite in any field or unknown
+    key (``core/finite_numbers.py``): the file cannot hold one as JSON.
     """
 
     model_config = ConfigDict(extra="allow")
+
+    @model_validator(mode="after")
+    def _holds_finite_numbers(self):
+        refuse_non_finite(self)
+        return self
 
 from openavc.utils.fileio import atomic_write_bytes, TempName
 from openavc.utils.logger import get_logger
@@ -280,8 +290,8 @@ class DeviceGroup(_ForwardCompatModel):
 
 class VariableValidation(_ForwardCompatModel):
     """Optional validation rules for a variable."""
-    min: float | None = None  # number type: minimum value
-    max: float | None = None  # number type: maximum value
+    min: FiniteFloat | None = None  # number type: minimum value
+    max: FiniteFloat | None = None  # number type: maximum value
     allowed: list[str] | None = None  # string type: allowed values (enum)
 
 
@@ -344,8 +354,8 @@ class MonitorConfig(_ForwardCompatModel):
     unit: str = ""       # "dB", "hours", "%" -- shown beside the value
     type: str = "string"  # string | integer | number | boolean | enum | float
     #: A number's normal range. Either end alone is a one-sided limit.
-    normal_min: float | None = None
-    normal_max: float | None = None
+    normal_min: FiniteFloat | None = None
+    normal_max: FiniteFloat | None = None
     #: Decimal places for a numeric reading, the same word and the same meaning
     #: the panel's slider/fader/gauge/label carry. Unset is "as reported", not
     #: zero: a float32 crossing a float64 wire reads 0.08000000566244125, and
@@ -360,7 +370,7 @@ class MonitorConfig(_ForwardCompatModel):
     #: once. This is not decoration: a projector that is off is correct at 3am
     #: and a problem ten minutes into a lecture, and a mute held four seconds is
     #: somebody pressing a button. Without it, monitoring a boolean is noise.
-    duration_seconds: float = 0
+    duration_seconds: FiniteFloat = 0
 
     @field_validator("key")
     @classmethod
@@ -392,7 +402,7 @@ class MacroStep(_ForwardCompatModel):
     group: str | None = None  # group.command: target device group ID
     command: str | None = None
     params: dict[str, Any] | None = None
-    seconds: float | None = None
+    seconds: FiniteFloat | None = None
     key: str | None = None
     value: Any = None
     macro: str | None = None
@@ -418,7 +428,7 @@ class MacroStep(_ForwardCompatModel):
     # timeout: seconds to wait before giving up; None means never time out
     # on_timeout: "fail" (blank, and a word this release does not know) raises and triggers
     # stop_on_error handling; "continue" proceeds silently
-    timeout: float | None = None
+    timeout: FiniteFloat | None = None
     on_timeout: Annotated[str | None, OneOf(("fail", "continue"), otherwise="fail")] = None
 
     # help.request step fields: what to say, how urgent it is, and how often
@@ -561,8 +571,8 @@ class SnapConfig(_ForwardCompatModel):
     """
 
     enabled: bool = True
-    x: float = 100.0 / 12
-    y: float = 100.0 / 8
+    x: FiniteFloat = 100.0 / 12
+    y: FiniteFloat = 100.0 / 8
 
 
 class ElementGrant(_ForwardCompatModel):
@@ -589,14 +599,14 @@ class UIElement(_ForwardCompatModel):
     type: str  # "button", "label", "slider", "status_led", "page_nav", etc.
     label: str | None = None
     text: str | None = None
-    min: float | None = None
-    max: float | None = None
-    step: float | None = None
-    output_min: float | None = None  # device-side minimum (for range scaling)
-    output_max: float | None = None  # device-side maximum (for range scaling)
+    min: FiniteFloat | None = None
+    max: FiniteFloat | None = None
+    step: FiniteFloat | None = None
+    output_min: FiniteFloat | None = None  # device-side minimum (for range scaling)
+    output_max: FiniteFloat | None = None  # device-side maximum (for range scaling)
     scale_to_full: bool | None = None  # True: scale display to fill track; False: show dead space
     response: str | None = None  # slider/fader taper: "linear" (default) or "logarithmic"
-    response_db_range: float | None = None  # logarithmic taper: dB span of the throw (default 60)
+    response_db_range: FiniteFloat | None = None  # logarithmic taper: dB span of the throw (default 60)
     send_on_release: bool | None = None  # slider/fader: send only when the drag ends, not continuously
     send_throttle_ms: int | None = None  # slider/fader: min ms between live sends (default per element)
     display_decimals: int | None = Field(  # slider/fader/gauge/label: decimal places shown in the value readout
@@ -652,17 +662,17 @@ class UIElement(_ForwardCompatModel):
     # Sizes are fractional on purpose: the layout engine stores them as rem
     # (px / 14), so 24px lands as 1.7142857.... An int here would reject every
     # migrated value.
-    icon_size: float | None = None  # rem (default 24px-equivalent)
+    icon_size: FiniteFloat | None = None  # rem (default 24px-equivalent)
     icon_color: str | None = None  # hex color, inherits text_color if not set
     display_mode: str | None = None  # text, icon_text, icon_only, image, image_text
     button_image: str | None = None  # asset ref or URL for the button image
     image_fit: str | None = None  # cover, contain, fill
     image_blend_mode: str | None = None  # CSS blend mode (multiply, screen, etc.) or "mask"
-    image_opacity: float | None = None  # 0.0-1.0
+    image_opacity: FiniteFloat | None = None  # 0.0-1.0
     frameless: bool | None = None  # hide bg_color, border, box_shadow (image-as-button look)
     # Element-specific properties (vary by type, all optional)
     unit: str | None = None  # gauge, fader: unit label (°F, dB, %)
-    arc_angle: float | None = None  # gauge: arc sweep in degrees
+    arc_angle: FiniteFloat | None = None  # gauge: arc sweep in degrees
     zones: list[dict[str, Any]] | None = None  # gauge: color zones
     orientation: str | None = None  # fader, level_meter: vertical/horizontal
     clock_mode: str | None = None  # clock: time/date/datetime/countdown/elapsed/meeting
@@ -682,11 +692,11 @@ class UIElement(_ForwardCompatModel):
     mask_display: bool | None = None  # keypad: the display shows a dot per digit
     label_position: str | None = None  # group: label position
     list_style: str | None = None  # list: static/selectable/multi_select/action
-    item_height: float | None = None  # list: row height in rem (see icon_size)
+    item_height: FiniteFloat | None = None  # list: row height in rem (see icon_size)
     # Read by the slider renderer as element.thumb_size, honoured per-element
     # and per-theme, but never declared here — it only round-tripped because
     # the base model allows extras. Declared now so it is part of the contract.
-    thumb_size: float | None = None  # slider/fader: thumb size in rem
+    thumb_size: FiniteFloat | None = None  # slider/fader: thumb size in rem
     items: list[dict[str, Any]] | None = None  # list/select: static items
     matrix_config: dict[str, Any] | None = None  # matrix: inputs/outputs/labels/route pattern
     matrix_style: str | None = None  # matrix: crosspoint/list
@@ -707,7 +717,7 @@ class UIElement(_ForwardCompatModel):
     # control can sit in different places in the landscape and portrait
     # arrangements without being duplicated.
     parent: str | None = None  # container element id, or None for page-level
-    aspect_lock: float | None = None  # width/height ratio to hold under stretch
+    aspect_lock: FiniteFloat | None = None  # width/height ratio to hold under stretch
     # Power-user hook: names one or more classes the project stylesheet
     # (ui.custom_css) can target. The renderer puts them on the element's node,
     # and the UI Builder's styling editor writes both halves.
@@ -796,7 +806,7 @@ def style_is_blank(key: str, value: Any) -> bool:
 class PageBackground(_ForwardCompatModel):
     color: str | None = None
     image: str | None = None  # asset reference e.g. "assets://bg.jpg"
-    image_opacity: float = 1.0
+    image_opacity: FiniteFloat = 1.0
     image_size: Annotated[str, OneOf(("cover", "contain", "stretch"), otherwise="cover")] = "cover"
     image_position: str = "center"
     gradient: dict[str, Any] | None = None  # {type, angle, from, to}
@@ -807,8 +817,8 @@ class OverlayConfig(_ForwardCompatModel):
     # part of a panel still measured in hard px, which is why it was the first
     # thing to look wrong on a different screen. Blank is the panel's default
     # box for the page type.
-    width: float | None = Field(default=None, ge=OVERLAY_BOX_MIN, le=OVERLAY_BOX_MAX)
-    height: float | None = Field(default=None, ge=OVERLAY_BOX_MIN, le=OVERLAY_BOX_MAX)
+    width: FiniteFloat | None = Field(default=None, ge=OVERLAY_BOX_MIN, le=OVERLAY_BOX_MAX)
+    height: FiniteFloat | None = Field(default=None, ge=OVERLAY_BOX_MIN, le=OVERLAY_BOX_MAX)
     position: str = "center"
     backdrop: str = "dim"
     dismiss_on_backdrop: bool = True
@@ -1053,7 +1063,7 @@ class DeviceSettings(_ForwardCompatModel):
     # department sees, so it is a property of the SITE rather than of one box
     # -- which is why it travels with the project. None defers to the
     # instance's own system.json. Clamped 1..300 where read.
-    reconnect_interval_seconds: float | None = None
+    reconnect_interval_seconds: FiniteFloat | None = None
 
 
 class ProjectSettings(_ForwardCompatModel):
@@ -1442,7 +1452,9 @@ def project_text(project: ProjectConfig) -> str:
     except (KeyError, ValueError, AttributeError):
         log.debug("Could not build plugin dependencies (non-critical)")
 
-    return json.dumps(project.model_dump(mode="json"), indent=4, ensure_ascii=False)
+    # allow_nan=False: a number that is not finite is refused here rather
+    # than written as a bare NaN no reader takes (core/finite_numbers.py).
+    return json.dumps(project.model_dump(mode="json"), indent=4, ensure_ascii=False, allow_nan=False)
 
 
 def save_project(path: str | Path, project: ProjectConfig) -> None:

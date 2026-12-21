@@ -12,6 +12,9 @@ this, and a project with nothing in it to repair or say passes untouched:
   the 0.17.0 step's own repair (``core/bound_migration.py``,
   ``core/box_migration.py``) run with today's numbers, read from the project
   models (``todays_bounds``), and each rewrite is a note, as the step's are.
+- **A number that is not finite** (NaN or infinity) anywhere in the project,
+  left after the repairs above, is removed so it reads as its default
+  (``core/finite_numbers.py``), each removal a note.
 - **A container link the panel draws wrongly or not at all** (a ``parent``
   naming nothing, a loop of containers, a control inside a button, a master's
   ``parent``) is repaired as ``ui/page_repair.py`` says, each repair a person
@@ -38,6 +41,7 @@ from pydantic import BaseModel
 
 from openavc.core.bound_migration import RepairBounds, repair_bounds_0_17
 from openavc.core.box_migration import repair_boxes_0_17
+from openavc.core.finite_numbers import drop_non_finite
 from openavc.core.project_loader import (
     DISPLAY_DECIMALS_MAX,
     DISPLAY_DECIMALS_MIN,
@@ -91,6 +95,7 @@ def repair_saved_values(data: dict, elements: list[dict], notes: MigrationNotes)
     if isinstance(ui, dict):
         repair_boxes_0_17(ui, notes, bounds.overlay_box)
         contained = repair_page_structure(ui, notes)
+    drop_non_finite(data, notes)
     for word in unknown_words(data):
         notes.found(word.found, word.location, page_id=word.page_id, element_id=word.element_id)
     return contained or _rewrites(notes) > rewrites
