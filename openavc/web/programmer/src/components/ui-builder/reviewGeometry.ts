@@ -355,9 +355,17 @@ function meetsInMiddle(measure: StyleMeasure, side: number): number | null {
   return side > 0 && 2 * measure.px >= side ? side / 2 : null;
 }
 
+/** How the advice bounds each kind of room. A measurement drawn once across a
+ *  side may be as long as the side; one drawn on both edges must stop short of
+ *  half of it, or the two meet and leave the box no room inside. */
+const AT_MOST = "at most";
+const LESS_THAN = "less than";
+type StyleBound = typeof AT_MOST | typeof LESS_THAN;
+
 /** One style measurement the box cannot hold: the words for it, the field to
- *  change, and the most room the box gives that field, in pixels. */
-type StyleBreach = [reason: string, field: string, limitPx: number];
+ *  change, the room the box gives that field in pixels, and how the advice
+ *  bounds it. */
+type StyleBreach = [reason: string, field: string, limitPx: number, bound: StyleBound];
 
 type StyleCheck = (style: Record<string, unknown>, width: number, height: number) => StyleBreach | null;
 
@@ -370,7 +378,7 @@ function fontBreach(style: Record<string, unknown>, _width: number, height: numb
   return [
     `font_size ${num(font.rem)} draws ${fixed(font.px, 0)}px of text in a box ` +
       `${fixed(height, 0)}px tall`,
-    font.field, room,
+    font.field, room, AT_MOST,
   ];
 }
 
@@ -403,7 +411,7 @@ function paddingBreach(
   return [
     `${pad.field} ${num(pad.rem)} leaves ${fixed(pad.px, 0)}px ${axis.where} ` +
       `in a box ${fixed(size, 0)}px ${axis.extent}`,
-    pad.field, room,
+    pad.field, room, LESS_THAN,
   ];
 }
 
@@ -421,7 +429,7 @@ function borderBreach(style: Record<string, unknown>, width: number, height: num
   return [
     `border_width ${num(edge.rem)} draws a ${fixed(edge.px, 0)}px border on a ` +
       `box ${fixed(width, 0)}x${fixed(height, 0)}px`,
-    edge.field, room,
+    edge.field, room, LESS_THAN,
   ];
 }
 
@@ -434,7 +442,7 @@ function letterBreach(style: Record<string, unknown>, width: number): StyleBreac
   return [
     `letter_spacing ${num(gap.rem)} puts ${fixed(gap.px, 0)}px between letters ` +
       `in a box ${fixed(width, 0)}px wide`,
-    gap.field, room,
+    gap.field, room, AT_MOST,
   ];
 }
 
@@ -450,14 +458,15 @@ const STYLE_BREACHES: readonly StyleCheck[] = [
   letterBreach,
 ];
 
-/** The most each field may be, in rem. Keyed by field, because `padding` is one
- *  number governing both axes: when it breaks the box on each, it still gets one
- *  ceiling, the tighter one. */
-function styleCeilings(breaches: StyleBreach[]): Map<string, number> {
-  const limits = new Map<string, number>();
-  for (const [, field, limitPx] of breaches) {
+/** Each field's ceiling in rem, with how the advice bounds it. Keyed by field,
+ *  because `padding` is one number governing both axes: when it breaks the box on
+ *  each, it still gets one ceiling, the tighter one. A field is always bounded
+ *  one way. */
+function styleCeilings(breaches: StyleBreach[]): Map<string, [room: number, bound: StyleBound]> {
+  const limits = new Map<string, [number, StyleBound]>();
+  for (const [, field, limitPx, bound] of breaches) {
     const room = limitPx / REM_BASE_PX;
-    limits.set(field, Math.min(limits.get(field) ?? room, room));
+    limits.set(field, [Math.min(limits.get(field)?.[0] ?? room, room), bound]);
   }
   return limits;
 }
@@ -492,7 +501,7 @@ export function styleFinding(
     .filter((breach): breach is StyleBreach => breach !== null);
   if (!breaches.length) return null;
   const fixes = joined(
-    [...styleCeilings(breaches)].map(([field, room]) => `${field} at most ${pct(room)}`),
+    [...styleCeilings(breaches)].map(([field, [room, bound]]) => `${field} ${bound} ${pct(room)}`),
   );
   return {
     elementId: el.id,

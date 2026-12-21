@@ -423,7 +423,7 @@
         {
           "element_id": "e1",
           "kind": "style_too_large",
-          "message": "e1 (label) is 60x50px and its style asks for more room than that: padding 3 leaves 42px above and below in a box 50px tall; padding 3 leaves 42px each side in a box 60px wide. style measurements are rem, not pixels -- px / 14 -- so write padding at most 1.79.",
+          "message": "e1 (label) is 60x50px and its style asks for more room than that: padding 3 leaves 42px above and below in a box 50px tall; padding 3 leaves 42px each side in a box 60px wide. style measurements are rem, not pixels -- px / 14 -- so write padding less than 1.79.",
           "key": "style_too_large|e1"
         }
       ]
@@ -446,7 +446,7 @@
         {
           "element_id": "e1",
           "kind": "style_too_large",
-          "message": "e1 (label) is 100x40px and its style asks for more room than that: padding_vertical 2 leaves 28px above and below in a box 40px tall; padding 10 leaves 140px each side in a box 100px wide. style measurements are rem, not pixels -- px / 14 -- so write padding_vertical at most 1.43 and padding at most 3.57.",
+          "message": "e1 (label) is 100x40px and its style asks for more room than that: padding_vertical 2 leaves 28px above and below in a box 40px tall; padding 10 leaves 140px each side in a box 100px wide. style measurements are rem, not pixels -- px / 14 -- so write padding_vertical less than 1.43 and padding less than 3.57.",
           "key": "style_too_large|e1"
         }
       ]
@@ -468,7 +468,7 @@
         {
           "element_id": "e1",
           "kind": "style_too_large",
-          "message": "e1 (label) is 28x200px and its style asks for more room than that: padding_horizontal 1 leaves 14px each side in a box 28px wide. style measurements are rem, not pixels -- px / 14 -- so write padding_horizontal at most 1.",
+          "message": "e1 (label) is 28x200px and its style asks for more room than that: padding_horizontal 1 leaves 14px each side in a box 28px wide. style measurements are rem, not pixels -- px / 14 -- so write padding_horizontal less than 1.",
           "key": "style_too_large|e1"
         }
       ]
@@ -490,7 +490,7 @@
         {
           "element_id": "e1",
           "kind": "style_too_large",
-          "message": "e1 (label) is 50x200px and its style asks for more room than that: border_width 2 draws a 28px border on a box 50x200px. style measurements are rem, not pixels -- px / 14 -- so write border_width at most 1.79.",
+          "message": "e1 (label) is 50x200px and its style asks for more room than that: border_width 2 draws a 28px border on a box 50x200px. style measurements are rem, not pixels -- px / 14 -- so write border_width less than 1.79.",
           "key": "style_too_large|e1"
         }
       ]
@@ -571,7 +571,7 @@
         {
           "element_id": "e1",
           "kind": "style_too_large",
-          "message": "e1 (label) is 28x200px and its style asks for more room than that: border_width 1 draws a 14px border on a box 28x200px. style measurements are rem, not pixels -- px / 14 -- so write border_width at most 1.",
+          "message": "e1 (label) is 28x200px and its style asks for more room than that: border_width 1 draws a 14px border on a box 28x200px. style measurements are rem, not pixels -- px / 14 -- so write border_width less than 1.",
           "key": "style_too_large|e1"
         }
       ]
@@ -633,7 +633,7 @@
         {
           "element_id": "e1",
           "kind": "style_too_large",
-          "message": "e1 (label) is 100x40px and its style asks for more room than that: font_size 4 draws 56px of text in a box 40px tall; padding 2 leaves 28px above and below in a box 40px tall; border_width 3 draws a 42px border on a box 100x40px; letter_spacing 9 puts 126px between letters in a box 100px wide. style measurements are rem, not pixels -- px / 14 -- so write font_size at most 2.86, padding at most 1.43, border_width at most 1.43 and letter_spacing at most 7.14.",
+          "message": "e1 (label) is 100x40px and its style asks for more room than that: font_size 4 draws 56px of text in a box 40px tall; padding 2 leaves 28px above and below in a box 40px tall; border_width 3 draws a 42px border on a box 100x40px; letter_spacing 9 puts 126px between letters in a box 100px wide. style measurements are rem, not pixels -- px / 14 -- so write font_size at most 2.86, padding less than 1.43, border_width less than 1.43 and letter_spacing at most 7.14.",
           "key": "style_too_large|e1"
         }
       ]
@@ -675,7 +675,7 @@
         {
           "element_id": "e1",
           "kind": "style_too_large",
-          "message": "e1 (label) is 10x0px and its style asks for more room than that: padding 30 leaves 420px each side in a box 10px wide; letter_spacing 1 puts 14px between letters in a box 10px wide. style measurements are rem, not pixels -- px / 14 -- so write padding at most 0.36 and letter_spacing at most 0.71.",
+          "message": "e1 (label) is 10x0px and its style asks for more room than that: padding 30 leaves 420px each side in a box 10px wide; letter_spacing 1 puts 14px between letters in a box 10px wide. style measurements are rem, not pixels -- px / 14 -- so write padding less than 0.36 and letter_spacing at most 0.71.",
           "key": "style_too_large|e1"
         }
       ]

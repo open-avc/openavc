@@ -913,9 +913,16 @@ def _meets_in_middle(measure: _StyleMeasure, side_px: float) -> float | None:
     return side_px / 2 if side_px > 0 and 2 * measure.px >= side_px else None
 
 
+#: How the advice bounds each kind of room. A measurement drawn once across a
+#: side may be as long as the side; one drawn on both edges must stop short of
+#: half of it, or the two meet and leave the box no room inside.
+_AT_MOST = "at most"
+_LESS_THAN = "less than"
+
 #: One style measurement the box cannot hold: the words for it, the field to
-#: change, and the most room the box gives that field, in pixels.
-_StyleBreach = tuple[str, str, float]
+#: change, the room the box gives that field in pixels, and how the advice
+#: bounds it (``_AT_MOST`` or ``_LESS_THAN``).
+_StyleBreach = tuple[str, str, float, str]
 
 
 def _font_breach(style: Mapping[str, Any], width_px: float, height_px: float) -> _StyleBreach | None:
@@ -929,7 +936,7 @@ def _font_breach(style: Mapping[str, Any], width_px: float, height_px: float) ->
     return (
         f"font_size {_num(font.rem)} draws {font.px:.0f}px of text in a box "
         f"{height_px:.0f}px tall",
-        font.field, room,
+        font.field, room, _AT_MOST,
     )
 
 
@@ -963,7 +970,7 @@ def _padding_breach(
     return (
         f"{pad.field} {_num(pad.rem)} leaves {pad.px:.0f}px {axis.where} in a "
         f"box {size_px:.0f}px {axis.extent}",
-        pad.field, room,
+        pad.field, room, _LESS_THAN,
     )
 
 
@@ -987,7 +994,7 @@ def _border_breach(style: Mapping[str, Any], width_px: float, height_px: float) 
     return (
         f"border_width {_num(edge.rem)} draws a {edge.px:.0f}px border on a box "
         f"{width_px:.0f}x{height_px:.0f}px",
-        edge.field, room,
+        edge.field, room, _LESS_THAN,
     )
 
 
@@ -1002,7 +1009,7 @@ def _letter_breach(style: Mapping[str, Any], width_px: float, height_px: float) 
     return (
         f"letter_spacing {_num(gap.rem)} puts {gap.px:.0f}px between letters in a "
         f"box {width_px:.0f}px wide",
-        gap.field, room,
+        gap.field, room, _AT_MOST,
     )
 
 
@@ -1019,16 +1026,17 @@ _STYLE_BREACHES: tuple[Callable[[Mapping[str, Any], float, float], _StyleBreach 
 )
 
 
-def _style_ceilings(breaches: list[_StyleBreach]) -> dict[str, float]:
-    """The most each field may be, in rem.
+def _style_ceilings(breaches: list[_StyleBreach]) -> dict[str, tuple[float, str]]:
+    """Each field's ceiling in rem, with how the advice bounds it.
 
     Keyed by field, because ``padding`` is one number governing both axes: when
-    it breaks the box on each, it still gets one ceiling, the tighter one.
+    it breaks the box on each, it still gets one ceiling, the tighter one. A
+    field is always bounded one way.
     """
-    limits: dict[str, float] = {}
-    for _, field, limit_px in breaches:
+    limits: dict[str, tuple[float, str]] = {}
+    for _, field, limit_px, bound in breaches:
         room = limit_px / REM_BASE_PX
-        limits[field] = min(limits.get(field, room), room)
+        limits[field] = (min(limits.get(field, (room, bound))[0], room), bound)
     return limits
 
 
@@ -1062,9 +1070,10 @@ def style_finding(
     if not breaches:
         return None
     el_id = str(element.get("id", "?"))
-    reasons = "; ".join(reason for reason, _, _ in breaches)
+    reasons = "; ".join(breach[0] for breach in breaches)
     fixes = _joined([
-        f"{field} at most {_pct(room)}" for field, room in _style_ceilings(breaches).items()
+        f"{field} {bound} {_pct(room)}"
+        for field, (room, bound) in _style_ceilings(breaches).items()
     ])
     return Finding(
         el_id,
