@@ -51,10 +51,13 @@ _ALT_QUANT_RE = re.compile(r"\(([^()]*\|[^()]*)\)[*+]")
 _PROBE_SHAPES = (
     lambda n: "a" * n,
     lambda n: "x" * (n - 1) + "!",
-    lambda n: ("0123456789" * 3)[:n],
-    lambda n: ("\t \n" * 10)[:n],
+    lambda n: ("0123456789" * 7)[:n],
+    lambda n: ("\t \n" * 22)[:n],
 )
-_PROBE_LENGTHS = range(4, 31)
+# Long enough that a pattern whose search grows slowly with the input still
+# crosses the budget on a fast computer; the probe stops at the first input
+# that does, so the longer lengths cost a safe pattern only microseconds.
+_PROBE_LENGTHS = range(4, 65)
 # The longest one probe search may take, and the most the whole probe may take.
 _PROBE_BUDGET_S = 0.1
 _PROBE_TOTAL_S = 1.0
@@ -75,7 +78,7 @@ def redos_structural_reason(pattern: str) -> str | None:
     return None
 
 
-def runaway_on_probe(compiled: "re.Pattern[str]") -> bool:
+def runaway_on_probe(compiled: "re.Pattern[str]", clock=time.monotonic) -> bool:
     """True when a search on the probe inputs runs past the budget by the clock.
 
     Every shape grows together, one character at a time, so whichever shape
@@ -86,9 +89,9 @@ def runaway_on_probe(compiled: "re.Pattern[str]") -> bool:
     spent = 0.0
     for length in _PROBE_LENGTHS:
         for shape in _PROBE_SHAPES:
-            started = time.monotonic()
+            started = clock()
             compiled.search(shape(length))
-            took = time.monotonic() - started
+            took = clock() - started
             spent += took
             if took > _PROBE_BUDGET_S or spent > _PROBE_TOTAL_S:
                 return True
