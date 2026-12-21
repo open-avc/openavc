@@ -25,6 +25,7 @@ import {
   containerBox,
   containersAbove,
   firstById,
+  holdsId,
   parentSpace,
   primaryLayout,
   roundPlacement,
@@ -118,7 +119,7 @@ export function reparentPlacements(
 function rewrittenIn(layout: Layout, ids: string[], primaryId: string | undefined): string[] {
   if (layout.id === primaryId) return ids;
   const own = layout.placements ?? {};
-  return ids.filter((id) => id in own);
+  return ids.filter((id) => holdsId(own, id));
 }
 
 /** These controls' page-space boxes as percentages of `container`; a control with no box is left out. */

@@ -465,15 +465,16 @@ describe("reparentElement on a primary that inherits another arrangement", () =>
 });
 
 describe("reparentElement on a control named constructor", () => {
-  // The page-space read looks a control up in a plain object, where
-  // `constructor` is always there: the box it hands back is no numbers at all.
-  it("writes a box of no numbers into every arrangement, a variant that held none of its own included", () => {
+  // `constructor` is a property every plain object has; the page-space read
+  // and a variant's own boxes find a control of that name only where it was
+  // placed, so it is rewritten as any other id is.
+  it("rewrites the primary's box and leaves a variant that held none of its own inheriting", () => {
     const p = page(
       [el("g", "group"), el("constructor")],
       [primary({ g: box(20, 20, 50, 50), constructor: box(30, 30, 10, 10) }), portrait({ g: box(0, 0, 50, 50) })],
     );
     const [out] = reparentElement([p], "pg", "constructor", "g");
-    expect(out.layouts[0].placements).toEqual({ g: box(20, 20, 50, 50), constructor: box(NaN, NaN, NaN, NaN) });
-    expect(out.layouts[1].placements).toEqual({ g: box(0, 0, 50, 50), constructor: box(NaN, NaN, NaN, NaN) });
+    expect(out.layouts[0].placements).toEqual({ g: box(20, 20, 50, 50), constructor: box(20, 20, 20, 20) });
+    expect(out.layouts[1].placements).toEqual({ g: box(0, 0, 50, 50) });
   });
 });

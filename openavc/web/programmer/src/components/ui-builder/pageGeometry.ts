@@ -161,11 +161,26 @@ export function layoutChain(page: UIPage, layoutId?: string | null): Layout[] {
  * variant deltas: it only stores what moved, and everything it stays quiet
  * about is answered by the layout it inherits from.
  */
+/**
+ * An empty table keyed by element id. It has no prototype, so an id the id rule
+ * lets through that also names a property every object has (`constructor`)
+ * finds nothing in it until it is set.
+ */
+export function idTable<T>(): Record<string, T> {
+  return Object.create(null) as Record<string, T>;
+}
+
+/** Whether a table keyed by element id holds an entry of its own for `id`,
+ *  never one every object answers to (`constructor`). */
+export function holdsId(table: object, id: string): boolean {
+  return Object.prototype.hasOwnProperty.call(table, id);
+}
+
 export function resolvePlacements(
   page: UIPage,
   layoutId?: string | null,
 ): Record<string, Placement> {
-  const placements: Record<string, Placement> = {};
+  const placements = idTable<Placement>();
   for (const layout of layoutChain(page, layoutId)) {
     Object.assign(placements, layout.placements ?? {});
   }
@@ -215,7 +230,7 @@ export function withoutPlacement(page: UIPage, elementId: string): UIPage {
   return {
     ...page,
     layouts: (page.layouts ?? []).map((l) => {
-      if (!l.placements || !(elementId in l.placements)) {
+      if (!l.placements || !holdsId(l.placements, elementId)) {
         return l.hidden?.includes(elementId)
           ? { ...l, hidden: l.hidden.filter((id) => id !== elementId) }
           : l;
@@ -471,8 +486,8 @@ function pageSpaceRead(
 ): { boxes: Record<string, Placement>; measuredIn: Record<string, string | null> } {
   const placements = resolvePlacements(page, layoutId);
   const byId = firstById(page.elements);
-  const boxes: Record<string, Placement> = {};
-  const measuredIn: Record<string, string | null> = {};
+  const boxes = idTable<Placement>();
+  const measuredIn = idTable<string | null>();
 
   // `seen` is the chain walked so far: a container already on it reads as no
   // container, which breaks a cycle at the element the walk started from.

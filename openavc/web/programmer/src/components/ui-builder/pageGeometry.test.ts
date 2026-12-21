@@ -397,6 +397,45 @@ describe("matchSizeElements", () => {
   });
 });
 
+// `constructor` passes the id rule, and every plain object answers to it: a
+// control of that name is measured and moved like any other.
+describe("a control named constructor", () => {
+  const sel = (ids: string[]) => ({ pageId: "pg", elementIds: ids, layoutId: null });
+
+  it("is read in page space at its own box, and an unplaced one at none", () => {
+    const placed = page([el("constructor")], [primary({ constructor: box(10, 10, 10, 10) })]);
+    expect(absolutePlacements(placed).constructor).toEqual(box(10, 10, 10, 10));
+    const unplaced = page([el("constructor"), el("b")], [primary({ b: box(50, 50, 10, 10) })]);
+    expect(Object.keys(absolutePlacements(unplaced))).toEqual(["b"]);
+  });
+
+  it("aligns, and so does the control aligned with it", () => {
+    const p = page([el("constructor"), el("b")], [primary({ constructor: box(10, 10, 10, 10), b: box(50, 50, 10, 10) })]);
+    const [out] = alignElements([p], sel(["constructor", "b"]), "align-left");
+    expect(out.layouts[0].placements).toEqual({ constructor: box(10, 10, 10, 10), b: box(10, 50, 10, 10) });
+  });
+
+  it("distributes and matches size", () => {
+    const p = page(
+      [el("a"), el("constructor"), el("c")],
+      [primary({ a: box(0, 0, 10, 10), constructor: box(20, 0, 20, 10), c: box(90, 0, 10, 10) })],
+    );
+    const [spread] = distributeElements([p], sel(["a", "constructor", "c"]), "horizontal");
+    expect(spread.layouts[0].placements.constructor).toEqual(box(40, 0, 20, 10));
+    const [matched] = matchSizeElements([p], sel(["a", "constructor"]), "match-both");
+    expect(matched.layouts[0].placements.constructor).toEqual(box(20, 0, 10, 10));
+  });
+
+  it("moves into a container and keeps its place on screen", () => {
+    const p = page(
+      [el("g", "group"), el("constructor")],
+      [primary({ g: box(20, 20, 50, 50), constructor: box(30, 30, 10, 10) })],
+    );
+    const [out] = reparentElement([p], "pg", "constructor", "g");
+    expect(out.layouts[0].placements.constructor).toEqual(box(20, 20, 20, 20));
+  });
+});
+
 describe("duplicatePage", () => {
   const source = (): UIPage =>
     ({
