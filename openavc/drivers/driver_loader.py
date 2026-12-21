@@ -156,6 +156,25 @@ def companion_names(main_name: str, content: bytes) -> list[str]:
     return [f"{stem}{suffix}" for suffix in COMPANION_SUFFIXES]
 
 
+def own_discovery_file_name(main_path: Path) -> str | None:
+    """The name of the discovery file a YAML driver in the folder owns, which
+    an uninstall takes with it and an update replaces: the base name of what
+    it points at, when it names that file beside itself or the name is its own
+    id's (a path in another folder names no file here, and a file of that
+    name may be another driver's). None when it names none, or its file
+    cannot be read as text."""
+    try:
+        content = main_path.read_text(encoding="utf-8").encode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    relpath = companion_relpath_from_yaml(content)
+    name = Path(relpath).name if relpath else ""
+    if not name or name in companion_names(main_path.name, content):
+        return name or None
+    driver_id = declared_driver_info(main_path.name, content).get("id")
+    return name if name == f"{driver_id}{DISCOVERY_COMPANION_SUFFIX}" else None
+
+
 def _declared_companion(main_path: Path) -> list[Path]:
     """The discovery companion a YAML driver names, when it names a file
     beside itself; nothing when it names none, or a path elsewhere."""
