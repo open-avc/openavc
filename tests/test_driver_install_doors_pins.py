@@ -1174,6 +1174,18 @@ async def test_uninstall_removes_only_a_named_discovery_companion_here(world, na
     assert set(_tree(world.repo)) == expected
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("named", ["./sub/acme_gadget_discovery.py", "../acme_gadget_discovery.py"])
+async def test_uninstall_leaves_another_driver_s_discovery_file_of_the_same_name(world, named):
+    """A path in another folder names no file here: the one of that name
+    beside it is another driver's, unless it is named for this one (the pin
+    above)."""
+    (world.repo / "acme_widget.avcdriver").write_bytes(_yaml(companion=named))
+    (world.repo / "acme_gadget_discovery.py").write_bytes(COMPANION)
+    await uninstall_driver(DRIVER_ID)
+    assert set(_tree(world.repo)) == {"acme_gadget_discovery.py"}
+
+
 def _link_outside(world, name: str) -> Path:
     """A companion in the driver folder that is a link to a file outside it."""
     outside = world.repo.parent / "outside_discovery.py"

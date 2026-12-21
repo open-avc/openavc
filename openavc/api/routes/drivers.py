@@ -69,6 +69,7 @@ from openavc.drivers.driver_file_name import is_driver_file_name, is_driver_file
 from openavc.drivers.driver_loader import (
     COMPANION_SUFFIXES,
     DISCOVERY_COMPANION_SUFFIX,
+    companion_names,
     companion_relpath_from_yaml,
     declared_driver_info,
     driver_companions,
@@ -269,21 +270,26 @@ def _installed_yaml_companion(main_file: Path, driver_repo: Path) -> Path | None
     removes with it and an update replaces.
 
     Only a ``_discovery.py`` file in the driver folder itself, found by the
-    base name of what the YAML names. A name that resolves outside the folder
-    (a link, ``..``), or any other ``.py``, is the user's own and is never
-    touched. ``None`` for a Python driver too, whose companions go by name
-    (``remove_python_companions``), and for a YAML that cannot be read.
+    base name of what the YAML names, and only when it is this driver's: named
+    beside it, or named for its id (a path in another folder names no file
+    here, and a file of that name may be another driver's). A name that
+    resolves outside the folder (a link, ``..``), or any other ``.py``, is the
+    user's own and is never touched. ``None`` for a Python driver too, whose
+    companions go by name (``remove_python_companions``), and for a YAML that
+    cannot be read.
     """
     if main_file.suffix != ".avcdriver":
         return None
     try:
-        yaml_text = main_file.read_text(encoding="utf-8")
-    except OSError:
+        content = main_file.read_text(encoding="utf-8").encode("utf-8")
+    except (OSError, UnicodeDecodeError):
         return None
-    relpath = companion_relpath_from_yaml(yaml_text)
+    relpath = companion_relpath_from_yaml(content)
     if not relpath:
         return None
     candidate = driver_repo / PurePosixPath(relpath).name
+    if not _names_its_own_companion(main_file.name, content, candidate.name):
+        return None
     try:
         candidate.resolve().relative_to(driver_repo.resolve())
     except ValueError:
@@ -291,6 +297,15 @@ def _installed_yaml_companion(main_file: Path, driver_repo: Path) -> Path | None
     if candidate.exists() and candidate.name.endswith(DISCOVERY_COMPANION_SUFFIX):
         return candidate
     return None
+
+
+def _names_its_own_companion(main_name: str, content: bytes, name: str) -> bool:
+    """Whether the discovery file ``name`` a YAML driver's text points at is
+    its own: named beside it (``companion_names``), or named for its id."""
+    if name in companion_names(main_name, content):
+        return True
+    driver_id = declared_driver_info(main_name, content).get("id")
+    return isinstance(driver_id, str) and name == f"{driver_id}{DISCOVERY_COMPANION_SUFFIX}"
 
 
 def _remove_files(*paths: Path | None) -> None:
