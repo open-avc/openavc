@@ -93,7 +93,6 @@ from openavc.core.project_deferred_edits import ProjectDeferredEditsMixin
 from openavc.core.project_diff import ProjectDiff, ProjectOrigin
 from openavc.core.project_loader import (
     ProjectConfig,
-    load_project,
     refresh_crash_copy,
     save_project_async,
 )
@@ -103,7 +102,7 @@ from openavc.core.project_reconcile import (
     controls_leaving,
     plugins_turned_on,
 )
-from openavc.core.project_replace import ProjectReplaceMixin
+from openavc.core.project_replace import ProjectReplaceMixin, reread
 from openavc.core.project_revision import (  # noqa: F401 -- ProjectRevisionConflictError is imported from here
     ProjectRevisionConflictError,
     ProjectRevisionMixin,
@@ -369,14 +368,10 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         The disk read happens under the reload lock so it always sees the
         latest persisted bytes, never a snapshot taken before a concurrent
         save finished. A file that is not a valid project is refused by field
-        (``ProjectInvalidError``).
+        (``project_replace.reread``).
         """
         async with self._lock_for_a_change():
-            running = self.project.project if self.project else None
-            try:
-                new_project = load_project(self.project_path, keep_notes=True, running=running)
-            except ValidationError as invalid:
-                raise ProjectInvalidError(invalid) from invalid
+            new_project = reread(self.project_path, self.project.project if self.project else None)
             await self._apply_project_locked(new_project, ProjectOrigin.LOAD, persist=False)
             project_update.publish(self.state, self.project_path.parent)
 

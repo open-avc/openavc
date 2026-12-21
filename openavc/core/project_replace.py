@@ -67,7 +67,7 @@ from typing import TypeVar
 from pydantic import ValidationError
 
 from openavc.core import backup_manager, file_news, project_identity, project_recovery, project_swap, project_unit
-from openavc.core.project_loader import ProjectConfig, load_project, project_text
+from openavc.core.project_loader import ProjectConfig, ProjectMeta, load_project, project_text
 from openavc.core.project_update import MigrationNotes
 from openavc.utils.logger import get_logger
 
@@ -136,6 +136,19 @@ def replace_files(prepared: PreparedProject, project_file: Path, *, keep_earlier
     keep(project_file.parent, prepared.notes)
     if prepared.on_replaced is not None:
         prepared.on_replaced()
+
+
+def reread(project_file: Path, running: ProjectMeta | None) -> ProjectConfig:
+    """The running project's file read again as a reload reads it
+    (``load_project``, what a migration changed kept for the notice). Raises
+    ``ProjectInvalidError`` for one that is not a valid project, as
+    ``read_as_loaded`` does: by field, never a value."""
+    from openavc.core.project_changes import ProjectInvalidError
+
+    try:
+        return load_project(project_file, keep_notes=True, running=running)
+    except ValidationError as invalid:
+        raise ProjectInvalidError(invalid) from invalid
 
 
 def read_as_loaded(text: bytes | str) -> tuple[ProjectConfig, MigrationNotes]:
