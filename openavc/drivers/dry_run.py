@@ -17,8 +17,8 @@ Two callers:
   dry run, asked on every keystroke while an author edits a command.
 - **What connecting sends** (:func:`preview_connect`): a device audit shows it
   before it connects, so the person knows what adding the device will put on
-  the wire: the HTTP connect check (``HEAD /``, by the connect's own rule), the
-  sign-in (the ``auth:`` handshake, its prompt waits answered at once), the
+  the wire: the connect check (HTTP's ``HEAD /``, OSC's ``/info`` over UDP, by
+  the connect's own rule, against the device's own transport), the sign-in (the ``auth:`` handshake, its prompt waits answered at once), the
   start-up steps (``on_connect``), one round of status polling, and the
   keep-alive probe. For a Python driver these are code, and the preview says so
   rather than guessing.
@@ -65,19 +65,45 @@ class CaptureUdp:
         return None
 
 
-def capture_osc_transport() -> Any:
-    """OSC capture double.
+class _OscSocketStandIn:
+    """The socket an OSC connect opens, standing in for it: what the connect
+    check sends through it is recorded, answered at once, and nothing is
+    bound or dialled. Over UDP it is the send socket (``send_and_wait``); over
+    TCP the open connection, which is the whole check."""
+
+    def __init__(self, frames: list[bytes], host: Any, port: Any) -> None:
+        self._frames = frames
+        self.host = host
+        self.port = port
+        self.connected = True
+
+    async def send_and_wait(self, data: bytes, timeout: float = 2.0) -> bytes:
+        self._frames.append(bytes(data))
+        return b""
+
+
+def capture_osc_transport(**settings: Any) -> Any:
+    """OSC capture double: built with no settings for one command, or from
+    the device's own OSC settings (``capture_osc_connection``), when its
+    sockets are stood in so the real connect check runs.
 
     Subclasses OSCTransport rather than duck-typing it: the OSC sender refuses
     a transport that isn't one (and so does the OSC device-setting write), so
-    a stand-in has to pass the isinstance check.
+    a stand-in has to pass the isinstance check. A message is recorded before
+    any SLIP framing, so a preview reads the same in either mode.
     """
     from openavc.transport.osc import OSCTransport
 
     class _CaptureOSCTransport(OSCTransport):
         def __init__(self) -> None:
-            super().__init__()
+            super().__init__(**settings)
             self.frames: list[bytes] = []
+            if settings:
+                socket = _OscSocketStandIn(self.frames, self._host, self._port)
+                if self._tcp_mode:
+                    self._tcp = socket
+                else:
+                    self._udp = socket  # type: ignore[assignment]
 
         @property
         def connected(self) -> bool:
@@ -90,6 +116,17 @@ def capture_osc_transport() -> Any:
             return None
 
     return _CaptureOSCTransport()
+
+
+async def capture_osc_connection(driver: Any) -> Any:
+    """OSC capture double built from ``driver``'s settings by the transport
+    ladder, as the connect builds its transport, with only the network taken
+    away. Settings a connection cannot be built from raise the connect's own
+    refusal."""
+    from openavc.drivers.transport_ladder import transport_settings
+
+    settings = await transport_settings(driver, "osc")
+    return capture_osc_transport(**{**settings, "name": None, "inter_command_delay": 0})
 
 
 async def capture_http_transport(driver: Any) -> Any:
@@ -372,7 +409,8 @@ class ConnectPreview:
     """What connecting a declarative driver puts on the wire, in order.
 
     Each step is ``{"stage", "kind", ...}``: ``stage`` is ``connect_check``
-    (the HTTP ``HEAD /`` a connect sends to see the device answers),
+    (what a connect sends to see the device answers: HTTP's ``HEAD /``,
+    OSC's ``/info`` over UDP),
     ``sign_in``, ``start_up``, ``poll`` or ``keep_alive``; ``kind`` is
     ``wait`` (a prompt the sign-in waits for, ``{"pattern"}``), ``send``
     (bytes, ``{"data"}``), or ``request`` (HTTP, ``{"method", "target",
@@ -410,7 +448,7 @@ class _Recording:
 async def _stand_in(driver: Any, transport_type: str) -> Any:
     """The capture a connect over ``transport_type`` is previewed against."""
     if transport_type == "osc":
-        return capture_osc_transport()
+        return await capture_osc_connection(driver)
     if transport_type == "http":
         return await capture_http_transport(driver)
     return CaptureTransport()
@@ -418,9 +456,9 @@ async def _stand_in(driver: Any, transport_type: str) -> Any:
 
 async def _preview_connect_check(driver: Any, rec: _Recording, transport_type: str) -> None:
     """The check a connect makes that the device answers, by the connect's
-    own rule (skipped for ``verify_timeout: 0``). Only the HTTP capture is
-    the device's own transport, so only its check is run."""
-    if transport_type != "http":
+    own rule (skipped for ``verify_timeout: 0``). Only the HTTP and OSC
+    captures are the device's own transport, so only theirs is run."""
+    if transport_type not in ("http", "osc"):
         return
     try:
         await driver._connect_verify(driver._connect_attempt, transport_type)

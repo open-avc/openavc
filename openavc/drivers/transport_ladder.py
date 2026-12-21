@@ -612,15 +612,22 @@ _BUILDERS: dict[str, tuple[_Settings, _Dial]] = {
 }
 
 
-async def http_settings(driver: TransportLadder) -> dict[str, Any]:
-    """The keyword arguments ``driver``'s HTTP transport is built with now,
-    after the driver's ``_transport_kwargs`` hook and refused as a connect
-    refuses them, with nothing dialled and no adapter asked: what a stand-in
-    that records instead of sending is built from (``drivers/dry_run.py``),
-    so it carries the headers and sign-in the device will get."""
+async def transport_settings(driver: TransportLadder, transport_type: str) -> dict[str, Any]:
+    """The keyword arguments ``driver``'s transport of ``transport_type`` is
+    built with now, after the driver's ``_transport_kwargs`` hook and refused
+    as a connect refuses them, with nothing dialled and no adapter asked: what
+    a stand-in that records instead of sending is built from
+    (``drivers/dry_run.py``), so it carries what the device will get (an HTTP
+    request's headers and sign-in, an OSC connect's mode and listen port)."""
     asked = _Asked(frame_parser=None, delimiter=None, control_ip=None)
+    settings = _BUILDERS[transport_type][0]
     with _refusing_unusable(_SETTINGS_UNUSABLE):
-        return driver._transport_kwargs("http", await _http(driver, asked))
+        return driver._transport_kwargs(transport_type, await settings(driver, asked))
+
+
+async def http_settings(driver: TransportLadder) -> dict[str, Any]:
+    """``transport_settings`` for HTTP."""
+    return await transport_settings(driver, "http")
 
 
 class TransportLadder:

@@ -144,6 +144,57 @@ async def test_no_connect_check_is_previewed_when_the_device_skips_it():
     assert [s["stage"] for s in preview.steps] == ["poll", "poll"]
 
 
+OSC_DRIVER = {
+    "id": "acme_console",
+    "name": "Acme Console",
+    "manufacturer": "Acme",
+    "category": "audio",
+    "transport": "osc",
+    "default_config": {"port": 10023, "poll_interval": 5},
+    "state_variables": {"level": {"type": "number"}},
+    "commands": {"level": {"label": "Level", "address": "/ch/01/level", "args": []}},
+    "on_connect": [{"address": "/xremote", "args": []}],
+    "polling": {"queries": ["level"]},
+    "responses": [],
+}
+
+
+def _osc_steps(preview) -> list[tuple[str, str]]:
+    from openavc.transport.osc_codec import osc_decode_message
+
+    return [(s["stage"], osc_decode_message(s["data"])[0]) for s in preview.steps]
+
+
+async def test_an_osc_preview_starts_with_the_info_check_a_udp_connect_sends():
+    driver = _build(OSC_DRIVER, {"host": "10.0.0.5", "port": 10023, "poll_interval": 5})
+    preview = await asyncio.wait_for(preview_connect(driver), 2)
+    assert _osc_steps(preview) == [
+        ("connect_check", "/info"),
+        ("start_up", "/xremote"),
+        ("poll", "/ch/01/level"),
+    ]
+
+
+async def test_an_osc_preview_with_a_listen_port_binds_nothing_and_waits_for_nothing():
+    driver = _build(OSC_DRIVER, {
+        "host": "10.0.0.5", "port": 10023, "listen_port": 9, "poll_interval": 5,
+    })
+    preview = await asyncio.wait_for(preview_connect(driver), 2)
+    assert _osc_steps(preview)[0] == ("connect_check", "/info")
+
+
+@pytest.mark.parametrize("config", [
+    {"transport_mode": "tcp"},
+    {"verify_timeout": 0},
+])
+async def test_an_osc_preview_shows_no_check_where_the_connect_sends_none(config):
+    """Over TCP the completed connection is the check, and
+    verify_timeout: 0 skips it."""
+    driver = _build(OSC_DRIVER, {"host": "10.0.0.5", "port": 10023, "poll_interval": 5, **config})
+    preview = await asyncio.wait_for(preview_connect(driver), 2)
+    assert _osc_steps(preview) == [("start_up", "/xremote"), ("poll", "/ch/01/level")]
+
+
 async def test_an_http_preview_closes_what_it_opened():
     driver = _build(HTTP_DRIVER, {"host": "10.0.0.5", "port": 80, "poll_interval": 5})
     await preview_connect(driver)
