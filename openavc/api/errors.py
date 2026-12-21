@@ -28,6 +28,20 @@ from openavc.utils.logger import get_logger
 log = get_logger(__name__)
 
 
+async def json_object(request: Request, refusal: str, status_code: int = 400) -> dict[str, Any]:
+    """THE read of a request body a route takes as a JSON object: the
+    object, or ``refusal`` (a 4xx, ``status_code``) for a body that is not
+    JSON or is JSON of another kind, which ``request.json()`` read bare
+    answers with a server error."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=status_code, detail=refusal)
+    return body
+
+
 def api_error(status_code: int, message: str, exc: Exception | None = None) -> HTTPException:
     """Build an HTTPException with a safe user-facing message, logging the full exception."""
     if exc is not None:

@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from openavc.api._engine import _get_engine, _rate_limit_test
 from openavc.api.programmer_reply import programmer_reply
-from openavc.api.errors import StructuredApiError, api_error as _api_error, change_failure_error
+from openavc.api.errors import StructuredApiError, api_error as _api_error, change_failure_error, json_object
 from openavc.api.error_messages import describe_command_failure, describe_setting_failure
 from openavc.drivers.command_files import FileCommandError
 from openavc.drivers.command_outcome import INCOMPLETE, CommandOutcomeError
@@ -1398,9 +1398,7 @@ async def update_connection(device_id: str, request: Request) -> dict[str, Any]:
     if not engine.project:
         raise HTTPException(status_code=503, detail="No project loaded")
 
-    overrides = await request.json()
-    if not isinstance(overrides, dict):
-        raise HTTPException(status_code=422, detail="Connection overrides must be a JSON object")
+    overrides = await json_object(request, "Connection overrides must be a JSON object", 422)
 
     def mutate(project):
         device = next((d for d in project.devices if d.id == device_id), None)

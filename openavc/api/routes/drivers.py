@@ -38,7 +38,7 @@ from openavc.api.host_policy import ProgrammerRoute
 from fastapi import APIRouter, HTTPException, Request
 
 from openavc.api.errors import StructuredApiError
-from openavc.api.errors import api_error as _api_error
+from openavc.api.errors import api_error as _api_error, json_object
 from openavc.api.models import CommunityDriverInstallRequest
 from openavc.api.driver_catalog import (
     CatalogDownload,
@@ -770,7 +770,7 @@ async def uninstall_driver(driver_id: str) -> dict[str, Any]:
 async def _requested_update_url(request: Request) -> str:
     """The catalog URL an update request names, once the floor the caller
     sent is met. The file's own floor is checked again after the download."""
-    body = await request.json()
+    body = await json_object(request, "file_url is required", 422)
     file_url = body.get("file_url")
     if not file_url:
         raise HTTPException(status_code=422, detail="file_url is required")

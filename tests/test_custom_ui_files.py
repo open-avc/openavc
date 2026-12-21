@@ -270,6 +270,17 @@ def test_write_read_and_list(client, project_dir):
     assert listed["total_size"] == len("<h1>Room</h1>")
 
 
+@pytest.mark.parametrize("body", [b"{content: <h1>Room</h1>}", b'["<h1>Room</h1>"]', b"\xff\xfe"])
+def test_a_write_whose_body_is_not_a_json_object_is_refused_in_words(client, project_dir, body):
+    resp = client.put(
+        "/api/projects/default/ui/room_map/index.html",
+        content=body, headers={"Content-Type": "application/json"},
+    )
+    assert resp.status_code == 400, resp.text
+    assert resp.json()["detail"] == 'Send the file as a JSON object: {"content": "<the text>"}.'
+    assert not (project_dir / "ui" / "room_map" / "index.html").exists()
+
+
 def test_serving_an_unknown_type_never_invites_the_browser_to_run_it(client, project_dir):
     weird = project_dir / "ui" / "room_map"
     weird.mkdir(parents=True)

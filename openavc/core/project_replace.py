@@ -60,7 +60,7 @@ import asyncio
 import json
 import shutil
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TypeVar
 
@@ -196,7 +196,8 @@ def from_whole_copy(
     project's saved values are kept, as a restore of the project file alone
     keeps them; and the project is its own, its id and stamp as the copy
     holds them, since a restore puts back the project the copy was taken of.
-    Its drivers and plugins are the door's (``project_library.bring_bundle``)."""
+    Its drivers and plugins are the door's (``project_library.bring_bundle``);
+    the files it left out that this system keeps, ``keeping``'s."""
     trees = backup_manager.backup_filler(bundle)
     values = project_file.parent / project_unit.STATE_FILE
 
@@ -206,6 +207,37 @@ def from_whole_copy(
             shutil.copyfile(values, dest / project_unit.STATE_FILE)
 
     return PreparedProject(project, notes, "Before restoring a cloud backup", fill=fill)
+
+
+def keeping(prepared: PreparedProject, folder: Path, paths: tuple[str, ...]) -> PreparedProject:
+    """``prepared`` carrying across the running project's own file (in
+    ``folder``) at each of ``paths``, where it has one and ``prepared`` puts
+    none: the files a whole copy left out, by the paths a copy and the
+    project folder share (``cloud/whole_restore`` checked them)."""
+    if not paths:
+        return prepared
+    first = prepared.fill
+
+    def fill(dest: Path) -> None:
+        if first is not None:
+            first(dest)
+        for path in paths:
+            _carry(folder / path, dest / path)
+
+    return replace(prepared, fill=fill)
+
+
+def _carry(source: Path, target: Path) -> None:
+    """The running project's file at ``source`` copied to ``target`` in the
+    project being staged, unless the copy put a file there or there is none."""
+    if target.exists() or not _plain_file(source):
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)
+
+
+def _plain_file(path: Path) -> bool:
+    return path.is_file() and not path.is_symlink()
 
 
 def blank(project: ProjectConfig) -> PreparedProject:

@@ -21,7 +21,7 @@ from openavc.api.auth import (
     programmer_auth_satisfied,
     require_programmer_auth,
 )
-from openavc.api.errors import api_error as _api_error
+from openavc.api.errors import api_error as _api_error, json_object
 from openavc.api.host_policy import EndpointPolicy, ProgrammerRoute, RenderRoute, admitted_category, endpoint_policy
 from openavc.api.programmer_reply import programmer_reply
 from openavc.core.host_policy import HostCategory
@@ -350,9 +350,7 @@ async def update_plugin_config(plugin_id: str, request: Request) -> dict[str, An
     if plugin_id not in engine.project.plugins:
         raise HTTPException(status_code=404, detail=f"Plugin '{plugin_id}' not in project")
 
-    new_config = await request.json()
-    if not isinstance(new_config, dict):
-        raise HTTPException(status_code=400, detail="Plugin config must be a JSON object")
+    new_config = await json_object(request, "Plugin config must be a JSON object")
 
     # Same CONFIG_SCHEMA validation the cloud AI path applies. Wrong types
     # are rejected; required fields that aren't set yet only warn — the

@@ -86,6 +86,24 @@ async def test_a_whole_copy_replaces_the_project_and_its_files_and_keeps_the_sav
     assert hall.state.get("var.level") == 7
 
 
+async def test_a_whole_copy_carries_the_running_projects_file_at_each_path_it_keeps(hall, tmp_path):
+    lobby = _lobby()
+    bundle = _bundle(tmp_path / "copy.zip", {
+        "project.avc": json.dumps(lobby).encode(),
+        "scripts/main.py": b"# the lobby's script\n",
+    })
+    project, notes = read_sent_project(lobby, repair=True)
+    keep = ("assets/logo.png", "scripts/main.py", "assets/none.png")
+
+    prepared = project_replace.from_whole_copy(bundle, project, notes, hall.project_path)
+
+    await hall.replace_with(project_replace.keeping(prepared, tmp_path, keep))
+
+    assert (tmp_path / "assets" / "logo.png").read_bytes() == b"PNG-hall"
+    assert (tmp_path / "scripts" / "main.py").read_bytes() == b"# the lobby's script\n"
+    assert not (tmp_path / "assets" / "none.png").exists()
+
+
 async def test_a_whole_copy_backs_up_the_project_it_replaces_first(hall, tmp_path):
     lobby = _lobby()
     bundle = _bundle(tmp_path / "copy.zip", {"project.avc": json.dumps(lobby).encode()})
@@ -188,8 +206,9 @@ class _Cloud:
     """The cloud's backup door for one copy: its list, and each file by its
     hash; every request recorded. ``serve`` swaps in other bytes for a hash,
     ``list_status`` answers the list with another status, ``extra`` lists
-    more files than are served, and ``cut_after`` drops every file's
-    connection after that many bytes."""
+    more files than are served, ``left_out`` is the list's paths of files the
+    copy left out (absent, as a cloud from before it answers, when None), and
+    ``cut_after`` drops every file's connection after that many bytes."""
 
     def __init__(self, files: dict[str, bytes], **door: Any) -> None:
         self.listed = [{"path": path, "size": len(data), "sha256": _sha(data)} for path, data in files.items()]
@@ -198,6 +217,7 @@ class _Cloud:
         self.bytes.update(door.get("serve") or {})
         self.list_status = door.get("list_status", 200)
         self.cut_after = door.get("cut_after")
+        self.left_out = door.get("left_out")
         self.requests: list[httpx.Request] = []
 
     def fetched(self) -> list[str]:
@@ -225,7 +245,10 @@ class _Cloud:
     def _list(self) -> httpx.Response:
         if self.list_status != 200:
             return httpx.Response(self.list_status, json={"detail": "no"})
-        return httpx.Response(200, json={"copy_id": "copy-9", "files": self.listed})
+        answer: dict[str, Any] = {"copy_id": "copy-9", "files": self.listed}
+        if self.left_out is not None:
+            answer["left_out"] = self.left_out
+        return httpx.Response(200, json=answer)
 
 
 @pytest.fixture
@@ -363,6 +386,73 @@ async def test_a_path_no_project_holds_is_left_out(hall, tmp_path, library):
     assert _sha(stray) not in cloud.fetched()
     assert not (tmp_path.parent / "outside.txt").exists()
     assert _saved(tmp_path) == {"var.level": 7, "var.mode": "on"}
+
+
+def _without_logo() -> dict[str, bytes]:
+    return {k: v for k, v in _lobby_files().items() if k != "assets/logo.png"}
+
+
+async def test_a_file_the_copy_left_out_stays_as_this_system_has_it(hall, tmp_path, library):
+    cloud = _Cloud(_without_logo(), left_out=["assets/logo.png"])
+
+    answer = await _restores(hall, tmp_path, cloud).restore("r-1", _push())
+
+    assert answer.success, answer.sentence
+    assert hall.project.project.id == "lobby"
+    assert (tmp_path / "assets" / "logo.png").read_bytes() == b"PNG-hall"
+    assert (tmp_path / "assets" / "rooms" / "floor.png").read_bytes() == b"PNG-floor"
+    assert _sha(b"PNG-hall") not in cloud.fetched()
+
+
+async def test_a_file_the_copy_left_out_that_this_system_lacks_does_not_come_back(hall, tmp_path, library):
+    cloud = _Cloud(_lobby_files(), left_out=["assets/walk-in.wav", "scripts/gone.py"])
+
+    answer = await _restores(hall, tmp_path, cloud).restore("r-1", _push())
+
+    assert answer.success, answer.sentence
+    assert not (tmp_path / "assets" / "walk-in.wav").exists()
+    assert not (tmp_path / "scripts" / "gone.py").exists()
+
+
+async def test_a_list_with_no_left_out_files_restores_the_copy_alone(hall, tmp_path, library):
+    """A cloud from before the list, or a copy that left nothing out: a file
+    the copy does not hold is the restore's to take away, as before."""
+    answer = await _restores(hall, tmp_path, _Cloud(_without_logo())).restore("r-1", _push())
+
+    assert answer.success, answer.sentence
+    assert not (tmp_path / "assets" / "logo.png").exists()
+
+
+async def test_only_a_project_folders_files_are_kept_and_only_at_paths_a_copy_holds(hall, tmp_path, library):
+    (tmp_path / "outside.txt").write_bytes(b"not the project's")
+    left_out = ["../outside.txt", "state.json", "drivers/acme_widget.avcdriver", "assets\\logo.png", 7, None]
+    cloud = _Cloud(_without_logo(), left_out=left_out)
+
+    answer = await _restores(hall, tmp_path, cloud).restore("r-1", _push())
+
+    assert answer.success, answer.sentence
+    assert whole_restore.read_left_out({"left_out": left_out}, []) == []
+    assert whole_restore.read_left_out({"left_out": "assets/logo.png"}, []) == []
+    assert whole_restore.read_left_out({}, []) == []
+    assert not (tmp_path / "assets" / "logo.png").exists()
+    assert _saved(tmp_path) == {"var.level": 7, "var.mode": "on"}
+
+
+async def test_the_files_kept_count_toward_the_room_a_restore_needs(hall, tmp_path, library, monkeypatch):
+    asked: list[tuple[int, int]] = []
+    real = whole_restore._check_room
+
+    def check(folder, entries, running, kept=0):
+        asked.append((running, kept))
+        real(folder, entries, running, kept)
+
+    monkeypatch.setattr(whole_restore, "_check_room", check)
+    cloud = _Cloud(_without_logo(), left_out=["assets/logo.png", "assets/walk-in.wav"])
+
+    answer = await _restores(hall, tmp_path, cloud).restore("r-1", _push())
+
+    assert answer.success, answer.sentence
+    assert [kept for _, kept in asked] == [len(b"PNG-hall")]
 
 
 async def test_a_restored_backups_sealed_logins_are_kept_after_the_replace(hall, tmp_path, library, monkeypatch):

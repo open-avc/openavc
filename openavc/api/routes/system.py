@@ -17,6 +17,7 @@ from fastapi.security import HTTPBasicCredentials
 from openavc import restart, start_retry
 from openavc.api import security_log
 from openavc.api._engine import _get_engine
+from openavc.api.errors import json_object
 from openavc.api.system_plugins import refuse_list_change
 from openavc.core.device_records import DISABLED, ORPHANED
 from openavc.core.host_policy import HostCategory
@@ -502,9 +503,7 @@ async def preview_listen(request: Request) -> dict[str, Any]:
     from openavc.system_config import get_system_config
 
     cfg = get_system_config()
-    body = await request.json()
-    if not isinstance(body, dict):
-        raise HTTPException(status_code=400, detail="Body must be a JSON object")
+    body = await json_object(request, "Body must be a JSON object")
     adapters = await asyncio.to_thread(listen.list_adapters)
     candidate = _listen_choice_from(cfg, body, adapters)
     through, from_this_computer = _connection_facts(request)
@@ -592,10 +591,7 @@ async def update_system_config(request: Request) -> dict[str, Any]:
     """
     from openavc.system_config import get_system_config
     cfg = get_system_config()
-    body = await request.json()
-
-    if not isinstance(body, dict):
-        raise HTTPException(status_code=400, detail="Body must be a JSON object")
+    body = await json_object(request, "Body must be a JSON object")
 
     from openavc.updater.host import get_firmware_host
     firmware_host = get_firmware_host()

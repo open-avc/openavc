@@ -32,6 +32,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from openavc.core.host_policy import HostCategory
 from openavc.api._engine import _get_engine
 from openavc.api.auth import authenticate_claimed_request, require_claimed_auth
+from openavc.api.errors import json_object
 from openavc.api.static_files import serve_boxed_file
 from openavc.core import file_news
 from openavc.core.custom_ui import (
@@ -181,7 +182,7 @@ async def write_ui_file(project_id: str, file_path: str, request: Request) -> di
     """Create or overwrite a text file in ``ui/`` (the IDE editor's door)."""
     _require_active_project(project_id)
     rel = _validated(file_path)
-    body = await request.json()
+    body = await json_object(request, 'Send the file as a JSON object: {"content": "<the text>"}.')
     content = body.get("content", "")
     if not isinstance(content, str):
         raise HTTPException(status_code=400, detail="Content must be text.")

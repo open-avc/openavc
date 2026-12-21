@@ -14,9 +14,15 @@ place of a project, sent only to a system with whole project backups. In order:
    copied from here; every other is fetched (``GET .../copies/<id>/files/
    <sha256>``) at full speed, since someone asked and is waiting, and checked
    against its size and hash as it is written. A file whose path no Export
-   holds is left out. A disk with no room for the bundle, the copy staged
-   beside the project and the backup of the running project refuses the
-   restore before anything is fetched.
+   holds is left out. A file the copy left out (the list's ``left_out``: over
+   its ceiling, let go for room, or changed while it was taken) is not in the
+   bundle: this system keeps its own file at that path in the project folder,
+   if it has one, copied across as the replace stages the project
+   (``project_replace.keeping``), so a restore never takes
+   away a file the copy could not hold. A disk with no room for the bundle,
+   the copy staged beside the project (the files kept among it) and the
+   backup of the running project refuses the restore before anything is
+   fetched.
 2. ``restore``: the project file read as a push is (``pushed_project``), the
    bundle's drivers and plugins brought in (``project_library.bring_bundle``,
    their ids held), the project replaced by the whole of it
@@ -131,6 +137,22 @@ def may_hold(path: str) -> bool:
     )
 
 
+def read_left_out(answer: Any, entries: list[Entry]) -> list[str]:
+    """The paths the door's answer names as left out that a project folder
+    holds a file at (its scripts and file trees, never a driver or plugin,
+    which stay installed whatever a restore holds) and the copy does not
+    send. An answer without the list (a cloud from before it) names none."""
+    named = answer.get("left_out") if isinstance(answer, dict) else None
+    if not isinstance(named, list):
+        return []
+    sent = {entry.path for entry in entries}
+    trees = (project_unit.SCRIPTS_DIR, *project_unit.FILE_TREES)
+    return [
+        path for path in named
+        if isinstance(path, str) and path not in sent and may_hold(path) and path.split("/", 1)[0] in trees
+    ]
+
+
 def read_entries(answer: Any) -> list[Entry]:
     """The door's list, each file one ``Entry``; ``RestoreFailed`` for one
     that is not a list of files, or that holds no project file. A path no
@@ -157,10 +179,12 @@ def _listed(answer: Any) -> list[Entry]:
 
 @dataclass
 class Staged:
-    """A whole copy written into one bundle on disk, and its project file."""
+    """A whole copy written into one bundle on disk, its project file, and
+    the paths of the files it left out that this system keeps."""
 
     path: Path
     project_json: dict[str, Any]
+    kept: tuple[str, ...] = ()
 
     def remove(self) -> None:
         self.path.unlink(missing_ok=True)
@@ -208,7 +232,11 @@ class WholeRestores:
             installs = await project_library.bring_bundle(staged.path, devices, again=AGAIN)
         # Again: a backup may have started an upload while the copy came.
         await self._copies.stop()
-        prepared = project_replace.from_whole_copy(staged.path, project, notes, self._engine.project_path)
+        project_file = self._engine.project_path
+        prepared = project_replace.keeping(
+            project_replace.from_whole_copy(staged.path, project, notes, project_file),
+            project_file.parent, staged.kept,
+        )
         outcome = await self._engine.replace_with(prepared)
         # Told again once the restored project runs, so the devices each
         # driver lists are its own.
@@ -226,14 +254,17 @@ class WholeRestores:
         if signer is None:
             raise RestoreFailed(NO_PAIRING)
         async with self._links.client(signer) as client:
-            entries = read_entries(await self._get_json(client, signer, f"{DOOR}/{copy_id}"))
+            answer = await self._get_json(client, signer, f"{DOOR}/{copy_id}")
+            entries = read_entries(answer)
+            kept = await asyncio.to_thread(_kept_here, self._engine.project_path.parent, read_left_out(answer, entries))
             held = await self._copies.held(await self._engine.read_saved_project(with_scripts=True))
             folder = project_library.incoming_folder()
-            await asyncio.to_thread(_check_room, folder, entries, sum(item.size for item in held.values()))
+            running = sum(item.size for item in held.values())
+            await asyncio.to_thread(_check_room, folder, entries, running, sum(kept.values()))
             path = folder / f"restore-{secrets.token_hex(8)}.zip"
             try:
                 await _Bundle(path, client, signer, copy_id).write(entries, held)
-                return Staged(path, await asyncio.to_thread(_project_json, path))
+                return Staged(path, await asyncio.to_thread(_project_json, path), tuple(kept))
             except BaseException:
                 path.unlink(missing_ok=True)
                 raise
@@ -276,12 +307,24 @@ def _installed_words(drivers: int, plugins: int) -> str:
     return f"Installed from the backup: {' and '.join(parts)}." if parts else ""
 
 
-def _check_room(folder: Path, entries: list[Entry], running: int) -> None:
+def _kept_here(project_folder: Path, left_out: list[str]) -> dict[str, int]:
+    """Each of ``left_out`` this system has a file at in ``project_folder``,
+    with its size: the files a restore keeps."""
+    kept = {}
+    for path in left_out:
+        source = project_folder / path
+        if source.is_file() and not source.is_symlink():
+            kept[path] = source.stat().st_size
+    return kept
+
+
+def _check_room(folder: Path, entries: list[Entry], running: int, kept: int = 0) -> None:
     """Refuse a copy the disk holding ``folder`` has no room for: the bundle,
-    the copy staged beside the project as the replace writes it, and the
-    backup the replace takes of the running project (``running`` bytes)."""
+    the copy staged beside the project as the replace writes it (with the
+    ``kept`` bytes of this system's files it left out), and the backup the
+    replace takes of the running project (``running`` bytes)."""
     folder.mkdir(parents=True, exist_ok=True)
-    needed = 2 * sum(entry.size for entry in entries) + running + MARGIN
+    needed = 2 * sum(entry.size for entry in entries) + kept + running + MARGIN
     free = shutil.disk_usage(folder).free
     if free < needed:
         raise RestoreFailed(_no_room(needed, free))
