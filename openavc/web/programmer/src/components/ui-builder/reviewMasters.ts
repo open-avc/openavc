@@ -9,6 +9,7 @@
 import { PAGE_RULES } from "../../api/projectValues.gen";
 import type { MasterElement, Placement, UIElement } from "../../api/types";
 import { isRegularPage } from "../shared/pageType";
+import { isPlainObject } from "./authoredValues";
 import { RENDERED_TYPES } from "./reviewBindings";
 import type { ReviewFinding } from "./reviewFinding";
 import { overlapExtent } from "./reviewGeometry";
@@ -76,7 +77,7 @@ export function masterBox(
   orientation: string,
 ): Placement | null {
   const placements = master.placements;
-  if (!placements || typeof placements !== "object") return null;
+  if (!isPlainObject(placements)) return null;
   const raw = storedMasterBox(placements, orientation);
   return raw ? drawnBox(raw) : null;
 }

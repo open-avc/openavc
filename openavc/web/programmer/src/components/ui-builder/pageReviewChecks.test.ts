@@ -14,6 +14,7 @@ import {
 } from "./reviewGeometry";
 import { buriedMasterFindings, masterBox } from "./reviewMasters";
 import { matrixFindings } from "./reviewMatrix";
+import { reviewMasterElement } from "./pageReview";
 import { contentFindings, keypadFindings, propertyFindings } from "./reviewProperties";
 import { mutuallyExclusive } from "./reviewStacking";
 import type { ElementDefaults } from "./controlMinimums";
@@ -54,24 +55,9 @@ describe("matrixFindings", () => {
   });
 });
 
-// The Builder's own reading of a matrix_config written as a list, which the AI
-// side calls not configured whatever it holds: an empty list is not
-// configured here too, and a list with entries is read as a config whose keys
-// are its positions. Recorded as the code reads it today.
-describe("matrixFindings: a matrix_config written as a list", () => {
-  const matrix = (config: unknown) =>
-    ({ id: "mx", type: "matrix", matrix_config: config }) as unknown as UIElement;
-
-  it("an empty list is not configured", () => {
-    expect(matrixFindings(matrix([])).map((f) => f.key)).toEqual(["matrix_not_configured|mx"]);
-  });
-
-  it("a list with entries is checked as a config keyed by position", () => {
-    expect(matrixFindings(matrix([1])).map((f) => f.key)).toEqual([
-      "matrix_config_unread|mx|0",
-      "matrix_default_size|mx|sources",
-      "matrix_default_size|mx|destinations",
-    ]);
+describe("reviewMasterElement", () => {
+  it.each(corpus.review_master_element.map((c) => [c.name, c] as const))("%s", (_name, c) => {
+    expect(said(reviewMasterElement(c.master as MasterElement))).toEqual(c.expected);
   });
 });
 
@@ -226,10 +212,8 @@ describe("bindingFindings: which states of a look name a field", () => {
   });
 });
 
-// Two shapes the sides answer differently, pinned per side. A Send Delay
-// written as true is no number here (the AI side counts it as one); an operator
-// named after a property every object inherits is read as a bound here (the AI
-// side, like the panel, does not know it).
+// A shape the sides answer differently, pinned per side: a Send Delay written
+// as true is no number here (the AI side counts it as one).
 it("reads a Send Delay written as true as no delay", () => {
   const pad = {
     id: "pin", type: "keypad", auto_send: true, auto_send_delay_ms: true,
@@ -237,11 +221,3 @@ it("reads a Send Delay written as true as no delay", () => {
   expect(keypadFindings(pad)).toEqual([]);
 });
 
-it("reads an operator named constructor as a bound", () => {
-  const shown = (when: unknown) =>
-    ({ id: "x", type: "group", bindings: { show: { visible_when: when } } }) as unknown as UIElement;
-  expect(mutuallyExclusive(
-    shown({ key: "var.k", operator: "constructor", value: 5 }),
-    shown({ key: "var.k", operator: "lt", value: 3 }),
-  )).toBe(true);
-});

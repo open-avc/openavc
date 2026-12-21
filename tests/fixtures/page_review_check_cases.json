@@ -59,6 +59,40 @@
       ]
     },
     {
+      "name": "a matrix_config written as an empty list",
+      "element": {
+        "id": "mx",
+        "type": "matrix",
+        "matrix_config": []
+      },
+      "expected": [
+        {
+          "element_id": "mx",
+          "kind": "matrix_not_configured",
+          "message": "mx (matrix) has no matrix_config, so it draws an empty box. Set sources and destinations -- each is a list of entries, or a generator standing for one, e.g. destinations: {'from': {'count': 8, 'route_key': 'device.<id>.output.*.input'}}.",
+          "key": "matrix_not_configured|mx"
+        }
+      ]
+    },
+    {
+      "name": "a matrix_config written as a list with entries",
+      "element": {
+        "id": "mx",
+        "type": "matrix",
+        "matrix_config": [
+          1
+        ]
+      },
+      "expected": [
+        {
+          "element_id": "mx",
+          "kind": "matrix_not_configured",
+          "message": "mx (matrix) has no matrix_config, so it draws an empty box. Set sources and destinations -- each is a list of entries, or a generator standing for one, e.g. destinations: {'from': {'count': 8, 'route_key': 'device.<id>.output.*.input'}}.",
+          "key": "matrix_not_configured|mx"
+        }
+      ]
+    },
+    {
       "name": "keys nothing reads, sources colliding by value and digits, three locks on a device key",
       "element": {
         "id": "mx",
@@ -707,6 +741,23 @@
         10
       ],
       "expected": []
+    },
+    {
+      "name": "a style written as a list",
+      "element": {
+        "id": "e1",
+        "type": "label",
+        "style": [
+          {
+            "font_size": 24
+          }
+        ]
+      },
+      "box_px": [
+        120,
+        32
+      ],
+      "expected": []
     }
   ],
   "property_findings": [
@@ -904,6 +955,22 @@
       "master": {
         "id": "m",
         "placements": "landscape"
+      },
+      "orientation": "landscape",
+      "expected": null
+    },
+    {
+      "name": "placements written as a list",
+      "master": {
+        "id": "m",
+        "placements": [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 10,
+            "h": 10
+          }
+        ]
       },
       "orientation": "landscape",
       "expected": null
@@ -4864,6 +4931,96 @@
         }
       },
       "expected": true
+    },
+    {
+      "name": "an operator spelled constructor, which the panel does not know",
+      "a": {
+        "id": "a",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.k",
+              "operator": "constructor",
+              "value": 5
+            }
+          }
+        }
+      },
+      "b": {
+        "id": "b",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.k",
+              "operator": "lt",
+              "value": 3
+            }
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an operator spelled __proto__, which the panel does not know",
+      "a": {
+        "id": "a",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.k",
+              "operator": "__proto__",
+              "value": 5
+            }
+          }
+        }
+      },
+      "b": {
+        "id": "b",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.k",
+              "operator": "lt",
+              "value": 3
+            }
+          }
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "an operator spelled toString, which the panel does not know",
+      "a": {
+        "id": "a",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.k",
+              "operator": "toString",
+              "value": 5
+            }
+          }
+        }
+      },
+      "b": {
+        "id": "b",
+        "type": "group",
+        "bindings": {
+          "show": {
+            "visible_when": {
+              "key": "var.k",
+              "operator": "lt",
+              "value": 3
+            }
+          }
+        }
+      },
+      "expected": false
     }
   ],
   "content_findings": [
@@ -6640,6 +6797,215 @@
           "kind": "too_small_for_contents",
           "message": "vol (fader) is 46x300px at the 1280x800 reference, too small for what it draws: 46px wide, needs 88px (fader-handle is 44px, fader-scale is 42px). grp_strip is 87px wide, too small to hold it at any width: give grp_strip w at least 27.88% of grp_bank.",
           "key": "too_small_for_contents|vol"
+        }
+      ]
+    },
+    {
+      "name": "a matrix generator's count written as text that is not a whole number stands for nothing",
+      "element": {
+        "id": "mx",
+        "type": "matrix",
+        "matrix_config": {
+          "sources": {
+            "from": {
+              "count": "2.5"
+            }
+          },
+          "destinations": {
+            "from": {
+              "count": 2
+            }
+          }
+        }
+      },
+      "seat": {
+        "box_px": [
+          50,
+          50
+        ],
+        "parent_px": [
+          1280,
+          800
+        ],
+        "parent_name": "the page",
+        "ancestors": [],
+        "orientation": "landscape"
+      },
+      "expected": [
+        {
+          "element_id": "mx",
+          "kind": "too_small_for_contents",
+          "message": "mx (matrix) is 50x50px at the 1280x800 reference, too small for what it draws: 50px wide, needs 95px (matrix-cell is 44px); 50px tall, needs 174px (matrix-cell is 44px). Give it w at least 7.42% and h at least 21.75% of the page.",
+          "key": "too_small_for_contents|mx"
+        }
+      ]
+    },
+    {
+      "name": "a matrix generator's count written as whole-number text",
+      "element": {
+        "id": "mx",
+        "type": "matrix",
+        "matrix_config": {
+          "sources": {
+            "from": {
+              "count": "3"
+            }
+          },
+          "destinations": {
+            "from": {
+              "count": 2
+            }
+          }
+        }
+      },
+      "seat": {
+        "box_px": [
+          50,
+          50
+        ],
+        "parent_px": [
+          1280,
+          800
+        ],
+        "parent_name": "the page",
+        "ancestors": [],
+        "orientation": "landscape"
+      },
+      "expected": [
+        {
+          "element_id": "mx",
+          "kind": "too_small_for_contents",
+          "message": "mx (matrix) is 50x50px at the 1280x800 reference, too small for what it draws: 50px wide, needs 230px (matrix-cell is 44px); 50px tall, needs 174px (matrix-cell is 44px). Give it w at least 17.97% and h at least 21.75% of the page.",
+          "key": "too_small_for_contents|mx"
+        }
+      ]
+    },
+    {
+      "name": "a matrix's presets written as an object draw no presets row",
+      "element": {
+        "id": "mx",
+        "type": "matrix",
+        "matrix_config": {
+          "sources": {
+            "from": {
+              "count": 2
+            }
+          },
+          "destinations": {
+            "from": {
+              "count": 2
+            }
+          },
+          "presets": {
+            "a": 1
+          }
+        }
+      },
+      "seat": {
+        "box_px": [
+          50,
+          50
+        ],
+        "parent_px": [
+          1280,
+          800
+        ],
+        "parent_name": "the page",
+        "ancestors": [],
+        "orientation": "landscape"
+      },
+      "expected": [
+        {
+          "element_id": "mx",
+          "kind": "too_small_for_contents",
+          "message": "mx (matrix) is 50x50px at the 1280x800 reference, too small for what it draws: 50px wide, needs 185px (matrix-cell is 44px); 50px tall, needs 174px (matrix-cell is 44px). Give it w at least 14.45% and h at least 21.75% of the page.",
+          "key": "too_small_for_contents|mx"
+        }
+      ]
+    },
+    {
+      "name": "a matrix's crosspoint cell size written as text is unset",
+      "element": {
+        "id": "mx",
+        "type": "matrix",
+        "matrix_config": {
+          "sources": {
+            "from": {
+              "count": 2
+            }
+          },
+          "destinations": {
+            "from": {
+              "count": 2
+            }
+          }
+        },
+        "style": {
+          "cell_size": "2"
+        }
+      },
+      "seat": {
+        "box_px": [
+          50,
+          50
+        ],
+        "parent_px": [
+          1280,
+          800
+        ],
+        "parent_name": "the page",
+        "ancestors": [],
+        "orientation": "landscape"
+      },
+      "expected": [
+        {
+          "element_id": "mx",
+          "kind": "too_small_for_contents",
+          "message": "mx (matrix) is 50x50px at the 1280x800 reference, too small for what it draws: 50px wide, needs 185px (matrix-cell is 44px); 50px tall, needs 174px (matrix-cell is 44px). Give it w at least 14.45% and h at least 21.75% of the page.",
+          "key": "too_small_for_contents|mx"
+        }
+      ]
+    },
+    {
+      "name": "a matrix's crosspoint cell size written as true is unset",
+      "element": {
+        "id": "mx",
+        "type": "matrix",
+        "matrix_config": {
+          "sources": {
+            "from": {
+              "count": 2
+            }
+          },
+          "destinations": {
+            "from": {
+              "count": 2
+            }
+          }
+        },
+        "style": {
+          "cell_size": true
+        }
+      },
+      "seat": {
+        "box_px": [
+          50,
+          50
+        ],
+        "parent_px": [
+          1280,
+          800
+        ],
+        "parent_name": "the page",
+        "ancestors": [],
+        "orientation": "landscape"
+      },
+      "expected": [
+        {
+          "element_id": "mx",
+          "kind": "too_small_for_contents",
+          "message": "mx (matrix) is 50x50px at the 1280x800 reference, too small for what it draws: 50px wide, needs 185px (matrix-cell is 44px); 50px tall, needs 174px (matrix-cell is 44px). Give it w at least 14.45% and h at least 21.75% of the page.",
+          "key": "too_small_for_contents|mx"
         }
       ]
     }
@@ -9180,6 +9546,49 @@
           "height": 800.0
         }
       }
+    }
+  ],
+  "review_master_element": [
+    {
+      "name": "a box too small for its contents, in the arrangement it is stored for",
+      "master": {
+        "id": "m",
+        "type": "status_led",
+        "label": "Sys",
+        "placements": {
+          "landscape": {
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 1
+          }
+        }
+      },
+      "expected": [
+        {
+          "element_id": "m",
+          "kind": "too_small_for_contents",
+          "message": "m (status_led) is 13x8px at the 1280x800 reference, too small for what it draws: 13px wide, needs 29px (led-dot is 20px); 8px tall, needs 20px (led-dot is 20px). Give it w at least 2.27% and h at least 2.5% of the page in the landscape arrangement.",
+          "key": "too_small_for_contents|m"
+        }
+      ]
+    },
+    {
+      "name": "placements written as a list measure nothing",
+      "master": {
+        "id": "m",
+        "type": "status_led",
+        "label": "Sys",
+        "placements": [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 1
+          }
+        ]
+      },
+      "expected": []
     }
   ]
 }

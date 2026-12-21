@@ -302,6 +302,24 @@ def _with_default_label(entry: dict[str, Any], axis: str, position: int) -> dict
     return entry
 
 
+#: Text that is a whole number, as a count may be written: "8", " -2 ".
+_WHOLE_TEXT = re.compile(r"\s*[+-]?[0-9]+\s*")
+
+
+def whole_count(raw: Any) -> int:
+    """A count as written: a number's whole part (true is 1), or text only
+    when it is a whole number ("8", never "2.5" or "1e3"); 0 for anything else.
+
+    A generator's count, and the floor's count of a repeated part, both read
+    one this way. The Builder's twin is ``wholeCount`` in matrixModel.ts.
+    """
+    if isinstance(raw, int | float):
+        return int(raw) if math.isfinite(raw) else 0
+    if isinstance(raw, str) and _WHOLE_TEXT.fullmatch(raw):
+        return int(raw)
+    return 0
+
+
 def _generate(spec: Mapping[str, Any], axis: str) -> list[dict[str, Any]]:
     """Expand a generator entry into the list it stands for."""
     source = spec.get("from")
@@ -309,10 +327,7 @@ def _generate(spec: Mapping[str, Any], axis: str) -> list[dict[str, Any]]:
 
     values = source.get("values")
     if not isinstance(values, Sequence) or isinstance(values, str | bytes):
-        try:
-            count = int(source.get("count") or 0)
-        except (TypeError, ValueError):
-            count = 0
+        count = whole_count(source.get("count"))
         values = list(range(1, count + 1)) if count > 0 else []
 
     labels = source.get("labels")

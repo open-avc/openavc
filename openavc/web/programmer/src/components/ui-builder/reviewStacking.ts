@@ -8,7 +8,7 @@
 
 import { SURFACE, blockParts, evalOperator, referencedKey } from "../../api/conditionEval";
 import type { UIElement } from "../../api/types";
-import { isPlainObject } from "./authoredValues";
+import { isPlainObject, own } from "./authoredValues";
 import { showOf } from "./reviewFinding";
 
 //
@@ -30,6 +30,12 @@ const NE_OPS = new Set(["ne", "not_equals", "!=", "not_equal"]);
 /** Range operators, mapped to whether the bound they set is inclusive. */
 const LOWER_OPS: Record<string, boolean> = { gt: false, ">": false, gte: true, ">=": true, greater_than: false, greater_or_equal: true };
 const UPPER_OPS: Record<string, boolean> = { lt: false, "<": false, lte: true, "<=": true, less_than: false, less_or_equal: true };
+
+/** Whether `op` sets a lower bound, and whether that bound is inclusive;
+ *  undefined for any other spelling, one every object answers to included. */
+const lowerBound = (op: string): boolean | undefined => own(LOWER_OPS, op);
+/** The same for an upper bound. */
+const upperBound = (op: string): boolean | undefined => own(UPPER_OPS, op);
 
 /** One condition, read off a `visible_when`. */
 type Leaf = { key: string; op: string; value: unknown };
@@ -89,7 +95,7 @@ function conditionNumber(value: unknown): number | null {
 function conditionHolds(value: unknown, op: string, target: unknown): boolean {
   if (EQ_OPS.has(op) || NE_OPS.has(op)) return equalityHolds(value, op, target);
   if (op === "truthy" || op === "falsy") return truthHolds(value, op);
-  if (op in LOWER_OPS || op in UPPER_OPS) return boundHolds(value, op, target);
+  if (lowerBound(op) !== undefined || upperBound(op) !== undefined) return boundHolds(value, op, target);
   return true;
 }
 
@@ -108,8 +114,9 @@ function boundHolds(value: unknown, op: string, target: unknown): boolean {
   const left = conditionNumber(value);
   const right = conditionNumber(target);
   if (left === null || right === null) return true;
-  if (op in LOWER_OPS) return LOWER_OPS[op] ? left >= right : left > right;
-  return UPPER_OPS[op] ? left <= right : left < right;
+  const lower = lowerBound(op);
+  if (lower !== undefined) return lower ? left >= right : left > right;
+  return upperBound(op) ? left <= right : left < right;
 }
 
 /** Whether a lower bound and an upper bound leave no number that meets both.
@@ -119,7 +126,7 @@ function noRoomBetween(lower: Leaf, upper: Leaf): boolean {
   const low = conditionNumber(lower.value);
   const high = conditionNumber(upper.value);
   if (low === null || high === null) return false;
-  const closed = LOWER_OPS[lower.op] && UPPER_OPS[upper.op];
+  const closed = lowerBound(lower.op) && upperBound(upper.op);
   return high < low || (high === low && !closed);
 }
 
@@ -131,7 +138,7 @@ function rulesOut(a: Leaf, b: Leaf): boolean {
     return !conditionHolds(a.value, b.op, b.value);
   }
   if (a.op === "truthy") return b.op === "falsy";
-  if (a.op in LOWER_OPS && b.op in UPPER_OPS) return noRoomBetween(a, b);
+  if (lowerBound(a.op) !== undefined && upperBound(b.op) !== undefined) return noRoomBetween(a, b);
   return false;
 }
 

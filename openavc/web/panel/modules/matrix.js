@@ -365,11 +365,13 @@ function showsMute(element, config) {
 /**
  * A crosspoint cell's size. An authored cell_size pins the cell at exactly
  * that size; with nothing authored (a 0 is nothing: the project schema's
- * table says so) the cell fits itself to the box between the floor and the
+ * table says so, and a value that is no number is nothing, as the floors
+ * read it) the cell fits itself to the box between the floor and the
  * ceiling, so a matrix given half a page draws a grid worth touching.
  */
 export function cellSizes(style, remPx) {
-    const cell = styleSize('cell_size', style.cell_size);
+    const written = typeof style.cell_size === 'number' ? style.cell_size : null;
+    const cell = styleSize('cell_size', written);
     const authoredPx = cell === null ? null : cell * remPx;
     return {
         authoredPx,

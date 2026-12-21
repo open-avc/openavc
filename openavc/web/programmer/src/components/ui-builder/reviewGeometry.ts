@@ -14,6 +14,7 @@
 
 import type { Placement, UIElement } from "../../api/types";
 import { PIXEL_SLACK, REM_BASE_PX } from "../../api/uiMinimums.gen";
+import { isPlainObject } from "./authoredValues";
 import {
   controlMinimumBox,
   shortAxes,
@@ -493,8 +494,8 @@ export function styleFinding(
   el: UIElement,
   boxPx: { width: number; height: number },
 ): ReviewFinding | null {
-  const style = el.style as Record<string, unknown> | undefined;
-  if (!style || typeof style !== "object") return null;
+  const style: unknown = el.style;
+  if (!isPlainObject(style)) return null;
   const { width, height } = boxPx;
   const breaches = STYLE_BREACHES
     .map((check) => check(style, width, height))

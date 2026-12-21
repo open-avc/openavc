@@ -119,11 +119,25 @@ function matrixSubstitute(pattern: unknown, value: unknown): string | undefined 
  *  entry carries them. The pattern table in `_generate`, matrix_model.py. */
 const GENERATED_KEYS = ["label_key", "route_key", "audio_route_key", "lock_key"] as const;
 
+/** Text that is a whole number, as a count may be written: "8", " -2 ". */
+const WHOLE_TEXT = /^\s*[+-]?[0-9]+\s*$/;
+
+/** A count as written: a number's whole part (true is 1), or text only when it
+ *  is a whole number ("8", never "2.5" or "1e3"); 0 for anything else. A
+ *  generator's count and the floor's count of a repeated part both read one
+ *  this way. `whole_count` in matrix_model.py. */
+export function wholeCount(raw: unknown): number {
+  if (typeof raw === "number" || typeof raw === "boolean") {
+    const value = Number(raw);
+    return Number.isFinite(value) ? Math.trunc(value) : 0;
+  }
+  return typeof raw === "string" && WHOLE_TEXT.test(raw) ? Number.parseInt(raw, 10) : 0;
+}
+
 /** The values a generator stands for: its `values` list, else 1 to `count`. */
 function generatorValues(from: Record<string, unknown>): unknown[] {
   if (Array.isArray(from.values)) return from.values;
-  const count = Number(from.count ?? 0);
-  const whole = Number.isFinite(count) ? Math.trunc(count) : 0;
+  const whole = wholeCount(from.count);
   return whole > 0 ? Array.from({ length: whole }, (_, i) => i + 1) : [];
 }
 

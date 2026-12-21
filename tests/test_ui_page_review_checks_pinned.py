@@ -49,6 +49,7 @@ from openavc.ui.page_review import (
     precision_review,
     property_findings,
     range_review,
+    review_master_element,
     Seat,
     starvation_finding,
     style_finding,
@@ -97,6 +98,11 @@ def test_property_findings(case) -> None:
 @pytest.mark.parametrize("case", _cases("master_box"))
 def test_master_box(case) -> None:
     assert master_box(case["master"], case["orientation"]) == case["expected"]
+
+
+@pytest.mark.parametrize("case", _cases("review_master_element"))
+def test_review_master_element(case) -> None:
+    assert _said(review_master_element(case["master"])) == case["expected"]
 
 
 @pytest.mark.parametrize("case", _cases("buried_master_findings"))
@@ -399,14 +405,3 @@ def test_a_digit_count_written_as_a_float_is_not_counted_here() -> None:
     pad = {"id": "pin", "type": "keypad", "auto_send": True, "auto_send_delay_ms": 200,
            "digits": 4.0}
     assert keypad_findings(pad) == []
-
-
-def test_an_operator_named_constructor_is_one_this_side_does_not_know() -> None:
-    """Read as undecidable here, as the panel reads it; the Builder reads it as a bound."""
-    def shown(when):
-        return {"id": "x", "type": "group", "bindings": {"show": {"visible_when": when}}}
-
-    assert mutually_exclusive(
-        shown({"key": "var.k", "operator": "constructor", "value": 5}),
-        shown({"key": "var.k", "operator": "lt", "value": 3}),
-    ) is False

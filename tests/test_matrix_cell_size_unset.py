@@ -73,7 +73,8 @@ def test_the_ai_floor_reads_a_zero_cell_as_unset(zero) -> None:
 
 # Every value a draft can hand the panel, and what the panel drew for each
 # before it asked the table (``style.cell_size ? style.cell_size * remPx :
-# null``): asking it moved nothing on a panel.
+# null``): asking it moved nothing on a panel. A value that is no number (text,
+# true) is unset since, as both floors read it, where it used to be multiplied.
 _PANEL_SCRIPT = r"""
 const { cellSizes } = await import(process.argv[1]);
 const values = {
@@ -90,7 +91,12 @@ console.log(JSON.stringify(Object.entries(values).map(([name, v]) => {
 """
 
 
-def test_the_panel_draws_every_cell_size_as_it_did() -> None:
+#: The values the panel draws differently since a cell size that is no number
+#: is unset: each now fits itself to the box.
+_NO_NUMBER = {"text_two", "text_zero", "words", "true"}
+
+
+def test_the_panel_draws_every_cell_size_as_it_did_but_one_that_is_no_number() -> None:
     if shutil.which("node") is None:
         gates.skip_or_fail(gates.NODE, "node not installed")
     proc = subprocess.run(
@@ -100,6 +106,7 @@ def test_the_panel_draws_every_cell_size_as_it_did() -> None:
     assert proc.returncode == 0, proc.stderr
     drawn = json.loads(proc.stdout)
     assert len(drawn) == 15
-    assert [d for d in drawn if d["before"] != d["now"]] == []
+    assert {d["name"] for d in drawn if d["before"] != d["now"]} == _NO_NUMBER
     now = {d["name"]: d["now"] for d in drawn}
     assert (now["zero"], now["minus_zero"], now["two"]) == (None, None, 28)
+    assert [now[name] for name in sorted(_NO_NUMBER)] == [None] * len(_NO_NUMBER)

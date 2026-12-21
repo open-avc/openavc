@@ -20,11 +20,7 @@ export function own<T>(table: Record<string, T>, key: string): T | undefined {
 /**
  * An object written as `{...}`, not a list and not null: what the AI side's
  * review means by a `Mapping`. Ask this where page_review.py asks
- * `isinstance(..., Mapping)`, so the two read the same shapes as a dict. Five
- * older tests still admit a list where the AI side does not (styleFinding's
- * style, masterBox's and reviewMasterElement's placements,
- * statesHaveWords' states, matrixFindings' configured test); moving them here
- * changes what a list does, so each waits for its own change.
+ * `isinstance(..., Mapping)`, so the two read the same shapes as a dict.
  */
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);

@@ -433,7 +433,7 @@ export function reviewMasterElement(
 ): ReviewFinding[] {
   const findings = elementFindings(master);
   const placements = master.placements;
-  if (!placements || typeof placements !== "object") return findings;
+  if (!isPlainObject(placements)) return findings;
   const said = new Set<string>();
   for (const [orientation, box] of Object.entries(placements)) {
     const seat = masterSeat(orientation, box);

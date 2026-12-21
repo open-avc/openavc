@@ -28,7 +28,7 @@ import {
   type ControlScalingInternal,
 } from "../../api/uiMinimums.gen";
 import { own } from "./authoredValues";
-import { matrixAxisCount } from "./matrixModel";
+import { matrixAxisCount, wholeCount } from "./matrixModel";
 import { fixed } from "./sentenceNumbers";
 
 /** The theme slice a control minimum can move with (only a slider's thumb). */
@@ -150,8 +150,8 @@ function saysCountByListing(raw: unknown): boolean {
 function itemCount(config: Record<string, unknown>, key: string, fallback: number): number {
   const raw = config[key];
   if (saysCountByListing(raw)) return matrixAxisCount(config, key);
-  const value = Number(raw);
-  return Number.isFinite(value) && value > 0 ? Math.trunc(value) : fallback;
+  const value = wholeCount(raw);
+  return value > 0 ? value : fallback;
 }
 
 /** How many of this repeated part the element draws along its axis. Mirrors

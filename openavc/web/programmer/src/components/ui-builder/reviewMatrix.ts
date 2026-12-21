@@ -9,6 +9,7 @@
 
 import type { UIElement } from "../../api/types";
 import { MATRIX_CONFIG_KEYS, MATRIX_PANEL_WRITABLE_PREFIXES } from "../../api/uiBindingReach.gen";
+import { isPlainObject } from "./authoredValues";
 import {
   isNamed,
   matrixRouteMatches,
@@ -205,7 +206,7 @@ const MATRIX_CHECKS: readonly MatrixCheck[] = [
  */
 export function matrixFindings(el: UIElement): ReviewFinding[] {
   if (el.type !== "matrix") return [];
-  const config = el.matrix_config as Record<string, unknown> | undefined;
+  const config: unknown = el.matrix_config;
   if (!hasMatrixConfig(config)) {
     return [{
       elementId: el.id,
@@ -222,12 +223,10 @@ export function matrixFindings(el: UIElement): ReviewFinding[] {
 }
 
 /**
- * Whether a matrix carries a config to check: any object with a key of its own.
- *
- * A list with entries counts, its positions read as keys, where `matrix_findings`
- * in page_review.py takes only a mapping; that is left as it is, since narrowing it
- * here would change what such a matrix is told.
+ * Whether a matrix carries a config to check: an object written as `{...}`
+ * with a key of its own, as `matrix_findings` in page_review.py asks. A list is
+ * no config.
  */
 function hasMatrixConfig(config: unknown): config is Record<string, unknown> {
-  return !!config && typeof config === "object" && Object.keys(config).length > 0;
+  return isPlainObject(config) && Object.keys(config).length > 0;
 }

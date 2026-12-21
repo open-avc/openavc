@@ -117,7 +117,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from openavc.core.project_loader import style_is_blank
-from openavc.ui.matrix_model import axis_count
+from openavc.ui.matrix_model import axis_count, whole_count
 
 # The panel's rem base: `style` measurements are px / 14 (project format 0.8.0).
 REM_BASE_PX = 14.0
@@ -628,7 +628,8 @@ def _config(element: Mapping[str, Any], name: str) -> Mapping[str, Any]:
 def _style_px(element: Mapping[str, Any], key: str) -> float | None:
     """An authored measurement out of ``element.style``, in px, or None where
     the control draws its own: none written, a blank one (``style_is_blank``,
-    the project schema's rule: a crosspoint cell of 0), or no number at all.
+    the project schema's rule: a crosspoint cell of 0), or no number at all
+    (a boolean included).
 
     Style measurements are rem (project format 0.8.0), so this is the one place
     that multiplies back up.
@@ -636,7 +637,7 @@ def _style_px(element: Mapping[str, Any], key: str) -> float | None:
     if not key:
         return None
     value = _config(element, "style").get(key)
-    if style_is_blank(key, value) or not isinstance(value, int | float):
+    if style_is_blank(key, value) or isinstance(value, bool) or not isinstance(value, int | float):
         return None
     return float(value) * REM_BASE_PX
 
@@ -658,7 +659,8 @@ def part_is_present(when: str, element: Mapping[str, Any]) -> bool:
     if when == "label":
         return _has_caption(element)
     if when == "presets":
-        return bool(config.get("presets"))
+        presets = config.get("presets")
+        return isinstance(presets, list) and len(presets) > 0
     if when == "lock_column":
         return config.get("show_lock") is True
     if when == "mute_column":
@@ -693,10 +695,7 @@ def _count(
     if isinstance(value, Mapping | list):
         count = axis_count(config, repeated.count_key)
     else:
-        try:
-            count = int(value)  # type: ignore[arg-type]
-        except (TypeError, ValueError):
-            count = repeated.default_count
+        count = whole_count(value)
         if count <= 0:
             count = repeated.default_count
     if repeated.layout == "linear":
