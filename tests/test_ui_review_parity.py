@@ -1189,6 +1189,27 @@ CASES["nesting"] = _project([
     ),
 ])
 
+# A container with no height, and one with no size at all, holding controls
+# with a floor: a share of a 0px box has no answer, and the container's own
+# finding names the fix, so the control's remedy leaves that axis out.
+CASES["container_without_size"] = _project([
+    _page(
+        "main",
+        [
+            {"id": "flat", "type": "group"},
+            {"id": "flat_led", "type": "status_led", "parent": "flat", "label": "Flat"},
+            {"id": "dot", "type": "group"},
+            {"id": "dot_led", "type": "status_led", "parent": "dot", "label": "Dot"},
+        ],
+        [_landscape({
+            "flat": _pct_box(10, 10, 30, 0),
+            "flat_led": _pct_box(0, 0, 1, 1),
+            "dot": _pct_box(50, 50, 0, 0),
+            "dot_led": _pct_box(0, 0, 50, 50),
+        })],
+    ),
+])
+
 # A master borrows no page's layout: its box is a percentage of the viewport,
 # keyed by orientation, so it has no siblings and no container.
 CASES["masters"] = _project(
@@ -2438,6 +2459,30 @@ def test_a_master_written_zero_wide_or_tall_is_measured_at_zero(verdicts) -> Non
          "what it draws: 0px tall, needs 20px (led-dot is 20px). Give it h at least "
          "2.5% of the page in the landscape arrangement."),
     ]
+
+
+def test_a_control_in_a_container_with_no_size_leaves_that_axis_to_the_container(verdicts) -> None:
+    """A share of a 0px box has no answer: the review once divided by it, and the
+    AI's write failed on the error; the Builder said no placement fits on a page
+    it then said was tall enough. The container's own finding names the fix."""
+    python_side, builder_side = verdicts["container_without_size"]
+    assert builder_side == python_side  # said again here so a drift names this case
+
+    said = {f["element_id"]: f["message"] for f in python_side if f["kind"] == "too_small_for_contents"}
+    assert said == {
+        "flat_led": (
+            "flat_led (status_led) is 4x0px at the 1280x800 reference, too small for what it "
+            "draws: 4px wide, needs 29px (led-dot is 20px); 0px tall, needs 20px (led-dot is "
+            "20px). Give it w at least 7.55% of its container 'flat'."
+        ),
+        "dot_led": (
+            "dot_led (status_led) is 0x0px at the 1280x800 reference, too small for what it "
+            "draws: 0px wide, needs 29px (led-dot is 20px); 0px tall, needs 20px (led-dot is "
+            "20px)."
+        ),
+    }
+    drawn_nothing = {f["element_id"] for f in python_side if f["kind"] == "too_small_to_draw"}
+    assert {"flat", "dot"} <= drawn_nothing
 
 
 def test_a_negative_width_or_height_is_reported_not_measured_away(verdicts) -> None:

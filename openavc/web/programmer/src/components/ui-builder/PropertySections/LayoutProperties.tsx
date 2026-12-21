@@ -40,6 +40,20 @@ interface LayoutPropertiesProps {
   };
 }
 
+/** The axes a starved control's container has no size on, as the sentence says
+ *  them; null when it has room on every axis the control is short on. */
+function unsizedContainer(
+  starved: { narrow: boolean; short: boolean },
+  parentPx: { width: number; height: number },
+): { extent: string; needs: string } | null {
+  const wide = starved.narrow && parentPx.width <= 0;
+  const tall = starved.short && parentPx.height <= 0;
+  if (wide && tall) return { extent: "wide and tall", needs: "a size" };
+  if (wide) return { extent: "wide", needs: "a width" };
+  if (tall) return { extent: "tall", needs: "a height" };
+  return null;
+}
+
 export function LayoutProperties({
   element,
   owner,
@@ -100,6 +114,15 @@ export function LayoutProperties({
           minHeightPx: Math.round(minimum.heightPx),
         }
       : null;
+  // A share of a container with no size on an axis has no answer: the
+  // container is what has to be sized, and the sentence says so instead.
+  const shares = starved
+    ? [
+        starved.narrow && parentPx.width > 0 ? `width ${starved.needW}%` : null,
+        starved.short && parentPx.height > 0 ? `height ${starved.needH}%` : null,
+      ].filter((share): share is string => share !== null)
+    : [];
+  const unsized = starved ? unsizedContainer(starved, parentPx) : null;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
@@ -204,13 +227,11 @@ export function LayoutProperties({
               : "too short"}{" "}
           for what it draws: {starved.parts} {starved.parts.includes(",") ? "keep" : "keeps"} its
           size however small the box gets. It needs at least {starved.minWidthPx}&times;
-          {starved.minHeightPx}px, which here is{" "}
-          {starved.narrow && <>width {starved.needW}%</>}
-          {starved.narrow && starved.short && " and "}
-          {starved.short && <>height {starved.needH}%</>}
-          {" of "}
-          {element.parent ? "the container" : "the page"}. Below that it still draws, with
-          its contents cut off.
+          {starved.minHeightPx}px
+          {shares.length > 0 &&
+            `, which here is ${shares.join(" and ")} of ${element.parent ? "the container" : "the page"}`}
+          . Below that it still draws, with its contents cut off.
+          {unsized && ` The container is 0px ${unsized.extent}, so nothing in it shows until it has ${unsized.needs}.`}
         </div>
       )}
 

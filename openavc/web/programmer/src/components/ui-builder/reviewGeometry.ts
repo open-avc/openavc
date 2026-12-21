@@ -16,7 +16,6 @@ import type { Placement, UIElement } from "../../api/types";
 import { PIXEL_SLACK, REM_BASE_PX } from "../../api/uiMinimums.gen";
 import {
   controlMinimumBox,
-  controlMinimumPercent,
   shortAxes,
   starvedReasons,
   type ControlMinimumBox,
@@ -45,13 +44,18 @@ type BlockedAxis = ShortAxis;
  * 100% of the parent is already under the floor, so every remedy phrased against
  * the parent comes out above 100 -- unreachable, and read as nonsense by anyone
  * who tries it. The container is the fault.
+ *
+ * An axis the parent has no size on is left out: no container in the chain can
+ * be grown by a share of it, and the parent's own finding says it draws nothing.
  */
 function blockedAxes(
   box: ControlMinimumBox,
   boxPx: { width: number; height: number },
   parentPx: { width: number; height: number },
 ): BlockedAxis[] {
-  return shortAxes(box, boxPx).filter(({ axis, wants }) => wants > parentPx[axis] + PIXEL_SLACK);
+  return shortAxes(box, boxPx).filter(
+    ({ axis, wants }) => 0 < parentPx[axis] && parentPx[axis] < wants - PIXEL_SLACK,
+  );
 }
 
 function grown(container: Container, axis: "width" | "height"): number {
@@ -161,20 +165,20 @@ function containerClause(
 
 /**
  * The share of its parent each short axis needs, for the axes a share can still
- * reach. `need` is the floor as shares of the parent. A blocked axis is left
- * out: its share would be over 100%, and the container clause names the box that
- * has to grow instead.
+ * reach. A blocked axis is left out: its share would be over 100%, and the
+ * container clause names the box that has to grow instead. So is an axis the
+ * parent has no size on: a share of nothing has no answer, and the parent's own
+ * finding names the fix.
  */
 function sharesWithinReach(
   short: ShortAxis[],
   blocked: BlockedAxis[],
-  need: { w: number; h: number } | null,
+  parentPx: { width: number; height: number },
 ): Partial<Record<"width" | "height", number>> {
-  if (!need) return {};
   const stuck = new Set(blocked.map((b) => b.axis));
   const shares: Partial<Record<"width" | "height", number>> = {};
-  for (const { axis } of short) {
-    if (!stuck.has(axis)) shares[axis] = axis === "width" ? need.w : need.h;
+  for (const { axis, wants } of short) {
+    if (!stuck.has(axis) && parentPx[axis] > 0) shares[axis] = (wants / parentPx[axis]) * 100;
   }
   return shares;
 }
@@ -205,9 +209,8 @@ export function starvationFinding(
   if (!reasons.length) return null;
 
   const blocked = blockedAxes(box, boxPx, parentPx);
-  const need = controlMinimumPercent(el, parentPx, theme, orientation);
   const pageRoot = pageContainer(orientation);
-  let fix = giveIt(sharesWithinReach(shortAxes(box, boxPx), blocked, need), parentName);
+  let fix = giveIt(sharesWithinReach(shortAxes(box, boxPx), blocked, parentPx), parentName);
   if (blocked.length) fix += containerClause(ancestors, blocked, seat.page ?? pageRoot);
   return {
     elementId: el.id,

@@ -88,7 +88,6 @@ from openavc.ui.control_minimums import (
     REFERENCE_WIDTH_PX,
     REM_BASE_PX,
     minimum_box,
-    minimum_percent,
     reference_box,
 )
 from openavc.ui.matrix_model import (
@@ -600,12 +599,16 @@ def _blocked_axes(
     to write: 100% of the parent is already under the floor, so every remedy
     phrased against the parent is a number above 100 -- unreachable, and read as
     nonsense by anyone who tries it. The container is the fault.
+
+    An axis the parent has no size on is left out: no container in the chain
+    can be grown by a share of it, and the parent's own finding says it draws
+    nothing.
     """
     parent = dict(zip(("width", "height"), parent_px))
     return [
         (axis, needs, has)
         for axis, needs, has in box.short_axes(*box_px)
-        if needs > parent[axis] + PIXEL_SLACK
+        if 0 < parent[axis] < needs - PIXEL_SLACK
     ]
 
 
@@ -706,19 +709,22 @@ def _container_clause(
 def _shares_within_reach(
     short: list[tuple[str, float, float]],
     blocked: list[tuple[str, float, float]],
-    percent: tuple[float, float] | None,
+    parent_px: tuple[float, float],
 ) -> dict[str, float]:
     """The share of its parent each short axis needs, for the axes a share can still reach.
 
-    ``percent`` is the floor as shares of the parent, width then height. A
-    blocked axis is left out: its share would be over 100%, and the container
-    clause names the box that has to grow instead.
+    A blocked axis is left out: its share would be over 100%, and the container
+    clause names the box that has to grow instead. So is an axis the parent has
+    no size on: a share of nothing has no answer, and the parent's own finding
+    names the fix.
     """
-    if not percent:
-        return {}
     stuck = {axis for axis, _, _ in blocked}
-    need = dict(zip(("width", "height"), percent))
-    return {axis: need[axis] for axis, _, _ in short if axis not in stuck}
+    parent = dict(zip(("width", "height"), parent_px))
+    return {
+        axis: needs / parent[axis] * 100.0
+        for axis, needs, _ in short
+        if axis not in stuck and parent[axis] > 0
+    }
 
 
 def starvation_finding(
@@ -750,10 +756,9 @@ def starvation_finding(
     el_id = str(element.get("id", "?"))
     el_type = str(element.get("type", "?"))
     blocked = _blocked_axes(box, seat.box_px, seat.parent_px)
-    percent = minimum_percent(element, *seat.parent_px, theme, seat.orientation)
     page = page_container(seat.orientation)
     short = box.short_axes(width_px, height_px)
-    fix = _give_it(_shares_within_reach(short, blocked, percent), seat.parent_name)
+    fix = _give_it(_shares_within_reach(short, blocked, seat.parent_px), seat.parent_name)
     fix += _container_clause(seat.ancestors, blocked, seat.page or page) if blocked else ""
     return Finding(
         el_id,
