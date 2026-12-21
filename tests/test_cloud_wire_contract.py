@@ -112,7 +112,7 @@ def test_the_hello_announces_every_capability_in_the_vocabulary():
         "trusted_certs", "tunnel_video", "saved_logins", "saved_command_params",
         "panel_software_update", "person_here", "alert_comparison", "alert_redelivery",
         "alert_forget", "sealed_backup_logins", "deploy_logins", "signed_request_path",
-        "whole_project_backups",
+        "whole_project_backups", "template_files",
     ]
     for capability in CAPABILITY_GATED.values():
         assert capability in DEFAULT_CAPABILITIES

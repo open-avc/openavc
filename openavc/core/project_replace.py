@@ -91,7 +91,9 @@ class PreparedProject:
     running)`` runs under the lock before the backup: what the door decides
     by the project it replaces (``running``), such as whether the files
     beside it stay (``kept_files``: True when they did, None for a door
-    whose project always brings its own)."""
+    whose project always brings its own). Once the replace has backed up
+    the project it replaces, ``taken`` is that backup's path (None when there
+    was no project to back up), for a door that names it in its answer."""
 
     project: ProjectConfig
     notes: MigrationNotes
@@ -103,6 +105,7 @@ class PreparedProject:
     spare: Path | None = None
     settle: Callable[[PreparedProject, ProjectConfig | None], None] | None = None
     kept_files: bool | None = None
+    taken: Path | None = None
 
     def staged_beside(self, project_file: Path) -> project_swap.Staged:
         """This project staged beside ``project_file`` for a swap, its
@@ -207,6 +210,33 @@ def from_whole_copy(
             shutil.copyfile(values, dest / project_unit.STATE_FILE)
 
     return PreparedProject(project, notes, "Before restoring a cloud backup", fill=fill)
+
+
+def from_template_deploy(
+    bundle: Path, project: ProjectConfig, notes: MigrationNotes, project_file: Path,
+) -> PreparedProject:
+    """A template deployed from the cloud with its files, prepared to replace
+    the running project at ``project_file``: ``bundle`` holds the files the
+    deploy brings, laid out as an Export lays them out, ``project`` the
+    pushed project as the push read it. As a whole backup's restore
+    (``from_whole_copy``), the bundle's scripts and file trees come in and the
+    running project's saved values are kept; as a push of the project alone
+    (``Engine.replace_project``), the project keeps the running project's
+    stamp, since a deploy changes what a room runs and not which room it is,
+    and the backup the replace takes is the push's ("Before cloud config
+    push"), which a rollback puts back. The running project's own files the
+    deploy does not replace are ``keeping``'s; its drivers and plugins the
+    door's (``project_library.bring_bundle``)."""
+    prepared = from_whole_copy(bundle, project, notes, project_file)
+    return replace(prepared, backup_reason=PUSH_BACKUP, settle=_keep_running_stamp)
+
+
+#: The name of the backup a project pushed from the cloud takes of the one it replaces.
+PUSH_BACKUP = "Before cloud config push"
+
+
+def _keep_running_stamp(prepared: PreparedProject, running: ProjectConfig | None) -> None:
+    project_identity.keep_running(running, prepared.project)
 
 
 def keeping(prepared: PreparedProject, folder: Path, paths: tuple[str, ...]) -> PreparedProject:
@@ -383,6 +413,7 @@ class ProjectReplaceMixin:
         taken = await backup_manager.capture(
             self.project_path, prepared.backup_reason, kind=backup_manager.KIND_REPLACE, spare=prepared.spare,
         )
+        prepared.taken = taken
         try:
             return await self._replace_from_capture(prepared, taken)
         except ProjectNotAppliedError:

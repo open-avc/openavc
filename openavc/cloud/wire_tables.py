@@ -188,7 +188,9 @@ _COMMAND_RESULT_FIELDS = (
           "isc_key_needed, saved_values_needed) and whether a restored backup's sealed logins "
           "wait for their passphrase (sealed_logins_waiting). From 0.43.0, a restored whole "
           "backup's (config_push's copy) carries no previous_project_json and lists what its "
-          "drivers and plugins came to (installed_drivers, installed_plugins, warnings). An update's, "
+          "drivers and plugins came to (installed_drivers, installed_plugins, warnings), and so "
+          "does a template deploy that brought files (config_push's template_files), which also "
+          "names the backup it took of the project it replaced (previous_backup). An update's, "
           "OpenAVC's or the panel software's, is null from 0.42.0: its sentence says "
           "what it did."),
     _RESULT_FIELDS[3],
@@ -659,7 +661,8 @@ MESSAGES: tuple[Message, ...] = (
               default="full_replace"),
         Field("project_json", "object", {"openavc_version": "0.17.0"},
               "The project. A push without one, or with an empty one, is refused, unless it "
-              "names a whole backup to restore (copy).",
+              "names a whole backup to restore (copy) or a backup of this system's to put back "
+              "(restore_backup).",
               default=None),
         Field("copy", "object", {"id": "0d6f3c1e-8b2a-4c5d-9e7f-1a2b3c4d5e6f"},
               "A whole backup to restore, in place of project_json: the system reads the copy's "
@@ -673,6 +676,28 @@ MESSAGES: tuple[Message, ...] = (
                   Field("id", "string", "0d6f3c1e-8b2a-4c5d-9e7f-1a2b3c4d5e6f",
                         "The copy, as the cloud names it.", announced_by="whole_project_backups"),
               )),
+        Field("template_files", "object", {"id": "6a1e2f3c-4b5d-4e6f-8a9b-0c1d2e3f4a5b"},
+              "A template deploy that brings the template's files beside project_json: the "
+              "system reads the deploy's list of files from the cloud's template door, fetches "
+              "each file it does not already hold, and applies the project with them as a "
+              "restore does: each file written in place of its own at that path, every other "
+              "file of its own kept, and the drivers and plugins the list holds that this "
+              "system does not have brought in as an import brings them; backing up the "
+              "project it replaces first and keeping its saved values and its own identity. "
+              "The answer carries no previous_project_json: it names that backup "
+              "(previous_backup), which restore_backup puts back.",
+              required=False, default=None, since="0.43.0", announced_by="template_files",
+              fields=(
+                  Field("id", "string", "6a1e2f3c-4b5d-4e6f-8a9b-0c1d2e3f4a5b",
+                        "The deploy to this system, as the cloud names it.", announced_by="template_files"),
+              )),
+        Field("restore_backup", "string", "backups/backup_20261221_120000_before_cloud_config_push.zip",
+              "A backup of this system's to put back, in place of project_json: the one a "
+              "template deploy that brought files named (previous_backup), restored with its "
+              "files as the system's Backups page restores one, after backing up the project "
+              "it replaces. A name that is not one of this system's backups is refused and "
+              "changes nothing.",
+              required=False, default=None, since="0.43.0", announced_by="template_files"),
         Field("expected_revision", "string", "3f9a2c1b-12",
               "The revision of the project this push was built on (project_data's "
               "revision). A push whose system has saved its project since is refused and "
@@ -998,6 +1023,10 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
               "files the cloud lacks, says when its Include project files in cloud backups "
               "setting changes (backup_files_changed), and restores a whole backup "
               "(config_push's copy).", since="0.43.0"),
+        Entry("template_files",
+              "This release deploys a template with its files (config_push's template_files), "
+              "fetching them from the cloud's template door, and puts back the backup it took "
+              "before one (config_push's restore_backup).", since="0.43.0"),
     ),
     # A mode that updates itself is flagged with the artifact kind it takes.
     "deployment_modes": (

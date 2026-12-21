@@ -49,7 +49,6 @@ happens, and a start clears one a stop left
 
 from __future__ import annotations
 
-import hashlib
 import secrets
 import shutil
 import zipfile
@@ -57,33 +56,25 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import httpx
-
+from openavc.cloud import cloud_files
 from openavc.cloud.answer import Answer, applied_push_answer
 from openavc.cloud.backup_logins_answer import push_logins, take_deploy_logins
+from openavc.cloud.cloud_files import Entry, FetchFailed, may_hold
 from openavc.cloud.pushed_project import PushRefused, not_applied_answer, read_push
-from openavc.cloud.whole_copy import DOOR, Links, Signer, WholeCopies
+from openavc.cloud.whole_copy import DOOR, Links, WholeCopies
 from openavc.core import project_unit, whole_project
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
 
-#: The folders a whole copy carries its files in, beside its project file.
-FOLDERS = (
-    project_unit.SCRIPTS_DIR, *project_unit.FILE_TREES, whole_project.DRIVERS_DIR, whole_project.PLUGINS_DIR,
-)
+#: How the fetches are logged.
+DOING = "Cloud restore"
 
 #: What a plugin's warning says to do to try it once more.
 AGAIN = "restore the backup again"
 
 #: Room kept free on the disk beyond what the restore writes.
 MARGIN = 64 * 1024 * 1024
-
-#: Bytes read and written at a time.
-BLOCK = 1024 * 1024
-
-#: Tries for a request the cloud did not answer, before any of a file arrives.
-ATTEMPTS = 3
 
 #: Why a restore was not applied (``api/error_messages.not_applied``'s why).
 NO_PAIRING = "this system holds no pairing, so it could not fetch the backup."
@@ -95,6 +86,14 @@ REFUSED = "the cloud would not send this system the backup's files. The Programm
 UNREADABLE = "the cloud's list of the backup's files could not be read."
 NO_PROJECT = "the backup holds no project file."
 CHANGED = "a file the cloud sent was not the file the backup names. Restore again."
+
+#: A fetch that failed (``cloud_files.FetchFailed``), in a restore's words.
+_FETCH_WORDS = {
+    cloud_files.UNREACHABLE: UNREACHABLE,
+    cloud_files.REFUSED: REFUSED,
+    cloud_files.CHANGED: CHANGED,
+    cloud_files.UNREADABLE: UNREADABLE,
+}
 
 
 class RestoreFailed(Exception):
@@ -112,28 +111,6 @@ def _no_room(needed: int, free: int) -> str:
     return (
         f"this system's disk does not have room for the backup: it needs {describe_size(needed)} "
         f"free and has {describe_size(free)}. Free up disk space, then restore again."
-    )
-
-
-@dataclass(frozen=True)
-class Entry:
-    """One file of the copy as the cloud's list names it."""
-
-    path: str
-    size: int
-    sha256: str
-
-
-def may_hold(path: str) -> bool:
-    """Whether a whole copy may hold a file at ``path``: its project file, or
-    a file in one of the folders an Export carries, written plainly (no
-    empty, ``.`` or ``..`` part, no backslash or drive)."""
-    if path == whole_project.PROJECT_FILE:
-        return True
-    parts = path.split("/")
-    return (
-        len(parts) >= 2 and parts[0] in FOLDERS and "\\" not in path and ":" not in path
-        and all(part not in ("", ".", "..") for part in parts)
     )
 
 
@@ -172,8 +149,8 @@ def _listed(answer: Any) -> list[Entry]:
     """Every file the door's answer lists; ``RestoreFailed`` for an answer
     that is not a list of files."""
     try:
-        return [Entry(str(f["path"]), int(f["size"]), str(f["sha256"])) for f in answer["files"]]
-    except (KeyError, TypeError, ValueError) as e:
+        return cloud_files.entries_in(answer)
+    except FetchFailed as e:
         raise RestoreFailed(UNREADABLE) from e
 
 
@@ -253,34 +230,35 @@ class WholeRestores:
         signer = self._links.signer()
         if signer is None:
             raise RestoreFailed(NO_PAIRING)
-        async with self._links.client(signer) as client:
-            answer = await self._get_json(client, signer, f"{DOOR}/{copy_id}")
-            entries = read_entries(answer)
-            kept = await asyncio.to_thread(_kept_here, self._engine.project_path.parent, read_left_out(answer, entries))
-            held = await self._copies.held(await self._engine.read_saved_project(with_scripts=True))
-            folder = project_library.incoming_folder()
-            running = sum(item.size for item in held.values())
-            await asyncio.to_thread(_check_room, folder, entries, running, sum(kept.values()))
-            path = folder / f"restore-{secrets.token_hex(8)}.zip"
-            try:
-                await _Bundle(path, client, signer, copy_id).write(entries, held)
-                return Staged(path, await asyncio.to_thread(_project_json, path), tuple(kept))
-            except BaseException:
-                path.unlink(missing_ok=True)
-                raise
-
-    async def _get_json(self, client: httpx.AsyncClient, signer: Signer, path: str) -> Any:
-        response = await _send(client, signer, path)
         try:
-            return response.json()
-        except ValueError as e:
-            raise RestoreFailed(UNREADABLE) from e
+            async with self._links.client(signer) as client:
+                answer = await cloud_files.json_at(client, signer, f"{DOOR}/{copy_id}", doing=DOING)
+                entries = read_entries(answer)
+                kept = await asyncio.to_thread(
+                    _kept_here, self._engine.project_path.parent, read_left_out(answer, entries))
+                held = await self._copies.held(await self._engine.read_saved_project(with_scripts=True))
+                folder = project_library.incoming_folder()
+                running = sum(item.size for item in held.values())
+                await asyncio.to_thread(_check_room, folder, entries, running, sum(kept.values()))
+                path = folder / f"restore-{secrets.token_hex(8)}.zip"
+                try:
+                    await cloud_files.Bundle(path, client, signer, f"{DOOR}/{copy_id}/files",
+                                             doing=DOING).write(entries, held)
+                    return Staged(path, await asyncio.to_thread(_project_json, path), tuple(kept))
+                except BaseException:
+                    path.unlink(missing_ok=True)
+                    raise
+        except FetchFailed as failed:
+            raise RestoreFailed(_FETCH_WORDS[failed.kind]) from failed
 
 
-def restored_answer(request_id: str, failed: Any, logins: dict[str, Any], installs: Any) -> Answer:
+def restored_answer(
+    request_id: str, failed: Any, logins: dict[str, Any], installs: Any, *, source: str = "the backup",
+) -> Answer:
     """An applied restore's answer: an applied push's, with no copy of the
     project it replaced, and what the bundle's drivers and plugins came to,
-    in the sentence and listed in the result (``installed_drivers``,
+    in the sentence (installed from ``source``: a template deploy's says
+    "the template") and listed in the result (``installed_drivers``,
     ``installed_plugins``, ``warnings``), masked as the cloud may carry
     them."""
     from dataclasses import replace
@@ -294,17 +272,17 @@ def restored_answer(request_id: str, failed: Any, logins: dict[str, Any], instal
         ("warnings", installs.warnings),
     ) if value})
     answer = applied_push_answer(request_id, None, failed, {**logins, **said})
-    installed = _installed_words(len(installs.installed_drivers), len(installs.installed_plugins))
+    installed = _installed_words(len(installs.installed_drivers), len(installs.installed_plugins), source)
     return replace(answer, sentence=f"{answer.sentence} {installed}") if installed else answer
 
 
-def _installed_words(drivers: int, plugins: int) -> str:
+def _installed_words(drivers: int, plugins: int, source: str) -> str:
     """"Installed from the backup: 2 drivers and 1 plugin.", or nothing."""
     def count(n: int, word: str) -> str:
         return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
     parts = [count(n, word) for n, word in ((drivers, "driver"), (plugins, "plugin")) if n]
-    return f"Installed from the backup: {' and '.join(parts)}." if parts else ""
+    return f"Installed from {source}: {' and '.join(parts)}." if parts else ""
 
 
 def _kept_here(project_folder: Path, left_out: list[str]) -> dict[str, int]:
@@ -343,80 +321,3 @@ def _project_json(path: Path) -> dict[str, Any]:
     if not isinstance(data, dict) or not data:
         raise RestoreFailed(NO_PROJECT)
     return data
-
-
-async def _send(client: httpx.AsyncClient, signer: Signer, path: str, *, stream: bool = False) -> httpx.Response:
-    """A signed GET of ``path`` below the cloud's address, tried again when
-    the cloud does not answer; the response, open when ``stream``.
-    ``RestoreFailed`` for one that never comes or is not 200."""
-    import asyncio
-
-    from openavc.api.ai_proxy import SystemSignature
-
-    request = client.build_request("GET", signer.url(path))
-    for attempt in range(1, ATTEMPTS + 1):
-        try:
-            response = await client.send(request, auth=SystemSignature(signer.system_id, signer.key), stream=stream)
-            break
-        except httpx.TransportError as e:
-            if attempt == ATTEMPTS:
-                log.warning(f"Cloud restore: no answer from the cloud for {path}: {e!r}")
-                raise RestoreFailed(UNREACHABLE) from e
-            await asyncio.sleep(attempt)
-    if response.status_code != 200:
-        await response.aclose()
-        log.warning(f"Cloud restore: the cloud answered {response.status_code} for {path}")
-        raise RestoreFailed(REFUSED)
-    return response
-
-
-class _Bundle:
-    """The bundle a whole copy is written into, a file at a time."""
-
-    def __init__(self, path: Path, client: httpx.AsyncClient, signer: Signer, copy_id: str) -> None:
-        self._path = path
-        self._client = client
-        self._signer = signer
-        self._copy_id = copy_id
-
-    async def write(self, entries: list[Entry], held: dict[str, Any]) -> None:
-        """Each of ``entries`` into the bundle: from ``held`` (this system's
-        files by SHA-256) when it is there, fetched otherwise."""
-        import asyncio
-
-        zf = await asyncio.to_thread(zipfile.ZipFile, self._path, "w", zipfile.ZIP_STORED, True)
-        try:
-            for entry in entries:
-                mine = held.get(entry.sha256)
-                if mine is not None:
-                    await asyncio.to_thread(mine.member.write_into, zf, entry.path)
-                else:
-                    await self._fetch_into(zf, entry)
-        finally:
-            await asyncio.to_thread(zf.close)
-
-    async def _fetch_into(self, zf: zipfile.ZipFile, entry: Entry) -> None:
-        import asyncio
-
-        response = await _send(self._client, self._signer, f"{DOOR}/{self._copy_id}/files/{entry.sha256}", stream=True)
-        digest, count = hashlib.sha256(), 0
-        info = zipfile.ZipInfo(entry.path)
-        try:
-            out = await asyncio.to_thread(zf.open, info, "w", force_zip64=entry.size >= 2**31)
-            try:
-                async for block in response.aiter_bytes(BLOCK):
-                    digest.update(block)
-                    count += len(block)
-                    if count > entry.size:
-                        break
-                    await asyncio.to_thread(out.write, block)
-            finally:
-                await asyncio.to_thread(out.close)
-        except httpx.TransportError as e:
-            log.warning(f"Cloud restore: {entry.path!r} stopped arriving before its end: {e!r}")
-            raise RestoreFailed(UNREACHABLE) from e
-        finally:
-            await response.aclose()
-        if (count, digest.hexdigest()) != (entry.size, entry.sha256):
-            log.warning(f"Cloud restore: {entry.path!r} arrived as {count} bytes that are not the file named")
-            raise RestoreFailed(CHANGED)

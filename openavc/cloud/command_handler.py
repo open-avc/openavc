@@ -30,6 +30,7 @@ from openavc.cloud.protocol import (
     build_project_data_payload, build_device_commands_data_payload,
     read_message, read_payload,
 )
+from openavc.core.project_replace import PUSH_BACKUP
 from openavc.drivers.command_outcome import INCOMPLETE, outcome_of
 from openavc.drivers.spec import is_file_command
 from openavc.updater.checker import not_newer_refusal
@@ -46,10 +47,6 @@ if TYPE_CHECKING:
     from openavc.discovery.port_guard import PortGuard
 
 log = get_logger(__name__)
-
-
-#: The reason the backup a push takes of the project it replaces is filed under.
-_PUSH_BACKUP = "Before cloud config push"
 
 
 #: Why a push was not applied when the copy of the project it replaces
@@ -145,6 +142,10 @@ class CommandHandler:
         # Whole backups restored (cloud/whole_restore.WholeRestores); None
         # takes no whole backup, so a push naming one carries no project.
         self.whole_restores = None
+        # Templates deployed with their files, and the backup one took put
+        # back (cloud/template_deploy.TemplateDeploys); None applies a
+        # deploy's project alone.
+        self.template_deploys = None
 
     @property
     def update_manager(self):
@@ -290,6 +291,16 @@ class CommandHandler:
             await self._send_answer(request_id, await self.whole_restores.restore(request_id, payload))
             return
 
+        if self.template_deploys is not None:
+            # A template deployed with its files, or the backup one took put
+            # back by a rollback (cloud/template_deploy.py).
+            if payload["template_files"] is not None:
+                await self._send_answer(request_id, await self.template_deploys.deploy(request_id, payload))
+                return
+            if payload["restore_backup"]:
+                await self._send_answer(request_id, await self.template_deploys.put_back(request_id, payload))
+                return
+
         if not project_json:
             # Missing, null or {}: there is nothing to apply, and answering
             # success would report a push that changed nothing.
@@ -319,7 +330,7 @@ class CommandHandler:
             outcome = await self._apply_fn(
                 project, update_notes=update_notes,
                 expected_revision=payload["expected_revision"],
-                keep=KeepReplaced(before=kept.take, backup=_PUSH_BACKUP),
+                keep=KeepReplaced(before=kept.take, backup=PUSH_BACKUP),
             )
         except PushRefused as refusal:
             await self._send_answer(request_id, Answer(False, str(refusal)))

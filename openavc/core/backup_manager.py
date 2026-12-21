@@ -161,6 +161,32 @@ def backup_id(project_dir: Path, backup_path: Path) -> str:
     return backup_path.relative_to(project_dir).as_posix()
 
 
+class NotABackup(ValueError):
+    """A name that is not one of the project's backups: ``status`` is the
+    HTTP status a door answers it with (400 or 404), the text why."""
+
+    def __init__(self, status: int, why: str) -> None:
+        super().__init__(why)
+        self.status = status
+
+
+def named_backup(project_dir: Path, filename: str) -> Path:
+    """THE backup a name from outside this module names (``backup_id``'s
+    form: "backups/file.zip" or "file.avc.bak"), which must be a backup
+    inside the project directory: the restore door's, and the cloud's
+    rollback of a deploy (``cloud/template_deploy``). ``NotABackup`` otherwise."""
+    backup_path = (project_dir / filename).resolve()
+    try:
+        backup_path.relative_to(project_dir.resolve())
+    except ValueError:
+        raise NotABackup(400, "Invalid backup filename") from None
+    if not backup_path.exists():
+        raise NotABackup(404, f"Backup '{filename}' not found")
+    if not backup_path.name.endswith((".zip", ".avc.bak")):
+        raise NotABackup(400, "Not a valid backup file")
+    return backup_path
+
+
 def _backup_dir(project_dir: Path) -> Path:
     """Return the backups subdirectory, creating it if needed."""
     d = project_dir / "backups"

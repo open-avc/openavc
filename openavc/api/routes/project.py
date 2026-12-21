@@ -1044,18 +1044,13 @@ async def create_backup_endpoint(request: Request) -> dict[str, Any]:
 
 
 def _backup_to_restore(project_dir: Path, filename: str) -> Path:
-    """The backup ``filename`` names ("backups/file.zip" or "file.avc.bak"),
-    which must be a backup inside the project directory."""
-    backup_path = (project_dir / filename).resolve()
+    """The backup ``filename`` names (``backup_manager.named_backup``), or its refusal."""
+    from openavc.core.backup_manager import NotABackup, named_backup
+
     try:
-        backup_path.relative_to(project_dir.resolve())
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid backup filename")
-    if not backup_path.exists():
-        raise HTTPException(status_code=404, detail=f"Backup '{filename}' not found")
-    if not backup_path.name.endswith((".zip", ".avc.bak")):
-        raise HTTPException(status_code=400, detail="Not a valid backup file")
-    return backup_path
+        return named_backup(project_dir, filename)
+    except NotABackup as refused:
+        raise HTTPException(status_code=refused.status, detail=str(refused)) from None
 
 
 @router.post("/backups/{filename:path}/restore")
