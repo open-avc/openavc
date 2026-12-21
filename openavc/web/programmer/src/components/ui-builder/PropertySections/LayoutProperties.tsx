@@ -1,6 +1,7 @@
 import type { UIElement, Placement } from "../../../api/types";
 import { touchTargetWarning, isTouchable, TOUCH_MIN_MM } from "../touchTarget";
-import { controlMinimumBox, controlMinimumPercent, type ElementDefaults } from "../controlMinimums";
+import type { ElementDefaults } from "../controlMinimums";
+import { FloorWarning } from "./FloorWarning";
 import { NumericInput } from "../../shared/NumericInput";
 
 interface LayoutPropertiesProps {
@@ -40,20 +41,6 @@ interface LayoutPropertiesProps {
   };
 }
 
-/** The axes a starved control's container has no size on, as the sentence says
- *  them; null when it has room on every axis the control is short on. */
-function unsizedContainer(
-  starved: { narrow: boolean; short: boolean },
-  parentPx: { width: number; height: number },
-): { extent: string; needs: string } | null {
-  const wide = starved.narrow && parentPx.width <= 0;
-  const tall = starved.short && parentPx.height <= 0;
-  if (wide && tall) return { extent: "wide and tall", needs: "a size" };
-  if (wide) return { extent: "wide", needs: "a width" };
-  if (tall) return { extent: "tall", needs: "a height" };
-  return null;
-}
-
 export function LayoutProperties({
   element,
   owner,
@@ -91,38 +78,6 @@ export function LayoutProperties({
   // true, irrelevant, and now visibly at odds with the canvas badge and the
   // warning the AI gets, which have always asked the type first.
   const touch = isTouchable(element.type) ? touchTargetWarning(placement, parentPx) : null;
-
-  // Some controls hold parts that are a fixed number of pixels and simply do
-  // not shrink -- a status LED's dot is 20px whatever the box says. This is the
-  // panel where the box gets typed, so it is where the floor belongs, stated in
-  // the same percentages the fields above take.
-  const minimum = controlMinimumBox(element, theme, orientation);
-  const minimumPercent = minimum
-    ? controlMinimumPercent(element, parentPx, theme, orientation)
-    : null;
-  const widthPx = (placement.w / 100) * parentPx.width;
-  const heightPx = (placement.h / 100) * parentPx.height;
-  const starved =
-    minimum && minimumPercent
-      ? {
-          narrow: widthPx + 0.5 < minimum.widthPx,
-          short: heightPx + 0.5 < minimum.heightPx,
-          parts: minimum.internals.map((i) => i.part).join(", "),
-          needW: round2(minimumPercent.w),
-          needH: round2(minimumPercent.h),
-          minWidthPx: Math.round(minimum.widthPx),
-          minHeightPx: Math.round(minimum.heightPx),
-        }
-      : null;
-  // A share of a container with no size on an axis has no answer: the
-  // container is what has to be sized, and the sentence says so instead.
-  const shares = starved
-    ? [
-        starved.narrow && parentPx.width > 0 ? `width ${starved.needW}%` : null,
-        starved.short && parentPx.height > 0 ? `height ${starved.needH}%` : null,
-      ].filter((share): share is string => share !== null)
-    : [];
-  const unsized = starved ? unsizedContainer(starved, parentPx) : null;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
@@ -217,23 +172,17 @@ export function LayoutProperties({
         </div>
       </div>
 
-      {starved && (starved.narrow || starved.short) && (
-        <div style={warningBoxStyle}>
-          This {element.type.replace(/_/g, " ")} is{" "}
-          {starved.narrow && starved.short
-            ? "too small on both axes"
-            : starved.narrow
-              ? "too narrow"
-              : "too short"}{" "}
-          for what it draws: {starved.parts} {starved.parts.includes(",") ? "keep" : "keeps"} its
-          size however small the box gets. It needs at least {starved.minWidthPx}&times;
-          {starved.minHeightPx}px
-          {shares.length > 0 &&
-            `, which here is ${shares.join(" and ")} of ${element.parent ? "the container" : "the page"}`}
-          . Below that it still draws, with its contents cut off.
-          {unsized && ` The container is 0px ${unsized.extent}, so nothing in it shows until it has ${unsized.needs}.`}
-        </div>
-      )}
+      {/* Some controls hold parts that are a fixed number of pixels and do not
+          shrink. This is the panel where the box gets typed, so it is where the
+          floor belongs. */}
+      <FloorWarning
+        element={element}
+        placement={placement}
+        parentPx={parentPx}
+        orientation={orientation}
+        theme={theme}
+        style={warningBoxStyle}
+      />
 
       {touch && (
         <div style={warningBoxStyle}>
@@ -250,11 +199,6 @@ export function LayoutProperties({
 
 function round(v: number): number {
   return Math.round(v * 10000) / 10000;
-}
-
-/** A percentage the way it would be typed back into the fields above. */
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
 }
 
 const warningBoxStyle: React.CSSProperties = {

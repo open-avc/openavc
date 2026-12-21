@@ -637,9 +637,14 @@ def _style_px(element: Mapping[str, Any], key: str) -> float | None:
     if not key:
         return None
     value = _config(element, "style").get(key)
-    if style_is_blank(key, value) or isinstance(value, bool) or not isinstance(value, int | float):
+    if style_is_blank(key, value) or not _is_measurement(value):
         return None
     return float(value) * REM_BASE_PX
+
+
+def _is_measurement(value: Any) -> bool:
+    """A number, never a boolean (Python counts True as 1)."""
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 def part_is_present(when: str, element: Mapping[str, Any]) -> bool:

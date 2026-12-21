@@ -15,13 +15,7 @@ import * as api from "../../../api/restClient";
 import { useAnchoredPanel } from "../../shared/AnchoredPanel";
 import type { SurfaceLayout } from "./types";
 
-export function RoutingMatrix({
-  layout,
-  pluginId,
-  config,
-  onRequestConfigRefresh,
-  onBeforeConfigAction,
-}: {
+interface RoutingMatrixProps {
   layout: SurfaceLayout;
   pluginId: string;
   config: Record<string, unknown>;
@@ -30,7 +24,15 @@ export function RoutingMatrix({
   /** Save any edit still waiting, before an action that makes the plugin
    *  write its own config, so that edit's save cannot later undo it. */
   onBeforeConfigAction?: () => Promise<void>;
-}) {
+}
+
+export function RoutingMatrix({
+  layout,
+  pluginId,
+  config,
+  onRequestConfigRefresh,
+  onBeforeConfigAction,
+}: RoutingMatrixProps) {
   const liveState = useConnectionStore((s) => s.liveState);
   const [showSaveDialog, setShowSaveDialog] = useState(false);
   const [newPresetName, setNewPresetName] = useState("");
@@ -82,28 +84,30 @@ export function RoutingMatrix({
     await api.emitContextAction(pluginId, "recall_preset", { preset_name: name });
   };
 
+  // Saving, updating or deleting a preset makes the plugin write its own
+  // config: an edit still waiting is saved first, and the config read after.
+  const changePresets = async (action: string, params: Record<string, unknown>) => {
+    await onBeforeConfigAction?.();
+    await api.emitContextAction(pluginId, action, params);
+    onRequestConfigRefresh?.();
+  };
+
   const handleSavePreset = async () => {
     const name = newPresetName.trim();
     if (!name) return;
-    await onBeforeConfigAction?.();
-    await api.emitContextAction(pluginId, "save_preset", { name });
+    await changePresets("save_preset", { name });
     setNewPresetName("");
     setShowSaveDialog(false);
-    onRequestConfigRefresh?.();
   };
 
   const handleUpdatePreset = async () => {
     if (!activePreset) return;
-    await onBeforeConfigAction?.();
-    await api.emitContextAction(pluginId, "update_preset", { name: activePreset });
-    onRequestConfigRefresh?.();
+    await changePresets("update_preset", { name: activePreset });
   };
 
   const handleDeletePreset = async (name: string) => {
-    await onBeforeConfigAction?.();
-    await api.emitContextAction(pluginId, "delete_preset", { name });
+    await changePresets("delete_preset", { name });
     setConfirmDelete(null);
-    onRequestConfigRefresh?.();
   };
 
   const hasData = rows.length > 0 || columns.length > 0;

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { RefreshCw, Download, RotateCcw, CheckCircle, XCircle, Loader, CloudDownload } from "lucide-react";
+import { RefreshCw, Download, CheckCircle, XCircle, Loader, CloudDownload } from "lucide-react";
 import { ViewContainer } from "../components/layout/ViewContainer";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { Modal } from "../components/shared/Modal";
@@ -7,13 +7,8 @@ import { useConnectionStore } from "../store/connectionStore";
 import { showError, showSuccess } from "../store/toastStore";
 import * as api from "../api/restClient";
 import type { UpdateStatus, UpdateCheckResult, UpdateHistoryEntry } from "../api/restClient";
-import {
-  deploymentLabel,
-  updateCompletionOutcome,
-  healthProbeOutcome,
-  historyEntryDisplay,
-  rollbackFeatureLine,
-} from "./updatesHelpers";
+import { deploymentLabel, updateCompletionOutcome, healthProbeOutcome, historyEntryDisplay } from "./updatesHelpers";
+import { RollbackSection } from "./RollbackSection";
 import { sameVersionRestartSentence } from "./updateRunEnd";
 import { cardStyle, primaryBtn, secondaryBtn, sectionTitle } from "./updatesStyles";
 import { PanelSoftwareSection } from "./PanelSoftwareSection";
@@ -285,7 +280,6 @@ export function UpdatesView() {
   const hasUpdate = !!updateAvailable;
   const hasStaged = !!stagedVersion;
   const hasWarning = hasUpdateWarning(status);
-  const rollbackLine = rollbackFeatureLine(status?.rollback_version);
 
   return (
     <ViewContainer title="System Updates">
@@ -500,34 +494,12 @@ export function UpdatesView() {
           </div>
         )}
 
-        {/* Rollback */}
         {status?.rollback_available && (
-          <div style={{ marginBottom: "var(--space-xl)" }}>
-            <h3 style={sectionTitle}>Rollback</h3>
-            <div style={{ ...cardStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--space-lg)" }}>
-              <div>
-                <div style={{ fontSize: "var(--font-size-sm)" }}>
-                  {"Previous version: v" + (status.rollback_version || "unknown")}
-                </div>
-                <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
-                  Reverts the application code. Your projects stay as they are, and a copy of the running
-                  project is kept under Backups. If the previous version cannot open it, it starts on the
-                  newest backup it can.
-                </div>
-                {rollbackLine && (
-                  <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>{rollbackLine}</div>
-                )}
-              </div>
-              <button
-                style={secondaryBtn}
-                onClick={() => setShowRollbackConfirm(true)}
-                disabled={updateStatus !== "idle" && updateStatus !== "error"}
-              >
-                <RotateCcw size={14} />
-                <span>{"Rollback to v" + (status.rollback_version || "?")}</span>
-              </button>
-            </div>
-          </div>
+          <RollbackSection
+            status={status}
+            disabled={updateStatus !== "idle" && updateStatus !== "error"}
+            onRollback={() => setShowRollbackConfirm(true)}
+          />
         )}
       </div>
 

@@ -45,8 +45,7 @@ export function SurfaceConfigurator({
   pluginId,
   config,
   onConfigChange,
-  onRequestConfigRefresh,
-  onBeforeConfigAction,
+  ...presetCalls
 }: SurfaceConfiguratorProps) {
   const [selectedControl, setSelectedControl] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(0);
@@ -256,7 +255,7 @@ export function SurfaceConfigurator({
       );
 
     case "matrix":
-      return <RoutingMatrix layout={staticLayout} pluginId={pluginId} config={config} onRequestConfigRefresh={onRequestConfigRefresh} onBeforeConfigAction={onBeforeConfigAction} />;
+      return <RoutingMatrix layout={staticLayout} pluginId={pluginId} config={config} {...presetCalls} />;
 
     default:
       return (
