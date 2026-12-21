@@ -173,6 +173,38 @@ async def test_a_reload_of_a_file_that_is_not_a_valid_project_names_the_field_an
     assert "pa55word" not in resp.text
 
 
+async def test_a_reload_of_a_file_that_is_not_json_says_where(engine, monkeypatch):
+    engine.project_path.write_text('{"project": {"id": "hall",, }}', encoding="utf-8")
+
+    async with _client(engine, monkeypatch) as client:
+        resp = await client.post("/api/project/reload")
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"].startswith("The project file is not valid JSON (line 1, column ")
+
+
+async def test_a_reload_over_the_socket_of_a_file_that_is_not_a_valid_project_names_the_field_and_no_value(engine, monkeypatch):
+    from openavc.api.ws import _handle_message
+
+    class Socket:
+        def __init__(self):
+            self.sent: list[dict] = []
+
+        async def send_json(self, data):
+            self.sent.append(data)
+
+    data = json.loads(engine.project_path.read_text(encoding="utf-8"))
+    data["devices"] = [{"id": "proj", "driver": "acme_widget", "name": "Proj", "enabled": "pa55word-not-a-bool"}]
+    engine.project_path.write_text(json.dumps(data), encoding="utf-8")
+    socket = Socket()
+    with patch("openavc.api._engine._engine", engine):
+        await _handle_message(socket, {"type": "project.reload"}, "programmer")
+
+    assert socket.sent[-1]["type"] == "error"
+    assert "enabled" in socket.sent[-1]["message"]
+    assert "pa55word" not in socket.sent[-1]["message"]
+
+
 async def test_a_reload_over_the_socket_says_so_in_the_same_words(engine, monkeypatch):
     from openavc.api.ws import _handle_message
 

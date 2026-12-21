@@ -314,9 +314,17 @@ def _child_label(
 
 @router.post("/project/reload")
 async def reload_project() -> dict[str, Any]:
-    """Reload project.avc from disk."""
+    """Reload project.avc from disk. A file that is not a valid project is
+    refused by field (``ProjectInvalidError``); one that is not JSON, by
+    where it stops being JSON."""
     engine = _get_engine()
-    await engine.reload_project()
+    try:
+        await engine.reload_project()
+    except json.JSONDecodeError as e:
+        raise HTTPException(
+            status_code=422,
+            detail=f"The project file is not valid JSON (line {e.lineno}, column {e.colno}). Correct it and reload again.",
+        ) from e
     return {"status": "reloaded"}
 
 
@@ -661,8 +669,11 @@ async def replace_library_project(project_id: str, data: LibraryReplaceRequest) 
             raise HTTPException(status_code=503, detail="No project loaded")
         try:
             with failed_write_answered("The library copy was not replaced."):
-                replace_in_library(project_id, engine.project, name=data.name, description=data.description,
-                                   **_running_project_trees(engine))
+                # Off the event loop: the copy's files are written and flushed to disk.
+                await asyncio.to_thread(
+                    replace_in_library, project_id, engine.project, name=data.name, description=data.description,
+                    **_running_project_trees(engine),
+                )
         except FileNotFoundError:
             raise HTTPException(
                 status_code=404, detail=f"Project '{project_id}' not found in library",
