@@ -29,7 +29,7 @@ RENAMES_ALLOWED: dict[str, tuple[int, str]] = {
         2, "write_zip's place callbacks: write_zip flushes the zip before and the folder after",
     ),
     "core/project_swap.py": (
-        1, "a whole project's swap: what it staged is flushed first (_flush_tree), the folder after",
+        1, "a whole project's swap: what it staged is flushed first (fileio.flush_tree), the folder after",
     ),
     "core/plugin_update.py": (4, "whole plugin folders swapped aside and back"),
     "updater/backup.py": (7, "whole trees and links moved back at a rollback"),
