@@ -57,7 +57,7 @@ from pathlib import Path
 from typing import Any
 
 from openavc.cloud import cloud_files
-from openavc.cloud.answer import Answer, applied_push_answer
+from openavc.cloud.answer import Answer, answer_value, applied_push_answer
 from openavc.cloud.backup_logins_answer import push_logins, take_deploy_logins
 from openavc.cloud.cloud_files import Entry, FetchFailed, may_hold
 from openavc.cloud.pushed_project import PushRefused, not_applied_answer, read_push
@@ -260,7 +260,9 @@ def restored_answer(
     in the sentence (installed from ``source``: a template deploy's says
     "the template") and listed in the result (``installed_drivers``,
     ``installed_plugins``, ``warnings``), masked as the cloud may carry
-    them."""
+    them. Lists past the bound on a result (``answer_value``) are left out,
+    the counts kept in the sentence, so what ``logins`` carries (a template
+    deploy's ``previous_backup`` among it) always reaches the cloud."""
     from dataclasses import replace
 
     from openavc.utils.secret_audience import Exit
@@ -271,7 +273,10 @@ def restored_answer(
         ("installed_plugins", installs.installed_plugins),
         ("warnings", installs.warnings),
     ) if value})
-    answer = applied_push_answer(request_id, None, failed, {**logins, **said})
+    kept = {**logins, **said}
+    if said and not answer_value(kept)[1]:
+        kept = dict(logins)
+    answer = applied_push_answer(request_id, None, failed, kept)
     installed = _installed_words(len(installs.installed_drivers), len(installs.installed_plugins), source)
     return replace(answer, sentence=f"{answer.sentence} {installed}") if installed else answer
 

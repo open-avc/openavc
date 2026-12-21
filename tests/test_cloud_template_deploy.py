@@ -29,12 +29,15 @@ from openavc.cloud.template_deploy import TemplateDeploys
 from openavc.cloud.whole_copy import Links, Repos, Signer, WholeCopies
 from openavc.core import backup_manager, project_replace
 
-from tests.test_cloud_whole_restore import (  # noqa: F401  (hall and library are fixtures)
-    CLOUD, KEY, SYSTEM_ID, _lobby, _nothing, _record, _sha, hall, library,
-)
+from tests import test_cloud_whole_restore as restores
+from tests.test_cloud_whole_restore import _DRIVER, CLOUD, KEY, SYSTEM_ID, _lobby, _nothing, _record, _sha
 from tests.test_project_replace import _saved
 
 DEPLOY = "deploy-7"
+
+# The restore tests' fixtures: the Hall running, and the library its bundles wait in.
+hall = restores.hall
+library = restores.library
 
 
 class _Door:
@@ -181,6 +184,48 @@ async def test_a_project_saved_on_the_system_since_the_push_was_built_is_not_rep
     assert not answer.success
     assert hall.project.project.id == "hall"
     assert (tmp_path / "scripts" / "main.py").read_bytes() == b"# the hall's script\n"
+
+
+async def test_a_project_built_on_the_running_revision_is_applied(hall, tmp_path, library):
+    answer, _ = await _deployed(hall, tmp_path, expected_revision=hall._project_revision)
+
+    assert answer.success, answer.sentence
+    assert hall.project.project.id == "lobby"
+
+
+async def test_the_drivers_a_deploy_brings_are_installed_and_said(hall, tmp_path, library, monkeypatch):
+    import sys
+
+    from openavc.core import project_library
+    from openavc.drivers import registry
+
+    repo = tmp_path / "driver_repo"
+    repo.mkdir()
+    monkeypatch.setattr(project_library, "_DRIVER_REPO_DIR", repo)
+    monkeypatch.setattr(registry, "_DRIVER_REGISTRY",
+                        {k: v for k, v in registry._DRIVER_REGISTRY.items() if not k.startswith("acme")})
+    monkeypatch.setitem(sys.modules, "openavc_driver_acme_widget", None)  # put back after
+    door = _Door({**_template_files(), "drivers/acme_widget.py": _DRIVER.encode()})
+
+    answer, _ = await _deployed(hall, tmp_path, door)
+
+    assert answer.success, answer.sentence
+    assert answer.sentence == f"{APPLIED} Installed from the template: 1 driver."
+    assert answer.result["installed_drivers"] == ["acme_widget"]
+    assert (repo / "acme_widget.py").is_file()
+
+
+def test_lists_past_the_bound_leave_the_answer_and_the_backups_name_stays():
+    from openavc.cloud.answer import answer_value
+    from openavc.cloud.whole_restore import restored_answer
+
+    many = [f"acme_widget_{n:05d}" for n in range(20000)]
+    installs = SimpleNamespace(installed_drivers=many, installed_plugins=[], warnings=[])
+    answer = restored_answer("r-1", [], {"previous_backup": "backups/b.zip"}, installs, source="the template")
+
+    assert answer.result == {"previous_backup": "backups/b.zip"}
+    assert answer_value(answer.result)[1]
+    assert answer.sentence == f"{APPLIED} Installed from the template: 20000 drivers."
 
 
 async def test_a_disk_with_no_room_refuses_before_anything_is_fetched(hall, tmp_path, library, monkeypatch):
