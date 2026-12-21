@@ -56,7 +56,7 @@ from typing import Any
 
 from openavc.core import asset_tree, project_unit, theme_tree
 from openavc.core.custom_ui import extract_from_zip, zip_entries
-from openavc.utils.backup_zip import keep_newest, write_zip
+from openavc.utils.backup_zip import remove_past_newest, write_zip
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import plain_file_in
 from openavc.version import __version__
@@ -764,7 +764,7 @@ def restore_from_backup(backup_path: Path, project_file: Path) -> None:
 def cleanup_backups(backup_dir: Path, *, keep: int = MAX_BACKUPS, spare: Collection[Path] = ()) -> int:
     """Remove the oldest project backups past the newest ``keep`` of each
     rotation: the ones kept apart (``KEPT_APART``) and the automatic ones
-    (``utils/backup_zip.keep_newest``). Returns how many were removed.
+    (``utils/backup_zip.remove_past_newest``). Returns how many were removed.
 
     Each in ``spare`` is neither removed nor counted, so the list holds that
     many more while they are spared and nothing else goes in their place: a
@@ -772,18 +772,10 @@ def cleanup_backups(backup_dir: Path, *, keep: int = MAX_BACKUPS, spare: Collect
     the next one, and a start that tries every backup it has removes none of
     them when it keeps what it replaces.
     """
-    apart = {path.resolve() for path in backup_dir.glob("backup_*.zip") if _kept_apart(path)}
-
-    def kept_apart(path: Path) -> bool:
-        return path.resolve() in apart
-
-    def automatic(path: Path) -> bool:
-        return path.resolve() not in apart
-
-    return (
-        keep_newest(backup_dir, "backup_*.zip", keep, spare=spare, which=kept_apart)
-        + keep_newest(backup_dir, "backup_*.zip", keep, spare=spare, which=automatic)
-    )
+    zips = list(backup_dir.glob("backup_*.zip"))
+    apart = [path for path in zips if _kept_apart(path)]
+    automatic = [path for path in zips if path not in apart]
+    return remove_past_newest(apart, keep, spare=spare) + remove_past_newest(automatic, keep, spare=spare)
 
 
 def _kept_apart(path: Path) -> bool:

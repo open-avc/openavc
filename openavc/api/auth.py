@@ -457,6 +457,18 @@ def warn_if_api_key_is_sole_credential() -> bool:
     return True
 
 
+def _saved_or_put_back(cfg: Any, before: dict[str, Any]) -> None:
+    """system.json saved with the auth values just set; when it cannot be
+    written, each of ``before`` (the values those replaced) put back and the
+    OSError raised."""
+    try:
+        cfg.save(raise_errors=True)
+    except OSError:
+        for key, value in before.items():
+            cfg.set("auth", key, value)
+        raise
+
+
 def claim_instance(password: str, username: str = "") -> None:
     """Set the initial admin credential on an unclaimed instance, and persist it.
 
@@ -488,12 +500,7 @@ def claim_instance(password: str, username: str = "") -> None:
         before["programmer_username"] = cfg.get("auth", "programmer_username")
         cfg.set("auth", "programmer_username", username)
     store_admin_password(password)
-    try:
-        cfg.save(raise_errors=True)
-    except OSError:
-        for key, value in before.items():
-            cfg.set("auth", key, value)
-        raise
+    _saved_or_put_back(cfg, before)
     # On a Pi appliance, this same password is the OS login — sync it to the
     # 'openavc' account via the root helper (no-op everywhere else). C10.
     # Handed the plaintext, which is why the call is here and not inside

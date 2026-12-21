@@ -469,18 +469,8 @@ class PanelDeviceStore:
         approvals, which would send every approved panel back to asking.
         A write that fails is logged; with ``raise_errors`` it is raised
         too, for a change that must not run only until the next restart."""
-        if self._unreadable and self._path.exists():
-            aside = self._path.with_name(self._path.name + ".unreadable")
-            try:
-                self._path.replace(aside)
-                log.warning("Set the unreadable %s aside as %s", self._path.name, aside.name)
-            except OSError as e:
-                # Not written over: the next save tries the set-aside again.
-                log.error("Could not set %s aside, so it is not saved over: %s", self._path, e)
-                if raise_errors:
-                    raise
-                return
-        self._unreadable = False
+        if not self._unreadable_set_aside(raise_errors=raise_errors):
+            return
         approved = sorted(
             (d for d in self._devices.values() if d.status == STATUS_APPROVED),
             key=lambda d: (d.approved_at or "", d.id),
@@ -496,6 +486,24 @@ class PanelDeviceStore:
             log.error("Failed to save %s: %s", self._path, e)
             if raise_errors:
                 raise
+
+    def _unreadable_set_aside(self, *, raise_errors: bool) -> bool:
+        """An approvals file that would not load, set aside before a save
+        writes over it. False, logged (and raised with ``raise_errors``),
+        when it could not be: it is not written over, and the next save
+        tries again."""
+        if self._unreadable and self._path.exists():
+            aside = self._path.with_name(self._path.name + ".unreadable")
+            try:
+                self._path.replace(aside)
+                log.warning("Set the unreadable %s aside as %s", self._path.name, aside.name)
+            except OSError as e:
+                log.error("Could not set %s aside, so it is not saved over: %s", self._path, e)
+                if raise_errors:
+                    raise
+                return False
+        self._unreadable = False
+        return True
 
     # --- reading ---
 
