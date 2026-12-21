@@ -114,9 +114,14 @@ def _remove_leftover(tmp: Path) -> None:
         log.warning("Could not remove the unfinished backup %s: %s", tmp.name, exc)
 
 
-def keep_newest(folder: Path, pattern: str, keep: int, *, spare: Collection[Path] = ()) -> int:
+def keep_newest(
+    folder: Path, pattern: str, keep: int, *,
+    spare: Collection[Path] = (), which: Callable[[Path], bool] | None = None,
+) -> int:
     """Remove the zips in ``folder`` matching ``pattern`` past the newest
-    ``keep``, by when each was written. Each in ``spare`` is neither removed
+    ``keep``, by when each was written; with ``which``, only the zips it
+    takes are counted and removed, so one folder can hold more than one
+    rotation. Each in ``spare`` is neither removed
     nor counted, so the folder holds that many more while they are spared:
     the backup a restore is about to read, which is the oldest when somebody
     goes back the furthest, or the backups a start is about to try. Paths
@@ -124,6 +129,8 @@ def keep_newest(folder: Path, pattern: str, keep: int, *, spare: Collection[Path
     same file two ways. A zip that cannot be removed is logged and left.
     Returns how many were removed."""
     candidates = list(folder.glob(pattern))
+    if which is not None:
+        candidates = [path for path in candidates if which(path)]
     if spare:
         spared = {path.resolve() for path in spare}
         candidates = [path for path in candidates if path.resolve() not in spared]

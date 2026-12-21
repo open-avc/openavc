@@ -100,7 +100,7 @@ All of these are kept on the system's own disk, except a cloud Project Backup. F
 
 | Backup | Where | When it is taken | How many are kept |
 |---|---|---|---|
-| Project backup | `backups/` beside the project file | Every 30 minutes if the project has changed since the last one; before another project replaces it, an AI assistant change, a configuration push or a Project Backup restored from the cloud, or a rollback; and on **Create Backup** | The newest 15 |
+| Project backup | `backups/` beside the project file | Every 30 minutes if the project has changed since the last one; before another project replaces it, an AI assistant change, a configuration push or a Project Backup restored from the cloud, or a rollback; and on **Create Backup** | The newest 15 automatic ones, and apart from them the newest 15 made with **Create Backup** or before another project replaced it |
 | Before an update or rollback | `backups/` in the data folder, as `pre-update-v<version>-<date>.zip` or `pre-rollback-v<version>-<date>.zip` | Before every update and every rollback | The newest five of each kind |
 | Export | Downloaded by the person who presses **Export** in the Program view | On request | Not kept on the system |
 | Cloud Project Backup | OpenAVC Cloud, on a paired system | Once a day if the project has changed; before the cloud changes the project; and on **Back up now** | Up to 30 for each system, each older copy for 90 days ([Project Backups](cloud-backups.md#how-long-copies-are-kept)) |

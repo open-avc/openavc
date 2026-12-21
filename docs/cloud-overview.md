@@ -29,8 +29,8 @@ scripts work the same without the cloud, and continue if the internet connection
   files too (scripts, images and audio, custom controls, themes, drivers and plugins), and a
   system on 0.43.0 or later takes them with the deploy. An earlier system takes the project file
   only, and the deploy dialog names it. **Rollback** on such a deploy restores the backup the system
-  took just before it, files and all, for as long as the system still has that backup (it keeps its
-  newest 15).
+  took just before it, files and all, for as long as the system still has that backup (it keeps the
+  newest 15 taken before another project replaced its own, apart from its automatic backups).
 - **AI Assistant.** In the Programmer of a connected system, ask the assistant to configure
   devices, build touch panel pages or write scripts, or to look into a problem using the project
   and its logs. [AI Assistant: What Is Sent and Kept](ai-assistant-data.md) covers its data.

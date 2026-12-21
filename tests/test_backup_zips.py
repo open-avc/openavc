@@ -72,6 +72,56 @@ def test_a_project_backup_rotation_keeps_the_newest_fifteen_by_when_written(tmp_
     assert sorted(p.name for p in folder.glob("backup_*.zip")) == sorted(z.name for z in zips[2:])
 
 
+def _kind_zip(path: Path, when: int, kind: str = "", reason: str = "Auto-backup") -> Path:
+    """A project backup of ``kind`` (none: one from before kinds, judged by
+    ``reason``), written at ``when``."""
+    meta = {"reason": reason, **({"kind": kind} if kind else {})}
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("backup_meta.json", json.dumps(meta))
+        zf.writestr("project.avc", "{}")
+    os.utime(path, (when, when))
+    return path
+
+
+def test_the_backups_kept_apart_outlive_the_automatic_ones(tmp_path):
+    """A project another replaced has its only copy here, and a backup a
+    person made is the one they come back for: a day of editing takes 15
+    automatic backups, which must not push either out."""
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    closed = _kind_zip(folder / "backup_00_before_opening.zip", 1_600_000_000,
+                       backup_manager.KIND_REPLACE, "Before opening 'Room B'")
+    made = _kind_zip(folder / "backup_01_manual.zip", 1_600_000_001, backup_manager.KIND_MANUAL, "Manual backup")
+    set_aside = _kind_zip(folder / "backup_02_set_aside.zip", 1_600_000_002, backup_manager.KIND_SET_ASIDE)
+    older = _kind_zip(folder / "backup_03_before_importing.zip", 1_600_000_003, reason="Before importing 'Lobby'")
+    automatic = [
+        _kind_zip(folder / f"backup_{n:02d}_auto.zip", 1_700_000_000 + n,
+                  backup_manager.KIND_CHANGE if n % 4 == 0 else backup_manager.KIND_AUTO)
+        for n in range(10, 27)
+    ]
+
+    assert backup_manager.cleanup_backups(folder) == 2
+
+    left = {p.name for p in folder.glob("backup_*.zip")}
+    assert {closed.name, made.name, set_aside.name, older.name} <= left
+    assert left == {closed.name, made.name, set_aside.name, older.name} | {z.name for z in automatic[2:]}
+
+
+def test_the_backups_kept_apart_keep_their_own_newest_fifteen(tmp_path):
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    automatic = _kind_zip(folder / "backup_00_auto.zip", 1_500_000_000, backup_manager.KIND_AUTO)
+    apart = [
+        _kind_zip(folder / f"backup_{n:02d}_kept.zip", 1_600_000_000 + n,
+                  backup_manager.KIND_MANUAL if n % 2 else backup_manager.KIND_REPLACE)
+        for n in range(1, 18)
+    ]
+
+    assert backup_manager.cleanup_backups(folder) == 2
+
+    assert {p.name for p in folder.glob("backup_*.zip")} == {automatic.name} | {z.name for z in apart[2:]}
+
+
 def test_the_backup_a_restore_is_about_to_read_is_neither_removed_nor_counted(tmp_path):
     folder = tmp_path / "backups"
     folder.mkdir()

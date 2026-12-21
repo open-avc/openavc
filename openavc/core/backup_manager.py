@@ -85,6 +85,13 @@ KIND_REPLACE = "replace_boundary"  # before another project replaced it (open, i
 KIND_SET_ASIDE = "set_aside"    # what a start replaced (core/project_recovery)
 KINDS = frozenset({KIND_AUTO, KIND_MANUAL, KIND_CHANGE, KIND_REPLACE, KIND_SET_ASIDE})
 
+# The backups rotated apart from the automatic ones (the periodic one and the
+# one before a change), each group keeping its own newest ``MAX_BACKUPS``: one
+# a person made, and one that holds a project another replaced (its only copy
+# on this system) or the file a start could not load. In one rotation, a day of
+# editing's automatic backups would push them out.
+KEPT_APART = frozenset({KIND_MANUAL, KIND_REPLACE, KIND_SET_ASIDE})
+
 # A backup from before kinds is judged by its reason, as each released door
 # wrote it: these are the ones another project replaced.
 _REPLACE_REASON_PREFIXES = ("Before opening ", "Before importing ")
@@ -755,7 +762,8 @@ def restore_from_backup(backup_path: Path, project_file: Path) -> None:
 
 
 def cleanup_backups(backup_dir: Path, *, keep: int = MAX_BACKUPS, spare: Collection[Path] = ()) -> int:
-    """Remove the oldest project backups past the newest ``keep``
+    """Remove the oldest project backups past the newest ``keep`` of each
+    rotation: the ones kept apart (``KEPT_APART``) and the automatic ones
     (``utils/backup_zip.keep_newest``). Returns how many were removed.
 
     Each in ``spare`` is neither removed nor counted, so the list holds that
@@ -764,7 +772,33 @@ def cleanup_backups(backup_dir: Path, *, keep: int = MAX_BACKUPS, spare: Collect
     the next one, and a start that tries every backup it has removes none of
     them when it keeps what it replaces.
     """
-    return keep_newest(backup_dir, "backup_*.zip", keep, spare=spare)
+    apart = {path.resolve() for path in backup_dir.glob("backup_*.zip") if _kept_apart(path)}
+
+    def kept_apart(path: Path) -> bool:
+        return path.resolve() in apart
+
+    def automatic(path: Path) -> bool:
+        return path.resolve() not in apart
+
+    return (
+        keep_newest(backup_dir, "backup_*.zip", keep, spare=spare, which=kept_apart)
+        + keep_newest(backup_dir, "backup_*.zip", keep, spare=spare, which=automatic)
+    )
+
+
+def _kept_apart(path: Path) -> bool:
+    """The backup at ``path`` is rotated with the ones kept apart: its kind is
+    one of ``KEPT_APART``, or, from before kinds, its reason says another
+    project replaced the one it holds. One that cannot be read rotates with
+    the automatic ones."""
+    try:
+        meta = _read_zip_meta(path)
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return False
+    kind = _text(meta, "kind")
+    if kind:
+        return kind in KEPT_APART
+    return _before_a_replace("", _text(meta, "reason"))
 
 
 def _read_zip_meta(path: Path) -> dict:

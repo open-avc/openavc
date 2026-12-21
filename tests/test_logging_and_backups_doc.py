@@ -69,7 +69,8 @@ def test_the_reports_kept_are_the_stores_count():
 def test_the_backup_schedule_and_counts_are_the_code():
     minutes = Engine._PERIODIC_BACKUP_INTERVAL // 60
     _on_page(f"Every {minutes} minutes if the project has changed since the last one")
-    _on_page(f"| The newest {_count(backup_manager.MAX_BACKUPS)} |")
+    kept = _count(backup_manager.MAX_BACKUPS)
+    _on_page(f"| The newest {kept} automatic ones, and apart from them the newest {kept} made with **Create Backup**")
     _on_page(f"| The newest {_count(update_backup.KEEP)} of each kind |")
 
 

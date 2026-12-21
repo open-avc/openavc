@@ -687,7 +687,7 @@ export function ProjectView() {
             lineHeight: 1.5,
           }}
         >
-          Click a project to open it. Opening a project replaces the running one, and a backup is created automatically.
+          Click a project to open it. Opening a project replaces the running one, and a backup of the running one is kept under Backups.
         </p>
       </div>
 
@@ -824,7 +824,7 @@ export function ProjectView() {
           color: "var(--text-muted)",
           lineHeight: 1.5,
         }}>
-          Backups are created automatically before project replacement, AI changes, and cloud updates. Restoring replaces the current project and reloads.
+          Backups are created automatically before project replacement, AI changes, and cloud updates. Automatic backups are rotated apart from the ones you create and the ones that hold a project another replaced, so they never push those out. Restoring replaces the current project and reloads.
         </p>
       </div>
 
@@ -881,7 +881,7 @@ export function ProjectView() {
       {showBlank && (
         <Dialog title="New Blank Project" onClose={() => setShowBlank(false)}>
           <p style={{ color: "var(--text-secondary)", marginBottom: "var(--space-lg)", fontSize: "var(--font-size-sm)" }}>
-            This replaces the running project with an empty one. A backup is created automatically.
+            This replaces the running project with an empty one. A backup of the running project is kept under Backups.
           </p>
           <label style={labelStyle}>Project Name</label>
           <input style={dialogInputStyle} value={blankName} onChange={(e) => setBlankName(e.target.value)} placeholder="e.g. New Room" />
@@ -899,7 +899,7 @@ export function ProjectView() {
       {showOpen && (
         <Dialog title="Open Project" onClose={() => setShowOpen(null)}>
           <p style={{ color: "var(--text-secondary)", marginBottom: "var(--space-lg)", fontSize: "var(--font-size-sm)" }}>
-            This replaces the running project. A backup is created automatically.
+            This replaces the running project. A backup of the running project is kept under Backups.
           </p>
           <label style={labelStyle}>Project Name</label>
           <input style={dialogInputStyle} value={openName} onChange={(e) => setOpenName(e.target.value)} />
