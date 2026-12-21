@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 
 // The Rollback card says what does not work on the previous version: a
 // project saved here opens there with every field kept, but sub-pages, Web
-// Page elements and conditions that name a key arrived in 0.42.0.
+// Page elements and condition values that start with $ arrived in 0.42.0.
 
 const liveState: Record<string, unknown> = {};
 
@@ -30,7 +30,7 @@ vi.mock("../api/restClient", () => ({
 
 import { UpdatesView } from "./UpdatesView";
 
-const LINE = /has no sub-pages, Web Page elements or conditions that name a key/;
+const LINE = /has no sub-pages, Web Page elements or condition values that start with/;
 
 beforeEach(() => {
   for (const k of Object.keys(liveState)) delete liveState[k];
@@ -44,7 +44,7 @@ describe("the Rollback card", () => {
     render(<UpdatesView />);
     expect(
       await screen.findByText(
-        "v0.41.0 has no sub-pages, Web Page elements or conditions that name a key. " +
+        "v0.41.0 has no sub-pages, Web Page elements or condition values that start with $. " +
           "They stay in your projects but do not work until you update again.",
       ),
     ).toBeInTheDocument();

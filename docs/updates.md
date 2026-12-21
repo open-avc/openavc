@@ -299,7 +299,7 @@ When the system is running an older version than its last update installed, for 
 
 ### Rolling back to a version older than v0.42.0
 
-Sub-pages, Web Page elements and conditions that name a key (`$var.name`) arrived in v0.42.0. A project that uses them opens on an earlier version with all of them kept, but they do not work there: a sub-page and a Web Page element draw nothing, a **Show Sub-page** step fails, and a condition that names a key is compared with that text instead of the key's value, so it takes the other branch. They work again after you update. This is shown in the **Rollback** section when the previous version is earlier than v0.42.0.
+Sub-pages, Web Page elements and condition values that start with `$` (another key's value, such as `$var.wanted_input`) arrived in v0.42.0. A project that uses them opens on an earlier version with all of them kept, but they do not work there: a sub-page and a Web Page element draw nothing, a **Show Sub-page** step fails, and a condition value that starts with `$` is compared as that text instead of the key's value. They work again after you update. This is shown in the **Rollback** section when the previous version is earlier than v0.42.0.
 
 ### Rolling back to a version older than v0.40.0
 

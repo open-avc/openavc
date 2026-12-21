@@ -19,9 +19,9 @@ export function sameVersion(a: string, b: string): boolean {
   return compared === null ? a === b : compared === 0;
 }
 
-/** The release that added sub-pages, Web Page elements and conditions that
- *  name a key. A project saved since opens on an older version with them
- *  kept, but they do not work there. */
+/** The release that added sub-pages, Web Page elements and condition values
+ *  that start with `$` (another key's value). A project saved since opens on an
+ *  older version with them kept, but they do not work there. */
 const SUBPAGES_RELEASE = "0.42.0";
 
 /** What the Rollback card adds when the previous version is older than
@@ -29,7 +29,7 @@ const SUBPAGES_RELEASE = "0.42.0";
 export function rollbackFeatureLine(rollbackVersion: string | null | undefined): string | null {
   if (!rollbackVersion || !semverLt(rollbackVersion, SUBPAGES_RELEASE)) return null;
   return (
-    `v${rollbackVersion} has no sub-pages, Web Page elements or conditions that name a key. ` +
+    `v${rollbackVersion} has no sub-pages, Web Page elements or condition values that start with $. ` +
     "They stay in your projects but do not work until you update again."
   );
 }
