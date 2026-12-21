@@ -824,7 +824,7 @@ export function ProjectView() {
           color: "var(--text-muted)",
           lineHeight: 1.5,
         }}>
-          Backups are created automatically before project replacement, AI changes, and cloud updates. Automatic backups are rotated apart from the ones you create and the ones that hold a project another replaced, so they never push those out. Restoring replaces the current project and reloads.
+          Backups are created automatically before project replacement, AI changes, and cloud updates. Backups made with Create Backup, or taken before another project replaced the running one, are kept apart from the automatic ones. Restoring replaces the current project and reloads.
         </p>
       </div>
 
