@@ -297,6 +297,10 @@ On Linux, the Raspberry Pi and macOS, an update downloads its archive to the `up
 
 When the system is running an older version than its last update installed, for example because an older installer was run by hand or a disk image was restored, the Updates view names both versions. Nothing is blocked, and the notice clears after the next update or rollback. This needs the older version to be later than v0.40.0.
 
+### Rolling back to a version older than v0.42.0
+
+Sub-pages, Web Page elements and conditions that name a key (`$var.name`) arrived in v0.42.0. A project that uses them opens on an earlier version with all of them kept, but they do not work there: a sub-page and a Web Page element draw nothing, a **Show Sub-page** step fails, and a condition that names a key is compared with that text instead of the key's value, so it takes the other branch. They work again after you update. This is shown in the **Rollback** section when the previous version is earlier than v0.42.0.
+
 ### Rolling back to a version older than v0.40.0
 
 From v0.40.0, the logins a project uses (device passwords, plugin logins and the Inter-System key) are kept on the system rather than in the project file, which holds "saved on this system" in their place. **Rollback** in the Updates view, and the automatic rollback, write every saved login back into the project files before the older version starts, so its devices still sign in. The stream keys and passwords saved in macro steps and controls go back into their steps the same way. An update to an earlier version sent from OpenAVC Cloud does the same as the system restarts to install it, on a system running a version later than v0.41.0. One that could not be installed then and is tried again at a later start does not, as with installing an older version by hand below.

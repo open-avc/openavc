@@ -7,7 +7,13 @@ import { useConnectionStore } from "../store/connectionStore";
 import { showError, showSuccess } from "../store/toastStore";
 import * as api from "../api/restClient";
 import type { UpdateStatus, UpdateCheckResult, UpdateHistoryEntry } from "../api/restClient";
-import { deploymentLabel, updateCompletionOutcome, healthProbeOutcome, historyEntryDisplay } from "./updatesHelpers";
+import {
+  deploymentLabel,
+  updateCompletionOutcome,
+  healthProbeOutcome,
+  historyEntryDisplay,
+  rollbackFeatureLine,
+} from "./updatesHelpers";
 import { sameVersionRestartSentence } from "./updateRunEnd";
 import { cardStyle, primaryBtn, secondaryBtn, sectionTitle } from "./updatesStyles";
 import { PanelSoftwareSection } from "./PanelSoftwareSection";
@@ -279,6 +285,7 @@ export function UpdatesView() {
   const hasUpdate = !!updateAvailable;
   const hasStaged = !!stagedVersion;
   const hasWarning = hasUpdateWarning(status);
+  const rollbackLine = rollbackFeatureLine(status?.rollback_version);
 
   return (
     <ViewContainer title="System Updates">
@@ -507,6 +514,9 @@ export function UpdatesView() {
                   project is kept under Backups. If the previous version cannot open it, it starts on the
                   newest backup it can.
                 </div>
+                {rollbackLine && (
+                  <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>{rollbackLine}</div>
+                )}
               </div>
               <button
                 style={secondaryBtn}
