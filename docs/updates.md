@@ -297,6 +297,10 @@ On Linux, the Raspberry Pi and macOS, an update downloads its archive to the `up
 
 When the system is running an older version than its last update installed, for example because an older installer was run by hand or a disk image was restored, the Updates view names both versions. Nothing is blocked, and the notice clears after the next update or rollback. This needs the older version to be later than v0.40.0.
 
+### Rolling back a paired system to v0.42.0 or earlier
+
+From v0.42.1, a system paired with OpenAVC Cloud signs each request it sends the cloud for the one action it is for, and from then on a request from it without that signature is refused for as long as the pairing lasts. Rolled back to v0.42.0 or earlier, the system stays connected, but the AI Assistant shows "This system last connected with a newer release of OpenAVC. Update OpenAVC on this system, or pair it again." Update the system, or pair it again, to use the AI Assistant. A problem report sent from it still arrives, without the link to this system.
+
 ### Rolling back to a version older than v0.42.0
 
 Sub-pages, Web Page elements and condition values that start with `$` (another key's value, such as `$var.wanted_input`) arrived in v0.42.0. A project that uses them opens on an earlier version with all of them kept, but they do not work there: a sub-page and a Web Page element draw nothing, a **Show Sub-page** step fails, and a condition value that starts with `$` is compared as that text instead of the key's value. They work again after you update. This is shown in the **Rollback** section when the previous version is earlier than v0.42.0.
