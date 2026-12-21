@@ -480,8 +480,12 @@ def claim_instance(password: str, username: str = "") -> None:
         if username != cfg.get("auth", "programmer_username"):
             raise ValueError("username_held")
         username = ""  # already what runs; not copied into system.json
-    before = {key: cfg.get("auth", key) for key in ("programmer_username", "programmer_password")}
+    # What this setup sets, as it was: put back when the save fails. A value
+    # the environment holds is never set here, so none of it is copied into
+    # what system.json is written from.
+    before = {"programmer_password": cfg.get("auth", "programmer_password")}
     if username:
+        before["programmer_username"] = cfg.get("auth", "programmer_username")
         cfg.set("auth", "programmer_username", username)
     store_admin_password(password)
     try:

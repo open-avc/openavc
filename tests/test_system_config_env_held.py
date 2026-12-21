@@ -253,6 +253,30 @@ class TestFirstRunUsername:
         assert cfg.get("auth", "programmer_username") == "integrator"
         assert _on_disk(tmp_path)["auth"]["programmer_username"] != "integrator"
 
+    def test_a_setup_the_disk_refuses_does_not_copy_the_environments_name_either(self, client, tmp_path, monkeypatch):
+        """The refused setup's values are put back; the name the environment
+        holds was never set, so nothing of it may land in the file layer for
+        the next save to write."""
+        import errno
+
+        from openavc import system_config
+
+        c, cfg = client(OPENAVC_PROGRAMMER_USERNAME="integrator")
+        disk = {"full": True}
+        real = system_config.atomic_write_bytes
+
+        def write(*args, **kwargs):
+            if disk["full"]:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(system_config, "atomic_write_bytes", write)
+        assert c.post("/api/auth/setup", json={"username": "", "password": "commission123"}).status_code == 500
+        disk["full"] = False
+
+        assert c.post("/api/auth/setup", json={"username": "", "password": "commission123"}).status_code == 200
+        assert _on_disk(tmp_path)["auth"]["programmer_username"] != "integrator"
+
     def test_the_same_username_is_accepted_and_not_copied(self, client, tmp_path):
         c, _cfg = client(OPENAVC_PROGRAMMER_USERNAME="integrator")
         resp = c.post("/api/auth/setup", json={"username": "integrator", "password": "commission123"})
