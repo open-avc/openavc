@@ -1040,7 +1040,7 @@ These sit in the builder toolbar and light up once the selection can use them.
 
 With one element selected, the six align buttons position it against the page. With several, they line the selection up against its own outer edges.
 
-Distribute evens out the **gaps** between elements, not the distance between their corners. A wide element next to a narrow one still ends up with equal air on both sides.
+Distribute evens out the **gaps** between elements, not the distance between their corners. A wide element next to a narrow one still ends up with equal air on both sides. A locked element in the selection stays where it is, and the elements on each side of it are spaced evenly between it and the next element that stays where it is.
 
 Alignment works on what you see, so it behaves the same whether the elements sit side by side on the page or one of them lives inside a container.
 

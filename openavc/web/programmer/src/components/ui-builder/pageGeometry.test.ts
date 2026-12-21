@@ -330,14 +330,28 @@ describe("distributeElements", () => {
     expect(out.layouts[0].placements.c.x).toBe(60);
   });
 
-  it("carries the run on from where a locked control would have gone", () => {
+  it("spaces the controls after a locked one evenly between it and the far end", () => {
     const p = page(
       [el("a"), el("b", "button", null, { locked: true }), el("c"), el("d")],
       [primary({ a: box(0, 0, 10, 10), b: box(15, 0, 10, 10), c: box(20, 0, 10, 10), d: box(90, 0, 10, 10) })],
     );
     const [out] = distributeElements([p], { pageId: "pg", elementIds: ["a", "b", "c", "d"], layoutId: null }, "horizontal");
     expect(out.layouts[0].placements.b).toEqual(box(15, 0, 10, 10));
-    expect(out.layouts[0].placements.c.x).toBe(60);
+    expect(out.layouts[0].placements.c.x).toBe(52.5);
+  });
+
+  it("spaces each side of a locked control on its own, between it and the end on that side", () => {
+    const p = page(
+      [el("a"), el("b"), el("c", "button", null, { locked: true }), el("d"), el("e")],
+      [primary({
+        a: box(0, 0, 10, 10), b: box(12, 0, 10, 10), c: box(50, 0, 10, 10),
+        d: box(62, 0, 10, 10), e: box(90, 0, 10, 10),
+      })],
+    );
+    const [out] = distributeElements([p], { pageId: "pg", elementIds: ["a", "b", "c", "d", "e"], layoutId: null }, "horizontal");
+    expect(out.layouts[0].placements.b.x).toBe(25);
+    expect(out.layouts[0].placements.c).toEqual(box(50, 0, 10, 10));
+    expect(out.layouts[0].placements.d.x).toBe(70);
   });
 
   it("hands back the same page when every control between the ends is locked", () => {

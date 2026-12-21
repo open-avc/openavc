@@ -906,6 +906,9 @@ export type DistributeAxis = "horizontal" | "vertical";
  * the elements' own sizes come off it, and what is left is split equally
  * between each adjacent pair.
  *
+ * A locked element in between holds still too, so it splits the walk in two:
+ * the elements between each pair of still ones are spaced evenly between them.
+ *
  * Overlapping elements produce a negative gap, which spreads the overlap evenly
  * rather than refusing -- the same thing every design tool does.
  */
@@ -919,26 +922,40 @@ export function distributeElements(pages: UIPage[], selection: PageSelection, ax
       targets.map((el) => [el.id, { ...(absolute[el.id] ?? DEFAULT_PLACEMENT) }]),
     );
 
-    const sorted = alongAxis(targets, boxes, pos, size);
-    const first = boxes.get(sorted[0].id)!;
-    const last = boxes.get(sorted[sorted.length - 1].id)!;
-    const span = last[pos] + last[size] - first[pos];
-    const occupied = sorted.reduce((sum, el) => sum + boxes.get(el.id)![size], 0);
-    const gap = (span - occupied) / (sorted.length - 1);
-
-    // A locked element in the middle is not written. The run carries on from
-    // the place it was given, not from where it sits, so the gaps either side
-    // of it do not even out.
+    const sorted = alongAxis(targets, boxes, pos, size).map((el) => ({ id: el.id, box: boxes.get(el.id)! }));
+    const still = sorted
+      .map((entry, i) => (i === 0 || i === sorted.length - 1 || !movable.has(entry.id) ? i : -1))
+      .filter((i) => i >= 0);
     const moved: Arranged = {};
-    let cursor = first[pos] + first[size];
-    for (let i = 1; i < sorted.length - 1; i++) {
-      const box = { ...boxes.get(sorted[i].id)! };
-      box[pos] = cursor + gap;
-      cursor = box[pos] + box[size];
-      if (movable.has(sorted[i].id)) moved[sorted[i].id] = box;
+    for (let k = 1; k < still.length; k++) {
+      Object.assign(moved, spacedBetween(sorted.slice(still[k - 1], still[k] + 1), pos, size));
     }
     return moved;
   });
+}
+
+/**
+ * The boxes between the first and last of `run` (in order along the axis),
+ * moved so the gaps between every adjacent pair are equal. The two ends stay.
+ */
+function spacedBetween(
+  run: { id: string; box: Placement }[],
+  pos: "x" | "y",
+  size: "w" | "h",
+): Arranged {
+  const moved: Arranged = {};
+  if (run.length < 3) return moved;
+  const first = run[0].box;
+  const last = run[run.length - 1].box;
+  const occupied = run.slice(1, -1).reduce((sum, { box }) => sum + box[size], 0);
+  const gap = (last[pos] - (first[pos] + first[size]) - occupied) / (run.length - 1);
+  let cursor = first[pos] + first[size];
+  for (const { id, box } of run.slice(1, -1)) {
+    const next = { ...box, [pos]: cursor + gap };
+    cursor = next[pos] + next[size];
+    moved[id] = next;
+  }
+  return moved;
 }
 
 /**
