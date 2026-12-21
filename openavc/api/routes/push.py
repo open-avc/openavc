@@ -11,8 +11,10 @@ demux live in ``openavc/transport/http_listener.py``.
 messages with that method.
 """
 
-from openavc.api.host_policy import RuntimeRoute
+from openavc.api.host_policy import EndpointPolicy, RuntimeRoute, endpoint_policy
 from fastapi import APIRouter, Request, Response
+
+from openavc.core.host_policy import HostCategory
 
 from openavc.transport import http_listener
 from openavc.utils.request_origin import is_tunneled_request
@@ -21,9 +23,15 @@ open_router = APIRouter(route_class=RuntimeRoute, tags=["push"])
 
 _PUSH_METHODS = ["POST", "NOTIFY"]
 
+# A device's event body is read before its source address is checked, so it
+# is capped like any route that takes no sign-in, with room for the state
+# document a large system's device sends with each change.
+PUSH_BODY_MOST = 1024 * 1024
+
 
 @open_router.api_route("/push/{device_id}", methods=_PUSH_METHODS)
 @open_router.api_route("/push/{device_id}/{label}", methods=_PUSH_METHODS)
+@endpoint_policy(EndpointPolicy(HostCategory.RUNTIME, most_body_bytes=PUSH_BODY_MOST))
 async def device_push(
     device_id: str, request: Request, label: str = ""
 ) -> Response:

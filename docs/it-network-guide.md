@@ -539,6 +539,8 @@ If a space uses **remote viewing** through OpenAVC Cloud, note that everything a
 
 Failed sign-ins are throttled at the strict (10/min) rate per IP. A wrong password or API key on any HTTP endpoint, not just strict-tier ones, and one presented when opening a WebSocket all count toward the same limit. Once an address reaches it, every HTTP request from it is refused with 429, and no password or API key it presents when opening a WebSocket is checked, until its oldest failure is a minute old. A touch panel that connects without a password is not counted. Successful control traffic is tracked separately: volume ramps, rapid command sequences, and multi-room control from the touch panel are unaffected by the brute-force limit.
 
+From OpenAVC releases after 0.42.1, a request that needs no credential is also limited in size: at most 256 KB for first-run setup, sign-in, a touch panel's unlock and approval requests, and a plugin's guest addresses, and at most 1 MB for device push (`/api/push/`). A larger request is refused with 413, before any of it is read when its size is declared, and as soon as it passes the limit when it is not. Every other request's credential is checked before its body is read, so those are not limited this way.
+
 ---
 
 ## Data Storage and Privacy

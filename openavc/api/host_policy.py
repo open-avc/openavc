@@ -36,6 +36,7 @@ from starlette.routing import Match, Mount, Route, WebSocketRoute
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from openavc.api.auth import authenticate_programmer_request
+from openavc.api.open_route_body import OPEN_BODY_MOST, capped
 from openavc.core.host_policy import AdmissionLease, HostCategory, HostPolicy, HostPolicyDenied
 from openavc.utils.logger import get_logger
 
@@ -75,10 +76,20 @@ def _take_back_own_cancel(task: asyncio.Task, cancelled_by_host: bool) -> None:
 class EndpointPolicy:
     category: HostCategory | CategoryResolver
     authenticate: EarlyGuard | None = None
+    # The most a request may send when no early guard runs (None: the
+    # platform's OPEN_BODY_MOST). A guarded route refuses a caller before its
+    # body is read, so it takes no cap here.
+    most_body_bytes: int | None = None
 
     def __post_init__(self) -> None:
         if not callable(self.category):
             object.__setattr__(self, "category", HostCategory(self.category))
+
+    def body_limit(self) -> int | None:
+        """What a request body is held to before the route reads it, or None for no cap."""
+        if self.authenticate is not None:
+            return None
+        return self.most_body_bytes or OPEN_BODY_MOST
 
     def resolve(self, scope: Scope) -> HostCategory:
         """Resolve only through a registered adapter's canonical authority check."""
@@ -674,6 +685,7 @@ def resolve_endpoint_policy(scope: Scope) -> EndpointPolicy:
     return EndpointPolicy(
         lambda original: declared.resolve({**original, **(redirected or {}), **child}),
         declared.authenticate,
+        declared.most_body_bytes,
     )
 
 
@@ -708,5 +720,7 @@ class HostPolicyMiddleware:
             else:
                 await send({"type": "websocket.close", "code": 1011})
             return
-        wrapper = HTTPPolicy if scope["type"] == "http" else WebSocketPolicy
-        await wrapper(self.app, declared)(scope, receive, send)
+        if scope["type"] == "http":
+            await HTTPPolicy(capped(self.app, declared.body_limit()), declared)(scope, receive, send)
+        else:
+            await WebSocketPolicy(self.app, declared)(scope, receive, send)
