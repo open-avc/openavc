@@ -601,8 +601,8 @@ async def test_the_check_names_a_discovery_file_outside_the_driver_folder_as_not
     assert issues == [{
         "severity": "error",
         "message": (
-            f"It names the discovery file {named_path!r} (discovery.python.file) "
-            "in another folder. A discovery file goes beside the driver: write "
+            f"The discovery file {named_path!r} (discovery.python.file) is in "
+            "another folder. A discovery file goes beside the driver: write "
             "'acme_widget_discovery.py' and put the file there."
         ),
         "path": "discovery.python.file",
@@ -617,7 +617,7 @@ async def test_a_discovery_path_with_no_file_name_is_told_to_write_one(env, name
     issues = (await ROUTES.validate_driver_definition_draft(named))["issues"]
 
     assert [issue["message"] for issue in issues] == [
-        f"It names the discovery file {named_path!r} (discovery.python.file) in "
+        f"The discovery file {named_path!r} (discovery.python.file) is in "
         "another folder. A discovery file goes beside the driver: write its file "
         "name alone and put the file there."
     ]

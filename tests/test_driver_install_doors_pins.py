@@ -934,8 +934,8 @@ async def test_upload_of_a_yaml_whose_companion_is_not_here_yet(world):
     assert refusal.status_code == 422
     assert refusal.detail == (
         f"{IMPORTED}:\n"
-        "It names the discovery file './sub/acme_widget_discovery.py' "
-        "(discovery.python.file) in another folder. A discovery file goes beside "
+        "The discovery file './sub/acme_widget_discovery.py' "
+        "(discovery.python.file) is in another folder. A discovery file goes beside "
         "the driver: write 'acme_widget_discovery.py' and put the file there."
     )
     assert _tree(world.repo) == {}

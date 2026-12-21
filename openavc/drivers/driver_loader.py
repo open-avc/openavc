@@ -471,9 +471,9 @@ def _companion_elsewhere(relpath: str) -> str:
     base = Path(relpath).name
     write = "its file name alone" if base in ("", "..") else repr(base)
     return (
-        f"It names the discovery file {relpath!r} (discovery.python.file) in "
-        f"another folder. A discovery file goes beside the driver: write {write} "
-        "and put the file there."
+        f"The discovery file {relpath!r} (discovery.python.file) is in another "
+        f"folder. A discovery file goes beside the driver: write {write} and put "
+        "the file there."
     )
 
 
