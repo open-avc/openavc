@@ -463,10 +463,12 @@ class PanelDeviceStore:
                 continue
             self._devices[device.id] = device
 
-    def save(self) -> None:
+    def save(self, *, raise_errors: bool = False) -> None:
         """Write the approved records atomically and on disk before this
         returns (utils/fileio, 0600): a power cut never empties the
-        approvals, which would send every approved panel back to asking."""
+        approvals, which would send every approved panel back to asking.
+        A write that fails is logged; with ``raise_errors`` it is raised
+        too, for a change that must not run only until the next restart."""
         if self._unreadable and self._path.exists():
             aside = self._path.with_name(self._path.name + ".unreadable")
             try:
@@ -488,6 +490,8 @@ class PanelDeviceStore:
             atomic_write_bytes(self._path, content.encode("utf-8"), temp=TempName(".panel_devices_"))
         except OSError as e:
             log.error("Failed to save %s: %s", self._path, e)
+            if raise_errors:
+                raise
 
     # --- reading ---
 
@@ -721,11 +725,18 @@ class PanelDeviceStore:
 
     def revoke(self, device_id: str) -> PanelDevice:
         """Forget a device. An approved one leaves the file; a pending or
-        denied one leaves memory. Its next check-in starts over."""
+        denied one leaves memory. Its next check-in starts over. Raises
+        OSError, the device still approved, when the file cannot be written:
+        a revoke held only in memory would let the panel back in at the next
+        restart."""
         device = self._require(device_id)
         del self._devices[device_id]
         if device.status == STATUS_APPROVED:
-            self.save()
+            try:
+                self.save(raise_errors=True)
+            except OSError:
+                self._devices[device_id] = device
+                raise
         return device
 
     def rename(self, device_id: str, name: str) -> PanelDevice:

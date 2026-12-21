@@ -610,6 +610,12 @@ async def revoke_panel_device(device_id: str) -> dict[str, Any]:
         device = store.revoke(device_id)
     except KeyError:
         raise HTTPException(status_code=404, detail=NO_SUCH_PANEL)
+    except OSError as e:
+        from openavc.api.error_messages import write_failure_why
+        raise HTTPException(
+            status_code=500,
+            detail=f"This panel is still approved. {write_failure_why(e)}",
+        ) from e
     closed = await engine.ws.close_panel_device(device.id)
     log.info(
         "Panel revoked: %s (%s at %s), %d socket(s) closed",

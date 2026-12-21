@@ -381,6 +381,29 @@ def test_revoke_removes_the_record_from_disk(store, tmp_path):
     assert again.status == "pending" and again.created
 
 
+def test_a_revoke_that_cannot_be_saved_says_so_and_leaves_the_panel_approved(store, tmp_path, monkeypatch):
+    """A revoke that only lived in memory would let the panel back in at the
+    next restart, while the Programmer said it was gone."""
+    import errno
+
+    result = _new_device(store)
+    device, _ = store.approve(result.device.id, "Wall", "admin")
+    approved = store.check_in(result.set_cookie, address="10.1.1.50", user_agent=UA_IPAD)
+
+    def full(*_args, **_kwargs):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(pd, "atomic_write_bytes", full)
+    with pytest.raises(OSError):
+        store.revoke(device.id)
+
+    assert store.get(device.id) is not None
+    assert store.verify(approved.set_cookie) is not None
+    after_a_restart = PanelDeviceStore(tmp_path / "panel_devices.json")
+    after_a_restart.load()
+    assert after_a_restart.get(device.id) is not None
+
+
 def test_rename_trims_and_refuses_blank(store):
     result = _new_device(store)
     device, _ = store.approve(result.device.id, "Wall", "admin")
