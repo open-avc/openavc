@@ -175,9 +175,13 @@ def test_metric_formatting_is_shared_and_coercing() -> None:
     assert "formatMetric" in src
 
 
-def test_surface_save_flushes_on_unmount() -> None:
-    """The debounced config save is flushed (not orphaned) when the surface
-    view unmounts."""
-    src = EXTENSIONS_TSX.read_text(encoding="utf-8")
-    assert "pendingConfig" in src
-    assert "clearTimeout(saveTimer.current)" in src
+def test_both_surface_doors_save_through_the_one_autosave() -> None:
+    """A plugin's settings and surface layout are saved by one rule wherever
+    they are edited: the plugin's own page and its surface view both call the
+    shared hook, which saves an edit still waiting when the place goes. The
+    behaviour is driven in PluginsView.autosave.test.tsx and
+    PluginExtensions.surfaceSave.test.tsx."""
+    views = EXTENSIONS_TSX.parents[2] / "views" / "PluginsView.tsx"
+    for door in (EXTENSIONS_TSX, views):
+        src = door.read_text(encoding="utf-8")
+        assert "usePluginConfigAutosave(" in src, door.name
