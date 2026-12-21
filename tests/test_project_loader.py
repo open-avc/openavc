@@ -902,3 +902,25 @@ def test_element_grant_is_declared_and_defaults_to_nothing():
     assert granted.grant.macros is True
     assert granted.grant.navigate is False  # a switch nobody set is off
     assert granted.model_dump()["grant"]["devices"] == ["dsp1"]
+
+
+def test_a_crash_copy_that_cannot_be_written_does_not_stop_the_save(tmp_path, monkeypatch):
+    """The rolling ``.avc.bak`` is not what a start recovers from (the zip
+    backups are), and the save itself is whole or not at all, so a copy the
+    system refuses (a file another account owns, one held open) must not
+    refuse every save."""
+    import shutil
+
+    from openavc.core import project_loader
+
+    path = tmp_path / "project.avc"
+    save_project(path, ProjectConfig(project={"id": "hall", "name": "Hall"}))
+
+    def refused(*_args, **_kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(project_loader.shutil, "copy2", refused)
+    save_project(path, ProjectConfig(project={"id": "hall", "name": "Hall, renamed"}))
+    monkeypatch.setattr(project_loader.shutil, "copy2", shutil.copy2)
+
+    assert json.loads(path.read_text(encoding="utf-8"))["project"]["name"] == "Hall, renamed"

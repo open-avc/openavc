@@ -1463,7 +1463,7 @@ def save_project(path: str | Path, project: ProjectConfig) -> None:
 
     Auto-populates driver_dependencies from project devices
     (``project_text``). Creates a .avc.bak crash-protection copy before
-    overwriting the existing file.
+    overwriting the existing file, when the system lets it.
 
     Written through ``utils/fileio.atomic_write_bytes``: a crash or a power
     cut at any moment leaves the original file or the new one, whole.
@@ -1476,13 +1476,15 @@ def save_project(path: str | Path, project: ProjectConfig) -> None:
     content = project_text(project)
 
     with _project_save_lock:
-        # Crash-protection backup — single rolling copy before each write
+        # The rolling copy before each write. Not what a start recovers from
+        # (the zip backups are) and the write below is whole or not at all,
+        # so a copy the system refuses (a file another account owns, one held
+        # open) is logged and the save goes on.
         if path.exists():
             try:
                 shutil.copy2(path, crash_copy_path(path))
             except OSError as e:
-                log.error(f"Cannot create crash-protection backup — aborting save: {e}")
-                raise ProjectSaveError(e) from e
+                log.warning(f"The crash-protection copy {crash_copy_path(path).name} could not be written: {e}")
 
         # On disk whole before this returns (utils/fileio): a power cut
         # leaves the old file or the new one, never an empty one.
