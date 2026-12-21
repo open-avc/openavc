@@ -3,6 +3,7 @@
  *  while it has nothing to say, so the page places all three always. Where
  *  the restart waits is the restart's own (restartFlow.ts). */
 import { AlertTriangle, Power } from "lucide-react";
+import { hasSession } from "../../api/auth";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog";
 import { RestartProgressDialog } from "../../components/shared/RestartProgressDialog";
 import { CutOffRestartLines, CutOffSaved } from "../../components/system/ListenCutOff";
@@ -48,7 +49,9 @@ export function RestartBanner({ needed, unsaved, restart }: {
   );
 }
 
-/** Asked after a save that needs a restart, and by the trusted certificate. */
+/** Asked after a save that needs a restart, and by the trusted certificate.
+ *  A restart ends every sign-in (the server keeps them in memory), so a
+ *  signed-in tab is told it will be asked to sign in again. */
 export function RestartQuestion({ restart }: { restart: Restart }) {
   if (!restart.asking) return null;
   return (
@@ -56,9 +59,10 @@ export function RestartQuestion({ restart }: { restart: Restart }) {
       title="Restart to apply changes?"
       message={
         <>
-          Your network or security changes need a server restart to take effect.
-          The Programmer will reconnect automatically once the server is back,
-          usually about ten seconds.
+          Your network or security changes need a server restart to take effect.{" "}
+          {hasSession()
+            ? "The Programmer will reconnect once the server is back, usually about ten seconds, and ask you to sign in again."
+            : "The Programmer will reconnect automatically once the server is back, usually about ten seconds."}
           <br /><br />
           You can also keep working and restart later from the banner at the top of this page.
         </>
