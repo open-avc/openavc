@@ -225,6 +225,22 @@ def test_a_name_that_is_not_a_driver_file_name_writes_nothing(folder, name):
 # --- refused after staging: the folder, registry and module as they were -------------
 
 
+@pytest.mark.parametrize("installed", ["beside", "above"])
+def test_a_yaml_driver_naming_a_companion_above_its_folder_is_refused(folder, installed):
+    """Judged where it will be loaded: a companion is the file beside the
+    driver, so one named above the folder is not there, wherever a file of
+    that name is."""
+    (folder / "acme_widget_discovery.py").write_bytes(b"X = 1\n")
+    (folder.parent / "acme_widget_discovery.py").write_bytes(b"X = 1\n")
+    named = "../acme_widget_discovery.py" if installed == "above" else "../driver_repo/acme_widget_discovery.py"
+    data = _yaml(discovery={"python": {"file": named}})
+    with pytest.raises(DriverRefused) as caught:
+        admit(_change(folder, {"acme_widget.avcdriver": data}))
+    assert "which is not in the driver folder" in "; ".join(caught.value.errors)
+    assert _tree(folder) == {"acme_widget_discovery.py": b"X = 1\n"}
+    assert _no_staging(folder)
+
+
 def test_a_staged_yaml_the_loader_refuses_changes_nothing(folder):
     (folder / "acme_widget.avcdriver").write_bytes(_yaml())
     with pytest.raises(DriverRefused) as caught:

@@ -72,3 +72,24 @@ async def test_a_driver_change_matches_against_the_catalog_already_fetched(engin
 
     assert fetched == []
     assert folded[-1] == [{"id": "acme_gadget"}]
+
+
+async def test_a_staging_folder_a_crash_left_is_not_loaded_as_a_second_copy(tmp_path, caplog):
+    from openavc.discovery.companion import load_discovery_companions
+
+    repo = tmp_path / "driver_repo"
+    leftover = repo / ".staging-crashed"
+    leftover.mkdir(parents=True)
+    (repo / "acme_widget_discovery.py").write_text(
+        "async def probe(ctx):\n    return 'installed'\n", encoding="utf-8",
+    )
+    (leftover / "acme_widget_discovery.py").write_text(
+        "async def probe(ctx):\n    return 'staged'\n", encoding="utf-8",
+    )
+    (leftover / "acme_gadget_discovery.py").write_text(COMPANION, encoding="utf-8")
+
+    probes = load_discovery_companions([repo])
+
+    assert sorted(probes) == ["acme_widget"]
+    assert await probes["acme_widget"](None) == "installed"
+    assert "Duplicate _discovery.py" not in caplog.text

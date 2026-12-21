@@ -109,6 +109,20 @@ def files_below(base: Path) -> list[Path]:
     return sorted(found)
 
 
+def unhidden_files(root: Path, pattern: str) -> list[Path]:
+    """The files under ``root`` matching ``pattern``, by path, leaving out any
+    under a hidden folder (a name starting with a dot).
+
+    Discovery's companion scan reads a driver folder through this: a driver
+    change stages its files in a ``.staging-*`` folder beside the installed
+    ones, and one a crash leaves holds copies of files already installed,
+    which must not load as a second copy."""
+    return sorted(
+        path for path in root.rglob(pattern)
+        if not any(part.startswith(".") for part in path.relative_to(root).parts[:-1])
+    )
+
+
 def is_link(path: Path) -> bool:
     """True when ``path`` is a symlink or a junction. Never raises: a path
     that cannot be read is not reported as a link."""

@@ -55,6 +55,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable
 
 from openavc.discovery.port_guard import HOW_COMPANION, PortCheck, PortGuard, PortInUse
 from openavc.discovery.result import Evidence
+from openavc.utils.paths import unhidden_files
 from openavc.discovery.tier_matcher import (
     evidence_active_probe,
     evidence_broadcast,
@@ -275,7 +276,9 @@ def load_discovery_companions(
         path = Path(d)
         if not path.exists():
             continue
-        for filepath in sorted(path.rglob("*_discovery.py")):
+        # A staging folder a crashed driver change left holds copies of
+        # companions already installed (unhidden_files).
+        for filepath in unhidden_files(path, "*_discovery.py"):
             driver_id = filepath.stem.removesuffix("_discovery")
             if not driver_id:
                 continue
