@@ -17,6 +17,10 @@ The rules worth knowing before changing anything here:
   moment the connection opens is never run through the reply rules.
 * **Each stage reads only what came after the last.** A banner mentioning
   "password", or an echoed credential, cannot satisfy a later stage.
+* **What follows the success pattern is the device's.** A first status
+  line sent in the same packet as the success prompt goes through the frame
+  parser into the reply rules, as it would in a packet of its own. Without
+  a success pattern, what follows the password is drained on purpose.
 * **The offline reason is precise.** ``auth_failed`` when the device
   refused the login (a failure pattern matched, or no success indicator
   after the credentials went out); ``no_response`` when the expected prompt
@@ -53,6 +57,7 @@ password does not wait, and runs ``_perform_auth_handshake`` with its own
 from __future__ import annotations
 
 import asyncio
+import codecs
 import re
 from typing import Any, NamedTuple
 
@@ -84,6 +89,21 @@ _AUTH_MAX_BUFFER = DEFAULT_MAX_BUFFER
 # its prompt as a separate write straight after it.
 _BLANK_SIGN_IN_WINDOW_S = 2.5
 _BLANK_SIGN_IN_QUIET_S = 0.5
+
+def _bytes_after(buffer: bytes, chars: int) -> bytes:
+    """The bytes after the first ``chars`` characters of ``buffer`` as the
+    stages read it (UTF-8, errors replaced), so a byte the device sent is
+    handed on as it was sent."""
+    if chars <= 0:
+        return bytes(buffer)
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    seen = 0
+    for i in range(len(buffer)):
+        seen += len(decoder.decode(buffer[i:i + 1]))
+        if seen >= chars:
+            return bytes(buffer[i + 1:])
+    return b""
+
 
 class _Login(NamedTuple):
     """One sign-in, read from the ``auth:`` block (``auth_block``) and the
@@ -129,6 +149,14 @@ def _stage_timed_out(
         f"port, or protocol for this device?",
         code="no_response",
     )
+
+
+def _frames_of(parser: Any, data: bytes) -> list[bytes]:
+    """Raw-read bytes as the reply rules take them: through the frame
+    parser, which keeps a partial frame for the next packet to finish."""
+    if not data:
+        return []
+    return parser.feed(data) if parser is not None else [data]
 
 
 class SignIn:
@@ -257,9 +285,7 @@ class SignIn:
             prompt = _compile(auth.username_prompt)
             await self._listen_for_prompt(prompt, auth.username_field)
             # No prompt: what arrived meanwhile is the device's own traffic.
-            pending = bytes(self._auth_buffer)
-            if pending:
-                replay = saved_parser.feed(pending) if saved_parser is not None else [pending]
+            replay = _frames_of(saved_parser, bytes(self._auth_buffer))
         finally:
             self._end_raw_read(saved_parser)
         for frame in replay:
@@ -313,10 +339,18 @@ class SignIn:
             return
         login = self._read_login(auth)
         saved_parser = getattr(self, "_saved_frame_parser", None)
+        replay: list[bytes] = []
         try:
             await self._sign_in_stages(login)
+            if login.success_re is not None:
+                # The parser is still off the transport, so nothing that
+                # arrives next can be read ahead of these bytes.
+                after = _bytes_after(self._auth_buffer, self._auth_search_pos)
+                replay = _frames_of(saved_parser, after)
         finally:
             self._end_raw_read(saved_parser)
+        for frame in replay:
+            await self.on_data_received(frame)
 
     def _read_login(self, auth: AuthModel) -> _Login:
         """The credentials, patterns, timeout and line ending one sign-in
