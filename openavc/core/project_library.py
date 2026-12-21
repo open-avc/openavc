@@ -56,7 +56,7 @@ from openavc.system_config import (
 )
 from openavc.utils.backup_zip import new_zip, write_zip
 from openavc.utils.fileio import atomic_write_text as _atomic_write_text
-from openavc.utils.fileio import private_dir
+from openavc.utils.fileio import flush_tree, private_dir
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import files_below, plain_file_in, sanitize_id
 from openavc.drivers.command_files import describe_size
@@ -823,17 +823,31 @@ def replace_in_library(
             staging, sid, project, scripts_dir, name, description,
             assets_dir, ui_dir, themes_dir, created=created,
         )
+        flush_tree(staging)
     project_dir.rename(previous)
     try:
         staging.rename(project_dir)
     except OSError:
-        previous.rename(project_dir)
-        raise
-    finally:
-        shutil.rmtree(previous, ignore_errors=True)
+        _put_back_replaced(previous, project_dir)
         shutil.rmtree(staging, ignore_errors=True)
+        raise
+    shutil.rmtree(previous, ignore_errors=True)
 
     log.info(f"Replaced project '{sid}' in library")
+
+
+def _put_back_replaced(previous: Path, project_dir: Path) -> None:
+    """The saved copy a replace moved aside, put back in its place after the
+    new copy could not be. When the system refuses that too, it stays where
+    it is, never removed, and the next start puts it back
+    (``clear_passing_folders``)."""
+    try:
+        previous.rename(project_dir)
+    except OSError as error:
+        log.error(
+            "The saved copy of '%s' could not be put back after a failed replace (%s); "
+            "it is kept and put back at the next start", project_dir.name, error,
+        )
 
 
 def delete_project(project_id: str) -> bool:
@@ -1634,6 +1648,7 @@ def _write_zip_copy(source: Path | bytes, override_id: str | None) -> _WrittenCo
                 json.dumps(data, indent=4, ensure_ascii=False),
             )
             _extract_beside(zf, member, staging)
+            flush_tree(staging)
             _move_in(staging, project_dir, pid)
         # What the migration changed waits beside the copy until it is opened.
         project_update.record(project_dir, notes)
@@ -1653,11 +1668,36 @@ def _move_in(staging: Path, project_dir: Path, pid: str) -> None:
 
 def clear_passing_folders() -> None:
     """At a start, what a server that stopped part way left in the library:
-    an upload being read, an export being sent, a copy being imported."""
+    an upload being read, an export being sent, a copy being imported, and a
+    replace's new copy; a saved copy a replace moved aside is put back when
+    the new one never took its place (``_settle_replaced``)."""
     shutil.rmtree(incoming_folder(), ignore_errors=True)
     shutil.rmtree(outgoing_folder(), ignore_errors=True)
     for staging in _lib_dir().glob(".*.importing"):
         shutil.rmtree(staging, ignore_errors=True)
+    for aside in _lib_dir().glob(".*.previous"):
+        _settle_replaced(aside)
+    for staging in _lib_dir().glob(".*.replacing"):
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def _settle_replaced(aside: Path) -> None:
+    """A saved copy a replace moved aside (``.<id>.previous``) and did not
+    finish with: put back when nothing took its place, removed when the new
+    copy did. A place that holds something that is not a copy is left, with
+    the saved copy beside it."""
+    home = aside.with_name(aside.name[1:-len(".previous")])
+    if (home / "project.avc").exists():
+        shutil.rmtree(aside, ignore_errors=True)
+        return
+    if os.path.lexists(home):
+        log.warning("A saved copy of '%s' was left aside by a replace and its place is taken: kept at %s", home.name, aside)
+        return
+    try:
+        aside.rename(home)
+        log.info("Put back the saved copy of '%s' that a replace left aside", home.name)
+    except OSError as error:
+        log.warning("Could not put back the saved copy of '%s' a replace left aside: %s", home.name, error)
 
 
 def _finish_zip_import(source: Path | bytes, copy: _WrittenCopy) -> dict[str, Any]:

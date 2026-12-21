@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from openavc.core import project_unit
-from openavc.utils.fileio import atomic_write_text, flush_file, sync_folder, TempName
+from openavc.utils.fileio import atomic_write_text, flush_file, flush_tree, sync_folder, TempName
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -136,23 +136,6 @@ def _sync_file(path: Path) -> None:
     """``path``'s contents on disk, and its name in its folder."""
     flush_file(path)
     sync_folder(path.parent)
-
-
-def _flush_tree(root: Path) -> None:
-    """Everything under ``root`` on disk: each file's contents, then each
-    folder's list of names, the deepest first and ``root`` last. A file
-    renamed into a name nothing held is kept empty through a power cut
-    until its contents are written out (ext4's delayed allocation), and the
-    swap's renames are flushed with the project folder, so what a swap
-    brings in is flushed before it starts. A link is neither followed nor
-    flushed."""
-    for folder, _folders, files in os.walk(root, topdown=False):
-        here = Path(folder)
-        for name in files:
-            path = here / name
-            if not path.is_symlink() and path.is_file():
-                flush_file(path)
-        sync_folder(here)
 
 
 @dataclass
@@ -250,7 +233,7 @@ def stage(project_file: Path, project_bytes: bytes, fill: Callable[[Path], None]
                 (staged.incoming / name).mkdir()
             if fill is not None:
                 fill(staged.incoming)
-        _flush_tree(staged.incoming)
+        flush_tree(staged.incoming)
     except BaseException:
         staged.discard()
         raise

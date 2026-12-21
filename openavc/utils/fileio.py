@@ -17,8 +17,9 @@ loop and can be large (an upload, a download) goes through
 ``asyncio.to_thread``: the flush takes as long as the disk needs. A rename alone is not enough: appliance
 hardware mounts its storage so that nothing writes a renamed file's contents
 out first, and there a power cut a few seconds after a save could bring the
-file back empty. ``sync_folder`` and ``flush_file`` are the two flushes,
-which a whole-tree swap (core/project_swap.py) uses too.
+file back empty. ``sync_folder`` and ``flush_file`` are the two flushes, and
+``flush_tree`` both over a folder written whole before it is renamed into
+place (core/project_swap.py's staged swap, a Library copy).
 
 A folder or file that holds a login is readable by the server's account only
 on POSIX (``private_dir``, ``make_private``): 0700 for a folder, 0600 for a
@@ -101,6 +102,23 @@ def flush_file(path: Path) -> None:
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def flush_tree(root: Path) -> None:
+    """Everything under ``root`` on disk: each file's contents, then each
+    folder's list of names, the deepest first and ``root`` last. A file
+    renamed into a name nothing held is kept empty through a power cut
+    until its contents are written out (ext4's delayed allocation), so a
+    folder written whole and then renamed into place (a staged project
+    swap, a Library copy) is flushed first. A link is neither followed nor
+    flushed."""
+    for folder, _folders, files in os.walk(root, topdown=False):
+        here = Path(folder)
+        for name in files:
+            path = here / name
+            if not path.is_symlink() and path.is_file():
+                flush_file(path)
+        sync_folder(here)
 
 
 def replace_durably(tmp: str | Path, path: str | Path) -> None:

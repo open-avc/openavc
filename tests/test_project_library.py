@@ -1227,6 +1227,82 @@ class TestReplaceInLibrary:
         assert [p["id"] for p in list_projects()] == ["huddle_101"]
 
 
+class TestReplaceThatStopsPartWay:
+    """A replace moves the saved copy aside, then renames the new one into
+    its place. When that rename is refused and the saved copy cannot be put
+    back either (a file held open by another program), or the server stops
+    between the two, the saved copy is the room's only one in the library."""
+
+    def _old_copy(self, tmp_lib, sample_project_data):
+        sample_project_data["project"]["name"] = "Huddle 101 (old)"
+        _seed_project(tmp_lib, "huddle_101", sample_project_data, {"keep.py": "# old"})
+
+    def _old_name(self, folder: Path) -> str:
+        return json.loads((folder / "project.avc").read_text(encoding="utf-8"))["project"]["name"]
+
+    def test_a_saved_copy_that_cannot_be_put_back_is_kept_and_a_start_puts_it_back(self, tmp_lib, sample_project_data):
+        self._old_copy(tmp_lib, sample_project_data)
+        project, scripts, assets, ui = TestReplaceInLibrary()._running(tmp_lib)
+        real_rename = Path.rename
+
+        def refused_but_the_first(src, dst):
+            if src.name != "huddle_101":
+                raise PermissionError(13, "The file is in use by another process")
+            return real_rename(src, dst)
+
+        with patch.object(Path, "rename", refused_but_the_first):
+            with pytest.raises(OSError):
+                plib.replace_in_library("huddle_101", project, scripts, "Huddle 101", "")
+
+        aside = tmp_lib / ".huddle_101.previous"
+        assert self._old_name(aside) == "Huddle 101 (old)"
+        assert (aside / "scripts" / "keep.py").exists()
+
+        plib.clear_passing_folders()
+
+        assert self._old_name(tmp_lib / "huddle_101") == "Huddle 101 (old)"
+        assert [p["id"] for p in list_projects()] == ["huddle_101"]
+        assert not aside.exists()
+
+    def test_a_start_after_a_stop_between_the_renames_puts_the_saved_copy_back(self, tmp_lib, sample_project_data):
+        sample_project_data["project"]["name"] = "Huddle 101 (old)"
+        _seed_project(tmp_lib, ".huddle_101.previous", sample_project_data, {"keep.py": "# old"})
+        _seed_project(tmp_lib, ".huddle_101.replacing", sample_project_data)
+
+        plib.clear_passing_folders()
+
+        assert self._old_name(tmp_lib / "huddle_101") == "Huddle 101 (old)"
+        assert sorted(p.name for p in tmp_lib.iterdir()) == ["huddle_101"]
+
+    def test_a_start_after_the_new_copy_arrived_removes_the_old_one(self, tmp_lib, sample_project_data):
+        _seed_project(tmp_lib, ".huddle_101.previous", sample_project_data)
+        sample_project_data["project"]["name"] = "Huddle 101 (new)"
+        _seed_project(tmp_lib, "huddle_101", sample_project_data)
+
+        plib.clear_passing_folders()
+
+        assert self._old_name(tmp_lib / "huddle_101") == "Huddle 101 (new)"
+        assert sorted(p.name for p in tmp_lib.iterdir()) == ["huddle_101"]
+
+    def test_the_new_copy_is_on_disk_before_the_saved_one_is_moved_aside(self, tmp_lib, sample_project_data):
+        """Otherwise a power cut just after the swap can bring the new copy's
+        scripts and files back empty, with the saved copy already removed."""
+        self._old_copy(tmp_lib, sample_project_data)
+        project, scripts, assets, ui = TestReplaceInLibrary()._running(tmp_lib)
+        events: list[str] = []
+        real_rename = Path.rename
+
+        def renamed(src, dst):
+            events.append(f"rename {src.name}")
+            return real_rename(src, dst)
+
+        with patch.object(plib, "flush_tree", lambda root: events.append(f"flush {root.name}")), \
+                patch.object(Path, "rename", renamed):
+            plib.replace_in_library("huddle_101", project, scripts, "Huddle 101", "", assets_dir=assets, ui_dir=ui)
+
+        assert events[:2] == ["flush .huddle_101.replacing", "rename huddle_101"]
+
+
 class TestReplaceRoute:
     """PUT /api/library/{id} — the door the Save to Library dialog presses."""
 
