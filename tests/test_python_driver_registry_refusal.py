@@ -72,3 +72,30 @@ async def test_a_refused_create_leaves_no_file(repo):
     assert not (repo / "acme_new.py").exists()
     assert module_name(repo / "acme_new.py") not in sys.modules
     assert not registry.is_driver_registered("acme_new")
+
+
+@pytest.mark.asyncio
+async def test_a_create_the_disk_cannot_hold_leaves_no_file_and_can_be_tried_again(repo, monkeypatch):
+    """A part-written file would answer the next try "already exists"."""
+    import errno
+
+    from fastapi import HTTPException
+
+    disk = {"full": True}
+    real_fsync = python_drivers.os.fsync
+
+    def fsync(fd):
+        if disk["full"]:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_fsync(fd)
+
+    monkeypatch.setattr(python_drivers.os, "fsync", fsync)
+    body = PythonDriverCreateRequest(id="acme_new", source=SERVING.replace("acme_widget", "acme_new"))
+    with pytest.raises(HTTPException) as refused:
+        await python_drivers.create_python_driver(body)
+    assert refused.value.status_code == 500
+    assert not (repo / "acme_new.py").exists()
+
+    disk["full"] = False
+    assert (await python_drivers.create_python_driver(body))["status"] == "created"
+    assert (repo / "acme_new.py").read_text(encoding="utf-8") == body.source

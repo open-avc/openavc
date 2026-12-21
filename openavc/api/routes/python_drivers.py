@@ -61,7 +61,7 @@ from openavc.drivers.driver_loader import (
     require_mutable_driver_file,
     restore_driver_registration,
 )
-from openavc.utils.fileio import atomic_write_bytes
+from openavc.utils.fileio import atomic_write_bytes, sync_folder
 from openavc.utils.logger import get_logger
 from openavc.drivers.registry import register_driver, require_mutable_driver
 
@@ -339,14 +339,21 @@ async def _create_python_driver(body: PythonDriverCreateRequest) -> dict:
     # Ensure driver_repo/ exists
     DRIVER_REPO_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Atomic creation: 'x' mode fails if the file already exists
+    # 'x' mode fails if the file already exists. The source is on disk before
+    # this answers (a power cut cannot bring it back empty), and a file this
+    # create could not finish is removed, so trying again is not answered
+    # "already exists".
     try:
         with open(filepath, "xb") as f:
             f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
     except FileExistsError:
         raise HTTPException(status_code=409, detail=f"Python driver '{body.id}' already exists")
     except OSError as e:
+        filepath.unlink(missing_ok=True)
         raise _api_error(500, f"Could not create driver '{body.id}'.", e)
+    sync_folder(filepath.parent)
 
     # Try to load and register immediately
     from openavc.drivers.driver_loader import load_python_driver_file
