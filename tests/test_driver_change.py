@@ -236,7 +236,9 @@ def test_a_yaml_driver_naming_a_companion_above_its_folder_is_refused(folder, in
     data = _yaml(discovery={"python": {"file": named}})
     with pytest.raises(DriverRefused) as caught:
         admit(_change(folder, {"acme_widget.avcdriver": data}))
-    assert "which is not in the driver folder" in "; ".join(caught.value.errors)
+    assert "write 'acme_widget_discovery.py' and put the file there" in "; ".join(
+        caught.value.errors
+    )
     assert _tree(folder) == {"acme_widget_discovery.py": b"X = 1\n"}
     assert _no_staging(folder)
 

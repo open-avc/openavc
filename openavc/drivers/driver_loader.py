@@ -441,9 +441,10 @@ def missing_companion(driver_def: dict[str, Any], folder: Path) -> str | None:
     saying the file it names (``discovery.python.file``) is not in ``folder``,
     the folder the definition is in, or None when it names none or the file
     is there. The loader refuses such a definition, and the Driver Builder's
-    check names it before a save. A path outside the folder is not there,
-    whatever it points at (``_companion_name``), so the check never says
-    whether a file exists anywhere else.
+    check names it before a save. A path in another folder is not there,
+    whatever it points at (``_companion_name``): its sentence says where the
+    file goes and the name to write, and never whether a file exists
+    anywhere else.
 
     A declaration pointing at a missing file would register its discovery
     rules at hint-load time with nothing to produce their evidence: the device
@@ -452,12 +453,27 @@ def missing_companion(driver_def: dict[str, Any], folder: Path) -> str | None:
     if not companion_relpath:
         return None
     name = _companion_name(companion_relpath)
-    if name is not None and (folder / name).is_file():
+    if name is None:
+        return _companion_elsewhere(companion_relpath)
+    if (folder / name).is_file():
         return None
     return (
         f"It names the discovery file {companion_relpath!r} "
         "(discovery.python.file), which is not in the driver folder. "
         "Add that file first."
+    )
+
+
+def _companion_elsewhere(relpath: str) -> str:
+    """The sentence for a discovery file named in another folder: it goes
+    beside the driver, under the file name the path ends in, if it ends in
+    one."""
+    base = Path(relpath).name
+    write = "its file name alone" if base in ("", "..") else repr(base)
+    return (
+        f"It names the discovery file {relpath!r} (discovery.python.file) in "
+        f"another folder. A discovery file goes beside the driver: write {write} "
+        "and put the file there."
     )
 
 
