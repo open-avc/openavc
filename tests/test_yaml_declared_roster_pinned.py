@@ -19,6 +19,7 @@ import pytest
 
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
+from openavc.drivers import declared_roster
 from openavc.drivers.configurable import create_configurable_driver_class
 
 
@@ -193,7 +194,8 @@ def test_child_types_that_are_not_maps_or_declare_no_instances_are_skipped():
 def test_ids_the_id_format_refuses_are_warned_and_not_counted(caplog):
     driver = _driver({
         "output": _type(
-            {"count": 4, "label": "Out {id}"}, {"type": "integer", "min": 1, "max": 2},
+            {"ids": [1, 2, 3, 4], "label": "Out {id}"},
+            {"type": "integer", "min": 1, "max": 2},
         ),
     })
     caplog.clear()
@@ -299,3 +301,60 @@ def test_a_count_from_field_left_blank_is_not_known_yet_and_not_warned(caplog):
     caplog.clear()
     assert driver._register_declared_children() == {}
     assert _warnings(caplog) == []
+
+
+def _reported(id_format: dict[str, Any] | None = None) -> Any:
+    return _driver(
+        {"output": _type(
+            {"count_from_state": "num_outputs", "count_from": "outputs"}, id_format,
+        )},
+        {"outputs": 2},
+    )
+
+
+def test_a_reported_count_past_the_declared_max_is_refused_once_and_changes_nothing(caplog):
+    driver = _reported({"type": "integer", "min": 1, "max": 4})
+    driver.set_state("num_outputs", 3)
+    caplog.clear()
+    driver.set_state("num_outputs", 20000)
+    driver.set_state("num_outputs", "20000")
+    assert sorted(driver.list_children("output")) == [1, 2, 3]
+    assert _warnings(caplog) == [
+        "[dev1] instances: output count 20000 is refused "
+        "(output ids must be between 1 and 4); nothing was added or removed"
+    ]
+    driver.set_state("num_outputs", 4)
+    assert sorted(driver.list_children("output")) == [1, 2, 3, 4]
+
+
+def test_a_count_refused_again_after_a_good_one_is_warned_again(caplog):
+    driver = _reported({"type": "integer", "min": 1, "max": 4})
+    driver.set_state("num_outputs", 9)
+    driver.set_state("num_outputs", 3)
+    caplog.clear()
+    driver.set_state("num_outputs", 9)
+    assert len(_warnings(caplog)) == 1
+
+
+def test_a_reported_count_with_no_declared_max_stops_at_the_platform_ceiling(
+    caplog, monkeypatch,
+):
+    monkeypatch.setattr(declared_roster, "ROSTER_COUNT_CEILING", 5)
+    driver = _reported()
+    driver.set_state("num_outputs", 5)
+    assert sorted(driver.list_children("output")) == [1, 2, 3, 4, 5]
+    caplog.clear()
+    driver.set_state("num_outputs", 6)
+    assert sorted(driver.list_children("output")) == [1, 2, 3, 4, 5]
+    assert _warnings(caplog) == [
+        "[dev1] instances: output count 6 is refused "
+        "(a roster holds at most 5 children); nothing was added or removed"
+    ]
+
+
+def test_a_declared_count_past_the_max_registers_nothing(caplog):
+    driver = _driver({"output": _type({"count": 4}, {"type": "integer", "min": 1, "max": 2})})
+    caplog.clear()
+    assert driver._register_declared_children() == {}
+    assert driver.list_children("output") == []
+    assert len(_warnings(caplog)) == 1

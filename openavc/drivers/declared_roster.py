@@ -26,6 +26,11 @@ worth knowing before changing anything here:
   not a number), silent where it is only not known yet (a count from a
   config field still blank, a reported count still 0). An id the type's
   ``id_format`` refuses is warned and skipped; the rest register.
+* **A count is believed only within bounds.** A count whose last id the
+  type's ``id_format`` refuses, or past ``ROSTER_COUNT_CEILING``, leaves the
+  roster as it was and is warned once until a count is taken again: a
+  reported count arrives on every reply that carries it, and a garbled or
+  spoofed one must not build a child per number inside the reply handler.
 * **The template never replaces a person's name.** ``instances.label``
   seeds a child's label only where the project has not named it.
 
@@ -49,12 +54,18 @@ from __future__ import annotations
 
 from typing import Any
 
+from openavc.drivers.child_ids import integer_id_range_error
 from openavc.drivers.roster_source import roster_source
 from openavc.utils.logger import get_logger
 
 # These lines have always logged under the YAML driver runtime's name, which
 # is where a device's log view files them.
 log = get_logger("openavc.drivers.configurable")
+
+#: The most children a counted roster builds. Past every id range a catalog
+#: driver declares, so it binds only a type that declares no ``max``.
+ROSTER_COUNT_CEILING = 1024
+
 
 def _followed_state(tdef: Any) -> str | None:
     """The state variable a child type's roster sizes from, if any."""
@@ -72,6 +83,9 @@ class DeclaredRoster:
             key for tdef in child_types.values() if (key := _followed_state(tdef))
         }
         self._reconciling_roster = False
+        # Per child type, the count last refused, so a device repeating it is
+        # warned about once.
+        self._refused_counts: dict[str, int] = {}
 
     def set_project_child_entities(
         self, child_entities: dict[str, dict[str, dict[str, Any]]] | None,
@@ -234,7 +248,7 @@ class DeclaredRoster:
         if source.kind == "ids":
             return self._literal_ids(ctype, inst["ids"], id_type)
         if source.kind in ("count", "count_from"):
-            return self._counted_ids(ctype, inst, id_type, source.follows)
+            return self._counted_ids(ctype, inst, id_format, source.follows)
         return self._ids_from_config(ctype, inst.get("ids_from"), id_type)
 
     def _literal_ids(
@@ -278,10 +292,11 @@ class DeclaredRoster:
             return None
 
     def _counted_ids(
-        self, ctype: str, inst: dict[str, Any], id_type: str, follows: str | None,
+        self, ctype: str, inst: dict[str, Any], id_format: dict[str, Any],
+        follows: str | None,
     ) -> list[int | str] | None:
         """``count``, or ``count_from`` and the count it ``follows``, as 1..N."""
-        if id_type != "integer":
+        if id_format.get("type", "integer") != "integer":
             log.warning(
                 f"[{self.device_id}] instances: count/count_from require "
                 f"integer ids ({ctype} declares string ids — use ids_from)"
@@ -305,7 +320,35 @@ class DeclaredRoster:
             return None
         if n < 0:
             return None
+        if n and self._count_refused(ctype, n, id_format):
+            return None
+        self._refused_counts.pop(ctype, None)
         return list(range(1, n + 1))
+
+    def _count_refused(self, ctype: str, n: int, id_format: Any) -> bool:
+        """Whether a count of ``n`` is refused, by the type's id range or the
+        platform's ceiling; warned once per refused count."""
+        reason = self._count_refusal(ctype, n, id_format)
+        if reason is None:
+            return False
+        if self._refused_counts.get(ctype) != n:
+            self._refused_counts[ctype] = n
+            log.warning(
+                f"[{self.device_id}] instances: {ctype} count {n} is refused "
+                f"({reason}); nothing was added or removed"
+            )
+        return True
+
+    @staticmethod
+    def _count_refusal(ctype: str, n: int, id_format: Any) -> str | None:
+        """Why a count of ``n`` is not believed, or None: the type's own id
+        range first, as the more telling reason."""
+        out_of_range = integer_id_range_error(id_format, n)
+        if out_of_range is not None:
+            return f"{ctype} ids {out_of_range}"
+        if n > ROSTER_COUNT_CEILING:
+            return f"a roster holds at most {ROSTER_COUNT_CEILING} children"
+        return None
 
     def _known_count(self, inst: dict[str, Any], follows: str | None) -> Any:
         """The count the device reports, else the config field's while that
