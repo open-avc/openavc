@@ -26,11 +26,13 @@ worth knowing before changing anything here:
   not a number), silent where it is only not known yet (a count from a
   config field still blank, a reported count still 0). An id the type's
   ``id_format`` refuses is warned and skipped; the rest register.
-* **A count is believed only within bounds.** A count whose last id the
-  type's ``id_format`` refuses, or past ``ROSTER_COUNT_CEILING``, leaves the
-  roster as it was and is warned once until a count is taken again: a
-  reported count arrives on every reply that carries it, and a garbled or
-  spoofed one must not build a child per number inside the reply handler.
+* **A count the device reports is believed only within bounds.** One
+  whose last id the type's ``id_format`` refuses, or past
+  ``ROSTER_COUNT_CEILING``, leaves the roster as it was and is warned once
+  until a count is taken again: it arrives on every reply that carries it,
+  and a garbled or spoofed one must not build a child per number inside the
+  reply handler. A count the driver or the project sets is its author's and
+  is not held to them (a large router may have more than the ceiling).
 * **The template never replaces a person's name.** ``instances.label``
   seeds a child's label only where the project has not named it.
 
@@ -62,8 +64,8 @@ from openavc.utils.logger import get_logger
 # is where a device's log view files them.
 log = get_logger("openavc.drivers.configurable")
 
-#: The most children a counted roster builds. Past every id range a catalog
-#: driver declares, so it binds only a type that declares no ``max``.
+#: The most children a count the device reports builds. Past every id range
+#: a catalog driver declares, so it binds only a type that declares no ``max``.
 ROSTER_COUNT_CEILING = 1024
 
 
@@ -302,14 +304,11 @@ class DeclaredRoster:
                 f"integer ids ({ctype} declares string ids — use ids_from)"
             )
             return None
-        if "count" in inst:
-            raw: Any = inst["count"]
-        else:
-            raw = self._known_count(inst, follows)
-            if raw is None:
-                # No count known yet: the roster waits for one (the
-                # count_from_state var arriving triggers a reconcile).
-                return None
+        raw, reported = self._known_count(inst, follows)
+        if raw is None and "count" not in inst:
+            # No count known yet: the roster waits for one (the
+            # count_from_state var arriving triggers a reconcile).
+            return None
         try:
             n = int(str(raw).strip())
         except (TypeError, ValueError):
@@ -320,14 +319,14 @@ class DeclaredRoster:
             return None
         if n < 0:
             return None
-        if n and self._count_refused(ctype, n, id_format):
+        if reported and self._count_refused(ctype, n, id_format):
             return None
         self._refused_counts.pop(ctype, None)
         return list(range(1, n + 1))
 
     def _count_refused(self, ctype: str, n: int, id_format: Any) -> bool:
-        """Whether a count of ``n`` is refused, by the type's id range or the
-        platform's ceiling; warned once per refused count."""
+        """Whether a reported count of ``n`` is refused, by the type's id
+        range or the platform's ceiling; warned once per refused count."""
         reason = self._count_refusal(ctype, n, id_format)
         if reason is None:
             return False
@@ -350,13 +349,16 @@ class DeclaredRoster:
             return f"a roster holds at most {ROSTER_COUNT_CEILING} children"
         return None
 
-    def _known_count(self, inst: dict[str, Any], follows: str | None) -> Any:
-        """The count the device reports, else the config field's while that
-        is still unknown (offline, pre-sync); None when neither is known."""
+    def _known_count(self, inst: dict[str, Any], follows: str | None) -> tuple[Any, bool]:
+        """The count a roster takes, and whether the device reported it:
+        ``count``, else the device's, else the config field's while the
+        device's is still unknown (offline, pre-sync); None when none is."""
+        if "count" in inst:
+            return inst["count"], False
         reported = self._reported_count(follows)
         if reported is not None:
-            return reported
-        return self._configured_count(inst.get("count_from"))
+            return reported, True
+        return self._configured_count(inst.get("count_from")), False
 
     def _reported_count(self, state_key: Any) -> Any:
         """Only a POSITIVE reported count: 0, None or blank means "not

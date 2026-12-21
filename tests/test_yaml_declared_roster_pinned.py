@@ -194,8 +194,7 @@ def test_child_types_that_are_not_maps_or_declare_no_instances_are_skipped():
 def test_ids_the_id_format_refuses_are_warned_and_not_counted(caplog):
     driver = _driver({
         "output": _type(
-            {"ids": [1, 2, 3, 4], "label": "Out {id}"},
-            {"type": "integer", "min": 1, "max": 2},
+            {"count": 4, "label": "Out {id}"}, {"type": "integer", "min": 1, "max": 2},
         ),
     })
     caplog.clear()
@@ -352,9 +351,22 @@ def test_a_reported_count_with_no_declared_max_stops_at_the_platform_ceiling(
     ]
 
 
-def test_a_declared_count_past_the_max_registers_nothing(caplog):
-    driver = _driver({"output": _type({"count": 4}, {"type": "integer", "min": 1, "max": 2})})
+def test_a_huge_reported_count_builds_nothing(caplog):
+    driver = _reported()
+    driver.set_state("num_outputs", 2)
     caplog.clear()
-    assert driver._register_declared_children() == {}
-    assert driver.list_children("output") == []
-    assert len(_warnings(caplog)) == 1
+    driver.set_state("num_outputs", 10**9)
+    assert sorted(driver.list_children("output")) == [1, 2]
+    assert _warnings(caplog) == [
+        "[dev1] instances: output count 1000000000 is refused "
+        "(a roster holds at most 1024 children); nothing was added or removed"
+    ]
+
+
+def test_a_count_the_project_sets_is_not_held_to_the_ceiling(monkeypatch):
+    """A large router may have more than the ceiling: the count its
+    integrator enters is theirs."""
+    monkeypatch.setattr(declared_roster, "ROSTER_COUNT_CEILING", 5)
+    driver = _reported()
+    driver.config["outputs"] = 6
+    assert driver._register_declared_children() == {"output": 6}

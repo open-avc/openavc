@@ -120,6 +120,23 @@ async def test_a_driver_that_went_leaves_the_devices_as_they_are(world):
     assert world.events == [("simulation", ()), ("refresh",), ("announce", DRIVER_ID)]
 
 
+async def test_drivers_a_project_load_found_are_followed_without_building_devices(world):
+    """The load has just built every device: the simulation, Discovery and
+    the announcement follow the found driver, and no device is built again."""
+    world.statuses = {"acme_widget_1": RUNNING}
+    outcome = await driver_change.changed(DRIVER_ID, rebuild=False)
+    assert outcome == driver_change.Changed()
+    assert world.events == [
+        ("simulation", (DRIVER_ID,)), ("refresh",), ("announce", DRIVER_ID),
+    ]
+
+
+async def test_a_found_driver_with_simulated_devices_still_asks_for_a_round(world):
+    world.restarting = True
+    await driver_change.changed(DRIVER_ID, rebuild=False)
+    assert ("round",) in world.events and ("reload", DRIVER_ID) not in world.events
+
+
 async def test_a_renamed_driver_builds_both_ids_and_names_the_new_one(world):
     await driver_change.changed("acme_widget_v2", DRIVER_ID)
     assert [e for e in world.events if e[0] in ("reload", "announce")] == [
