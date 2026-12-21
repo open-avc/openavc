@@ -181,11 +181,7 @@ class TemplateDeploys:
             if staged is not None:
                 staged.remove()
         await take_deploy_logins(self._engine, payload)
-        said = push_logins(self._engine, payload, None)
-        if taken is not None:
-            from openavc.core.backup_manager import backup_id
-
-            said["previous_backup"] = backup_id(self._engine.project_path.parent, taken)
+        said = self._naming(push_logins(self._engine, payload, None), taken)
         answer = applied_push_answer(request_id, None, outcome.failed, installed_result(said, installs))
         return said_installed(answer, installs, "the template")
 
@@ -238,10 +234,20 @@ class TemplateDeploys:
         except FetchFailed as failed:
             raise DeployFailed(_FETCH_WORDS[failed.kind]) from failed
 
+    def _naming(self, said: dict[str, Any], taken: Path | None) -> dict[str, Any]:
+        """``said`` naming the backup a replace took (``previous_backup``),
+        which a rollback puts back, when it took one."""
+        if taken is not None:
+            from openavc.core.backup_manager import backup_id
+
+            said["previous_backup"] = backup_id(self._engine.project_path.parent, taken)
+        return said
+
     async def put_back(self, request_id: str, payload: dict[str, Any]) -> Answer:
         """A rollback of a deploy that brought files (``restore_backup``):
         the backup it took restored, files and all, as the Backups page
-        restores one, after a backup of the project it replaces."""
+        restores one, after a backup of the project it replaces, which the
+        answer names in turn, so the rollback can itself be rolled back."""
         from openavc.api.error_messages import not_applied
         from openavc.core import backup_manager, project_replace
 
@@ -259,7 +265,8 @@ class TemplateDeploys:
             outcome = await self._engine.replace_with(prepared)
         except Exception as e:
             return Answer(False, not_applied_answer(e))
-        return applied_push_answer(request_id, None, outcome.failed, push_logins(self._engine, payload, None))
+        said = self._naming(push_logins(self._engine, payload, None), prepared.taken)
+        return applied_push_answer(request_id, None, outcome.failed, said)
 
 
 def own_files(project_folder: Path) -> tuple[str, ...]:

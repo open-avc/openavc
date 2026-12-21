@@ -255,6 +255,13 @@ async def test_a_rollback_puts_back_the_backup_the_deploy_took_files_and_all(hal
     assert (tmp_path / "scripts" / "main.py").read_bytes() == b"# the hall's script\n"
     assert not (tmp_path / "assets" / "rooms" / "floor.png").exists()
     assert (tmp_path / "assets" / "logo.png").read_bytes() == b"PNG-hall"
+    # The rollback names the backup it took in turn, so it can be rolled back too.
+    again = undone.result["previous_backup"]
+    assert again != name
+    redone = await deploys.put_back("r-3", read_payload(CONFIG_PUSH, {"request_id": "r-3", "restore_backup": again}))
+    assert redone.success, redone.sentence
+    assert hall.project.project.id == "lobby"
+    assert (tmp_path / "assets" / "rooms" / "floor.png").read_bytes() == b"PNG-floor"
 
 
 @pytest.mark.parametrize("name", ["backups/never_taken.zip", "../outside.zip", "project.avc"])
