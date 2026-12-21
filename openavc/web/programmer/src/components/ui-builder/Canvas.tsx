@@ -35,6 +35,7 @@ import {
 import { patchForTextPath } from "./textPathPatch";
 import { useCanvasWarnings } from "./canvasWarnings";
 import { masterDrawsOn } from "./reviewMasters";
+import { idTable } from "./pageGeometry";
 import { getTunnelPrefix } from "../../api/restClient";
 import { resolveProjectMatrices } from "../../api/matrixPreview";
 import { PAGE_RULES } from "../../api/projectValues.gen";
@@ -654,7 +655,9 @@ export function Canvas({
         const start = startBoxes[anchorId];
         const snapped =
           kind === "move" ? movedBox(start, travel, held) : resizedBox(start, direction, travel, { ...held, lock });
-        const next: Record<string, Placement> = {};
+        // Keyed by id with no prototype, so a control named `constructor` that
+        // is not being dragged reads nothing here and keeps its own box.
+        const next = idTable<Placement>();
         let adoptInto: string | null = null;
         if (kind === "move") {
           // The primary decides where the selection lands; everyone else
@@ -771,7 +774,8 @@ export function Canvas({
         const held = { snap, bypass: ev.altKey, constrain: ev.shiftKey, others };
         const { placement, guidesX, guidesY } =
           kind === "move" ? movedBox(start, travel, held) : resizedBox(start, direction, travel, { ...held, lock });
-        const placements = { [masterId]: placement };
+        const placements = idTable<Placement>();
+        placements[masterId] = placement;
         const live: LiveGesture = { kind, placements, guidesX, guidesY, adoptInto: null };
         gestureRef.current = live;
         setGesture(live);

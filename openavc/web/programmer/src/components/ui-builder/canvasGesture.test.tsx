@@ -518,6 +518,23 @@ describe("the hit boxes", () => {
   });
 });
 
+// `constructor` is a property every plain object has: a control or master of
+// that name keeps its own box while another one is dragged.
+describe("a control named constructor while another is dragged", () => {
+  it("stays drawn at its own box, a page control and a master alike", () => {
+    const own = { x: 50, y: 50, w: 10, h: 10 };
+    load(makePage([el("a"), el("constructor")], { a: A, constructor: own }), {
+      masters: [master("constructor", { landscape: { x: 70, y: 0, w: 10, h: 10 } })],
+    });
+    press(node("a"));
+    drag(153, 0);
+    expect((node("constructor") as HTMLElement).style.left).toBe("50%");
+    expect((masterNode("constructor") as HTMLElement).style.left).toBe("70%");
+    release();
+    expect(stored("constructor")).toEqual(own);
+  });
+});
+
 describe("resizing a page control", () => {
   function resize(direction: string, dx: number, dy: number, opts: { a?: Box; extra?: Partial<UIElement>; mods?: Mods; snap?: typeof SNAP_ON } = {}) {
     load(makePage([el("a", opts.extra)], { a: opts.a ?? A }, { snap: opts.snap }), { selected: ["a"] });
