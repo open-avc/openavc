@@ -662,7 +662,7 @@ class Changed:
     not_reconnected: list[str] = field(default_factory=list)
 
 
-async def changed(*driver_ids: str, gone: Collection[str] = ()) -> Changed:
+async def changed(*driver_ids: str, gone: Collection[str] = (), rebuild: bool = True) -> Changed:
     """Follow a driver change, once the driver folder and the registry say
     what serves each id now: ``driver_ids`` a driver arrived for or changed,
     ``gone`` the ids a door took away.
@@ -677,7 +677,9 @@ async def changed(*driver_ids: str, gone: Collection[str] = ()) -> Changed:
        again and each whose record moved is added again
        (``Engine.follow_driver_change``): a device wired through a bridge
        whose driver just arrived, or gained the port it is wired to. A device
-       on a ``gone`` id is left as it is.
+       on a ``gone`` id is left as it is. ``rebuild=False`` leaves this part
+       out, for a whole project's load that has just built every device and
+       found the drivers in the folder (``_follow_found_drivers``).
     3. **Discovery.** The drivers installed now are its list of installed
        drivers, which the next scan's catalog fold reads too; their driver
        hints and discovery files are read again, and every device a scan
@@ -692,7 +694,7 @@ async def changed(*driver_ids: str, gone: Collection[str] = ()) -> Changed:
     outcome = Changed()
     if engine is not None:
         restarting = await _tell_the_simulation(engine, driver_ids)
-        if driver_ids:
+        if driver_ids and rebuild:
             outcome = await _rebuild_devices(engine.devices, driver_ids)
             await _work_out_devices_again(engine)
         if restarting:

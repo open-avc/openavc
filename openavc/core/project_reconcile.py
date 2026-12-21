@@ -225,6 +225,10 @@ class ProjectReconcileMixin:
         # lost and never starts a second concurrent pass over the fleet.
         self._bringup_task: asyncio.Task | None = None
         self._bringup_requested = False
+        # The drivers the library rescan found that were not registered
+        # before, followed once the change lets go of its lock
+        # (_follow_found_drivers).
+        self._found_drivers: list[str] = []
 
     async def _reconcile(self, run: ReconcileRun) -> None:
         """Take the running subsystems to ``self.project``: each stage the
@@ -260,7 +264,24 @@ class ProjectReconcileMixin:
         # A whole new project only: pick up out-of-band driver files copied
         # straight into driver_repo/. API-driven installs register their
         # driver themselves, so an edit-save never pays for a library rescan.
-        self._load_project_drivers()
+        self._found_drivers += self._load_project_drivers() or ()
+
+    async def _follow_found_drivers(self) -> None:
+        """Follow the drivers the library rescan found, as every door that
+        writes a driver follows its own (``driver_change.changed``): the
+        simulation reads its driver folders again and Discovery matches
+        against them. Not its device rebuild: the load has just built every
+        device. Run once the change has let go of its lock, however it
+        ended, since a failed change leaves a found driver registered."""
+        found, self._found_drivers = self._found_drivers, []
+        if not found:
+            return
+        from openavc.drivers import driver_change
+
+        try:
+            await driver_change.changed(*dict.fromkeys(found), rebuild=False)
+        except Exception:
+            log.exception("Could not follow the drivers the project load found")
 
     async def _keep_found_drivers(self, run: ReconcileRun) -> None:
         """Nothing to undo: a driver found on disk is the library's, and the

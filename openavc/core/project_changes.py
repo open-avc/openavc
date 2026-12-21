@@ -358,10 +358,15 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         save made while the change waits is queued behind it, never parked
         on the lock ahead of a holder that may itself wait on that plugin;
         the lock is first come, first served, so a save parked before the
-        change began to wait is written before it."""
-        with self._running_hooks():
-            async with self._reload_lock:
-                yield
+        change began to wait is written before it. Drivers the change's load
+        found in the driver folder are followed once it lets go
+        (``_follow_found_drivers``)."""
+        try:
+            with self._running_hooks():
+                async with self._reload_lock:
+                    yield
+        finally:
+            await self._follow_found_drivers()
 
     async def reload_project(self) -> None:
         """Hot-reload project.avc from disk (LOAD origin — full reconcile).

@@ -724,3 +724,72 @@ async def test_a_write_that_fails_puts_the_running_system_back(tmp_path, monkeyp
     assert eng._revision_counter == 0
     assert broadcasts == []
     assert Path(eng.project_path).read_bytes() == before_bytes
+
+
+# ── LOAD: a driver file copied into the driver folder by hand ──
+
+FOUND_DRIVER = (
+    "id: acme_found\n"
+    "name: Acme Found\n"
+    "manufacturer: Acme\n"
+    "category: utility\n"
+    "version: 1.0.0\n"
+    "transport: tcp\n"
+    "commands:\n"
+    "  power_on: {label: On, send: \"P\\r\", params: {}}\n"
+)
+
+
+@pytest.fixture
+def driver_folder(tmp_path, monkeypatch):
+    """An empty driver folder, the found driver's registration removed
+    afterwards, and what the driver change's follow-up was asked."""
+    from openavc import system_config
+    from openavc.drivers import driver_change
+    from openavc.drivers.registry import unregister_driver
+
+    repo = tmp_path / "driver_repo"
+    repo.mkdir()
+    monkeypatch.setattr(system_config, "DRIVER_REPO_DIR", repo)
+    followed: list[tuple[tuple[str, ...], bool, bool]] = []
+    holder: dict = {}
+
+    async def follow(*driver_ids, gone=(), rebuild=True):
+        followed.append((driver_ids, rebuild, holder["engine"]._reload_lock.locked()))
+
+    monkeypatch.setattr(driver_change, "changed", follow)
+    yield repo, followed, holder
+    unregister_driver("acme_found")
+
+
+@pytest.mark.asyncio
+async def test_a_driver_a_reload_finds_is_followed_once_the_change_is_done(tmp_path, driver_folder):
+    """Discovery and the simulation learn of it, the devices are not built
+    again (the load has just built them), and only once the change has
+    let go of its lock."""
+    repo, followed, holder = driver_folder
+    eng = holder["engine"] = _make_engine(tmp_path)
+    (repo / "acme_found.avcdriver").write_text(FOUND_DRIVER, encoding="utf-8")
+
+    await eng.reload_project()
+    assert followed == [(("acme_found",), False, False)]
+
+    await eng.reload_project()
+    assert len(followed) == 1, "a driver already registered is not found again"
+
+
+@pytest.mark.asyncio
+async def test_a_driver_found_by_a_reload_that_fails_is_still_followed(tmp_path, driver_folder):
+    """The undo of a failed change leaves a driver found on disk registered,
+    so it is followed all the same."""
+    repo, followed, holder = driver_folder
+    eng = holder["engine"] = _make_engine(tmp_path)
+    (repo / "acme_found.avcdriver").write_text(FOUND_DRIVER, encoding="utf-8")
+
+    async def broken(run):
+        raise RuntimeError("validation rebuild failed")
+
+    eng._follow_variables = broken
+    with pytest.raises(ProjectNotAppliedError):
+        await eng.reload_project()
+    assert followed == [(("acme_found",), False, False)]

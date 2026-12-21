@@ -450,20 +450,29 @@ class Engine(
 
         return project_recovery.load_or_recover(self.project_path)
 
-    def _load_project_drivers(self) -> None:
-        """Reload drivers from the global driver_repo/ directory.
+    def _load_project_drivers(self) -> tuple[str, ...]:
+        """Reload drivers from the global driver_repo/ directory; the ids
+        registered by it that were not registered before.
 
         Called after project load to pick up any drivers installed after
-        the initial startup load.
+        the initial startup load, a file copied into the folder by hand
+        among them.
         """
         from openavc.drivers.driver_loader import load_all_drivers
+        from openavc.drivers.registry import registered_driver_classes
         from openavc.system_config import DRIVER_REPO_DIR
 
         driver_repo = DRIVER_REPO_DIR
-        if driver_repo.exists():
-            loaded = load_all_drivers([driver_repo])
-            if loaded:
-                log.info(f"Loaded {loaded} driver(s) from {driver_repo}")
+        if not driver_repo.exists():
+            return ()
+        before = {driver_id for driver_id, _ in registered_driver_classes()}
+        loaded = load_all_drivers([driver_repo])
+        if loaded:
+            log.info(f"Loaded {loaded} driver(s) from {driver_repo}")
+        return tuple(
+            driver_id for driver_id, _ in registered_driver_classes()
+            if driver_id not in before
+        )
 
     # --- WebSocket Management ---
 
