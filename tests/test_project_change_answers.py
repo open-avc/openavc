@@ -157,6 +157,22 @@ async def test_a_reload_that_the_running_system_cannot_take_says_so(engine, monk
     assert resp.json() == {"detail": NOT_TAKEN, "code": "not_applied"}
 
 
+async def test_a_reload_of_a_file_that_is_not_a_valid_project_names_the_field_and_no_value(engine, monkeypatch):
+    """A file edited by hand to hold something the project cannot: refused
+    like any other change that is not a valid project, by field, never with
+    the value it holds (which may be a login), and never a bare server error."""
+    data = json.loads(engine.project_path.read_text(encoding="utf-8"))
+    data["devices"] = [{"id": "proj", "driver": "acme_widget", "name": "Proj", "enabled": "pa55word-not-a-bool"}]
+    engine.project_path.write_text(json.dumps(data), encoding="utf-8")
+
+    async with _client(engine, monkeypatch) as client:
+        resp = await client.post("/api/project/reload")
+
+    assert resp.status_code == 422
+    assert "enabled" in resp.json()["detail"]
+    assert "pa55word" not in resp.text
+
+
 async def test_a_reload_over_the_socket_says_so_in_the_same_words(engine, monkeypatch):
     from openavc.api.ws import _handle_message
 
