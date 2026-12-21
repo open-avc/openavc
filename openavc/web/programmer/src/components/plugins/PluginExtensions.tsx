@@ -5,7 +5,7 @@
  * These components are used across multiple views (Dashboard, Devices, etc.)
  * to render plugin-contributed UI content.
  */
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Activity, Zap } from "lucide-react";
 import { useConnectionStore } from "../../store/connectionStore";
 import { showError } from "../../store/toastStore";
@@ -18,6 +18,7 @@ import type { LogEntry } from "../../store/logStore";
 import type { PluginExtension } from "../../api/restClient";
 import * as api from "../../api/restClient";
 import { SurfaceConfigurator } from "./SurfaceConfigurator";
+import { usePluginConfigAutosave } from "./usePluginConfigAutosave";
 import { SchemaFormRenderer } from "./PluginConfigForm";
 import { CollapsibleSection } from "../driver-builder/CollapsibleSection";
 import { VideoStreamsSection } from "../video-streams/VideoStreamsSection";
@@ -557,9 +558,8 @@ export function PluginViewRenderer({ ext }: { ext: PluginExtension }) {
 function SurfaceViewRenderer({ ext }: { ext: PluginExtension }) {
   const [pluginDetail, setPluginDetail] = useState<Record<string, unknown> | null>(null);
   const [config, setConfig] = useState<Record<string, unknown>>({});
-  const updateConfig = usePluginStore((s) => s.updateConfig);
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const pendingConfig = useRef<Record<string, unknown> | null>(null);
+  const autosave = usePluginConfigAutosave(ext.plugin_id, { onRead: (r) => setConfig(r.config) });
+  const { schedule } = autosave;
 
   useEffect(() => {
     api.getPlugin(ext.plugin_id).then((detail) => {
@@ -574,28 +574,10 @@ function SurfaceViewRenderer({ ext }: { ext: PluginExtension }) {
   const handleConfigChange = useCallback(
     (newConfig: Record<string, unknown>) => {
       setConfig(newConfig);
-      pendingConfig.current = newConfig;
-      clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => {
-        pendingConfig.current = null;
-        updateConfig(ext.plugin_id, newConfig);
-      }, 1500);
+      schedule(newConfig);
     },
-    [ext.plugin_id, updateConfig]
+    [schedule]
   );
-
-  // This surface autosaves, so navigating away must not lose the last edit:
-  // flush a still-pending debounced save on unmount instead of letting the
-  // orphaned timer fire at an arbitrary later moment.
-  useEffect(() => {
-    return () => {
-      clearTimeout(saveTimer.current);
-      if (pendingConfig.current) {
-        updateConfig(ext.plugin_id, pendingConfig.current);
-        pendingConfig.current = null;
-      }
-    };
-  }, [ext.plugin_id, updateConfig]);
 
   const surfaceLayout = pluginDetail?.surface_layout as Record<string, unknown> | undefined;
   const configSchema = pluginDetail?.config_schema as
@@ -616,6 +598,8 @@ function SurfaceViewRenderer({ ext }: { ext: PluginExtension }) {
         pluginId={ext.plugin_id}
         config={config}
         onConfigChange={handleConfigChange}
+        onRequestConfigRefresh={autosave.refresh}
+        onBeforeConfigAction={autosave.flush}
       />
       {/* The plugin's settings, editable without leaving this view */}
       {configSchema && Object.keys(configSchema).length > 0 && (

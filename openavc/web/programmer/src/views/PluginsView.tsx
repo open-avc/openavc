@@ -24,6 +24,7 @@ import { PluginSubtitle } from "../components/plugins/PluginSubtitle";
 import { PluginSwitch } from "../components/plugins/PluginSwitch";
 import { PluginUninstall } from "../components/plugins/PluginUninstall";
 import { usePluginDetail } from "../components/plugins/usePluginDetail";
+import { usePluginConfigAutosave, type PluginConfigRead } from "../components/plugins/usePluginConfigAutosave";
 import { catalogNameOf, isPluginIncompatible, listMark, statusDotLook } from "./pluginsView.helpers";
 import {
   installableCount,
@@ -270,7 +271,6 @@ function PluginDetail({
 }) {
   const enablePlugin = usePluginStore((s) => s.enablePlugin);
   const disablePlugin = usePluginStore((s) => s.disablePlugin);
-  const updateConfig = usePluginStore((s) => s.updateConfig);
   const activatePlugin = usePluginStore((s) => s.activatePlugin);
   const setSelectedId = usePluginStore((s) => s.setSelectedId);
   const pluginViewExts = usePluginStore((s) => s.extensions.views);
@@ -284,34 +284,33 @@ function PluginDetail({
   // The required settings the config leaves unset, by their labels.
   const [needs, takeNeeds] = usePluginNeeds();
   const detailInfo = usePluginDetail(plugin);
-  const [saving, setSaving] = useState(false);
   const [uninstallError, setUninstallError] = useState<string | null>(null);
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const takeConfig = useCallback(
+    (r: PluginConfigRead) => {
+      configRef.current = r.config;
+      setConfigValues(r.config);
+      setNeedsLogin(r.needs_login ?? []);
+      takeNeeds(r);
+    },
+    [takeNeeds]
+  );
+  const autosave = usePluginConfigAutosave(plugin.plugin_id, { onSaved: takeNeeds, onRead: takeConfig });
+  const { schedule, saveNow, saving } = autosave;
 
   // Load config values
   useEffect(() => {
     if (!["missing", "incompatible", "load_failed"].includes(plugin.status)) {
-      api
-        .getPluginConfig(plugin.plugin_id)
-        .then((r) => {
-          configRef.current = r.config;
-          setConfigValues(r.config);
-          setNeedsLogin(r.needs_login ?? []);
-          takeNeeds(r);
-        })
-        .catch(console.error);
+      api.getPluginConfig(plugin.plugin_id).then(takeConfig).catch(console.error);
     }
-  }, [plugin.plugin_id, plugin.status, takeNeeds]);
+  }, [plugin.plugin_id, plugin.status, takeConfig]);
 
   // A login field saves on its own button, never with the autosave: its
   // value goes out once, here, and the form then takes the server's copy of
   // that field, which is the marker, never what was typed.
   const handleSaveLogin = useCallback(
     async (path: string[], value: string) => {
-      clearTimeout(saveTimer.current);
-      setSaving(true);
-      const ok = await updateConfig(plugin.plugin_id, withConfigValueAt(configRef.current, path, value));
-      setSaving(false);
+      const ok = await saveNow(withConfigValueAt(configRef.current, path, value));
       if (!ok) return false;
       try {
         const r = await api.getPluginConfig(plugin.plugin_id);
@@ -327,31 +326,24 @@ function PluginDetail({
       }
       return true;
     },
-    [plugin.plugin_id, updateConfig, takeNeeds]
+    [plugin.plugin_id, saveNow, takeNeeds]
   );
 
-  const handleConfigChange = useCallback(
-    (key: string, value: unknown) => {
-      setConfigValues((prev) => {
-        const next = { ...prev, [key]: value };
-        configRef.current = next;
-        clearTimeout(saveTimer.current);
-        saveTimer.current = setTimeout(async () => {
-          setSaving(true);
-          takeNeeds(await updateConfig(plugin.plugin_id, next));
-          setSaving(false);
-        }, 1500);
-        return next;
-      });
+  // Every edit here, a setting or the surface layout, is saved by the one
+  // autosave rule, which also saves a waiting edit when this panel goes
+  // (switching plugins included, since PluginDetail is keyed by plugin_id).
+  const changeConfig = useCallback(
+    (next: Record<string, unknown>) => {
+      configRef.current = next;
+      setConfigValues(next);
+      schedule(next);
     },
-    [plugin.plugin_id, updateConfig, takeNeeds]
+    [schedule]
   );
-
-  // Cancel any pending debounced config save when this panel unmounts — which
-  // now includes switching plugins, since PluginDetail is keyed by plugin_id.
-  // Without it, a write the user navigated away from still fires later,
-  // persisting abandoned config and restarting the plugin.
-  useEffect(() => () => clearTimeout(saveTimer.current), []);
+  const handleConfigChange = useCallback(
+    (key: string, value: unknown) => changeConfig({ ...configRef.current, [key]: value }),
+    [changeConfig]
+  );
 
   const info = detailInfo ?? plugin;
   const isRunning = info.status === "running";
@@ -518,27 +510,9 @@ function PluginDetail({
                 layout={(detailInfo as any).surface_layout}
                 pluginId={plugin.plugin_id}
                 config={configValues}
-                onConfigChange={(newConfig) => {
-                  configRef.current = newConfig;
-                  setConfigValues(newConfig);
-                  clearTimeout(saveTimer.current);
-                  saveTimer.current = setTimeout(async () => {
-                    setSaving(true);
-                    takeNeeds(await updateConfig(plugin.plugin_id, newConfig));
-                    setSaving(false);
-                  }, 1500);
-                }}
-                onRequestConfigRefresh={async () => {
-                  try {
-                    const r = await api.getPluginConfig(plugin.plugin_id);
-                    configRef.current = r.config;
-                    setConfigValues(r.config);
-                    setNeedsLogin(r.needs_login ?? []);
-                    takeNeeds(r);
-                  } catch (e) {
-                    console.error("Failed to refresh config:", e);
-                  }
-                }}
+                onConfigChange={changeConfig}
+                onRequestConfigRefresh={autosave.refresh}
+                onBeforeConfigAction={autosave.flush}
               />
             </>
           ) : (

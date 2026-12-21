@@ -20,11 +20,16 @@ export function RoutingMatrix({
   pluginId,
   config,
   onRequestConfigRefresh,
+  onBeforeConfigAction,
 }: {
   layout: SurfaceLayout;
   pluginId: string;
   config: Record<string, unknown>;
+  /** Read the config again: a preset action has made the plugin write it. */
   onRequestConfigRefresh?: () => void;
+  /** Save any edit still waiting, before an action that makes the plugin
+   *  write its own config, so that edit's save cannot later undo it. */
+  onBeforeConfigAction?: () => Promise<void>;
 }) {
   const liveState = useConnectionStore((s) => s.liveState);
   const [showSaveDialog, setShowSaveDialog] = useState(false);
@@ -80,6 +85,7 @@ export function RoutingMatrix({
   const handleSavePreset = async () => {
     const name = newPresetName.trim();
     if (!name) return;
+    await onBeforeConfigAction?.();
     await api.emitContextAction(pluginId, "save_preset", { name });
     setNewPresetName("");
     setShowSaveDialog(false);
@@ -88,11 +94,13 @@ export function RoutingMatrix({
 
   const handleUpdatePreset = async () => {
     if (!activePreset) return;
+    await onBeforeConfigAction?.();
     await api.emitContextAction(pluginId, "update_preset", { name: activePreset });
     onRequestConfigRefresh?.();
   };
 
   const handleDeletePreset = async (name: string) => {
+    await onBeforeConfigAction?.();
     await api.emitContextAction(pluginId, "delete_preset", { name });
     setConfirmDelete(null);
     onRequestConfigRefresh?.();
