@@ -287,7 +287,7 @@ Before it changes anything, the rollback keeps a copy of the running project in 
 
 From OpenAVC 0.42.0, **Rollback** only goes back to a version earlier than the one running. After a rollback, or once OpenAVC Cloud has moved the system back to an earlier version, it does not offer the version left behind: to go forward again, update as usual.
 
-On Linux, the Raspberry Pi and macOS, **Rollback** is offered only when the copy of the previous version kept beside the installation can be put back: on Linux and the Pi it holds its files and its Python environment runs, and on macOS its server program is there. One an operating system upgrade left without a working Python is not offered. This holds on a system running a version later than v0.41.0.
+On Linux, the Raspberry Pi and macOS, **Rollback** is offered only when the copy of the previous version kept beside the installation can be put back: on Linux and the Pi it holds its files and its Python environment runs, and on macOS its server program is there. One an operating system upgrade left without a working Python is not offered. This holds on a system running a version later than v0.41.0. On macOS, a copy changed after it was signed, such as one with a file added to the app, is not offered or put back either: macOS would stop it as damaged, with the server down until someone at the Mac answered. This holds on a system running a version later than v0.42.1.
 
 On Windows, rollback runs an installer kept in `C:\ProgramData\OpenAVC\update-cache`. Once an update has started up, that folder holds two installers: the running version's and the version the update came from, which is the one **Rollback** restores. The rest are deleted.
 

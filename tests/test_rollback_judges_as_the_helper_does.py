@@ -4,7 +4,8 @@ restores is something the program that puts it back will take.
 On Linux and the Raspberry Pi the root helper (update-helper.sh) puts the
 kept copy back only when it holds its pyproject.toml, its package and a
 venv interpreter that runs; on macOS the launchd wrapper
-(openavc-macos-run.sh) only when the kept bundle's server program can run.
+(openavc-macos-run.sh) only when the kept bundle's server program can run
+and, when the bundle is signed, its seal still holds.
 ``rollback_target`` judges a kept copy the same way, so the Updates card
 never offers a rollback the helper refuses. These hold the two to one table
 by running both on the same copies.
@@ -19,6 +20,7 @@ projects were back stops the start too, and the next start tries again.
 from __future__ import annotations
 
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -110,18 +112,51 @@ def _server_program(bundle: Path) -> Path:
     return bundle / "Contents" / "Resources" / "server" / "openavc-server"
 
 
+# A stand-in for codesign, so the rows below run on any POSIX host: a bundle
+# is signed when it holds a seal, and its seal holds until a file is added.
+_CODESIGN = """#!/bin/sh
+for bundle; do :; done
+case "$1" in
+    --display) [ -d "$bundle/Contents/_CodeSignature" ] ;;
+    --verify) [ ! -e "$bundle/Contents/Resources/added-after-signing" ] ;;
+    *) exit 2 ;;
+esac
+"""
+
+
+def _signed(bundle: Path) -> None:
+    (bundle / "Contents" / "_CodeSignature").mkdir(parents=True)
+
+
+def _changed_after_signing(bundle: Path) -> None:
+    _signed(bundle)
+    (bundle / "Contents" / "Resources" / "added-after-signing").write_text("a key added by hand")
+
+
 MAC_BUNDLES = [
     ("a whole bundle", None, True),
     ("one with no server program", lambda b: _server_program(b).unlink(), False),
     ("one whose server program cannot run", lambda b: _server_program(b).chmod(0o644), False),
+    ("a signed bundle whose seal holds", _signed, True),
+    ("a signed bundle changed after it was signed", _changed_after_signing, False),
 ]
+
+
+@pytest.fixture
+def codesign(tmp_path, monkeypatch):
+    """Both judges check a bundle's signature with the same stand-in."""
+    program = tmp_path / "codesign"
+    program.write_text(_CODESIGN)
+    program.chmod(0o755)
+    monkeypatch.setenv("CODESIGN", str(program))
+    monkeypatch.setattr("openavc.updater.rollback_target.CODESIGN", program)
 
 
 @_POSIX_ONLY
 @gates.skipif_missing(gates.BASH, _BASH_MISSING)
 @pytest.mark.parametrize("_what, damage, put_back", MAC_BUNDLES, ids=[row[0] for row in MAC_BUNDLES])
 def test_macos_offers_a_kept_bundle_exactly_when_the_wrapper_puts_it_back(
-    tmp_path, _what, damage, put_back,
+    tmp_path, codesign, _what, damage, put_back,
 ):
     data_dir = tmp_path / "data"
     data_dir.mkdir()
@@ -131,6 +166,50 @@ def test_macos_offers_a_kept_bundle_exactly_when_the_wrapper_puts_it_back(
     _build_fake_bundle(previous, "0.9.0")
     if damage:
         damage(previous)
+
+    offered = rollback_target("darwin", previous, leaving="1.0.0") is not None
+    (data_dir / ROLLBACK_MARKER).write_text("")
+    result = _run_mac_wrapper(data_dir, app)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (_read_bundle_version(app) == "0.9.0") is put_back, result.stdout
+    assert offered is put_back
+
+
+_INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>openavc-stub</string>
+<key>CFBundleIdentifier</key><string>com.example.rollback-test</string>
+</dict></plist>
+"""
+
+
+def _really_signed(bundle: Path) -> None:
+    """``bundle`` made a real app and signed (ad hoc, which seals it the same way)."""
+    (bundle / "Contents" / "Info.plist").write_text(_INFO_PLIST)
+    (bundle / "Contents" / "MacOS").mkdir()
+    shutil.copy2(_server_program(bundle), bundle / "Contents" / "MacOS" / "openavc-stub")
+    signed = subprocess.run(["/usr/bin/codesign", "-s", "-", "--force", "--deep", str(bundle)],
+                            capture_output=True, text=True)
+    assert signed.returncode == 0, signed.stderr
+
+
+@pytest.mark.skipif(sys.platform != "darwin" or not Path("/usr/bin/codesign").exists(),
+                    reason="macOS's own codesign judges the seal")
+@gates.skipif_missing(gates.BASH, _BASH_MISSING)
+@pytest.mark.parametrize("changed, put_back", [(False, True), (True, False)], ids=["intact", "a file added"])
+def test_macos_puts_back_a_signed_bundle_only_while_its_seal_holds(tmp_path, changed, put_back):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    app = tmp_path / "Applications" / "OpenAVC.app"
+    _build_fake_bundle(app, "1.0.0")
+    previous = Path(f"{app}.previous")
+    _build_fake_bundle(previous, "0.9.0")
+    _really_signed(previous)
+    if changed:
+        (previous / "Contents" / "Resources" / "trusted-keys").mkdir()
+        (previous / "Contents" / "Resources" / "trusted-keys" / "test.pem").write_text("a key added by hand")
 
     offered = rollback_target("darwin", previous, leaving="1.0.0") is not None
     (data_dir / ROLLBACK_MARKER).write_text("")

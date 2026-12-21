@@ -52,6 +52,11 @@ INSTALLER_PREFIX = "OpenAVC-Setup-"
 #: that cannot.
 INTERPRETER_TIMEOUT_SECONDS = 10
 
+#: The program that checks a macOS bundle's signature, as the launchd wrapper
+#: runs it, and how long a check may take before the seal counts as broken.
+CODESIGN = Path("/usr/bin/codesign")
+CODESIGN_TIMEOUT_SECONDS = 30
+
 
 @dataclass(frozen=True)
 class RollbackTarget:
@@ -112,7 +117,8 @@ def _kept_copy_target(
 def helper_accepts(platform: str, kept: Path) -> bool:
     """Whether the program that puts ``kept`` back will take it, by its own
     test: on macOS the launchd wrapper's (openavc-macos-run.sh
-    ``is_app_valid``), the bundle's server program can run; elsewhere the
+    ``is_app_valid`` and ``is_seal_broken``), the bundle's server program can
+    run and its seal holds (``seal_broken``); elsewhere the
     root helper's (update-helper.sh ``is_app_dir_valid``), the copy holds its
     pyproject.toml, its package under either name (``openavc/``, or
     ``server/`` from before the rename) and a venv interpreter that runs. A
@@ -121,7 +127,8 @@ def helper_accepts(platform: str, kept: Path) -> bool:
     if not kept.is_dir():
         return False
     if platform == "darwin":
-        return os.access(kept / "Contents" / "Resources" / "server" / "openavc-server", os.X_OK)
+        server = kept / "Contents" / "Resources" / "server" / "openavc-server"
+        return os.access(server, os.X_OK) and not seal_broken(kept)
     python = kept / "venv" / "bin" / "python3"
     return (
         (kept / "pyproject.toml").is_file()
@@ -129,6 +136,30 @@ def helper_accepts(platform: str, kept: Path) -> bool:
         and python.is_file()
         and interpreter_runs(python)
     )
+
+
+def seal_broken(bundle: Path) -> bool:
+    """Whether macOS bundle ``bundle`` is signed and its seal no longer
+    verifies (a file added or changed after it was signed), as the launchd
+    wrapper judges it (``is_seal_broken``). macOS stops such a bundle as
+    damaged the first time it runs, and the server stays down until somebody
+    at the Mac answers. One that is not signed has no seal to break, and with
+    no codesign nothing is checked."""
+    if not os.access(CODESIGN, os.X_OK):
+        return False
+    if _codesign("--display", bundle) != 0:
+        return False
+    return _codesign("--verify", "--deep", "--strict", bundle) != 0
+
+
+def _codesign(*args: str | Path) -> int:
+    try:
+        return subprocess.run(
+            [str(CODESIGN), *map(str, args)], capture_output=True, timeout=CODESIGN_TIMEOUT_SECONDS,
+            creationflags=CREATE_NO_WINDOW,
+        ).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        return 1
 
 
 def interpreter_runs(python: Path) -> bool:

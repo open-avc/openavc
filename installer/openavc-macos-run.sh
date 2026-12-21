@@ -28,6 +28,7 @@ ROLLBACK_FILE="$DATA_DIR/apply-rollback"
 LOG_TAG="openavc-macos-run"
 PYTHON="${PYTHON:-/usr/bin/python3}"
 PLISTBUDDY="${PLISTBUDDY:-/usr/libexec/PlistBuddy}"
+CODESIGN="${CODESIGN:-/usr/bin/codesign}"
 # The LaunchDaemon's installed launch settings. Only the installed bundle's own
 # run reads or changes the real file; a sandbox run (OPENAVC_APP pointed
 # elsewhere, as the update tests do) names its own or leaves them alone.
@@ -92,6 +93,18 @@ PRESERVE_DIRS=()
 # build script for why.)
 is_app_valid() {
     [ -x "$1/Contents/Resources/server/openavc-server" ]
+}
+
+# A bundle macOS stops as damaged the first time it runs, asking to move it to
+# the Trash with the server down until somebody at the Mac answers: one that is
+# signed and whose seal no longer verifies (a file added or changed after it
+# was signed). One that is not signed has no seal to break. The server makes
+# the same check before it offers or starts a rollback
+# (updater/rollback_target.py helper_accepts).
+is_seal_broken() {
+    [ -x "$CODESIGN" ] || return 1
+    "$CODESIGN" --display "$1" >/dev/null 2>&1 || return 1
+    ! "$CODESIGN" --verify --deep --strict "$1" >/dev/null 2>&1
 }
 
 # What the apply library asks of the staged bundle before anything that runs
@@ -246,6 +259,11 @@ handle_rollback() {
     # integrity guard.
     if [ ! -d "$PREVIOUS" ] || ! is_app_valid "$PREVIOUS"; then
         echo "$LOG_TAG: no valid previous bundle at $PREVIOUS, cannot rollback"
+        rm -f "$ROLLBACK_FILE"
+        return
+    fi
+    if is_seal_broken "$PREVIOUS"; then
+        echo "$LOG_TAG: $PREVIOUS was changed after it was signed, so macOS would stop it as damaged; cannot rollback"
         rm -f "$ROLLBACK_FILE"
         return
     fi
