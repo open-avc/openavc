@@ -95,6 +95,16 @@ def runaway_on_probe(compiled: "re.Pattern[str]") -> bool:
     return False
 
 
+def _probe_reason(pattern: str, compiled: "re.Pattern[str]") -> str | None:
+    """Why the empirical probe refuses ``pattern``, or None. Only a pattern
+    with a quantified group is probed."""
+    if not _REDOS_RISK_RE.search(pattern):
+        return None
+    if runaway_on_probe(compiled):
+        return "shows runaway backtracking on a short input"
+    return None
+
+
 def regex_safety_error(label: str, pattern: Any) -> str | None:
     """Compile ``pattern`` and check it for catastrophic backtracking.
 
@@ -110,9 +120,7 @@ def regex_safety_error(label: str, pattern: Any) -> str | None:
     except re.error as e:
         return f"{label}: invalid regex '{pattern}': {e}"
 
-    reason = redos_structural_reason(pattern)
-    if reason is None and _REDOS_RISK_RE.search(pattern) and runaway_on_probe(compiled):
-        reason = "shows runaway backtracking on a short input"
+    reason = redos_structural_reason(pattern) or _probe_reason(pattern, compiled)
 
     if reason:
         return (
