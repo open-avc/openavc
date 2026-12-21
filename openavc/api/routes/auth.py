@@ -63,6 +63,7 @@ async def auth_setup(request: Request) -> dict[str, Any]:
     name to this system's address would otherwise set the password.
     """
     from openavc.api.auth import PASSWORD_TOO_SHORT, auth_state, claim_instance, refuse_at_another_name
+    from openavc.api.errors import failed_write_answered
     refuse_at_another_name(request)
     try:
         body = await request.json()
@@ -71,7 +72,8 @@ async def auth_setup(request: Request) -> dict[str, Any]:
     if not isinstance(body, dict):
         body = {}
     try:
-        claim_instance(body.get("password", ""), body.get("username", ""))
+        with failed_write_answered("The password could not be saved, so this controller is still not set up."):
+            claim_instance(body.get("password", ""), body.get("username", ""))
     except ValueError as e:
         reason = str(e)
         if reason == "already_claimed":
@@ -88,12 +90,6 @@ async def auth_setup(request: Request) -> dict[str, Any]:
                 ),
             )
         raise HTTPException(status_code=400, detail=PASSWORD_TOO_SHORT)
-    except OSError as e:
-        from openavc.api.error_messages import write_failure_why
-        raise HTTPException(
-            status_code=500,
-            detail=f"The password could not be saved, so this controller is still not set up. {write_failure_why(e)}",
-        ) from e
     security_log.password_set_at_setup(request)
     return {"status": "claimed", "state": auth_state()}
 

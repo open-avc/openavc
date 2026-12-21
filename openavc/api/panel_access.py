@@ -79,6 +79,7 @@ from fastapi.security import HTTPBasicCredentials
 from starlette.requests import HTTPConnection
 
 from openavc.api._engine import _get_engine, get_engine_optional
+from openavc.api.errors import failed_write_answered
 from openavc.api.auth import (
     _basic,
     _get_username,
@@ -607,15 +608,10 @@ async def revoke_panel_device(device_id: str) -> dict[str, Any]:
     engine = _get_engine()
     store = _require_store(engine)
     try:
-        device = store.revoke(device_id)
+        with failed_write_answered("This panel is still approved."):
+            device = store.revoke(device_id)
     except KeyError:
         raise HTTPException(status_code=404, detail=NO_SUCH_PANEL)
-    except OSError as e:
-        from openavc.api.error_messages import write_failure_why
-        raise HTTPException(
-            status_code=500,
-            detail=f"This panel is still approved. {write_failure_why(e)}",
-        ) from e
     closed = await engine.ws.close_panel_device(device.id)
     log.info(
         "Panel revoked: %s (%s at %s), %d socket(s) closed",
