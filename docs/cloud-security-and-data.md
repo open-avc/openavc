@@ -44,7 +44,7 @@ is restored from the hosting provider's database backups, normally within one bu
   projects and the copies kept to roll them back, template versions), each paired system's key,
   webhook signing secrets and two-step verification secrets. A system's certificate private key
   is made on the system and never sent.
-- **Files in a backup:** each file a Project Backup holds beside the project file is encrypted (AES-256-GCM) with a key of its own
+- **Files in a backup or a template:** each file a Project Backup or a template version holds beside the project file is encrypted (AES-256-GCM) with a key of its own
   before it leaves the application for file storage, and that key is kept in the database,
   encrypted with the application's key. A copy of the file storage alone opens nothing.
 - **Stored only as a hash:** account passwords (bcrypt), API keys, sign-in sessions and pairing
@@ -100,7 +100,7 @@ The portal states each of these where the data is shown.
 | Alerts | While open, then 90 days after they are resolved |
 | Uptime history | 25 months |
 | Pushes, updates and commands sent from the portal, what each system answered (for a command, what the device answered), and their rollback copies | 90 days after they finish, or after they were due if they never ran |
-| Templates | While the template exists, with its newest 20 versions and any version a system still runs |
+| Templates, and the files a template version holds | While the template exists, with its newest 20 versions and any version a system still runs |
 | AI conversations | Until someone deletes them, or the account is deleted |
 | AI usage records (tokens and cost) | 24 months |
 | Remote-access history | A year |

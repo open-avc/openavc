@@ -23,6 +23,7 @@ Each row shows why its copy was stored:
 |-----|--------------------|
 | **Daily copy** | The daily check found a changed project. |
 | **Taken by hand** | Someone clicked **Back up now**. |
+| **Taken to make a template** | Someone made a template, or a new version of one, from this system. The template keeps its own copy of the files, so it does not change when this copy is deleted. |
 | **Taken before a config push** | Before the cloud changed the project: a restore, a template deploy, or a project sent under **Advanced**. The copy holds the project that was replaced. |
 | **Taken when Logins in Cloud Backups changed** | Someone turned **Logins in Cloud Backups** on or off on the system, or changed its passphrase ([Logins in a copy](#logins-in-a-copy)). |
 | **Taken when Project Files in Cloud Backups changed** | Someone turned **Include project files in cloud backups** on or off on the system ([Project files in a copy](#project-files-in-a-copy)). |

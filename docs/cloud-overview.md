@@ -25,7 +25,10 @@ scripts work the same without the cloud, and continue if the internet connection
 - **System updates.** **Update Systems** updates one system or many: every outdated system, one
   organization, one building or a list you pick, now or at a scheduled time.
 - **Templates.** Save a running system's project as a template, then deploy it to other systems
-  to set up similar spaces.
+  to set up similar spaces. From OpenAVC 0.43.0, a template made from a running system holds its
+  files too (scripts, images and audio, custom controls, themes, drivers and plugins), and a
+  system on 0.43.0 or later takes them with the deploy. An earlier system takes the project file
+  only, and the deploy dialog names it.
 - **AI Assistant.** In the Programmer of a connected system, ask the assistant to configure
   devices, build touch panel pages or write scripts, or to look into a problem using the project
   and its logs. [AI Assistant: What Is Sent and Kept](ai-assistant-data.md) covers its data.
