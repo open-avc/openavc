@@ -300,3 +300,25 @@ async def test_an_auto_backup_that_cannot_be_saved_waits_the_interval_and_stays_
     assert engine._dirty_since_backup is True
     assert engine._last_backup_time > 0
     assert _backups(engine) == []
+
+
+
+@pytest.mark.parametrize("failure", [
+    OSError(errno.ENOSPC, "No space left on device"),
+    RuntimeError("the archive could not be built"),
+])
+async def test_an_auto_backup_that_fails_for_any_reason_says_so_in_the_log(engine, monkeypatch, caplog, failure):
+    """The file log runs at info, so a failure said below it leaves the
+    automatic backups stopped with nothing anywhere to say so."""
+    import logging
+
+    def fail(*args, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(backup_manager, "_write_archive", fail)
+    caplog.set_level(logging.INFO)
+
+    await engine._take_periodic_backup()
+
+    said = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert any(str(failure) in line for line in said), said

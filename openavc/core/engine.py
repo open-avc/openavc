@@ -617,15 +617,19 @@ class Engine(
     async def _take_periodic_backup(self) -> None:
         """The auto-backup, read as one project (``read_project_files``). A
         failed one waits the interval like a taken one, and the project stays
-        due for the next."""
-        from openavc.core.backup_manager import KIND_AUTO, capture
+        due for the next. A file the disk refused is logged where the backup
+        is written; any other failure is logged here, since the backups would
+        otherwise stop with nothing in the log to say so."""
+        from openavc.core.backup_manager import KIND_AUTO, BackupFailed, capture
 
         self._last_backup_time = time.time()
         try:
             await self.read_project_files(lambda: capture(self.project_path, "Auto-backup", kind=KIND_AUTO))
             self._dirty_since_backup = False
-        except Exception:
-            log.debug("Periodic backup failed", exc_info=True)
+        except BackupFailed:
+            pass
+        except Exception as error:
+            log.exception("The automatic project backup failed: %s", error)
 
     # --- Status ---
 
