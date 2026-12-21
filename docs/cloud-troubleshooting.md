@@ -104,7 +104,11 @@ not update from the portal; the **System Update** card has how to update it.
 - **Organizations, Billing or Alert Rules.** People at an organization do not have these, and
   a person's role decides what else they can open
   ([People and roles](cloud-organizations.md#people-and-roles)).
-- **Services, or a device's connection word.** These need the system on OpenAVC 0.42.0 or later
+- **"Needs OpenAVC v… or later. Update this system."** This is shown on a card of a system's page,
+  in place of its controls, when the system's release cannot do it yet. On a release older than
+  the cloud supports, the Programmer's **Cloud Connection** page shows "Cloud features need OpenAVC
+  v… or later. Update this system." Update OpenAVC on the system ([System Updates](updates.md)).
+  **Services**, and a device's connection word, need OpenAVC 0.42.0 or later
   ([A system's page](cloud-monitoring.md#a-systems-page)).
 
 ## Look into a problem from the portal
