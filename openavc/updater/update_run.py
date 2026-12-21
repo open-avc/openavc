@@ -34,7 +34,8 @@ file); otherwise the newest history row.
 decided once, at the next start, from the version that runs: applied; failed,
 with the update helper's reason when it set the update aside, or because the
 run was cut off before its exit (its step short of ``RESTARTING``), or because
-the version did not move; rolled back, when an update that applied is undone
+the version did not move (read as applied after all once a later start runs
+its target: the helper tried it again); rolled back, when an update that applied is undone
 (the automatic rollback settles the run on the new version before it leaves,
 so the version it goes back to reads it as reverted). An update the helper
 will try again stays pending, with the helper's reason. The history writes
@@ -237,6 +238,8 @@ def settle(run: UpdateRun | None, running: str, helper: dict[str, Any] | None = 
         return run
     if run.end == PENDING:
         return replace(run, **_pending_end(run, running, helper))
+    if _applied_after_all(run, running):
+        return replace(run, end=SUCCESS, error="")
     if _reverted(run, running):
         return replace(run, end=ROLLED_BACK, error=f"Update was reverted; running v{running}")
     return run
@@ -255,7 +258,26 @@ def _pending_end(run: UpdateRun, running: str, helper: dict[str, Any] | None) ->
         return {"end": FAILED, "error": f"{kind} stopped while {step}: OpenAVC restarted before it was applied"}
     if run.restores_previous:
         return {"end": FAILED, "error": f"Rollback did not take effect: still running v{running}"}
-    return {"end": FAILED, "error": f"Update did not apply: expected v{run.target}, running v{running}"}
+    return {"end": FAILED, "error": _not_applied(run.target, running)}
+
+
+def _not_applied(target: str, running: str) -> str:
+    """The sentence of an update read at a start as not applied, the version
+    not moved; the released v0.41.0 wrote the same."""
+    return f"Update did not apply: expected v{target}, running v{running}"
+
+
+def _applied_after_all(run: UpdateRun, running: str) -> bool:
+    """An update read as not applied at the start after it, which runs its
+    target now: one the update helper set aside that applied when it tried
+    again at a later start. The released v0.41.0 knew nothing of a retry, so
+    its start after the deferral marked the row failed and nothing since has
+    touched it."""
+    if run.end != FAILED or run.restores_previous:
+        return False
+    if run.error != _not_applied(run.target, run.from_version):
+        return False
+    return update_applied(running, run.from_version, run.target)
 
 
 def _set_aside(run: UpdateRun, helper: dict[str, Any] | None) -> dict[str, str] | None:

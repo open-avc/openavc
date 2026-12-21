@@ -291,6 +291,39 @@ async def test_a_run_whose_own_row_is_newest_is_the_last_run_whatever_the_clock_
     assert (run.source, run.end, run.error) == ("previous", "failed", "Rollback failed")
 
 
+def _row_041(status="failed", error="Update did not apply: expected v0.42.0, running v0.41.0") -> dict:
+    """The row the released v0.41.0 wrote for an update the helper set aside: it
+    knows nothing of a retry, so the start after the deferral marked it failed."""
+    return {"from_version": "0.41.0", "to_version": "0.42.0", "status": status, "error": error,
+            "rollback": False, "timestamp": "2026-12-10T09:00:00+00:00"}
+
+
+def test_an_update_v0_41_0_read_as_failed_reads_applied_once_a_later_try_runs_it(tmp_path):
+    """The helper tried again at a later start and the update applied: the
+    version it was going to runs, with no run file and nothing set aside."""
+    (tmp_path / "update-history.json").write_text(json.dumps([_row_041()]), encoding="utf-8")
+
+    _start(tmp_path, "0.42.0")
+
+    row = _history(tmp_path)[0]
+    assert (row["status"], row["error"], row["running_version"]) == ("success", "", "0.42.0")
+    assert _published(tmp_path, "0.42.0")[:2] == ("success", "0.42.0")
+
+
+@pytest.mark.parametrize("running, row", [
+    ("0.41.0", _row_041()),  # still on the version it left
+    ("0.42.0", _row_041(error="Update failed: the download was refused")),  # another failure, not a deferral
+])
+def test_a_failed_update_is_read_applied_only_when_it_said_the_version_had_not_moved_and_now_it_has(
+    tmp_path, running, row,
+):
+    (tmp_path / "update-history.json").write_text(json.dumps([row]), encoding="utf-8")
+
+    _start(tmp_path, running)
+
+    assert (_history(tmp_path)[0]["status"], _history(tmp_path)[0]["error"]) == ("failed", row["error"])
+
+
 # ── Confirming the start asks the settled end ──
 
 
