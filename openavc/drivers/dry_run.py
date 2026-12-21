@@ -456,10 +456,9 @@ async def _stand_in(driver: Any, transport_type: str) -> Any:
 
 async def _preview_connect_check(driver: Any, rec: _Recording, transport_type: str) -> None:
     """The check a connect makes that the device answers, by the connect's
-    own rule (skipped for ``verify_timeout: 0``). Only the HTTP and OSC
-    captures are the device's own transport, so only theirs is run."""
-    if transport_type not in ("http", "osc"):
-        return
+    own rule (skipped for ``verify_timeout: 0``, and for a transport with no
+    check). Only a capture built as the device's own transport (HTTP's,
+    OSC's) has one; a byte-stream stand-in has none, so nothing runs for it."""
     try:
         await driver._connect_verify(driver._connect_attempt, transport_type)
     except Exception as exc:
