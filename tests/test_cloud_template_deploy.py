@@ -216,16 +216,19 @@ async def test_the_drivers_a_deploy_brings_are_installed_and_said(hall, tmp_path
 
 
 def test_lists_past_the_bound_leave_the_answer_and_the_backups_name_stays():
-    from openavc.cloud.answer import answer_value
-    from openavc.cloud.whole_restore import restored_answer
+    from openavc.cloud.answer import Answer, answer_value
+    from openavc.cloud.whole_restore import installed_result, said_installed
 
     many = [f"acme_widget_{n:05d}" for n in range(20000)]
     installs = SimpleNamespace(installed_drivers=many, installed_plugins=[], warnings=[])
-    answer = restored_answer("r-1", [], {"previous_backup": "backups/b.zip"}, installs, source="the template")
+    result = installed_result({"previous_backup": "backups/b.zip"}, installs)
 
-    assert answer.result == {"previous_backup": "backups/b.zip"}
-    assert answer_value(answer.result)[1]
-    assert answer.sentence == f"{APPLIED} Installed from the template: 20000 drivers."
+    assert result == {"previous_backup": "backups/b.zip"}
+    assert answer_value(result)[1]
+    assert said_installed(Answer(True, APPLIED), installs, "the template").sentence == (
+        f"{APPLIED} Installed from the template: 20000 drivers.")
+    one = SimpleNamespace(installed_drivers=["acme_widget"], installed_plugins=[], warnings=[])
+    assert installed_result({"previous_backup": "backups/b.zip"}, one)["installed_drivers"] == ["acme_widget"]
 
 
 async def test_a_disk_with_no_room_refuses_before_anything_is_fetched(hall, tmp_path, library, monkeypatch):

@@ -232,7 +232,8 @@ class WholeRestores:
             raise RestoreFailed(NO_PAIRING)
         try:
             async with self._links.client(signer) as client:
-                answer = await cloud_files.json_at(client, signer, f"{DOOR}/{copy_id}", doing=DOING)
+                door = cloud_files.Door(client, signer, DOING)
+                answer = await door.json_at(f"{DOOR}/{copy_id}")
                 entries = read_entries(answer)
                 kept = await asyncio.to_thread(
                     _kept_here, self._engine.project_path.parent, read_left_out(answer, entries))
@@ -242,8 +243,7 @@ class WholeRestores:
                 await asyncio.to_thread(_check_room, folder, entries, running, sum(kept.values()))
                 path = folder / f"restore-{secrets.token_hex(8)}.zip"
                 try:
-                    await cloud_files.Bundle(path, client, signer, f"{DOOR}/{copy_id}/files",
-                                             doing=DOING).write(entries, held)
+                    await cloud_files.Bundle(path, door, f"{DOOR}/{copy_id}/files").write(entries, held)
                     return Staged(path, await asyncio.to_thread(_project_json, path), tuple(kept))
                 except BaseException:
                     path.unlink(missing_ok=True)
@@ -252,19 +252,21 @@ class WholeRestores:
             raise RestoreFailed(_FETCH_WORDS[failed.kind]) from failed
 
 
-def restored_answer(
-    request_id: str, failed: Any, logins: dict[str, Any], installs: Any, *, source: str = "the backup",
-) -> Answer:
+def restored_answer(request_id: str, failed: Any, logins: dict[str, Any], installs: Any) -> Answer:
     """An applied restore's answer: an applied push's, with no copy of the
-    project it replaced, and what the bundle's drivers and plugins came to,
-    in the sentence (installed from ``source``: a template deploy's says
-    "the template") and listed in the result (``installed_drivers``,
-    ``installed_plugins``, ``warnings``), masked as the cloud may carry
-    them. Lists past the bound on a result (``answer_value``) are left out,
-    the counts kept in the sentence, so what ``logins`` carries (a template
-    deploy's ``previous_backup`` among it) always reaches the cloud."""
-    from dataclasses import replace
+    project it replaced, and what the bundle's drivers and plugins came to
+    (``installed_result``, ``said_installed``)."""
+    answer = applied_push_answer(request_id, None, failed, installed_result(logins, installs))
+    return said_installed(answer, installs, "the backup")
 
+
+def installed_result(kept: dict[str, Any], installs: Any) -> dict[str, Any]:
+    """``kept`` with what a bundle's drivers and plugins came to listed
+    beside it (``installed_drivers``, ``installed_plugins``, ``warnings``),
+    masked as the cloud may carry them. Lists past the bound on a result
+    (``answer_value``) are left out, the counts kept in the sentence, so what
+    ``kept`` carries (a template deploy's ``previous_backup`` among it)
+    always reaches the cloud."""
     from openavc.utils.secret_audience import Exit
     from openavc.utils.secret_exits import message_as
 
@@ -273,10 +275,15 @@ def restored_answer(
         ("installed_plugins", installs.installed_plugins),
         ("warnings", installs.warnings),
     ) if value})
-    kept = {**logins, **said}
-    if said and not answer_value(kept)[1]:
-        kept = dict(logins)
-    answer = applied_push_answer(request_id, None, failed, kept)
+    listed = {**kept, **said}
+    return listed if not said or answer_value(listed)[1] else dict(kept)
+
+
+def said_installed(answer: Answer, installs: Any, source: str) -> Answer:
+    """``answer`` with what was installed from ``source`` ("the backup",
+    "the template") said after its sentence, when anything was."""
+    from dataclasses import replace
+
     installed = _installed_words(len(installs.installed_drivers), len(installs.installed_plugins), source)
     return replace(answer, sentence=f"{answer.sentence} {installed}") if installed else answer
 

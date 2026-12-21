@@ -34,8 +34,8 @@ naming the deploy, sent only to a system with template files. In order:
 
 The answer is an applied push's with no copy of the project it replaced, and
 what the bundle's drivers and plugins came to, as a whole restore answers
-(``whole_restore.restored_answer``); it names the backup the replace took
-(``previous_backup``, as ``backup_manager.backup_id`` names it), which the
+(``whole_restore.installed_result``, ``said_installed``); it names the backup
+the replace took (``previous_backup``, as ``backup_manager.backup_id`` names it), which the
 cloud's Rollback sends back as ``restore_backup`` (``put_back``): that backup
 restored with its files as the system's Backups page restores one. Anything
 that stops either answers not applied, the previous project still running.
@@ -58,7 +58,7 @@ from openavc.cloud.backup_logins_answer import push_logins, take_deploy_logins
 from openavc.cloud.cloud_files import Entry, FetchFailed, may_hold
 from openavc.cloud.pushed_project import PushRefused, not_applied_answer, read_push
 from openavc.cloud.whole_copy import Links, WholeCopies
-from openavc.cloud.whole_restore import restored_answer
+from openavc.cloud.whole_restore import installed_result, said_installed
 from openavc.core import project_unit, whole_project
 from openavc.utils.logger import get_logger
 
@@ -186,7 +186,8 @@ class TemplateDeploys:
             from openavc.core.backup_manager import backup_id
 
             said["previous_backup"] = backup_id(self._engine.project_path.parent, taken)
-        return restored_answer(request_id, outcome.failed, said, installs, source="the template")
+        answer = applied_push_answer(request_id, None, outcome.failed, installed_result(said, installs))
+        return said_installed(answer, installs, "the template")
 
     async def _replace(self, staged: Staged, project: Any, notes: Any, payload: dict[str, Any]) -> tuple[Any, Any, Path | None]:
         from openavc.core import project_library, project_replace
@@ -219,7 +220,8 @@ class TemplateDeploys:
             raise DeployFailed(NO_PAIRING)
         try:
             async with self._links.client(signer) as client:
-                entries = read_entries(await cloud_files.json_at(client, signer, f"{DOOR}/{deploy_id}", doing=DOING))
+                door = cloud_files.Door(client, signer, DOING)
+                entries = read_entries(await door.json_at(f"{DOOR}/{deploy_id}"))
                 held = await self._copies.held(await self._engine.read_saved_project(with_scripts=True))
                 folder = project_library.incoming_folder()
                 running = sum(item.size for item in held.values())
@@ -227,7 +229,7 @@ class TemplateDeploys:
                 path = folder / f"deploy-{secrets.token_hex(8)}.zip"
                 project = json.dumps(project_json).encode("utf-8")
                 try:
-                    await cloud_files.Bundle(path, client, signer, f"{DOOR}/{deploy_id}/files", doing=DOING).write(
+                    await cloud_files.Bundle(path, door, f"{DOOR}/{deploy_id}/files").write(
                         entries, held, first={whole_project.PROJECT_FILE: project})
                     return Staged(path)
                 except BaseException:
@@ -264,15 +266,9 @@ def own_files(project_folder: Path) -> tuple[str, ...]:
     """Every file of this system's own in the project's folders a deploy may
     write in place of (its scripts and file trees), by its path in an
     Export's layout: the files a deploy keeps where it brings none."""
-    paths = []
-    for folder in OWN_FOLDERS:
-        root = project_folder / folder
-        if not root.is_dir():
-            continue
-        for path in sorted(root.rglob("*")):
-            if path.is_file() and not path.is_symlink():
-                paths.append(path.relative_to(project_folder).as_posix())
-    return tuple(paths)
+    roots = [project_folder / folder for folder in OWN_FOLDERS]
+    found = (path for root in roots if root.is_dir() for path in sorted(root.rglob("*")))
+    return tuple(p.relative_to(project_folder).as_posix() for p in found if p.is_file() and not p.is_symlink())
 
 
 def _check_room(folder: Path, entries: list[Entry], running: int) -> None:

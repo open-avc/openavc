@@ -5,7 +5,7 @@ the two doors that bring files down: a whole backup's restore
 (``cloud/whole_restore``) and a template deployed with its files
 (``cloud/template_deploy``).
 
-Each request is a signed GET below the cloud's address (``send``), tried
+Each request is a signed GET below the cloud's address (``Door.send``), tried
 again when the cloud does not answer before any of it arrives; a list names
 each file by its path, size and SHA-256 (``Entry``, ``entries_in``), and a
 path no Export holds is left out by the caller (``may_hold``). The bundle
@@ -92,52 +92,57 @@ def entries_in(answer: Any) -> list[Entry]:
         raise FetchFailed(UNREADABLE) from e
 
 
-async def send(client: httpx.AsyncClient, signer: Signer, path: str, *, stream: bool = False,
-               doing: str = "Cloud files") -> httpx.Response:
-    """A signed GET of ``path`` below the cloud's address, tried again when
-    the cloud does not answer; the response, open when ``stream``.
-    ``FetchFailed`` for one that never comes (UNREACHABLE) or is not 200
-    (REFUSED), logged as ``doing``."""
-    from openavc.api.ai_proxy import SystemSignature
+@dataclass(frozen=True)
+class Door:
+    """The cloud reached as this system (``client``, signed by ``signer``),
+    and the words its fetches are logged under (``doing``)."""
 
-    request = client.build_request("GET", signer.url(path))
-    for attempt in range(1, ATTEMPTS + 1):
+    client: httpx.AsyncClient
+    signer: Signer
+    doing: str
+
+    async def send(self, path: str, *, stream: bool = False) -> httpx.Response:
+        """A signed GET of ``path`` below the cloud's address, tried again
+        when the cloud does not answer; the response, open when ``stream``.
+        ``FetchFailed`` for one that never comes (UNREACHABLE) or is not 200
+        (REFUSED)."""
+        from openavc.api.ai_proxy import SystemSignature
+
+        request = self.client.build_request("GET", self.signer.url(path))
+        auth = SystemSignature(self.signer.system_id, self.signer.key)
+        for attempt in range(1, ATTEMPTS + 1):
+            try:
+                response = await self.client.send(request, auth=auth, stream=stream)
+                break
+            except httpx.TransportError as e:
+                if attempt == ATTEMPTS:
+                    log.warning(f"{self.doing}: no answer from the cloud for {path}: {e!r}")
+                    raise FetchFailed(UNREACHABLE) from e
+                await asyncio.sleep(attempt)
+        if response.status_code != 200:
+            await response.aclose()
+            log.warning(f"{self.doing}: the cloud answered {response.status_code} for {path}")
+            raise FetchFailed(REFUSED)
+        return response
+
+    async def json_at(self, path: str) -> Any:
+        """The JSON the cloud answers at ``path``; ``FetchFailed`` as
+        ``send``, and UNREADABLE for an answer that is not JSON."""
+        response = await self.send(path)
         try:
-            response = await client.send(request, auth=SystemSignature(signer.system_id, signer.key), stream=stream)
-            break
-        except httpx.TransportError as e:
-            if attempt == ATTEMPTS:
-                log.warning(f"{doing}: no answer from the cloud for {path}: {e!r}")
-                raise FetchFailed(UNREACHABLE) from e
-            await asyncio.sleep(attempt)
-    if response.status_code != 200:
-        await response.aclose()
-        log.warning(f"{doing}: the cloud answered {response.status_code} for {path}")
-        raise FetchFailed(REFUSED)
-    return response
-
-
-async def json_at(client: httpx.AsyncClient, signer: Signer, path: str, *, doing: str = "Cloud files") -> Any:
-    """The JSON a door answers at ``path``; ``FetchFailed`` as ``send``, and
-    UNREADABLE for an answer that is not JSON."""
-    response = await send(client, signer, path, doing=doing)
-    try:
-        return response.json()
-    except ValueError as e:
-        raise FetchFailed(UNREADABLE) from e
+            return response.json()
+        except ValueError as e:
+            raise FetchFailed(UNREADABLE) from e
 
 
 class Bundle:
-    """The bundle a door's files are written into, a file at a time: each
-    fetched from ``files_path``/<sha256> below the cloud's address."""
+    """The bundle at ``path`` a door's files are written into, a file at a
+    time: each fetched through ``door`` from ``files_path``/<sha256>."""
 
-    def __init__(self, path: Path, client: httpx.AsyncClient, signer: Signer, files_path: str,
-                 *, doing: str = "Cloud files") -> None:
+    def __init__(self, path: Path, door: Door, files_path: str) -> None:
         self._path = path
-        self._client = client
-        self._signer = signer
+        self._door = door
         self._files_path = files_path
-        self._doing = doing
 
     async def write(self, entries: list[Entry], held: dict[str, Any], *, first: dict[str, bytes] | None = None) -> None:
         """Each of ``entries`` into the bundle: from ``held`` (this system's
@@ -157,8 +162,7 @@ class Bundle:
             await asyncio.to_thread(zf.close)
 
     async def _fetch_into(self, zf: zipfile.ZipFile, entry: Entry) -> None:
-        response = await send(self._client, self._signer, f"{self._files_path}/{entry.sha256}",
-                              stream=True, doing=self._doing)
+        response = await self._door.send(f"{self._files_path}/{entry.sha256}", stream=True)
         digest, count = hashlib.sha256(), 0
         info = zipfile.ZipInfo(entry.path)
         try:
@@ -173,10 +177,10 @@ class Bundle:
             finally:
                 await asyncio.to_thread(out.close)
         except httpx.TransportError as e:
-            log.warning(f"{self._doing}: {entry.path!r} stopped arriving before its end: {e!r}")
+            log.warning(f"{self._door.doing}: {entry.path!r} stopped arriving before its end: {e!r}")
             raise FetchFailed(UNREACHABLE) from e
         finally:
             await response.aclose()
         if (count, digest.hexdigest()) != (entry.size, entry.sha256):
-            log.warning(f"{self._doing}: {entry.path!r} arrived as {count} bytes that are not the file named")
+            log.warning(f"{self._door.doing}: {entry.path!r} arrived as {count} bytes that are not the file named")
             raise FetchFailed(CHANGED)

@@ -265,6 +265,19 @@ class CommandHandler:
             result=value,
         ))
 
+    def _door_with_files(self, payload: dict[str, Any]):
+        """The door a push that is more than a project goes through, or None:
+        a whole backup restored, its files fetched from the cloud
+        (cloud/whole_restore.py); a template deployed with its files, or the
+        backup one took put back by a rollback (cloud/template_deploy.py)."""
+        if payload["copy"] is not None and self.whole_restores is not None:
+            return self.whole_restores.restore
+        if self.template_deploys is None:
+            return None
+        if payload["template_files"] is not None:
+            return self.template_deploys.deploy
+        return self.template_deploys.put_back if payload["restore_backup"] else None
+
     async def _handle_config_push(
         self, payload: dict[str, Any], request_id: str, actor: str
     ) -> None:
@@ -285,21 +298,10 @@ class CommandHandler:
             "request_id": request_id,
         })
 
-        if payload["copy"] is not None and self.whole_restores is not None:
-            # A whole backup (cloud/whole_restore.py): its files fetched from
-            # the cloud and the project replaced by all of them.
-            await self._send_answer(request_id, await self.whole_restores.restore(request_id, payload))
+        door = self._door_with_files(payload)
+        if door is not None:
+            await self._send_answer(request_id, await door(request_id, payload))
             return
-
-        if self.template_deploys is not None:
-            # A template deployed with its files, or the backup one took put
-            # back by a rollback (cloud/template_deploy.py).
-            if payload["template_files"] is not None:
-                await self._send_answer(request_id, await self.template_deploys.deploy(request_id, payload))
-                return
-            if payload["restore_backup"]:
-                await self._send_answer(request_id, await self.template_deploys.put_back(request_id, payload))
-                return
 
         if not project_json:
             # Missing, null or {}: there is nothing to apply, and answering
