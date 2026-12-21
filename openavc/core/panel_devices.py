@@ -475,8 +475,12 @@ class PanelDeviceStore:
                 self._path.replace(aside)
                 log.warning("Set the unreadable %s aside as %s", self._path.name, aside.name)
             except OSError as e:
-                log.error("Could not set %s aside: %s", self._path, e)
-            self._unreadable = False
+                # Not written over: the next save tries the set-aside again.
+                log.error("Could not set %s aside, so it is not saved over: %s", self._path, e)
+                if raise_errors:
+                    raise
+                return
+        self._unreadable = False
         approved = sorted(
             (d for d in self._devices.values() if d.status == STATUS_APPROVED),
             key=lambda d: (d.approved_at or "", d.id),

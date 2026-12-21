@@ -217,6 +217,31 @@ def test_an_unreadable_file_is_set_aside_not_overwritten_silently(tmp_path):
     assert json.loads(path.read_text(encoding="utf-8"))["devices"]
 
 
+def test_an_unreadable_file_that_cannot_be_set_aside_is_not_written_over(tmp_path, monkeypatch):
+    """It may hold approvals somebody can still read by hand; the next save
+    tries the set-aside again rather than replacing it."""
+    from pathlib import Path
+
+    path = tmp_path / "panel_devices.json"
+    path.write_text("{not json", encoding="utf-8")
+    store = PanelDeviceStore(path)
+    store.load()
+    real_replace = Path.replace
+
+    def refused(src, dst):
+        if Path(dst).name.endswith(".unreadable"):
+            raise PermissionError(13, "The file is in use by another process")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(Path, "replace", refused)
+    store.save()
+    assert path.read_text(encoding="utf-8") == "{not json"
+
+    monkeypatch.setattr(Path, "replace", real_replace)
+    store.save()
+    assert (tmp_path / "panel_devices.json.unreadable").read_text(encoding="utf-8") == "{not json"
+
+
 def test_an_entry_without_a_hash_is_skipped_and_the_rest_load(tmp_path):
     path = tmp_path / "panel_devices.json"
     path.write_text(json.dumps({
