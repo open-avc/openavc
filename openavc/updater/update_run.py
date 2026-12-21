@@ -167,6 +167,18 @@ def row_end(row: dict[str, Any]) -> str:
     return _ROW_ENDS.get(row.get("status"), PENDING)
 
 
+def rolled_back_here(history: list[Any], version: str) -> bool:
+    """The last update to ``version`` this system ran was rolled back: its
+    newest history row for that release (a rollback's own row aside) says so.
+    The maintenance window does not install such a release again."""
+    for row in history:
+        if not isinstance(row, dict) or row.get("rollback"):
+            continue
+        if same_version(str(row.get("to_version") or ""), version):
+            return row_end(row) == ROLLED_BACK
+    return False
+
+
 def _row_error(row: dict[str, Any]) -> str:
     return str(row.get("error") or "")
 

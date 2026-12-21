@@ -1426,7 +1426,10 @@ class UpdateManager:
     async def _maintenance_window_loop(self, start_time, end_time, tz) -> None:
         """Apply updates only while inside the [start, end) maintenance window:
         a check every day until one install is tried, whether or not anyone is
-        using the system."""
+        using the system. A release this system rolled back is not installed
+        again (``update_run.rolled_back_here``): it would restart the space and roll back
+        every night until a newer one came out. A newer one installs, and a
+        person's Install still installs it."""
         try:
             while True:
                 # Wait until we're actually inside the window (enforces the end,
@@ -1443,6 +1446,14 @@ class UpdateManager:
 
                 result = await self.check_for_updates()
                 if not result.get("update_available"):
+                    await asyncio.sleep(24 * 3600)
+                    continue
+                if update_run.rolled_back_here(self._history, result["available_version"]):
+                    log.info(
+                        "Maintenance window: v%s was rolled back on this system, so it is not "
+                        "installed automatically; a newer release is, and Install still installs it",
+                        result["available_version"],
+                    )
                     await asyncio.sleep(24 * 3600)
                     continue
 
