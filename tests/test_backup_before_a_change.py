@@ -303,19 +303,22 @@ async def test_an_auto_backup_that_cannot_be_saved_waits_the_interval_and_stays_
 
 
 
-@pytest.mark.parametrize("failure", [
-    OSError(errno.ENOSPC, "No space left on device"),
-    RuntimeError("the archive could not be built"),
+@pytest.mark.parametrize("where, failure", [
+    ("_write_archive", OSError(errno.ENOSPC, "No space left on device")),
+    ("_write_archive", RuntimeError("the archive could not be built")),
+    ("_backup_dir", PermissionError(errno.EACCES, "Permission denied")),
 ])
-async def test_an_auto_backup_that_fails_for_any_reason_says_so_in_the_log(engine, monkeypatch, caplog, failure):
+async def test_an_auto_backup_that_fails_for_any_reason_says_so_in_the_log(engine, monkeypatch, caplog, where, failure):
     """The file log runs at info, so a failure said below it leaves the
-    automatic backups stopped with nothing anywhere to say so."""
+    automatic backups stopped with nothing anywhere to say so: the disk
+    full part way, a defect building the archive, or a Backups folder the
+    service cannot make."""
     import logging
 
     def fail(*args, **kwargs):
         raise failure
 
-    monkeypatch.setattr(backup_manager, "_write_archive", fail)
+    monkeypatch.setattr(backup_manager, where, fail)
     caplog.set_level(logging.INFO)
 
     await engine._take_periodic_backup()
