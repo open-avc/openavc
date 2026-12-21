@@ -420,3 +420,33 @@ def test_a_write_that_fails_is_tried_again_by_the_next_flush(tmp_state_file, sto
     persister.flush()
     assert json.loads(tmp_state_file.read_text()) == {"var.a": "pressed"}
     persister.stop()
+
+
+async def test_a_debounced_write_that_fails_is_tried_again_without_another_change(tmp_state_file, store, monkeypatch):
+    """A value set once while the disk refused the write would otherwise wait
+    for the next change to a saved variable, and a power cut before it would
+    lose the value though the disk had room again."""
+    import errno
+
+    from openavc.core import state_persister
+
+    monkeypatch.setattr(StatePersister, "RETRY_SECONDS", 0.01)
+    writes = {"n": 0}
+    real = state_persister.atomic_write_bytes
+
+    def refused_once(*args, **kwargs):
+        writes["n"] += 1
+        if writes["n"] == 1:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(state_persister, "atomic_write_bytes", refused_once)
+    persister = StatePersister(tmp_state_file, store)
+    store.set("var.a", "kept", source="system")
+    persister.start({"var.a"})
+    store.set("var.a", "pressed", source="ui")
+
+    await persister._flush_task
+
+    assert json.loads(tmp_state_file.read_text()) == {"var.a": "pressed"}
+    persister.stop()

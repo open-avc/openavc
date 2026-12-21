@@ -40,6 +40,9 @@ _MISSING = object()
 class StatePersister:
     """Persists selected state keys to a JSON file with debounced writes."""
 
+    #: How long a write the disk refused waits before it is tried again.
+    RETRY_SECONDS = 30.0
+
     def __init__(self, state_file: Path, state_store: Any) -> None:
         self._state_file = state_file
         self._state_store = state_store
@@ -53,6 +56,8 @@ class StatePersister:
         self._commit_lock = threading.Lock()
         self._prepared = 0
         self._committed = 0
+        # A run of refused writes is logged once, at its first.
+        self._failing = False
 
     def load(self) -> dict[str, Any]:
         """Load persisted values from disk. Returns dict of key -> value.
@@ -195,12 +200,16 @@ class StatePersister:
         """Wait 1 second, then write while anything is unwritten. The write
         and its flush to disk run off the event loop (``_commit``), so a
         slow disk never holds a press; a change made while one is being
-        written is written next, by this same task."""
+        written is written next, by this same task, and a write the disk
+        refused is tried again every ``RETRY_SECONDS`` until it lands or the
+        persister stops."""
         await asyncio.sleep(1.0)
         while self._dirty and not self._stopped:
             prepared = self._prepare()
-            if prepared is None or not await asyncio.to_thread(self._commit, *prepared):
+            if prepared is None:
                 return
+            if not await asyncio.to_thread(self._commit, *prepared):
+                await asyncio.sleep(self.RETRY_SECONDS)
 
     def flush(self) -> None:
         """Immediately write any pending changes to disk, a write still
@@ -268,9 +277,14 @@ class StatePersister:
                 self._state_file.parent.mkdir(parents=True, exist_ok=True)
                 atomic_write_bytes(self._state_file, content, temp=TempName(".state_"))
             except OSError:
-                log.exception("Failed to write state.json")
+                if not self._failing:
+                    log.exception("Failed to write state.json; tried again every %.0f seconds", self.RETRY_SECONDS)
+                self._failing = True
                 self._dirty = True
                 return False
+            if self._failing:
+                log.info("state.json written again")
+            self._failing = False
             self._committed = number
         log.debug("Persisted variables to state.json")
         return True
