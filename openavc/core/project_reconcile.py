@@ -266,6 +266,16 @@ class ProjectReconcileMixin:
         # driver themselves, so an edit-save never pays for a library rescan.
         self._found_drivers += self._load_project_drivers() or ()
 
+    @contextlib.asynccontextmanager
+    async def _following_found_drivers(self):
+        """Around a change's hold on the project lock (``_lock_for_a_change``):
+        once it lets go, however the change ended, the drivers its load found
+        are followed (``_follow_found_drivers``)."""
+        try:
+            yield
+        finally:
+            await self._follow_found_drivers()
+
     async def _follow_found_drivers(self) -> None:
         """Follow the drivers the library rescan found, as every door that
         writes a driver follows its own (``driver_change.changed``): the
