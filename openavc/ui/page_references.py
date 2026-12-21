@@ -92,6 +92,8 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from openavc.core.condition_eval import match_key
+from openavc.core.value_words import value_words
 from openavc.core.plugin_extension_rules import is_panel_element_name
 from openavc.core.ui_events import (
     DESTINATION_ROUTE,
@@ -882,17 +884,19 @@ _ELEMENT_CHECKS: tuple[Callable[[_Control, _Project], list[Finding]], ...] = (
 
 
 def _option_values(dump: Mapping[str, Any]) -> set[str] | None:
-    """A select's own option values, or None when it declares none.
+    """A select's own option values as the panel sends each, or None when it
+    declares none.
 
-    None is not an empty set: a select with no options has nothing to compare a
-    value_map against, and saying its whole map is unreachable would be blaming
-    the wrong half.
+    The panel's dropdown sends an option's value as JavaScript spells it
+    (``value_words``: a boolean is "true", 1.0 is "1"). None is not an empty
+    set: a select with no options has nothing to compare a value_map against,
+    and saying its whole map is unreachable would be blaming the wrong half.
     """
     options = dump.get("options")
     if not isinstance(options, list) or not options:
         return None
     values = {
-        str(opt["value"]) for opt in options
+        value_words(opt["value"]) for opt in options
         if isinstance(opt, Mapping) and opt.get("value") is not None
     }
     return values or None
@@ -1023,10 +1027,16 @@ def _value_map_findings(
 
 
 def _stray_findings(mapped: Mapping[Any, Any], site: _Site) -> list[Finding]:
-    """The map's keys that none of the select's own options can produce."""
+    """The map's keys that none of the select's own options picks.
+
+    An option picks the key the server's value map runs for it (``match_key``):
+    the exact key, then one apart from case. A key another one wins over for
+    every option is never run.
+    """
     if site.options is None:
         return []
-    stray = sorted(str(k) for k in mapped if str(k) not in site.options)
+    picked = {match_key(mapped, option) for option in site.options}
+    stray = sorted(str(k) for k in mapped if k not in picked)
     if not stray:
         return []
     one = len(stray) == 1

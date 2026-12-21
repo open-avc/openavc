@@ -118,6 +118,48 @@ def test_a_value_map_key_no_option_can_produce() -> None:
     assert "not among its options (a, b)" in messages[0]
 
 
+def _value_map_select(options, keys) -> dict:
+    return {
+        "id": "sel", "type": "select",
+        "options": [{"label": str(v), "value": v} for v in options],
+        "bindings": {"do": {"change": [{"action": "value_map", "map": {
+            key: {"action": "device.command", "device": "acme_amp", "command": "mute_on"}
+            for key in keys
+        }}]}},
+    }
+
+
+@pytest.mark.parametrize(
+    ("options", "keys"),
+    [
+        pytest.param(["hdmi1", "hdmi2"], ["HDMI1", "HDMI2"], id="apart from case"),
+        pytest.param([True, False], ["true", "False"], id="a boolean as the panel sends it"),
+        pytest.param([1.0, 2.5], ["1", "2.5"], id="a number as the panel sends it"),
+    ],
+)
+def test_a_value_map_key_an_option_picks_the_way_the_server_does_is_reached(options, keys) -> None:
+    """The panel sends an option's value as JavaScript spells it, and the
+    server picks a value map's key for it as it picks every authored map's:
+    the exact key, then one apart from case. Each such key is reached."""
+    assert _messages([_value_map_select(options, keys)]) == []
+
+
+def test_a_value_map_key_an_exact_key_shadows_is_still_stray() -> None:
+    """An option picks its exact key first, so a key that differs from it only
+    in case is never reached while the exact one is there."""
+    messages = _messages([_value_map_select(["hdmi1"], ["hdmi1", "HDMI1"])])
+    assert len(messages) == 1, messages
+    assert "maps 'HDMI1', which is not among its options (hdmi1)" in messages[0]
+
+
+def test_a_value_map_key_spelled_as_another_number_is_still_stray() -> None:
+    """The panel sends 1 as the text "1", which the server compares as text:
+    a key written "1.0" is never picked."""
+    messages = _messages([_value_map_select([1], ["1.0"])])
+    assert len(messages) == 1, messages
+    assert "maps '1.0', which is not among its options (1)" in messages[0]
+
+
 def test_a_value_map_is_checked_one_level_down() -> None:
     """The engine runs each mapped entry as an action, so each one answers too."""
     messages = _messages([{
