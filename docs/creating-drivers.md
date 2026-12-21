@@ -840,7 +840,7 @@ state_variables:
 
 Every response rule that writes the variable is converted, in text, JSON and OSC rules alike, except a value that comes out of a rule's `map:`, which is used as written. `min`, `max`, `step` and `default` are in real units. A command parameter that sets the value declares the same `scale` and `offset` (see [`commands` entry](#commands-entry)), but never `unknown`: a parameter is sent, not read, so Validate refuses `unknown` on one (from OpenAVC 0.41.0, a driver already installed with one loads, ignores it and names it on its Installed entry). A device setting converts through its state variable. A Python driver converts in its own code, so these keys are refused there.
 
-The auto-generated simulator holds the real value and answers in the device's own form: the number converted back, empty sent as the first `unknown` value, and as many digits as the rule reads, so a rule reading `(\d{3})` is answered `030`, not `30`.
+The auto-generated simulator holds the real value and answers in the form the driver's response rules read: the number converted back, empty sent as the first `unknown` value, and as many digits as the rule reads, so a rule reading `(\d{3})` is answered `030`, not `30`.
 
 Any variable can also declare:
 
@@ -4611,7 +4611,7 @@ Then open the Programmer UI at `http://localhost:8080/programmer`:
 
 ### Checks that run automatically
 
-A driver is proven on the equipment it controls. Run it against a real unit, or against its simulator while you have none, and use a [Device Audit](device-audit.md) to record what the unit actually did with it.
+A driver is proven on the equipment it controls. Run it against a real unit, and use a [Device Audit](device-audit.md) to record what the unit actually did with it. While you have no unit, running it against its simulator checks that it loads, connects and parses the replies it expects. The simulator is built from the same reading of the protocol as the driver, so that run proves nothing about the device: the driver stays `verified: false`, with its models `untested`, until it runs on the real thing.
 
 You do not write tests for a driver you contribute to the [community driver repository](https://github.com/open-avc/openavc-drivers). Its CI checks every driver the same way: the driver file against the contract, the catalog entry, and, for a Python driver that ships a simulator, a connect, one command and a disconnect on the real platform. Its [contributing guide](https://github.com/open-avc/openavc-drivers/blob/main/docs/contributing-drivers.md#what-ci-checks) lists every check and how to run them yourself.
 

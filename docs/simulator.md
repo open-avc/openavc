@@ -1,6 +1,6 @@
 # Device Simulator
 
-The Device Simulator lets you develop and test projects without real AV hardware. It runs virtual devices on your local machine that respond to commands just like real projectors, displays, switchers, DSPs, and cameras.
+The Device Simulator lets you develop and test projects without real AV hardware. It runs virtual projectors, displays, switchers, DSPs, and cameras on your local machine, each answering commands the way its driver expects. Build and try a project against them before the equipment arrives, then check it on the real equipment: a simulated pass does not prove the real device behaves the same way.
 
 ## Starting Simulation
 

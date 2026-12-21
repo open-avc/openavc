@@ -232,7 +232,7 @@ At the bottom of the sidebar, the **Simulate Devices** button (play icon) starts
 
 ### 4. Start the Simulator
 
-Click the **play button** at the bottom of the sidebar. This starts virtual devices that respond to commands just like real hardware. The Simulator UI opens in a new browser tab where you can interact with the virtual devices from the "hardware side."
+Click the **play button** at the bottom of the sidebar. This starts virtual devices that answer commands the way each device's driver expects. The Simulator UI opens in a new browser tab where you can interact with the virtual devices from the "hardware side."
 
 ### 5. Check Device State
 
