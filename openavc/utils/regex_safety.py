@@ -12,14 +12,21 @@ check:
 
 A ReDoS pattern in either place blocks its thread/loop, so both validate
 patterns up front with the same detector. Structural detection is the primary
-check; a short, time-boxed empirical probe is a secondary backstop for shapes
-the structural rules don't model.
+check; an empirical probe is a secondary backstop for shapes the structural
+rules don't model.
+
+Python's ``re`` holds the interpreter for the whole of one search, so no thread
+or timer can cut a probe off part way. The probe is judged by the clock
+instead, on inputs that grow one character at a time, and stops at the first
+input whose search takes longer than the budget. Backtracking grows with the
+input, so the search that crosses the budget runs a few times the budget at
+most, and the check never waits out a full-length runaway search.
 """
 
 from __future__ import annotations
 
 import re
-import threading
+import time
 from typing import Any
 
 # A group close followed by a quantifier (`)+`, `)*`, `)?`, `){`). Used only to
@@ -38,10 +45,19 @@ _NESTED_QUANT_RE = re.compile(r"\((?:\\.|\[[^\]]*\]|[^()\[\]\\*+?])[*+]\)[*+]")
 # (foo|foobar)* blow up — duplicate or prefix-overlapping branches.
 _ALT_QUANT_RE = re.compile(r"\(([^()]*\|[^()]*)\)[*+]")
 
-# Short non-matching inputs for the secondary empirical probe. A safe regex
-# finishes these instantly; some backtracking shapes the structural checks
-# don't model will still blow past the threshold here.
-_REDOS_PROBE_STRINGS = ("a" * 25, "x" * 25 + "!", "0123456789" * 3, "\t \n" * 10)
+# Short non-matching inputs for the secondary empirical probe, each built at a
+# given length. A safe regex finishes these instantly; some backtracking shapes
+# the structural checks don't model take longer with every character added.
+_PROBE_SHAPES = (
+    lambda n: "a" * n,
+    lambda n: "x" * (n - 1) + "!",
+    lambda n: ("0123456789" * 3)[:n],
+    lambda n: ("\t \n" * 10)[:n],
+)
+_PROBE_LENGTHS = range(4, 31)
+# The longest one probe search may take, and the most the whole probe may take.
+_PROBE_BUDGET_S = 0.1
+_PROBE_TOTAL_S = 1.0
 
 
 def redos_structural_reason(pattern: str) -> str | None:
@@ -59,28 +75,24 @@ def redos_structural_reason(pattern: str) -> str | None:
     return None
 
 
-def _regex_search_exceeds(compiled: "re.Pattern[str]", test_str: str, budget: float) -> bool:
-    """Run ``compiled.search(test_str)`` in a worker thread, time-boxed.
+def runaway_on_probe(compiled: "re.Pattern[str]") -> bool:
+    """True when a search on the probe inputs runs past the budget by the clock.
 
-    Returns True if the search has not returned within ``budget`` seconds. The
-    worker is a daemon and the probe strings are short and fixed, so a runaway
-    search terminates on its own shortly after; the point is that the
-    *validation call itself* is bounded and never freezes the request thread.
-    The old in-line timing measured elapsed time only AFTER ``search`` returned,
-    so it could not bound the very operation it was meant to police — a probe
-    string that backtracked for ~2s blocked the caller for that whole time
-    before the threshold was even checked.
+    Every shape grows together, one character at a time, so whichever shape
+    makes the pattern backtrack crosses the budget at its shortest length, and
+    the probe stops there. A pattern slow at every length is stopped by the
+    total.
     """
-    done = threading.Event()
-
-    def _run() -> None:
-        try:
-            compiled.search(test_str)
-        finally:
-            done.set()
-
-    threading.Thread(target=_run, daemon=True).start()
-    return not done.wait(budget)
+    spent = 0.0
+    for length in _PROBE_LENGTHS:
+        for shape in _PROBE_SHAPES:
+            started = time.monotonic()
+            compiled.search(shape(length))
+            took = time.monotonic() - started
+            spent += took
+            if took > _PROBE_BUDGET_S or spent > _PROBE_TOTAL_S:
+                return True
+    return False
 
 
 def regex_safety_error(label: str, pattern: Any) -> str | None:
@@ -99,11 +111,8 @@ def regex_safety_error(label: str, pattern: Any) -> str | None:
         return f"{label}: invalid regex '{pattern}': {e}"
 
     reason = redos_structural_reason(pattern)
-    if reason is None and _REDOS_RISK_RE.search(pattern):
-        for test_str in _REDOS_PROBE_STRINGS:
-            if _regex_search_exceeds(compiled, test_str, 0.1):
-                reason = "shows runaway backtracking on a short input"
-                break
+    if reason is None and _REDOS_RISK_RE.search(pattern) and runaway_on_probe(compiled):
+        reason = "shows runaway backtracking on a short input"
 
     if reason:
         return (

@@ -2,13 +2,11 @@
 
 import logging
 import sys
-import threading
 from pathlib import Path
 
 import pytest
 import yaml
 
-from openavc.utils.regex_safety import _regex_search_exceeds
 from openavc.drivers.driver_loader import (
     DRIVER_EXTENSION,
     delete_driver_definition,
@@ -940,48 +938,6 @@ def test_list_python_drivers_reports_not_loaded(tmp_path, monkeypatch):
     entry = next(d for d in listed if d["id"] == "absent_driver")
     assert entry["loaded"] is False
     assert entry["load_error"] == "Not loaded"
-
-
-# --- the empirical ReDoS probe is time-boxed ---
-
-
-class _RunawaySearch:
-    """Stand-in for a compiled regex whose search backtracks until the test
-    lets it go."""
-
-    def __init__(self):
-        self.release = threading.Event()
-        self.returned = False
-
-    def search(self, _s):
-        self.release.wait()
-        self.returned = True
-        return None
-
-
-def test_regex_search_is_time_boxed():
-    """A slow search returns control to the caller within the budget.
-
-    The old code measured elapsed time only AFTER `search` returned, so a
-    runaway probe blocked the caller for its full duration. The worker-thread
-    probe must hand control back at the budget however long the search runs
-    (a stub that runs until released stands in for a catastrophic regex).
-    """
-    runaway = _RunawaySearch()
-    try:
-        exceeded = _regex_search_exceeds(runaway, "x", 0.1)
-
-        assert exceeded is True
-        assert not runaway.returned, "control came back only once the search ended"
-    finally:
-        runaway.release.set()
-
-
-def test_regex_search_fast_pattern_within_budget():
-    import re
-
-    safe = re.compile(r"PWR=(\d)")
-    assert _regex_search_exceeds(safe, "PWR=1", 0.5) is False
 
 
 # --- driver_id_from_file: declared id without importing the module --------
