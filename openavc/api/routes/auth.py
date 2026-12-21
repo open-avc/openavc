@@ -88,6 +88,12 @@ async def auth_setup(request: Request) -> dict[str, Any]:
                 ),
             )
         raise HTTPException(status_code=400, detail=PASSWORD_TOO_SHORT)
+    except OSError as e:
+        from openavc.api.error_messages import write_failure_why
+        raise HTTPException(
+            status_code=500,
+            detail=f"The password could not be saved, so this controller is still not set up. {write_failure_why(e)}",
+        ) from e
     security_log.password_set_at_setup(request)
     return {"status": "claimed", "state": auth_state()}
 

@@ -310,3 +310,47 @@ class TestTheLengthFloor:
             auth=("", "abc"),
         )
         assert resp.status_code == 200
+
+
+class TestASetupThatCannotBeSaved:
+    """A password the first-run setup could not write to system.json would
+    run until the next restart and then be gone, leaving the system open to
+    whoever reaches the setup screen next."""
+
+    def _full_disk(self, monkeypatch) -> dict:
+        """The disk full until the returned switch says it has room."""
+        import errno
+
+        from openavc import system_config
+
+        disk = {"full": True}
+        real = system_config.atomic_write_bytes
+
+        def write(*args, **kwargs):
+            if disk["full"]:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(system_config, "atomic_write_bytes", write)
+        return disk
+
+    def test_it_says_so_and_leaves_the_system_unclaimed(self, client, monkeypatch):
+        c, cfg = client
+        self._full_disk(monkeypatch)
+
+        resp = c.post("/api/auth/setup", json={"password": "commission123", "username": "integrator"})
+
+        assert resp.status_code == 500
+        assert "The disk is full" in resp.json()["detail"]
+        assert auth.is_claimed() is False
+        assert cfg.get("auth", "programmer_password") in ("", None)
+        assert cfg.get("auth", "programmer_username") in ("", None, "admin")
+
+    def test_the_next_setup_works_once_the_disk_has_room(self, client, monkeypatch):
+        c, _cfg = client
+        disk = self._full_disk(monkeypatch)
+        assert c.post("/api/auth/setup", json={"password": "commission123"}).status_code == 500
+        disk["full"] = False
+
+        assert c.post("/api/auth/setup", json={"password": "commission123"}).status_code == 200
+        assert auth._check_password("commission123") is True

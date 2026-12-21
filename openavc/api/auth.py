@@ -465,7 +465,9 @@ def claim_instance(password: str, username: str = "") -> None:
     (``password_too_short``), or ValueError("username_held") for a username
     other than the one ``OPENAVC_PROGRAMMER_USERNAME`` holds: the environment
     wins at every start, so the typed one would stop signing in after the next
-    restart.
+    restart. Raises OSError when system.json cannot be written, with the
+    credential taken back: one that ran only until the next restart would
+    leave the system open to whoever reaches the setup screen then.
     """
     if is_claimed():
         raise ValueError("already_claimed")
@@ -478,10 +480,16 @@ def claim_instance(password: str, username: str = "") -> None:
         if username != cfg.get("auth", "programmer_username"):
             raise ValueError("username_held")
         username = ""  # already what runs; not copied into system.json
+    before = {key: cfg.get("auth", key) for key in ("programmer_username", "programmer_password")}
     if username:
         cfg.set("auth", "programmer_username", username)
     store_admin_password(password)
-    cfg.save()
+    try:
+        cfg.save(raise_errors=True)
+    except OSError:
+        for key, value in before.items():
+            cfg.set("auth", key, value)
+        raise
     # On a Pi appliance, this same password is the OS login — sync it to the
     # 'openavc' account via the root helper (no-op everywhere else). C10.
     # Handed the plaintext, which is why the call is here and not inside
