@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from openavc.main import app, revalidate_header
+from openavc.main import app, frame_header, revalidate_header
 
 
 @pytest.mark.parametrize("path, content_type", [
@@ -40,3 +40,24 @@ def test_the_header_reaches_a_real_response():
     response = TestClient(app).get("/panel/panel.css")
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-cache"
+
+
+@pytest.mark.parametrize("path", ["/programmer/", "/simulator/", "/setup"])
+def test_another_site_may_not_show_these_inside_its_own_page(path, monkeypatch):
+    assert frame_header(path, "text/html; charset=utf-8") == "frame-ancestors 'self'"
+    monkeypatch.setattr("openavc.config.CORS_ORIGINS", ("https://dash.example",))
+    assert frame_header(path, "text/html") == "frame-ancestors 'self' https://dash.example"
+
+
+@pytest.mark.parametrize("path, content_type", [
+    ("/panel", "text/html"), ("/api/projects/ui/page.html", "text/html"),
+    ("/programmer/assets/index-acme1234.js", "text/javascript"),
+])
+def test_the_panel_and_what_is_not_a_page_carry_no_frame_rule(path, content_type):
+    assert frame_header(path, content_type) is None
+
+
+def test_the_frame_rule_reaches_a_real_response():
+    client = TestClient(app)
+    assert client.get("/setup").headers["content-security-policy"] == "frame-ancestors 'self'"
+    assert "content-security-policy" not in client.get("/panel").headers

@@ -633,12 +633,29 @@ def revalidate_header(path: str, content_type: str) -> str | None:
     return None
 
 
+def frame_header(path: str, content_type: str) -> str | None:
+    """The Content-Security-Policy for a page another site may not show inside
+    its own: the Programmer, the Simulator and /setup. Put under a page of its
+    own making, one of these takes the clicks a person meant for that page,
+    and on a system open to everyone they change it. This system's own pages
+    may, and those in ``OPENAVC_CORS_ORIGINS``. The panel is meant to be shown
+    inside other pages, so it carries none.
+    """
+    if not content_type.startswith("text/html"):
+        return None
+    if not path.startswith(("/programmer", "/simulator")) and path != "/setup":
+        return None
+    return " ".join(["frame-ancestors 'self'", *config.CORS_ORIGINS])
+
+
 @app.middleware("http")
-async def _revalidate_pages(request, call_next):
+async def _page_headers(request, call_next):
     response = await call_next(request)
-    header = revalidate_header(request.url.path, response.headers.get("content-type", ""))
-    if header:
-        response.headers["Cache-Control"] = header
+    content_type = response.headers.get("content-type", "")
+    for name, rule in (("Cache-Control", revalidate_header), ("Content-Security-Policy", frame_header)):
+        value = rule(request.url.path, content_type)
+        if value:
+            response.headers[name] = value
     return response
 
 # Serve Programmer UI static files (Vite build output)
