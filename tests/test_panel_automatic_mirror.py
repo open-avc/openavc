@@ -11,6 +11,7 @@ docs promise to a project's stylesheet has to be one the panel writes.
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import shutil
@@ -42,14 +43,14 @@ console.log(JSON.stringify(corpus.map(([settings, element, behavior]) => chosen(
 
 
 def _corpus() -> list[tuple]:
-    cases = []
+    cases: list[tuple] = []
     for behavior in BEHAVIORS:
-        name = setting_name(behavior)
-        values = ["pulse", "wheel", "progress", "off"] if behavior == "macro_running" else [True, False]
-        for project in [{}, {name: None}, *({name: value} for value in values)]:
-            for element in [{}, {"automatic": None}, {"automatic": {}}, {"automatic": {behavior: None}},
-                            *({"automatic": {behavior: value}} for value in values)]:
-                cases.append((project, element, behavior))
+        looks = ["pulse", "wheel", "progress", "off"] if behavior == "macro_running" else [True, False]
+        values = [None, *looks]
+        projects = [{}, *({setting_name(behavior): value} for value in values)]
+        elements = [{}, {"automatic": None}, {"automatic": {}},
+                    *({"automatic": {behavior: value}} for value in values)]
+        cases += itertools.product(projects, elements, [behavior])
     return cases
 
 

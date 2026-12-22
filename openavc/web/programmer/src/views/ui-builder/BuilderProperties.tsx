@@ -7,8 +7,10 @@
  * the master among the masters; what is selected is the Builder store's. The
  * frame draws it except in preview (`frameParts`, BuilderFrame.tsx).
  */
+import { useMemo } from "react";
 import type { MasterElement, ProjectConfig, UIElement, UIPage } from "../../api/types";
 import { PropertiesPanel } from "../../components/ui-builder/PropertiesPanel";
+import { AutomaticPanelContext } from "../../components/ui-builder/PropertySections/automaticPanel";
 import { ThemeDrawnContext, type ThemeDrawn } from "../../components/ui-builder/PropertySections/themeDrawn";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import type { ThemeDefaults, ThemeSummary } from "./builderTheme";
@@ -54,6 +56,8 @@ export function BuilderProperties({ page, masters, project, theme, onThemeChange
   const selectedMasterElementId = useUIBuilderStore((s) => s.selectedMasterElementId);
   const element = controlSelected(page, selectedElementId);
   const master = masterSelected(masters, selectedMasterElementId);
+  const settings = project.ui?.settings;
+  const automatic = useMemo(() => ({ settings, open: onOpenAutomatic }), [settings, onOpenAutomatic]);
   return (
     <div
       style={{
@@ -64,27 +68,28 @@ export function BuilderProperties({ page, masters, project, theme, onThemeChange
       }}
     >
       <ThemeDrawnContext.Provider value={themeDrawnFor(theme, master && page ? master : element)}>
-        <PropertiesPanel
-          element={element}
-          selectedElementIds={selectedElementIds}
-          masterElement={master}
-          page={page}
-          project={project}
-          themeDefaults={theme.defaults}
-          themeOwnDefaults={theme.ownDefaults}
-          themes={theme.themes}
-          currentThemeId={theme.id}
-          onThemeChange={onThemeChange}
-          onOpenStylesheet={onOpenStylesheet}
-          onOpenAutomatic={onOpenAutomatic}
-          onChange={edits.editControl}
-          onRenameElement={edits.rename}
-          onPageChange={edits.editPage}
-          onReparent={edits.reparent}
-          onMasterElementChange={edits.editMaster}
-          onDemoteMaster={edits.demote}
-          onDeleteMaster={edits.deleteMaster}
-        />
+        <AutomaticPanelContext.Provider value={automatic}>
+          <PropertiesPanel
+            element={element}
+            selectedElementIds={selectedElementIds}
+            masterElement={master}
+            page={page}
+            project={project}
+            themeDefaults={theme.defaults}
+            themeOwnDefaults={theme.ownDefaults}
+            themes={theme.themes}
+            currentThemeId={theme.id}
+            onThemeChange={onThemeChange}
+            onOpenStylesheet={onOpenStylesheet}
+            onChange={edits.editControl}
+            onRenameElement={edits.rename}
+            onPageChange={edits.editPage}
+            onReparent={edits.reparent}
+            onMasterElementChange={edits.editMaster}
+            onDemoteMaster={edits.demote}
+            onDeleteMaster={edits.deleteMaster}
+          />
+        </AutomaticPanelContext.Provider>
       </ThemeDrawnContext.Provider>
     </div>
   );

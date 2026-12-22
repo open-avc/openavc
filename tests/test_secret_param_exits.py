@@ -28,7 +28,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from openavc.core.panel_reach import Interaction
-from openavc.api import ws
+from openavc.api import ws, ws_command
 from openavc.cloud.ai_tool_handler import AIToolHandler
 from openavc.cloud.command_handler import CommandHandler
 from openavc.core.engine import Engine
@@ -238,7 +238,7 @@ async def test_a_macro_step_s_failure_holds_no_value(engine):
 async def test_a_command_frame_s_answer_holds_no_value(engine, monkeypatch, client_type):
     monkeypatch.setattr(ws, "get_engine_optional", lambda: engine)
     sent = AsyncMock()
-    monkeypatch.setattr(ws, "_send_ws", sent)
+    monkeypatch.setattr(ws_command, "send_ws", sent)
     await ws._handle_message(None, {
         "type": "command", "device_id": "acme1", "command": "set_stream_key",
         "params": {"stream_key": SHORT},

@@ -329,15 +329,26 @@ export class Availability {
     markReading(b) {
         const away = this.awayDevice(b);
         const host = this._host.controlOf(b)?.el || b.element;
-        if (host && host.classList) {
-            const tally = host._offlineBindings || (host._offlineBindings = new Map());
-            if (away !== null) tally.set(b, away); else tally.delete(b);
-            // Not a Container: the mark's look reaches every control inside it.
-            host.classList.toggle('device-offline', tally.size > 0 && b.elementDef?.type !== 'group');
-            this._sayPresence(host);
+        if (host?.classList) {
+            this._markAway(b, host, away);
             this._markNoValue(b, host);
         }
         return away !== null && this._drawsAway(b.elementDef);
+    }
+
+    /** Mark a control one of whose readings comes from a device that is away. */
+    _markAway(b, host, away) {
+        const tally = host._offlineBindings || (host._offlineBindings = new Map());
+        if (away !== null) tally.set(b, away); else tally.delete(b);
+        // Not a Container: the mark's look reaches every control inside it.
+        host.classList.toggle('device-offline', tally.size > 0 && b.elementDef?.type !== 'group');
+        this._sayPresence(host);
+    }
+
+    /** Whether a control stands "--" in for a value nobody has reported. */
+    standsInForNoValue(elementId) {
+        const control = this._host.controls().find(([id]) => id === elementId)?.[1];
+        return chosen(this._host.settings(), control?.elementDef, 'no_value') !== false;
     }
 
     /** Mark a control one of whose keys holds nothing yet. */

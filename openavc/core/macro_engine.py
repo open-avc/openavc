@@ -31,9 +31,7 @@ from typing import Any, Awaitable, Callable, NamedTuple, TYPE_CHECKING
 from openavc.core.event_bus import EventBus
 from openavc.core.group_command import DeviceGroups, GroupCommand
 from openavc.core.macro_queue import QueuedStarts
-from openavc.core.macro_status import MacroStatus
 from openavc.core.macro_steps import MacroSteps, MovePanels
-from openavc.core.failed_press import answered_panel
 from openavc.core.panel_reach import PanelOrigin
 from openavc.core.macro_text import StepWording, skip_reason, stopped_message
 from openavc.core.project_loader import MacroConfig, reads_as
@@ -218,8 +216,6 @@ class MacroEngine(MacroSteps):
         # and the reason a refused start gave (_report_skipped), which
         # execute_detached answers its door with.
         self.starts = RunStarts()
-        # The keys that say how each macro is running (core/macro_status.py).
-        self._status = MacroStatus(state)
         self._max_depth = 10  # maximum nested macro call depth
         self._max_conditional_depth = 5  # maximum nesting of conditional steps
         # Plugin-registered actions: action_type -> (handler, plugin_id, label)
@@ -372,7 +368,7 @@ class MacroEngine(MacroSteps):
         self._last_started_monotonic = {
             k: v for k, v in self._last_started_monotonic.items() if k in self._macros
         }
-        self._status.declare(self._macros)
+        self.status.declare(self._macros)
         log.info(f"Loaded {len(self._macros)} macro(s)")
 
     def load_groups(self, groups: list[dict[str, Any]]) -> None:
@@ -446,12 +442,10 @@ class MacroEngine(MacroSteps):
                 concurrent chains.
             _subroutine: Internal — set by a Run Macro step only.
             panel: The panel whose control started this run, for a step that
-                moves the panel that was pressed (``core/panel_reach``); left
-                out, the panel whose failed press this run answers.
+                moves the panel that was pressed (``core/panel_reach``).
         """
         _call_chain = self._chain_into(macro_id, _call_chain)
         macro = self._macros[macro_id]
-        panel = panel or answered_panel()
         # Publish the chain to this task's context so handler tasks spawned
         # by this macro's steps (and any macros.execute() they make) inherit
         # it — see active_call_chain().
@@ -459,7 +453,6 @@ class MacroEngine(MacroSteps):
 
         name = macro.get("name", macro_id)
         steps = macro.get("steps", [])
-        stop_on_error = macro.get("stop_on_error", False)
         guards = _StartGuards.of(macro)
         task = asyncio.current_task()
 
@@ -475,15 +468,15 @@ class MacroEngine(MacroSteps):
             # keeping one record per macro (the IDE) hears the old run end first.
             await self._drain_cancelled(cancelled)
             log.info(f"Executing macro '{name}' ({len(steps)} steps)")
-            status = self._status.started(macro_id)
-            await self.events.emit(
-                f"macro.started.{macro_id}",
-                {"macro_id": macro_id, "name": name, "total_steps": len(steps)},
-            )
-            failed_steps = await self.execute_steps(
-                steps, context, macro_id, stop_on_error, _call_chain=_call_chain, panel=panel,
-                status=status,
-            )
+            with self.status.running(macro_id) as status:
+                await self.events.emit(
+                    f"macro.started.{macro_id}",
+                    {"macro_id": macro_id, "name": name, "total_steps": len(steps)},
+                )
+                failed_steps = await self.execute_steps(
+                    steps, context, macro_id, macro.get("stop_on_error", False),
+                    _call_chain=_call_chain, panel=panel, status=status,
+                )
             return await self._report_completed(macro_id, name, task, failed_steps)
         except asyncio.CancelledError:
             log.info(f"Macro '{name}' was cancelled")
@@ -614,7 +607,6 @@ class MacroEngine(MacroSteps):
         """``macro.<ending>.<macro_id>``, with the run released first (see
         ``_release``)."""
         self._release(macro_id, task)
-        self._status.ended(macro_id, still_running=self.is_macro_running(macro_id))
         await self.events.emit(
             f"macro.{ending}.{macro_id}", {"macro_id": macro_id, "name": name, **fields},
         )

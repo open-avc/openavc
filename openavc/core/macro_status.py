@@ -21,7 +21,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
-from collections.abc import AsyncIterator, Iterable
+from collections import Counter
+from collections.abc import AsyncIterator, Iterable, Iterator
 from typing import Any, NamedTuple
 
 PREFIX = "system.macro."
@@ -91,6 +92,7 @@ class MacroStatus:
         self._state = state
         self._declared: set[str] = set()
         self._latest: dict[str, RunStatus] = {}
+        self._going: Counter[str] = Counter()
 
     def declare(self, macro_ids: Iterable[str]) -> None:
         """The project's macros: a new one's keys read idle, a removed one's go."""
@@ -106,18 +108,24 @@ class MacroStatus:
             self._state.set_batch(fresh, source="system")
         self._declared = wanted
 
-    def started(self, macro_id: str) -> RunStatus:
+    @contextlib.contextmanager
+    def running(self, macro_id: str) -> Iterator[RunStatus]:
+        """One run of the macro, from its start to its end, however it ends."""
         run = RunStatus(self, macro_id)
         self._latest[macro_id] = run
+        self._going[macro_id] += 1
         self.write(run, macro_id, {**IDLE, "running": True})
-        return run
+        try:
+            yield run
+        finally:
+            self._going[macro_id] -= 1
+            if not self._going[macro_id]:
+                self._idle(macro_id)
 
-    def ended(self, macro_id: str, *, still_running: bool) -> None:
-        """A run ended. ``still_running``: whether another run of it goes on."""
-        if still_running:
-            return
-        run = self._latest.pop(macro_id, None)
-        if run is not None and macro_id in self._declared:
+    def _idle(self, macro_id: str) -> None:
+        """The last run going has ended."""
+        del self._going[macro_id]
+        if self._latest.pop(macro_id, None) is not None and macro_id in self._declared:
             self._put(macro_id, IDLE)
 
     def write(self, run: RunStatus, macro_id: str, values: dict[str, Any]) -> None:

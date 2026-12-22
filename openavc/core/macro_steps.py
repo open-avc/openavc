@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import time
 from dataclasses import dataclass, replace
+from functools import cached_property
 from typing import Any, Awaitable, Callable, TYPE_CHECKING
 
 from openavc.core.condition_eval import (
@@ -39,9 +40,9 @@ from openavc.core.condition_eval import (
 )
 from openavc.core.event_bus import check_project_emit, emit_page_move, emit_subpage_switch
 from openavc.core.group_command import reached_nobody
-from openavc.core.macro_status import StepWindow
+from openavc.core.macro_status import MacroStatus, StepWindow
 from openavc.core.macro_text import StepFailed
-from openavc.core.failed_press import tell_failed
+from openavc.core.failed_press import answered_panel, tell_failed
 from openavc.core.panel_reach import NAMED, PRESSED, PanelChoice, PanelOrigin
 from openavc.core.project_loader import MacroStep, reads_as
 from openavc.core.saved_params import saved_kwargs
@@ -181,6 +182,11 @@ class MacroSteps:
             panel: PanelOrigin | None = None,
         ) -> str: ...
 
+    @cached_property
+    def status(self) -> MacroStatus:
+        """The keys that say how each macro is running."""
+        return MacroStatus(self.state)
+
     async def execute_steps(
         self,
         steps: list[dict[str, Any]],
@@ -207,12 +213,13 @@ class MacroSteps:
         ``_call_chain`` is the macros this run is inside, for ``execute``: a
         ``macro`` step carries it into the macro it calls, so the circular and
         depth guards see the whole chain. ``panel`` is the panel whose control
-        started the run, and goes into each macro a ``macro`` step calls.
+        started the run, and goes into each macro a ``macro`` step calls; left
+        out, it is the panel whose failed press this run answers, if any.
         ``status`` is where the run's progress is written, for ``execute``.
         """
         run = StepRun(
             macro_id=macro_id, context=context or {}, stop_on_error=stop_on_error,
-            call_chain=_call_chain, failures=[], panel=panel, status=status,
+            call_chain=_call_chain, failures=[], panel=panel or answered_panel(), status=status,
         )
         return await self._run_steps(steps, run)
 

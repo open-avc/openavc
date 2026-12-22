@@ -18,6 +18,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from openavc.core.engine import Engine
+from openavc.core.event_bus import EventBus
+from openavc.core.panel_reach import PanelOrigin
 from openavc.main import app
 from openavc.api import rest, ws
 
@@ -636,10 +638,12 @@ async def test_ws_rate_limit_rejects_flood(engine_and_client, monkeypatch):
 
 
 class _NoPanels:
-    """The engine's own lookups a socket asks before an interaction."""
+    """What a socket asks of the engine around an interaction."""
 
-    def pressed_panel(self, _connection):
-        return None
+    events = EventBus()
+
+    def pressed_panel(self, connection):
+        return PanelOrigin(connection)
 
 
 class _SlowEngine(_NoPanels):

@@ -27,11 +27,12 @@ const NO_READING = '--';
  * The words a label's value binding draws for `value`, as [text, the field
  * an edit of them writes]. The field is null where what is drawn is not
  * authored anywhere: a bare value, or the "--" an unreachable device earns.
- * `offline` is whether the device behind the key is away; `decimals` the
- * label's rounding, or null; `unreported` what stands for a value nobody has
- * reported (nothing, when the project draws its own).
+ * `offline` is whether the device behind the key is away. `drawn` is how the
+ * label shows one: `decimals`, its rounding or null, and `unreported`, what
+ * stands for a value nobody has reported ("--", or nothing when the project
+ * draws its own).
  */
-export function valueWords(binding, value, offline, decimals, unreported = NO_READING) {
+export function valueWords(binding, value, offline, { decimals = null, unreported = NO_READING } = {}) {
     if (offline) return withoutReading(binding);
     if (binding.condition) return conditionWords(binding, value);
     if (nothingToShow(value)) return withoutReading(binding, unreported);

@@ -5,22 +5,21 @@
  * panel", naming what that is now. The project's own choices are Panel
  * Settings > Automatic behavior, which both open.
  */
-import { useState, type CSSProperties } from "react";
+import { useContext, useState, type CSSProperties } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import type { ElementAutomatic, MacroRunningLook, UIElement, UISettings } from "../../../api/types";
+import type { ElementAutomatic, MacroRunningLook, UIElement } from "../../../api/types";
 import {
   BEHAVIORS, choiceLabel, controlBehavior, isOff, MACRO_LOOKS, projectChoice, type Behavior,
 } from "../automatic/behaviors";
+import { actionsInPlace } from "../bindingActions";
+import { AutomaticPanelContext } from "./automaticPanel";
 
 const NOTE: CSSProperties = { fontSize: 10, color: "var(--text-muted)", marginTop: 2 };
 const LINK: CSSProperties = { fontSize: 11, color: "var(--accent)", cursor: "pointer", padding: 0, textAlign: "left" };
 
 interface AutomaticProps {
   element: UIElement;
-  settings: Partial<UISettings> | undefined;
   onChange: (patch: Partial<UIElement>) => void;
-  /** Opens Panel Settings > Automatic behavior. */
-  onOpenAutomatic?: () => void;
 }
 
 type Pick = boolean | MacroRunningLook;
@@ -38,11 +37,11 @@ function withChoice(automatic: ElementAutomatic | null | undefined, key: keyof E
 }
 
 /** One behavior's list for this control. */
-function ChoiceRow({ behavior, label, element, settings, onChange }: AutomaticProps & { behavior: Behavior; label: string }) {
+function ChoiceRow({ behavior, label, element, onChange }: AutomaticProps & { behavior: Behavior; label: string }) {
   const key = behavior.control as keyof ElementAutomatic;
   const own = element.automatic?.[key];
   const picks = picksOf(behavior);
-  const project = projectChoice(settings, behavior);
+  const project = projectChoice(useContext(AutomaticPanelContext).settings, behavior);
   const chosen = own ?? project;
   return (
     <div>
@@ -66,13 +65,15 @@ function ChoiceRow({ behavior, label, element, settings, onChange }: AutomaticPr
   );
 }
 
-function OpenAll({ onOpen, children }: { onOpen?: () => void; children: string }) {
-  return onOpen ? <button type="button" onClick={onOpen} style={LINK}>{children}</button> : null;
+/** Opens Panel Settings > Automatic behavior. */
+function OpenAll({ children }: { children: string }) {
+  const { open } = useContext(AutomaticPanelContext);
+  return open ? <button type="button" onClick={open} style={LINK}>{children}</button> : null;
 }
 
 /** Style > Automatic behavior: every one of these that can happen to this control. */
 export function AutomaticProperties(props: AutomaticProps) {
-  const { element, onOpenAutomatic } = props;
+  const { element } = props;
   const [open, setOpen] = useState(false);
   const fitting = BEHAVIORS.filter((behavior) => behavior.control && behavior.fits(element.type));
   if (!fitting.length) return null;
@@ -93,19 +94,26 @@ export function AutomaticProperties(props: AutomaticProps) {
       {open && (
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)", paddingLeft: 16 }}>
           {fitting.map((behavior) => <ChoiceRow key={behavior.setting} {...props} behavior={behavior} label={behavior.label} />)}
-          <OpenAll onOpen={onOpenAutomatic}>See each one and change the whole panel</OpenAll>
+          <OpenAll>See each one and change the whole panel</OpenAll>
         </div>
       )}
     </div>
   );
 }
 
+/** Whether the control shows a macro running: one its press can run, on a type that marks it. */
+function showsMacroRunning(element: UIElement): boolean {
+  return controlBehavior("macro_running").fits(element.type)
+    && actionsInPlace(element).some(([, , action]) => action.action === "macro");
+}
+
 /** Beside a control's actions: how it shows that the macro it starts is running. */
 export function MacroLookRow(props: AutomaticProps) {
+  if (!showsMacroRunning(props.element)) return null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "var(--space-sm) 0" }}>
       <ChoiceRow {...props} behavior={controlBehavior("macro_running")} label="While its macro runs" />
-      <OpenAll onOpen={props.onOpenAutomatic}>See how each one looks</OpenAll>
+      <OpenAll>See how each one looks</OpenAll>
     </div>
   );
 }

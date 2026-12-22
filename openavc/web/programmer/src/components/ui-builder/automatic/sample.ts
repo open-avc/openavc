@@ -125,22 +125,26 @@ export function sampleState(showAs: ShowAs): Record<string, unknown> {
   return stateIn(showAs, readings, [PROJECTOR, MIXER]);
 }
 
+type Action = Record<string, unknown>;
+
+/** Every step of a macro, the ones in its conditions too. */
+function stepsOf(project: ProjectConfig, macroId: unknown): Action[] {
+  const macro = project.macros?.find((m) => m.id === macroId);
+  return (macro?.steps ?? []).flatMap(stepAndBranches) as unknown as Action[];
+}
+
 /** The devices an element's actions command, through the macros they run too. */
 function commandedDevices(element: UIElement, project: ProjectConfig): string[] {
-  const found = new Set<string>();
-  const seen = new Set<string>();
-  const take = (action: Record<string, unknown>) => {
-    if (action.action === "device.command" && action.device) found.add(String(action.device));
-    if (action.action === "macro" && action.macro) follow(String(action.macro));
-  };
-  const follow = (macroId: string) => {
-    if (seen.has(macroId)) return;
-    seen.add(macroId);
-    const macro = project.macros?.find((m) => m.id === macroId);
-    for (const step of (macro?.steps ?? []).flatMap(stepAndBranches)) take(step as unknown as Record<string, unknown>);
-  };
-  for (const [, , action] of actionsInPlace(element)) take(action);
-  return [...found];
+  const actions: Action[] = actionsInPlace(element).map(([, , action]) => action);
+  const followed = new Set<unknown>();
+  // The list grows as each macro found adds its steps.
+  for (const { action, macro } of actions) {
+    if (action !== "macro" || followed.has(macro)) continue;
+    followed.add(macro);
+    actions.push(...stepsOf(project, macro));
+  }
+  const commands = actions.filter(({ action, device }) => action === "device.command" && device);
+  return [...new Set(commands.map(({ device }) => String(device)))];
 }
 
 /** The project with each control told which devices its actions command, as the

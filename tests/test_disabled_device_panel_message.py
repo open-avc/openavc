@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from openavc.api import ws
+from openavc.api import ws, ws_command
 from openavc.api.error_messages import friendly_error
 from openavc.core.device_manager import DeviceNotFoundError
 from openavc.core.engine import Engine
@@ -63,7 +63,7 @@ async def test_macro_failure_keeps_technical_detail_out_of_panel_message(engine)
 async def test_direct_command_ack_uses_the_same_label(engine, monkeypatch, client_type, expected):
     monkeypatch.setattr(ws, "get_engine_optional", lambda: engine)
     sent = AsyncMock()
-    monkeypatch.setattr(ws, "_send_ws", sent)
+    monkeypatch.setattr(ws_command, "send_ws", sent)
     await ws._handle_message(None, {"type": "command", "device_id": "acme_camera",
                                    "command": "power_off"}, client_type=client_type)
     assert sent.await_args.args[1]["error"] == expected

@@ -2174,11 +2174,11 @@ const tests = {
         overlay.className = 'panel-overlay';
         document.body.appendChild(overlay);
         app.setConnectionStatus(false);
-        assert(app._offline === true, 'offline flag set');
+        assert(app._status.lost === true, 'offline flag set');
         assert(overlay.style.pointerEvents === 'none', 'open overlay disabled offline');
         app.setConnectionStatus(true);
         if (app._statusHideTimer) window.clearTimeout(app._statusHideTimer);
-        assert(app._offline === false, 'online flag cleared on reconnect');
+        assert(app._status.lost === false, 'online flag cleared on reconnect');
         assert(overlay.style.pointerEvents === '', 'overlay re-enabled on reconnect');
     },
 
@@ -2191,16 +2191,16 @@ const tests = {
         app.embedded = true;
         app.setConnectionStatus(true);
         assert(app.statusEl.classList.contains('hidden'), 'hidden at once in Preview');
-        assert(!app._statusHideTimer, 'no hide timer in Preview');
+        assert(!app._status._hideTimer, 'no hide timer in Preview');
         const panel = mkApp();
         panel.embedded = false;
         panel.setConnectionStatus(true);
-        assert(panel.statusEl.classList.contains('hidden') && !panel._statusHideTimer,
+        assert(panel.statusEl.classList.contains('hidden') && !panel._status._hideTimer,
             'nothing before the project, which says whether the panel shows the word');
         panel._takeDefinition(project({ elements: [] }));
         assert(!panel.statusEl.classList.contains('hidden'), 'shown on a real panel');
-        assert(!!panel._statusHideTimer, 'hidden after a delay on a real panel');
-        window.clearTimeout(panel._statusHideTimer);
+        assert(!!panel._status._hideTimer, 'hidden after a delay on a real panel');
+        window.clearTimeout(panel._status._hideTimer);
     },
 
     // Select per-option styling (show.look.style_map) — the Appearance card
@@ -5643,7 +5643,7 @@ const tests = {
         const turnedAway = (reason) => {
             scheduled.length = 0;
             if (app.ws.onopen) app.ws.onopen();
-            assert(app._offline, `a socket the server has not served is not a connection (${reason})`);
+            assert(app._status.lost, `a socket the server has not served is not a connection (${reason})`);
             app.ws.onclose({ code: 4503, reason });
             const delays = scheduled.map((t) => t.ms);
             scheduled[0].fn();
@@ -5662,7 +5662,7 @@ const tests = {
             assert(rig.sockets === 7, `each retry opens a socket, got ${rig.sockets}`);
 
             served(app);
-            assert(!app._offline, 'the first message brings the panel up');
+            assert(!app._status.lost, 'the first message brings the panel up');
         } finally {
             window.setTimeout = realSetTimeout;
             resetAfterDrop(app);

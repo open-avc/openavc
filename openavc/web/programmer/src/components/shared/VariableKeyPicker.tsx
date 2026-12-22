@@ -11,7 +11,7 @@ import { CopyButton } from "./CopyButton";
 import {
   groupLabel, holdsEveryWord, offeredLiveKeys, triggerFieldRows, typedStateKey, typedTriggerFieldRow,
 } from "./variableKeyPickerHelpers";
-import { liveKeyRow, uiKeyRow } from "./liveKeyRows";
+import { liveKeyRow, namesById, pageNamesOf, uiKeyRow } from "./liveKeyRows";
 import { usePeerNames } from "./peerNames";
 import { uiOverridesFor } from "./uiOverrideProperties";
 import { showError } from "../../store/toastStore";
@@ -246,27 +246,12 @@ export function VariableKeyPicker({
 
     // Live state keys — group by prefix
     if (showDeviceState) {
-      // Build device name lookup from project
-      const deviceNames: Record<string, string> = {};
-      for (const d of devices) {
-        deviceNames[d.id] = d.name;
-      }
-
-      // Build page/element lookup for UI keys
-      const uiElements = new Set<string>();
-      const pageNames: Record<string, string> = {};
-      for (const page of pages) {
-        for (const el of page.elements ?? []) {
-          uiElements.add(el.id);
-          pageNames[el.id] = page.name;
-        }
-      }
+      const pageNames = pageNamesOf(pages);
 
       // Labels show only in the open list: a closed picker works none out.
       const deviceLabels = open ? deviceLabelsReader(liveState) : () => undefined;
-      const macros = Object.fromEntries((projectMacros ?? []).map((macro) => [macro.id, macro.name]));
-      const names = { devices: deviceNames, deviceLabels, peers: peerNames, macros };
-      const places = { offered: offeredUiKeys, elements: uiElements, pageNames };
+      const names = { devices: namesById(devices), deviceLabels, peers: peerNames, macros: namesById(projectMacros) };
+      const places = { offered: offeredUiKeys, elements: new Set(Object.keys(pageNames)), pageNames };
       for (const k of offeredLiveKeys(liveState, refusedPrefixes)) {
         const row = liveKeyRow(k, names) ?? uiKeyRow(k, places);
         if (row) entries.push(row);

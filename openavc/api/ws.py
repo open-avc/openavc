@@ -25,10 +25,10 @@ from openavc.api.auth import authenticate_websocket, get_ws_auth_subprotocol
 from openavc.api.host_policy import EndpointPolicy, bind_request_authority, endpoint_policy
 from openavc.core.host_policy import HostCategory
 from openavc.api.error_messages import (
-    describe_change_failure, describe_command_failure, describe_press_failure,
-    friendly_error,
+    describe_change_failure, describe_press_failure, friendly_error,
 )
 from openavc.api.panel_access import Admission, admit as admit_panel, another_page_refused
+from openavc.api.ws_command import run_command
 from openavc.api.ws_macros import cancel_macro, execute_macro
 from openavc.cloud.protocol import PERSON_HERE
 from openavc.api.ws_send import (
@@ -833,38 +833,7 @@ async def _handle_message(
         await _send_ws(ws, {"type": "ui.navigate", "page_id": page_id})
 
     elif msg_type == "command":
-        device_id = msg.get("device_id", "")
-        command = msg.get("command", "")
-        if not device_id or not command:
-            await _send_ws_error(ws, msg_type, "Missing device_id or command")
-            return
-        params = msg.get("params", {})
-        try:
-            await engine.devices.send_command(device_id, command, params)
-            await _send_ws(ws, {
-                "type": "command.ack",
-                "device_id": device_id,
-                "command": command,
-                "success": True,
-            })
-        except Exception as e:
-            # Catch-all: driver command handlers can raise arbitrary exceptions
-            log.error(f"Command failed: {e}")
-            failure = describe_command_failure(
-                e, device_id, command, state=engine.state, project=engine.project,
-                driver=engine.devices.get_driver(device_id),
-            )
-            await _send_ws(ws, {
-                "type": "command.ack",
-                "device_id": device_id,
-                "command": command,
-                "success": False,
-                "error": failure.for_reader(at_panel=client_type == "panel"),
-            })
-            if client_type == "panel":
-                # A command a custom control or a plugin's panel asked for.
-                origin = used(engine.pressed_panel(ws), msg.get("element_id"), "command")
-                await tell_failed(engine.events, origin, failure.panel, device_id)
+        await run_command(ws, engine, msg, client_type)
 
     elif msg_type == "state.set":
         key = msg.get("key", "")

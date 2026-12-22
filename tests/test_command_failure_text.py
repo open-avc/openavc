@@ -22,7 +22,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from openavc.api import ws
+from openavc.api import ws, ws_command
 from openavc.api.error_messages import friendly_error
 from openavc.core.script_engine import COULD_NOT_FINISH
 from openavc.cloud.ai_tool_handler import AIToolHandler
@@ -239,7 +239,7 @@ async def test_the_websocket_command_answers_whoever_sent_it(
 ):
     monkeypatch.setattr(ws, "get_engine_optional", lambda: engine)
     sent = AsyncMock()
-    monkeypatch.setattr(ws, "_send_ws", sent)
+    monkeypatch.setattr(ws_command, "send_ws", sent)
     await ws._handle_message(None, {"type": "command", "device_id": "acme1",
                                     "command": "flash_led"}, client_type=client_type)
     ack = sent.await_args.args[1]
@@ -343,7 +343,7 @@ async def test_a_refusal_keeps_its_sentence_at_every_door(engine, monkeypatch):
 
     monkeypatch.setattr(ws, "get_engine_optional", lambda: engine)
     sent = AsyncMock()
-    monkeypatch.setattr(ws, "_send_ws", sent)
+    monkeypatch.setattr(ws_command, "send_ws", sent)
     for client_type in ("panel", "programmer"):
         await ws._handle_message(None, {"type": "command", "device_id": "acme1",
                                         "command": "flash_led"}, client_type=client_type)

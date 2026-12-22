@@ -102,21 +102,32 @@ async def test_a_run_that_fails_reads_idle(engine, state):
 def test_two_runs_share_the_keys_and_the_last_one_started_moves_them(state):
     status = macro_status.MacroStatus(state)
     status.declare(["m"])
-    first, second = status.started("m"), status.started("m")
-    second.step(StepWindow(50, 50), "Second")
-    first.step(StepWindow(10, 10), "First")
-    assert _keys(state) == (True, 50, "Second")
-    status.ended("m", still_running=True)
-    assert _keys(state)[0] is True
-    status.ended("m", still_running=False)
+    with status.running("m") as first:
+        with status.running("m") as second:
+            second.step(StepWindow(50, 50), "Second")
+            first.step(StepWindow(10, 10), "First")
+            assert _keys(state) == (True, 50, "Second")
+        assert _keys(state)[0] is True
     assert _keys(state) == IDLE
 
 
 def test_a_run_of_a_macro_that_was_removed_writes_nothing(state):
     status = macro_status.MacroStatus(state)
     status.declare(["m"])
-    run = status.started("m")
-    status.declare([])
-    run.step(StepWindow(), "Still going")
-    status.ended("m", still_running=False)
+    with status.running("m") as run:
+        status.declare([])
+        run.step(StepWindow(), "Still going")
     assert _keys(state) == (None, None, None)
+
+
+async def test_the_keys_say_it_is_running_before_its_start_is_told(engine, state):
+    told = []
+
+    async def heard(event, payload):
+        told.append((event, state.get("system.macro.m.running")))
+
+    engine.events.on("macro.*", heard)
+    engine.load_macros([{"id": "m", "name": "M", "steps": [_mark(1)]}])
+    await engine.execute("m")
+    assert told[0] == ("macro.started.m", True)
+    assert told[-1] == ("macro.completed.m", False)

@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from openavc.api import ws
+from openavc.api import ws, ws_command
 from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
 from openavc.reach_devices import AdapterUnavailable
@@ -69,7 +69,7 @@ async def test_a_macro_step_says_it_for_the_room_and_keeps_the_adapter_on_record
 async def test_a_direct_command_answers_whoever_sent_it(engine, monkeypatch, client_type, expected):
     monkeypatch.setattr(ws, "get_engine_optional", lambda: engine)
     sent = AsyncMock()
-    monkeypatch.setattr(ws, "_send_ws", sent)
+    monkeypatch.setattr(ws_command, "send_ws", sent)
     await ws._handle_message(None, {"type": "command", "device_id": "acme_display",
                                    "command": "power_on"}, client_type=client_type)
     assert sent.await_args.args[1]["error"] == expected

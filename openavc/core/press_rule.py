@@ -130,8 +130,8 @@ def resolve_press(
     if mode != "toggle":
         return "press", None
     key = action.get("toggle_key")
-    draws_away = chosen(settings, element, "device_away") is not False
-    if state is not None and draws_away and reading_offline(key, state, wake_devices):
+    draws_away = state is not None and chosen(settings, element, "device_away") is not False
+    if draws_away and reading_offline(key, state, wake_devices):
         return "press", _away_note(key, state)
     want = action.get("toggle_value")
     current = state.get(key) if state is not None else None

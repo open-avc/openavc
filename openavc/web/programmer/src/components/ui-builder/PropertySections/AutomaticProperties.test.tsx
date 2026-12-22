@@ -6,6 +6,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 import type { UIElement } from "../../../api/types";
 import { AutomaticProperties, MacroLookRow } from "./AutomaticProperties";
+import { AutomaticPanelContext } from "./automaticPanel";
 
 const element = (type: string, automatic?: UIElement["automatic"]) =>
   ({ id: "e", type, style: {}, bindings: {}, automatic }) as UIElement;
@@ -13,7 +14,11 @@ const element = (type: string, automatic?: UIElement["automatic"]) =>
 function open(el: UIElement, settings = {}) {
   const onChange = vi.fn();
   const onOpenAutomatic = vi.fn();
-  render(<AutomaticProperties element={el} settings={settings} onChange={onChange} onOpenAutomatic={onOpenAutomatic} />);
+  render(
+    <AutomaticPanelContext.Provider value={{ settings, open: onOpenAutomatic }}>
+      <AutomaticProperties element={el} onChange={onChange} />
+    </AutomaticPanelContext.Provider>,
+  );
   const header = screen.queryByRole("button", { name: /Automatic behavior/ });
   if (header) fireEvent.click(header);
   return { onChange, onOpenAutomatic };
@@ -54,9 +59,12 @@ describe("a control's own automatic behavior", () => {
     expect(onOpenAutomatic).toHaveBeenCalledOnce();
   });
 
-  it("offers the running look beside the actions", () => {
+  it("offers the running look beside the actions of a control that runs a macro", () => {
     const onChange = vi.fn();
-    render(<MacroLookRow element={element("button")} settings={{}} onChange={onChange} />);
+    const pressing = (action: Record<string, unknown>) => ({ ...element("button"), bindings: { do: { press: [action] } } }) as UIElement;
+    const { rerender } = render(<MacroLookRow element={pressing({ action: "page", page: "main" })} onChange={onChange} />);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    rerender(<MacroLookRow element={pressing({ action: "macro", macro: "on" })} onChange={onChange} />);
     const list = screen.getByLabelText("While its macro runs");
     expect([...list.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Same as panel (Pulse)", "Pulse", "Loading wheel", "Progress bar", "Off"]);
     fireEvent.change(list, { target: { value: "wheel" } });

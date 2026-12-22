@@ -32,6 +32,16 @@ export interface UiPlaces {
 
 type Row = Omit<KeyRow, "key">;
 
+/** Each one's name, by its id. */
+export function namesById(items: readonly { id: string; name: string }[] | undefined): Record<string, string> {
+  return Object.fromEntries((items ?? []).map((item) => [item.id, item.name]));
+}
+
+/** The name of the page each element is on, by the element's id. */
+export function pageNamesOf(pages: readonly { name: string; elements?: readonly { id: string }[] }[]): Record<string, string> {
+  return Object.fromEntries(pages.flatMap((page) => (page.elements ?? []).map((el) => [el.id, page.name])));
+}
+
 /** A device's property, labelled by its driver's name for it once read; the
  *  full key still shows under it, so nothing is hidden. */
 function deviceRow([, id = "", ...rest]: readonly string[], names: LiveKeyNames): Row {

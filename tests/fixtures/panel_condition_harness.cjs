@@ -106,7 +106,7 @@ const NONE = '\u0000none';
         },
         conditionWords: (actual, target) =>
             label.valueWords({ condition: { equals: target }, text_true: 'T', text_false: 'F' },
-                actual, false, null)[0] === 'T',
+                actual, false)[0] === 'T',
         evaluateColor: (actual, target) => {
             const element = document.createElement('div');
             app.state = { [KEY]: actual };

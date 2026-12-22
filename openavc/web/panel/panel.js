@@ -32,7 +32,8 @@ import { PanelLock } from './modules/lock.js';
 import { SoundPlayer } from './modules/sound.js';
 import { PanelTheme, ThemeStudioPicker } from './modules/theme.js';
 import { UiOverrides } from './modules/overrides.js';
-import { chosen, markControl, markPanel, markRefused, panelDoes } from './modules/automatic.js';
+import { chosen, markControl, markRefused } from './modules/automatic.js';
+import { PanelStatus } from './modules/panel_status.js';
 import { Tryout, isTryout } from './modules/tryout.js';
 import { Availability, changeReaches, devicesFlipped } from './modules/availability.js';
 import { FailureBand, pressedCopy, watchLandings } from './modules/failure_band.js';
@@ -216,7 +217,8 @@ class PanelApp {
         this.reconnectDelay = 1000;
         this.maxReconnectDelay = 30000; // matches the backoff cap used in onclose
         this.reconnectAttempts = 0;
-        this._offline = false;           // true while the WS is disconnected
+        // What the panel says about itself over the whole page (modules/panel_status.js).
+        this._status = new PanelStatus(this._statusHost());
         this._lastTouchedElementId = null; // control the next failure is about
         this._landedOn = watchLandings(document); // and which copy of it was pressed
         // Why the last press did not work (modules/failure_band.js).
@@ -294,7 +296,22 @@ class PanelApp {
             fail: (text) => this._failureBand.show(text),
             quiet: () => this._failureBand.dismiss(),
             connected: (is) => this.setConnectionStatus(is),
-            word: (connected) => this._showConnectionWord(connected),
+            word: (connected) => this._status.word(connected),
+        };
+    }
+
+    /** What the panel's own status reads from it, each at call time. */
+    _statusHost() {
+        return {
+            settings: () => this.uiSettings,
+            state: (key) => this.state[key],
+            hasProject: () => !!this.uiDef,
+            designing: () => this.editMode,
+            builderPreview: () => this.embedded && !this.tryout,
+            embedded: () => this.embedded,
+            root: () => this.root,
+            wordEl: () => this.statusEl,
+            revert: (elementId) => this._revertRefusedInteraction(elementId),
         };
     }
 
@@ -334,7 +351,7 @@ class PanelApp {
             editMode: () => this.editMode,
             uiSettings: () => this.uiSettings,
             pages: () => this.uiDef?.pages,
-            offline: () => this._offline,
+            offline: () => this._status.lost,
             activity: () => this.resetIdleTimer(),
             goIdle: (pageId) => this._returnToIdlePage(pageId),
         };
@@ -452,7 +469,7 @@ class PanelApp {
                 console.log('[panel-edit] rendering from fetched project');
                 this.uiDef = proj.ui;
                 this.uiSettings = proj.ui.settings || {};
-                this._takePanelChoices();
+                this._status.choices();
                 this.state = {};
                 this.snapshotReceived = true;
                 this._setupViewportListener();
@@ -495,7 +512,7 @@ class PanelApp {
         this.uiDef = ui;
         this.uiSettings = ui.settings || {};
         this._takeEditorView(msg);
-        this._takePanelChoices();
+        this._status.choices();
         // Edit mode has no WS, nor has a panel being tried out, so the parent
         // supplies state (or none). Preview mode has a WS that manages state —
         // don't clobber it.
@@ -519,7 +536,7 @@ class PanelApp {
     /** A Preview just drawn locks and idles as the panel does; one being tried out shows its case instead. */
     _settlePreview(msg) {
         if (this.tryout) {
-            this._updateSimulationTag();
+            this._status.simulated();
             this.tryout.show(msg.showAs);
             return;
         }
@@ -719,17 +736,12 @@ class PanelApp {
             this.ws.send(JSON.stringify(msg));
             return true;
         }
-        // A press nobody took is a refused one: with the project showing the
-        // lost connection its own way, a control can still be touched.
-        if (this._offline && msg?.element_id) setTimeout(() => this._revertRefusedInteraction(msg.element_id), 0);
+        this._status.unsent(msg?.element_id);
         return false;
     }
 
     setConnectionStatus(connected) {
-        this._showConnectionWord(connected);
-        this._takeTouches(connected);
-        this._offline = !connected;
-        document.body.classList.toggle('panel-offline', !connected);
+        this._status.connection(connected);
         // The server's own word for this is always true: only the panel can
         // say it has lost the server, and what is bound to it draws at once.
         this.state['system.panel_connected'] = connected;
@@ -746,50 +758,6 @@ class PanelApp {
         }
     }
 
-    /** The connection's word in the corner: shown while it is lost, flashed
-     *  for three seconds when it comes back. */
-    _showConnectionWord(connected) {
-        if (this._statusHideTimer) {
-            clearTimeout(this._statusHideTimer);
-            this._statusHideTimer = null;
-        }
-
-        this.statusEl.textContent = connected ? 'Connected' : 'Disconnected';
-        this.statusEl.className = connected ? 'connected' : 'disconnected';
-        // Whether the project wants the word is not known before the project
-        // is: the first connection's waits for it (_takeDefinition).
-        this._wordWaits = connected && !this.uiDef;
-        if (this._wordWaits || (connected && this.embedded)) {
-            // The Builder's Preview reconnects every time it opens, and the
-            // IDE shows its own connection state: no flash over the page.
-            this.statusEl.classList.add('hidden');
-        } else if (connected) {
-            this._statusHideTimer = setTimeout(() => {
-                this.statusEl.classList.add('hidden');
-            }, 3000);
-        }
-    }
-
-    /** The offline cover, and the page taking touches only while connected;
-     *  neither when the project shows a lost connection its own way. */
-    _takeTouches(connected) {
-        const taken = connected || !panelDoes(this.uiSettings, 'auto_offline_cover');
-        const overlay = document.getElementById('offline-overlay');
-        if (overlay) {
-            overlay.classList.toggle('visible', !taken);
-        }
-        if (this.root) {
-            this.root.style.pointerEvents = taken ? '' : 'none';
-        }
-        // Open overlays/sidebars live on document.body, outside this.root, so
-        // toggle their interactivity too — otherwise taps on an already-open
-        // overlay (matrix lock/mute, keypad) still flip local optimistic UI
-        // while the command is silently dropped offline.
-        document.querySelectorAll('.panel-overlay').forEach(o => {
-            o.style.pointerEvents = taken ? '' : 'none';
-        });
-    }
-
     // --- Message Handling ---
 
     /** A frame from the server, handled by its type (FRAMES); any other type is ignored. */
@@ -804,7 +772,7 @@ class PanelApp {
         this.snapshotReceived = true;
         this._hideLoadingState();
         this.evaluateAllBindings();
-        this._updateSimulationTag();
+        this._status.simulated();
         // Seed audio dedupe id from current state so we don't replay
         // the most recent sound when (re)connecting.
         this._sound.seed();
@@ -816,7 +784,7 @@ class PanelApp {
         Object.assign(this.state, changes);
         this._scheduleBindingEvaluation(Object.keys(changes));
         if ('system.simulation_active' in changes) {
-            this._updateSimulationTag();
+            this._status.simulated();
         }
         for (const [k, v] of Object.entries(changes)) {
             this._notifyPluginIframes(k, v);
@@ -832,7 +800,7 @@ class PanelApp {
         }
         this._scheduleBindingEvaluation(msg.keys);
         if (msg.keys.includes('system.simulation_active')) {
-            this._updateSimulationTag();
+            this._status.simulated();
         }
         // Plugin iframes get a null value notification — preserves
         // their existing contract (they saw value=null before the
@@ -873,19 +841,12 @@ class PanelApp {
         this._subpages.takeDefinition(this.uiDef, msg.ui);
         this.uiDef = msg.ui;
         this.uiSettings = msg.ui?.settings || {};
-        this._takePanelChoices();
+        this._status.choices();
         this._setupViewportListener();
         // The first draw waits for the theme (see drawWhenReady).
         if (this.snapshotReceived) this.theme.drawWhenReady();
         this.lock.reconcile();
         this.resetIdleTimer();
-    }
-
-    /** What the project has the panel do on its own, over the whole panel. */
-    _takePanelChoices() {
-        markPanel(this.uiSettings, this.editMode);
-        if (this._wordWaits) this._showConnectionWord(true);
-        this._updateSimulationTag();
     }
 
     /**
@@ -943,31 +904,6 @@ class PanelApp {
             this._failureBand.show(msg.error);
             this._revertRefusedInteraction(null);
         }
-    }
-
-    /**
-     * The "Simulated" tag in a corner while the devices are connected to
-     * simulators instead of the real equipment. Simulation stays on through a
-     * restart until somebody stops it, so a panel in a space left simulating
-     * says so to whoever is standing at it. Never in the IDE's own previews:
-     * the IDE says it across the top of every view.
-     */
-    _updateSimulationTag() {
-        if (this.embedded && !this.tryout) return;
-        const simulated = this.state['system.simulation_active'] === true;
-        document.body.classList.toggle('panel-simulated', simulated);
-        let tag = document.getElementById('simulation-tag');
-        if (!simulated) {
-            if (tag) tag.classList.remove('visible');
-            return;
-        }
-        if (!tag) {
-            tag = document.createElement('div');
-            tag.id = 'simulation-tag';
-            tag.textContent = 'Simulated';
-            document.body.appendChild(tag);
-        }
-        tag.classList.add('visible');
     }
 
     /**
@@ -1195,7 +1131,7 @@ class PanelApp {
         // Keep a newly-opened overlay non-interactive while offline; commands
         // would be silently dropped but local optimistic UI would still flip.
         // setConnectionStatus re-enables overlays on reconnect.
-        if (this._offline) container.style.pointerEvents = 'none';
+        if (this._status.lost) container.style.pointerEvents = 'none';
 
         if (!atOnce) requestAnimationFrame(() => container.classList.add('active'));
 
@@ -1837,18 +1773,12 @@ class PanelApp {
             keepTimer: (timer) => surface.keep(timer),
             onEnd: (fn) => surface.onEnd(fn),
             design: () => this.editMode,
-            marksNoValue: () => this._marksNoValue(elementId),
+            marksNoValue: () => this.availability.standsInForNoValue(elementId),
             offline: () => {
                 const binding = bindingOf();
                 return !!binding && this.availability.readingOffline(binding);
             },
         };
-    }
-
-    /** Whether a control stands "--" in for a value nobody has reported. */
-    _marksNoValue(elementId) {
-        const [control] = this._surfaces.controlsOf(elementId);
-        return chosen(this.uiSettings, control?.elementDef, 'no_value') !== false;
     }
 
     renderPageNav(element) {
@@ -3020,7 +2950,7 @@ class PanelApp {
         const value = this.state[binding.key];
         const offline = this.availability.markReading(b);
         const unreported = chosen(this.uiSettings, elementDef, 'no_value') === false ? '' : undefined;
-        const [text, path] = valueWords(binding, value, offline, this._displayDecimals(elementDef), unreported);
+        const [text, path] = valueWords(binding, value, offline, { decimals: this._displayDecimals(elementDef), unreported });
         if (this._textEditor.holds(element)) return;
         this._textEditor.recordSource(element, path);
         if (b._lastText === text) return;
