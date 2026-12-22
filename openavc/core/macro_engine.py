@@ -492,9 +492,7 @@ class MacroEngine(MacroSteps):
             return "failed"
         finally:
             _active_call_chain.reset(_chain_token)
-            self._release(macro_id, task)
-            if not any(task in running for running in self._running.values()):
-                self._cancels.over(task)
+            self._leave(macro_id, task)
 
     def _wait_for_slot(self, macro_id: str, name: str) -> Awaitable[dict[str, str] | None]:
         """overlap=queue: hold this start until its turn (core/macro_queue.py)."""
@@ -610,6 +608,13 @@ class MacroEngine(MacroSteps):
         await self.events.emit(
             f"macro.{ending}.{macro_id}", {"macro_id": macro_id, "name": name, **fields},
         )
+
+    def _leave(self, macro_id: str, task: asyncio.Task | None) -> None:
+        """The run has ended and been announced: whoever stopped it goes on,
+        once no run above it (a Run Macro step's) is left on ``task``."""
+        self._release(macro_id, task)
+        if not any(task in running for running in self._running.values()):
+            self._cancels.over(task)
 
     def _release(self, macro_id: str, task: asyncio.Task | None) -> None:
         """Stop counting ``task`` as a run of ``macro_id``. Idempotent.
