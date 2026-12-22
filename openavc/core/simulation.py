@@ -1620,6 +1620,7 @@ class SimulationManager:
             self._handing_back[device_id] = getattr(driver, "transport", None)
             try:
                 self._forget_simulated_readings(driver)
+                dm.drop_unlisted(device_id)
             except Exception:
                 # Never at the cost of handing the device back.
                 log.exception("Could not clear %s's simulated readings", device_id)

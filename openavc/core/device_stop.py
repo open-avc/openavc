@@ -34,8 +34,8 @@ class DeviceStopMixin:
     """``disconnect_all`` and ``stop_waits_on``, for DeviceManager. From its
     host it reads ``_devices``, ``_device_configs``, ``_reconnect_tasks`` and
     ``_intentional_disconnect``, and asks ``_retire``, ``_cancel_reconnect``
-    and the cancels of the pause expiries, web-UI probes and read-back
-    watchers."""
+    and the cancels of the pause expiries, the waits for a device's children,
+    web-UI probes and read-back watchers."""
 
     _devices: dict[str, BaseDriver]
     _device_configs: dict[str, dict[str, Any]]
@@ -48,6 +48,7 @@ class DeviceStopMixin:
         """Disconnect all devices gracefully (called at shutdown)."""
         # First, so no pause runs out and brings its device back meanwhile.
         self._cancel_all_pause_expiries()
+        self._stop_waiting_for_all_children()
         await self._stop_together("ending what it was running", {
             device_id: self._retire(device_id, RETIRED_STOPPING) for device_id in self._devices
         })

@@ -85,6 +85,8 @@ class DeclaredRoster:
             key for tdef in child_types.values() if (key := _followed_state(tdef))
         }
         self._reconciling_roster = False
+        # The child types whose roster has been built (_knows_its_children).
+        self._built_rosters: set[str] = set()
         # Per child type, the count last refused, so a device repeating it is
         # warned about once.
         self._refused_counts: dict[str, int] = {}
@@ -180,7 +182,13 @@ class DeclaredRoster:
             ids = self._resolve_instance_ids(ctype, tdef, inst)
             if ids is not None:
                 counts[ctype] = self._reconcile_roster(ctype, ids, inst.get("label"))
+                self._built_rosters.add(ctype)
         return counts
+
+    def _knows_its_children(self, child_type: str) -> bool:
+        """A roster once built holds every child of its type; one waiting for
+        the device to report its count is still to come."""
+        return child_type in self._built_rosters
 
     def _reconcile_roster(
         self, ctype: str, ids: list[int | str], label_template: Any,

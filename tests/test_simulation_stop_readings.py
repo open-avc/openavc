@@ -67,6 +67,9 @@ class _Devices:
     def is_paused(self, device_id: str) -> bool:
         return False
 
+    def drop_unlisted(self, device_id: str) -> None:
+        """No reading is kept for a child here."""
+
 
 def _simulated(state: StateStore, device_id: str) -> _AcmeMatrix:
     """A matrix as the simulator left it: connected, every reading taken."""

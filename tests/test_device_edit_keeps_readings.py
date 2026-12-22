@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -32,8 +33,10 @@ from openavc.core.device_manager import DeviceManager
 from openavc.core.engine import Engine
 from openavc.core.event_bus import EventBus
 from openavc.core.project_migration import CURRENT_VERSION
+from openavc.core.simulation import SimulationManager
 from openavc.core.state_store import StateStore
 from openavc.drivers.base import BaseDriver
+from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.registry import register_driver, unregister_driver
 from tests.simulators.acme_display_simulator import AcmeDisplaySimulator
 
@@ -348,6 +351,15 @@ class _AcmeMixerWithoutScenes(_AcmeMixer):
     }
 
 
+class _AcmeMixerWithoutRemotes(_AcmeMixer):
+    """The same driver after an update that no longer knows remotes."""
+
+    DRIVER_INFO = {
+        **_AcmeMixer.DRIVER_INFO,
+        "child_entity_types": {"zone": _AcmeMixer.DRIVER_INFO["child_entity_types"]["zone"]},
+    }
+
+
 class _AcmeOtherMixer(_AcmeMixer):
     DRIVER_INFO = {**_AcmeMixer.DRIVER_INFO, "id": "acme_other_mixer_carry"}
 
@@ -401,9 +413,270 @@ async def test_a_replacement_keeps_the_readings_and_those_of_the_children_listed
     assert state.get("device.mix.zone.01.gain") == -6
     reading_changes = [k for k in changes if k.rsplit(".", 1)[-1] in ("level", "scene", "gain")]
     assert reading_changes == []
-    # A child the driver lists only once the device answers starts again
-    # with no reading: nothing would ever take back one kept for it.
-    assert not state.has("device.mix.remote.1.battery")
+    # A child the driver lists only once the device answers has its readings
+    # kept for it until then, and is not listed before.
+    assert state.get("device.mix.remote.1.battery") == 80
+    assert "device.mix.remote.1.battery" not in changes
+    assert not state.has("device.mix.remote.1.online")
+    assert manager.get_driver("mix").list_children("remote") == []
+
+
+# --- a child the driver lists only once the device answers ----------------------
+
+
+BATTERY = "device.mix.remote.1.battery"
+
+
+@pytest.fixture
+def listed_within(monkeypatch):
+    """The wait for a connected device to list its children, short enough
+    to run out in a test."""
+    monkeypatch.setattr("openavc.core.device_readings.LISTED_WITHIN_S", 0.05)
+
+
+async def _edited(manager: DeviceManager, seconds: int = 10) -> BaseDriver:
+    await manager.update_device("mix", _mixer(config={"poll_interval": seconds}), defer_connect=True)
+    return manager.get_driver("mix")
+
+
+async def test_a_child_listed_again_keeps_its_reading_and_a_changed_one_is_a_change(mixer):
+    manager, changes = mixer
+    driver = await _edited(manager)
+    driver.set_state("connected", True)
+
+    driver.register_child("remote", 1)
+    driver.set_child_state("remote", 1, "battery", 80)
+    assert BATTERY not in changes
+
+    driver.set_child_state("remote", 1, "battery", 79)
+    assert changes.count(BATTERY) == 1
+
+
+async def test_a_child_the_device_does_not_list_again_has_its_readings_deleted(mixer, listed_within):
+    """Only a connected device can have listed it, so the wait is on its
+    connection; and a child listed meanwhile is left alone."""
+    manager, _ = mixer
+    manager.get_driver("mix").register_child("remote", 2)
+    manager.get_driver("mix").set_child_state("remote", 2, "battery", 55)
+    driver = await _edited(manager)
+
+    await asyncio.sleep(0.12)
+    assert manager.state.get(BATTERY) == 80, "the device has not connected"
+
+    driver.set_state("connected", True)
+    driver.register_child("remote", 2)
+    await _until(lambda: not manager.state.has(BATTERY), "the reading of a child that is gone")
+    assert manager.state.get("device.mix.remote.2.battery") == 55
+    assert manager.state.get("device.mix.level") == 40
+
+
+async def test_a_connection_lost_before_the_device_listed_it_starts_the_wait_again(mixer, listed_within):
+    manager, _ = mixer
+    driver = await _edited(manager)
+
+    driver.set_state("connected", True)
+    driver.set_state("connected", False)
+    await asyncio.sleep(0.12)
+    assert manager.state.get(BATTERY) == 80
+
+    driver.set_state("connected", True)
+    await _until(lambda: not manager.state.has(BATTERY), "the wait on the next connection")
+
+
+async def test_a_second_edit_before_the_device_answers_keeps_them_too(mixer):
+    manager, changes = mixer
+    await _edited(manager, 10)
+    driver = await _edited(manager, 20)
+
+    driver.register_child("remote", 1)
+
+    assert manager.state.get(BATTERY) == 80
+    assert BATTERY not in changes
+
+
+async def test_an_edit_that_may_reach_another_unit_drops_what_was_kept_for_them(mixer, listed_within):
+    manager, _ = mixer
+    await _edited(manager)
+    await manager.update_device("mix", _mixer(config={"port": 7001}), defer_connect=True)
+    assert not manager.state.has(BATTERY)
+
+    # Nothing is left waiting to delete what the new unit's own child reports.
+    driver = manager.get_driver("mix")
+    driver.set_state("connected", True)
+    driver.register_child("remote", 1)
+    driver.set_child_state("remote", 1, "battery", 12)
+    await asyncio.sleep(0.12)
+    assert manager.state.get(BATTERY) == 12
+
+
+async def test_a_removed_device_leaves_nothing_kept(mixer):
+    manager, _ = mixer
+    await _edited(manager)
+    await manager.remove_device("mix")
+    assert manager.state.get_namespace("device.mix") == {}
+    assert "device.mix.connected" not in manager.state._listeners, "still waiting for its children"
+
+
+async def test_a_stop_ends_the_wait(mixer, listed_within):
+    """Whatever the driver's own disconnect says of the connection."""
+    manager, changes = mixer
+    driver = await _edited(manager)
+    driver.set_state("connected", True)
+
+    await manager.disconnect_all()
+    changes.clear()
+    await asyncio.sleep(0.12)
+
+    assert changes == []
+
+
+async def test_a_driver_update_drops_the_readings_no_child_of_its_can_have(mixer):
+    """The new version has no remotes, so none is waited for."""
+    manager, _ = mixer
+    register_driver(_AcmeMixerWithoutRemotes)
+
+    await manager.reload_driver(MIXER)
+
+    assert not manager.state.has(BATTERY)
+    assert manager.state.get("device.mix.zone.01.gain") == -6
+
+
+async def test_the_readings_a_simulator_gave_an_unlisted_child_go_with_the_simulation(mixer):
+    manager, _ = mixer
+    driver = await _edited(manager)
+    simulation = SimulationManager(SimpleNamespace(devices=manager, state=manager.state))
+    simulation._original_configs["mix"] = {"host": "192.0.2.10", "port": 7000}
+    await simulation._restore_connections()
+    assert not manager.state.has(BATTERY)
+    assert manager.get_driver("mix") is driver
+
+
+def _counted_mixer(zones: int) -> dict[str, Any]:
+    return {
+        "id": "mix", "driver": "acme_counted_carry", "name": "Mixer", "enabled": True,
+        "config": {"host": "192.0.2.10", "port": 7000, "zones": zones},
+    }
+
+
+async def test_a_zone_a_declared_roster_no_longer_has_is_dropped_at_once():
+    """A YAML driver's roster is whole as the driver is built, so a zone it
+    leaves out is gone, not still to come."""
+    definition = {
+        "id": "acme_counted_carry", "name": "Acme Counted Mixer", "manufacturer": "Acme",
+        "category": "audio", "transport": "tcp", "commands": {}, "state_variables": {},
+        "config_schema": {"zones": {"type": "integer", "label": "Zones"}},
+        "child_entity_types": {"zone": {
+            "label": "Zone", "id_format": {"type": "integer", "min": 1, "max": 8},
+            "state_variables": {"gain": {"type": "integer", "label": "Gain"}},
+            "instances": {"count_from": "zones"},
+        }},
+    }
+    register_driver(create_configurable_driver_class(definition))
+    manager = DeviceManager(StateStore(), EventBus())
+    try:
+        await manager.add_device(_counted_mixer(3), defer_connect=True)
+        for zone in (1, 2, 3):
+            manager.get_driver("mix").set_child_state("zone", zone, "gain", -zone)
+
+        await manager.update_device("mix", _counted_mixer(2), defer_connect=True)
+
+        assert manager.state.get("device.mix.zone.2.gain") == -2
+        assert manager.state.get_namespace("device.mix.zone.3") == {}
+    finally:
+        await manager.disconnect_all()
+        unregister_driver("acme_counted_carry")
+
+
+# --- the same, through a project save and its triggers --------------------------
+
+
+class _AcmeStrip(BaseDriver):
+    """An invented power strip that lists its outlets once it is connected,
+    from what the strip answers."""
+
+    #: What the strip on the shelf answers: each outlet's state.
+    unit: dict[int, str] = {}
+
+    DRIVER_INFO: dict[str, Any] = {
+        "id": "acme_strip_carry", "name": "Acme Strip", "manufacturer": "Acme",
+        "category": "power", "transport": "tcp", "commands": {}, "state_variables": {},
+        "config_schema": {
+            "host": {"type": "string", "label": "Host"},
+            "note": {"type": "string", "label": "Note"},
+        },
+        "child_entity_types": {"outlet": {
+            "label": "Outlet", "id_format": {"type": "integer", "min": 1, "max": 8},
+            "state_variables": {"state": {"type": "string", "label": "State"}},
+        }},
+    }
+
+    async def connect(self):
+        self._connected = True
+        self.set_state("connected", True)
+        await self.events.emit(f"device.connected.{self.device_id}")
+        for outlet, state in self.unit.items():
+            self.register_child("outlet", outlet)
+            self.set_child_state("outlet", outlet, "state", state)
+
+    async def disconnect(self):
+        self._connected = False
+        self.set_state("connected", False)
+
+    async def send_command(self, command, params=None):
+        return None
+
+
+async def test_an_edit_runs_no_trigger_on_an_outlet_the_strip_lists_again(tmp_path, monkeypatch):
+    register_driver(_AcmeStrip)
+    monkeypatch.setattr(_AcmeStrip, "unit", {1: "on", 2: "off"})
+    path = tmp_path / "project.avc"
+    path.write_text(json.dumps({
+        "openavc_version": CURRENT_VERSION,
+        "project": {"id": "strip", "name": "Strip"},
+        "devices": [{"id": "strip", "driver": "acme_strip_carry", "name": "Strip",
+                     "config": {"host": "192.0.2.20", "note": "a"}}],
+        "macros": [{"id": "watch", "name": "Watch", "steps": [], "triggers": [
+            _trigger("outlet_1_on", "device.strip.outlet.1.state", "eq", "on"),
+            _trigger("outlet_2_changed", "device.strip.outlet.2.state", "any"),
+        ]}],
+    }), encoding="utf-8")
+    engine = Engine(str(path))
+    fired: list[str] = []
+
+    async def note(_event: str, payload: dict[str, Any]) -> None:
+        fired.append(payload["trigger_id"])
+
+    async def edit(note_text: str) -> None:
+        old = engine.devices.get_driver("strip")
+
+        def change(project) -> None:
+            project.devices[0].config["note"] = note_text
+
+        await engine.apply_project_edit(change)
+        await _until(lambda: engine.devices.get_driver("strip") not in (None, old), "the new instance")
+        driver = engine.devices.get_driver("strip")
+        await _until(lambda: driver.list_children("outlet") == [1, 2], "its outlets")
+        await asyncio.sleep(0.1)
+        await engine.state.flush_pending_events()
+
+    await engine.start()
+    try:
+        await _until(lambda: engine.state.get("device.strip.outlet.2.state") == "off", "the outlets")
+        await engine.state.flush_pending_events()
+        engine.events.on("trigger.fired", note)
+
+        await edit("b")
+        assert fired == []
+
+        _AcmeStrip.unit = {1: "on", 2: "on"}
+        await edit("c")
+        assert fired == ["outlet_2_changed"]
+    finally:
+        await engine.stop()
+        unregister_driver("acme_strip_carry")
+
+
+# --- what else a replacement keeps, and does not ---------------------------------
 
 
 async def test_a_driver_update_keeps_the_readings_and_drops_one_it_no_longer_declares(mixer):

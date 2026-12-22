@@ -145,6 +145,7 @@ class DeviceManager(
         self._init_web_ui()
         self._init_pending()
         self._init_away()
+        self._init_readings()
         # Set by SimulationManager while a simulated bench is running: given a
         # device id, returns why that device has no simulator (and so was
         # never redirected), else None. Such a device fails against its REAL
@@ -207,10 +208,9 @@ class DeviceManager(
                 driver is registered but not connected, and the pause is
                 re-armed with what it had. Only :meth:`_replace_device`
                 passes it; a genuine add is never paused.
-            carry_readings: The readings (``power``, ``zone.01.mode``) the
-                device's last instance left in the store for this one. The
-                new driver starts each it declares at the value held; the
-                rest are deleted. Only :meth:`_replace_device` passes them.
+            carry_readings: The readings (``power``, ``zone.01.mode``) that
+                :meth:`_replace_device` left in the store: each the driver
+                declares starts there, the rest go (:meth:`_drop_uncarried`).
             defer_connect: Register the device but leave it on the deferred
                 list for :meth:`bring_up` to dial. The project reconcile uses
                 this so a save answers before the fleet is on the wire.

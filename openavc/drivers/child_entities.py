@@ -704,6 +704,39 @@ class ChildEntities(ChildRegistration):
                 continue
         return names
 
+    def readings_still_to_list(self, names: Iterable[str]) -> frozenset[str]:
+        """Of ``names`` (``outlet.01.state``), the readings of a child this
+        driver has not registered and may yet, once the device answers: of a
+        type it declares with that reading (any, for a ``dynamic`` type, whose
+        children bring their own), and whose children it does not know already
+        (``_knows_its_children``)."""
+        listed = {self._child_key_parts(*child) for child in self._registered_children()}
+        return frozenset(name for name in names if self._may_yet_list(name, listed))
+
+    def _child_key_parts(self, child_type: str, local_id: int | str) -> tuple[str, str]:
+        """A child as its state keys spell it: its type and padded id, or no
+        id when it no longer fits its type and has no key."""
+        try:
+            return child_type, self._format_child_id(child_type, local_id)
+        except (TypeError, ValueError):
+            return child_type, ""
+
+    def _may_yet_list(self, name: str, listed: set[tuple[str, str]]) -> bool:
+        child_type, _, rest = name.partition(".")
+        padded, _, prop = rest.partition(".")
+        type_def = self.DRIVER_INFO.get("child_entity_types", {}).get(child_type)
+        if not prop or type_def is None:
+            return False
+        if (child_type, padded) in listed or self._knows_its_children(child_type):
+            return False
+        return bool(type_def.get("dynamic")) or prop in child_variables(type_def)
+
+    def _knows_its_children(self, child_type: str) -> bool:
+        """Whether every child of the type is registered already, so one that
+        is not is gone. A driver that registers them in code never says; a
+        declared roster does (``declared_roster``)."""
+        return False
+
     def _seed_presence(
         self, child_type: str, overrides: dict[str, Any],
     ) -> dict[str, Any]:
