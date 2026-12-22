@@ -176,7 +176,7 @@ class SettingWrites:
     ) -> bool:
         self._require_connected()
         if params["value"] == value:  # a mapped word is the driver file's own
-            refuse_added_setting_line(key, str(write_def["send"]), value)
+            refuse_added_setting_line(key, self._definition["device_settings"][key], value)
         formatted = self._substitute_for_wire(
             f"device_settings.{key}.write.send", write_def["send"], params,
         )

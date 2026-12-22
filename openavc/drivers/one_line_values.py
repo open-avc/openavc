@@ -56,11 +56,11 @@ def refuse_added_lines(
             raise param_refusal(cmd_def.get("label") or command, name, declared.get(name), _RULE)
 
 
-def refuse_added_setting_line(key: str, send: str, value: Any) -> None:
-    """Refuse a device setting's text that would start another line inside its
-    ``write`` line, naming the setting by its key made readable."""
-    if adds_a_line(send, "value", value):
-        raise setting_value_refusal(key, None, _RULE)
+def refuse_added_setting_line(key: str, sdef: dict[str, Any], value: Any) -> None:
+    """Refuse a device setting's text that would start another line inside the
+    ``write`` line its definition ``sdef`` declares."""
+    if adds_a_line(str(sdef["write"]["send"]), "value", value):
+        raise setting_value_refusal(key, sdef, _RULE)
 
 
 def _sent_as_given(pdef: Any, value: Any, wire_value: Any) -> bool:

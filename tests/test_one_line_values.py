@@ -63,7 +63,7 @@ ACME_MIXER = {
     },
     "device_settings": {
         "unit_name": {
-            "type": "string", "label": "Unit Name", "state_key": "unit_name",
+            "type": "string", "label": "Hall Name", "state_key": "unit_name",
             "write": {"send": "set unit {value}\\n"},
         },
     },
@@ -148,7 +148,7 @@ async def test_a_refused_password_is_not_quoted(mixer) -> None:
 
 @pytest.mark.parametrize("name", LINE_BREAKS)
 async def test_a_device_setting_is_held_to_it(mixer, name) -> None:
-    with pytest.raises(DeviceSettingValueError, match=r"^Unit Name must be on one line"):
+    with pytest.raises(DeviceSettingValueError, match=r"^Hall Name must be on one line"):
         await mixer.set_device_setting("unit_name", name)
     assert mixer.transport.sent == []
 
