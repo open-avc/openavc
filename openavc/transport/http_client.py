@@ -1030,13 +1030,22 @@ class HTTPClientTransport:
 
         Any answer means reachable, a refusal included. What a refusal says
         about the login is the driver's credential check to decide, so the
-        answer's status is kept for it (:attr:`verify_status`)."""
+        answer's status is kept for it (:attr:`verify_status`).
+
+        The check has a connection of its own, closed with its answer. Some
+        devices answer it with an error and close without saying so, and a
+        request sent in that moment on the same connection failed as "Server
+        disconnected without sending a response.", though the device answers
+        it on another. Sending such a request again is not the way out: the
+        device may have acted on the first one, and a toggle would go twice."""
         self._verify_error = None
         self._verify_status = None
         if self._client is None:
             return False
         try:
-            response = await self._client.head("/", timeout=timeout)
+            response = await self._client.head(
+                "/", timeout=timeout, headers={"Connection": "close"},
+            )
             self._verify_status = response.status_code
             return True
         except Exception as e:
