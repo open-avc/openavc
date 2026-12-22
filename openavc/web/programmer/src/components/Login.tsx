@@ -11,13 +11,15 @@ interface LoginProps {
   nowRequired?: boolean;
   /** There were unsaved edits in the tab when the sign-in screen came up. */
   unsavedWork?: boolean;
+  /** The username and password were refused. */
+  onRefused: () => void;
 }
 
 /** Where the per-install reset steps are written up. */
 export const RESET_GUIDE_URL =
   "https://docs.openavc.com/getting-started/#forgot-the-programmer-password";
 
-export function Login({ onSuccess, expired, nowRequired, unsavedWork }: LoginProps) {
+export function Login({ onSuccess, expired, nowRequired, unsavedWork, onRefused }: LoginProps) {
   // Empty, not "admin". The username is whatever the person who claimed this
   // controller chose, and the client has no way to learn it -- a prefill is
   // only ever right for the default, and when it is wrong it is invisible:
@@ -47,6 +49,7 @@ export function Login({ onSuccess, expired, nowRequired, unsavedWork }: LoginPro
         return;
       }
       if (res.status === 401) {
+        onRefused();
         // An email address in the Username box is almost always an OpenAVC
         // Cloud account typed into the wrong sign-in, so that is the one case
         // that names the cloud.

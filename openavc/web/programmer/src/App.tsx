@@ -27,15 +27,8 @@ import { useDriverBuilderStore } from "./store/driverBuilderStore";
 import { useNavigationStore } from "./store/navigationStore";
 import { startProjectDraft } from "./store/projectDraft";
 import { useWebSocket } from "./hooks/useWebSocket";
+import { useSignInScreen } from "./hooks/useSignInScreen";
 import { showInfo } from "./store/toastStore";
-import {
-  AUTH_REQUIRED_EVENT,
-  REMOTE_SESSION_ENDED_EVENT,
-  type AuthProbe,
-  type AuthRequiredDetail,
-  hasSession,
-  probeAuth,
-} from "./api/auth";
 
 // Lazy-load views that aren't shown on initial page load
 const ProjectView = lazy(() => import("./views/ProjectView").then((m) => ({ default: m.ProjectView })));
@@ -53,80 +46,9 @@ const PluginExtensionView = lazy(() => import("./views/PluginExtensionView").the
 const UpdatesView = lazy(() => import("./views/UpdatesView").then((m) => ({ default: m.UpdatesView })));
 const SystemSettingsView = lazy(() => import("./views/SystemSettingsView").then((m) => ({ default: m.SystemSettingsView })));
 
-type AuthState = "checking" | "setup" | "needed" | "ready" | "remote_ended" | "not_its_name";
-
-/** The screen each answer to the auth probe opens on. */
-const PROBE_SCREEN: Record<AuthProbe["state"], AuthState> = {
-  setup: "setup",
-  required: "needed",
-  not_its_name: "not_its_name",
-  ok: "ready",
-  error: "ready",
-};
-
 function App() {
-  const [authState, setAuthState] = useState<AuthState>(() =>
-    hasSession() ? "ready" : "checking",
-  );
-  // Why the sign-in screen is showing, and whether the user had edits in
-  // flight when it appeared. Captured at the 401 rather than read at render,
-  // so it describes the moment the session ended.
-  const [expired, setExpired] = useState(false);
-  const [nowRequired, setNowRequired] = useState(false);
-  const [unsavedWork, setUnsavedWork] = useState(false);
-  // Where to open the Programmer instead, when this page was opened at a name
-  // the system does not answer to (the server's sentence).
-  const [notItsName, setNotItsName] = useState("");
-
-  // On first mount with no cached session, ask the server which screen to show:
-  // a first-run setup (unclaimed shipped instance), the login screen (a
-  // credential is set), or straight into the app (dev / anonymous allowed).
-  useEffect(() => {
-    if (authState !== "checking") return;
-    let cancelled = false;
-    probeAuth().then(({ state, message }) => {
-      if (cancelled) return;
-      setNotItsName(message ?? "");
-      setAuthState(PROBE_SCREEN[state]);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [authState]);
-
-  // Drop back to the login screen if any /api request comes back 401. The
-  // usual cause is a restart, which ends every session in memory, and the
-  // usual first casualty is the autosave carrying the user's work — so the
-  // sign-in screen says the work is still here rather than leaving them to
-  // guess.
-  useEffect(() => {
-    const handler = (e: Event) => {
-      setUnsavedWork(
-        useProjectStore.getState().dirty || useDriverBuilderStore.getState().dirty,
-      );
-      // A tab that never signed in had no session to end: the instance has
-      // just started requiring a password.
-      const hadSession = (e as CustomEvent<AuthRequiredDetail | undefined>).detail?.hadSession !== false;
-      setExpired(hadSession);
-      setNowRequired(!hadSession);
-      setAuthState("needed");
-    };
-    window.addEventListener(AUTH_REQUIRED_EVENT, handler);
-    return () => window.removeEventListener(AUTH_REQUIRED_EVENT, handler);
-  }, []);
-
-  // The Remote Access session this tab came through is gone. Nothing in the
-  // tab can reach the system any more, and its password would not help.
-  useEffect(() => {
-    const handler = () => {
-      setUnsavedWork(
-        useProjectStore.getState().dirty || useDriverBuilderStore.getState().dirty,
-      );
-      setAuthState("remote_ended");
-    };
-    window.addEventListener(REMOTE_SESSION_ENDED_EVENT, handler);
-    return () => window.removeEventListener(REMOTE_SESSION_ENDED_EVENT, handler);
-  }, []);
+  const { authState, signInReason, unsavedWork, notItsName, openApp, openSetupIfNoPassword } =
+    useSignInScreen();
 
   if (authState === "remote_ended") {
     return <RemoteSessionEnded unsavedWork={unsavedWork} />;
@@ -138,20 +60,16 @@ function App() {
     return <div style={{ height: "100vh" }} />;
   }
   if (authState === "setup") {
-    return <Setup onComplete={() => setAuthState("ready")} />;
+    return <Setup onComplete={openApp} />;
   }
   if (authState === "needed") {
     return (
       <Login
-        expired={expired}
-        nowRequired={nowRequired}
+        expired={signInReason === "ended"}
+        nowRequired={signInReason === "now_required"}
         unsavedWork={unsavedWork}
-        onSuccess={() => {
-          setExpired(false);
-          setNowRequired(false);
-          setUnsavedWork(false);
-          setAuthState("ready");
-        }}
+        onRefused={openSetupIfNoPassword}
+        onSuccess={openApp}
       />
     );
   }

@@ -22,7 +22,7 @@ async function signInAs(user: string) {
  */
 describe("Login", () => {
   it("says nothing extra on a first sign-in", () => {
-    render(<Login onSuccess={() => {}} />);
+    render(<Login onRefused={() => {}} onSuccess={() => {}} />);
 
     expect(screen.getByText("Sign in to continue")).toBeInTheDocument();
     expect(screen.queryByText(/session ended/i)).not.toBeInTheDocument();
@@ -30,7 +30,7 @@ describe("Login", () => {
   });
 
   it("says the session ended when it ended under the user", () => {
-    render(<Login onSuccess={() => {}} expired />);
+    render(<Login onRefused={() => {}} onSuccess={() => {}} expired />);
 
     expect(screen.getByText("Your session ended. Sign in to continue.")).toBeInTheDocument();
     expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
@@ -42,7 +42,7 @@ describe("Login", () => {
     // a correct password with "Wrong username or password." and nothing
     // pointing at the name. The client cannot learn it, so the field is empty
     // and it takes the focus.
-    render(<Login onSuccess={() => {}} />);
+    render(<Login onRefused={() => {}} onSuccess={() => {}} />);
 
     const user = screen.getByLabelText(/username/i) as HTMLInputElement;
     expect(user.value).toBe("");
@@ -50,7 +50,7 @@ describe("Login", () => {
   });
 
   it("says why nobody can sign in when the server says so", async () => {
-    render(<Login onSuccess={() => {}} />);
+    render(<Login onRefused={() => {}} onSuccess={() => {}} />);
     const why = "This system could not read its settings file (system.json), so nobody can sign in.";
     loginWithPassword.mockResolvedValueOnce({ ok: false, status: 503, why });
     fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "the right one" } });
@@ -60,7 +60,7 @@ describe("Login", () => {
   });
 
   it("says the unsaved work is still there when there is some", () => {
-    render(<Login onSuccess={() => {}} expired unsavedWork />);
+    render(<Login onRefused={() => {}} onSuccess={() => {}} expired unsavedWork />);
 
     expect(screen.getByText("Your session ended. Sign in to continue.")).toBeInTheDocument();
     expect(
@@ -69,26 +69,26 @@ describe("Login", () => {
   });
 
   it("names the cloud account only when an email was typed as the username", async () => {
-    render(<Login onSuccess={() => {}} />);
+    render(<Login onRefused={() => {}} onSuccess={() => {}} />);
     expect((await signInAs("someone@example.com")).textContent).toBe(
       "Wrong username or password. This is the Programmer's own login. Your OpenAVC Cloud account doesn't work here.",
     );
   });
 
   it("says nothing about the cloud for an ordinary username", async () => {
-    render(<Login onSuccess={() => {}} />);
+    render(<Login onRefused={() => {}} onSuccess={() => {}} />);
     expect((await signInAs("admin")).textContent).toBe("Wrong username or password.");
   });
 
   it("asks for the username when it was left blank", async () => {
-    render(<Login onSuccess={() => {}} />);
+    render(<Login onRefused={() => {}} onSuccess={() => {}} />);
     expect((await signInAs("")).textContent).toBe(
       "Wrong username or password. If a username was set up, enter it too.",
     );
   });
 
   it("shows how to reset a forgotten password on each kind of install", () => {
-    render(<Login onSuccess={() => {}} />);
+    render(<Login onRefused={() => {}} onSuccess={() => {}} />);
     expect(screen.queryByText(/On the computer running OpenAVC/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Forgot your password?" }));
