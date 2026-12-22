@@ -31,7 +31,7 @@ by. Drivers > Installed's rows are `installed_drivers`, which the AI's
 get_installed_drivers answers too.
 """
 
-from collections.abc import Collection, Iterable
+from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -61,7 +61,6 @@ from openavc.drivers.driver_change import (
     claim,
     floor_refusal,
     holding,
-    same_file,
 )
 from openavc.drivers.driver_in_use import DriverInUse, refuse_while_in_use
 # Re-exported for the doors that do not call ``changed`` yet (module docstring).
@@ -69,15 +68,17 @@ from openavc.drivers.driver_change import announce as announce_drivers_changed  
 from openavc.drivers.driver_file_name import is_driver_file_name, is_driver_file_stem
 from openavc.drivers.driver_loader import (
     COMPANION_SUFFIXES,
-    DISCOVERY_COMPANION_SUFFIX,
-    companion_names,
     declared_driver_info,
-    driver_companions,
-    driver_files_for,
-    own_discovery_file_name,
     require_mutable_driver_file,
     restore_driver_registration,
     serving_file,
+)
+from openavc.drivers.installed_files import (
+    files_of,
+    own_companions,
+    remove_driver_file,
+    remove_other_copies,
+    yaml_companion,
 )
 from openavc.drivers.refused_files import load_error, load_notices
 from openavc.utils.logger import get_logger
@@ -266,31 +267,6 @@ def _reject_unknown_keys(driver_def: dict[str, Any]) -> None:
     )
 
 
-def _installed_yaml_companion(main_file: Path, driver_repo: Path) -> Path | None:
-    """The companion file an installed YAML driver owns: the one the uninstall
-    removes with it and an update replaces.
-
-    Only a ``_discovery.py`` file in the driver folder itself, the one the
-    YAML owns (``own_discovery_file_name``). A name that resolves outside the
-    folder (a link), or any other ``.py``, is the user's own and is never
-    touched. ``None`` for a Python driver too, whose companions go by name
-    (``driver_companions``), and for a YAML that cannot be read.
-    """
-    if main_file.suffix != ".avcdriver":
-        return None
-    name = own_discovery_file_name(main_file)
-    if name is None:
-        return None
-    candidate = driver_repo / name
-    try:
-        candidate.resolve().relative_to(driver_repo.resolve())
-    except ValueError:
-        return None
-    if candidate.exists() and candidate.name.endswith(DISCOVERY_COMPANION_SUFFIX):
-        return candidate
-    return None
-
-
 _COMMUNITY_UNREACHABLE = (
     "Could not reach the community driver library at raw.githubusercontent.com. "
     "Check that this system can reach the internet."
@@ -385,66 +361,11 @@ def _admit_only_copy(change: DriverChange, gates: Gates, failed: str) -> Admitte
     kind. One left behind would serve the id again at a later start, a Python
     file over the definition just brought in, a renamed copy whenever the new
     file does not load."""
-    own = _own_companions(change)
+    own = own_companions(change)
     admitted = admit_or_answer(change, gates, failed)
     driver_id = admitted.driver_class.DRIVER_INFO.get("id", change.main)
-    _remove_other_copies(change, driver_id, own)
+    remove_other_copies(change, driver_id, own)
     return admitted
-
-
-def _own_companions(change: DriverChange) -> set[str]:
-    """The names in the folder that are the arriving driver's own, asked
-    before it is swapped in: the files it brings, the discovery file a
-    definition names, and the conventional companions of the Python file it
-    is written over."""
-    kept = change.folder / change.main
-    named = kept.suffix == ".avcdriver" or kept.is_file()
-    return {
-        *change.files,
-        *(companion_names(change.main, change.files[change.main]) if named else ()),
-    }
-
-
-def _remove_other_copies(change: DriverChange, driver_id: str, own: Collection[str]) -> None:
-    """Remove every other file that is driver ``driver_id``, now that the one
-    ``change`` brought is the driver, each with its companions except the
-    driver's ``own``. A replaced Python copy's companions move to a new Python
-    file's name instead (``_move_companions``). A copy that cannot be removed
-    is logged and left: the new driver is in and runs."""
-    kept = change.folder / change.main
-    for other in _files_of(change.folder, driver_id):
-        if same_file(other, kept):  # one file under two names where case is ignored
-            continue
-        try:
-            if other.suffix == kept.suffix == ".py":
-                _move_companions(other, kept, dropped=change.removes)
-            _remove_installed_file(other, change.folder, keep=own)
-        except OSError as e:
-            log.warning(
-                f"Driver '{driver_id}': {other.name}, which {kept.name} replaces, could not be "
-                f"removed and may serve the driver again at the next start. Delete it: {e}"
-            )
-            continue
-        log.info(f"Driver '{driver_id}': removed {other.name}, replaced by {kept.name}")
-
-
-def _move_companions(other: Path, kept: Path, dropped: Collection[str]) -> None:
-    """A replaced Python copy's simulator and discovery files move to the kept
-    name, unless the kept name has its own, which wins, or the change
-    ``dropped`` that name (the new version ships without it)."""
-    for companion in driver_companions(other):
-        target = kept.with_name(f"{kept.stem}{companion.name[len(other.stem):]}")
-        if not target.exists() and target.name not in dropped:
-            companion.rename(target)
-
-
-def _files_of(driver_repo: Path, driver_id: str) -> list[Path]:
-    """Every file in the driver folder that is driver ``driver_id``,
-    definitions first, a renamed copy included."""
-    return [
-        *driver_files_for(driver_repo, driver_id, ".avcdriver"),
-        *driver_files_for(driver_repo, driver_id, ".py"),
-    ]
 
 
 async def _uploaded_file(request: Request) -> Any:
@@ -744,32 +665,6 @@ async def list_installed_community_drivers() -> dict[str, Any]:
     return {"drivers": installed_drivers(_get_driver_repo_dir())}
 
 
-def _remove_installed_file(
-    deleted_file: Path, driver_repo: Path, keep: Collection[str] = ()
-) -> None:
-    """Remove one installed driver file and the companions that travel with
-    it, except those named in ``keep``.
-
-    A YAML's declared companion goes too: the install fetches the pair as one
-    unit, and a companion left behind would clutter the Code tab and the
-    Installed Drivers panel with an orphaned probe file. Python drivers carry
-    their companions by naming convention rather than a YAML declaration; the
-    discovery and sim siblings go to match the install side, which fetches them
-    as part of the same install.
-    """
-    from openavc.drivers.python_modules import forget_module
-
-    if deleted_file.suffix == ".py":
-        companions = driver_companions(deleted_file)
-    else:
-        declared = _installed_yaml_companion(deleted_file, driver_repo)
-        companions = [declared] if declared is not None else []
-    for path in (deleted_file, *(c for c in companions if c.name not in keep)):
-        path.unlink(missing_ok=True)
-    if deleted_file.suffix == ".py":
-        forget_module(deleted_file)
-
-
 @router.delete("/drivers/installed/{driver_id}")
 async def uninstall_driver(driver_id: str) -> dict[str, Any]:
     """Uninstall a driver from driver_repo/ and unregister from memory."""
@@ -782,13 +677,13 @@ async def uninstall_driver(driver_id: str) -> dict[str, Any]:
 
         # Every file that is this driver, a renamed upload included, so a copy
         # left behind cannot register the driver again at the next start.
-        driver_files = _files_of(driver_repo, driver_id)
+        driver_files = files_of(driver_repo, driver_id)
         if not driver_files:
             raise HTTPException(status_code=404, detail=f"Driver '{driver_id}' not found in driver_repo")
         in_use_or_answer(driver_id, driver_files)
 
         for deleted_file in driver_files:
-            _remove_installed_file(deleted_file, driver_repo)
+            remove_driver_file(deleted_file, driver_repo)
         # A built-in of the same id serves it again; else the id is dropped.
         if restore_driver_registration(driver_id, _driver_dirs(driver_repo)):
             await changed(driver_id)
@@ -853,7 +748,7 @@ async def update_driver(driver_id: str, request: Request) -> dict[str, Any]:
 
         # Resolve the existing companion (if any) before anything is fetched, so
         # the change knows what it takes away.
-        old_companion = _installed_yaml_companion(old_file, driver_repo)
+        old_companion = yaml_companion(old_file, driver_repo)
 
         # The new version's files, a Python driver's convention companions
         # included, exactly as install fetches them. Without those the new driver

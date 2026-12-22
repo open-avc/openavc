@@ -336,9 +336,6 @@ async def _create_python_driver(body: PythonDriverCreateRequest) -> dict:
 
     data = _source_bytes(body.source)
     _refuse_a_new_id(body.id, declared_driver_info(f"{body.id}.py", data).get("id"))
-    unsavable = driver_name_refusal(f"{body.id}.py")
-    if unsavable:
-        raise HTTPException(status_code=400, detail=unsavable)
     require_mutable_driver(body.id)
     filepath = _safe_driver_path(body.id)
     require_mutable_driver_file(filepath.name, data)
@@ -376,13 +373,17 @@ async def _create_python_driver(body: PythonDriverCreateRequest) -> dict:
     return {"status": "created", "driver_id": body.id}
 
 
-def _refuse_a_new_id(*ids: Any) -> None:
+def _refuse_a_new_id(file_id: str, declared_id: Any) -> None:
     """New Driver gives a driver its id twice, the file's name and the id its
     DRIVER_INFO declares (the one it registers under), so both are held to
-    the id pattern; an id the source computes is not judged."""
-    refused = next((reason for reason in map(id_refusal, ids) if reason), None)
+    the id pattern; an id the source computes is not judged. The file's name
+    is held to one the loader reads as a driver's too."""
+    refused = id_refusal(file_id) or id_refusal(declared_id)
     if refused:
         raise HTTPException(status_code=400, detail=f"Invalid driver ID: {refused}")
+    unsavable = driver_name_refusal(f"{file_id}.py")
+    if unsavable:
+        raise HTTPException(status_code=400, detail=unsavable)
 
 
 def _register_created(driver_class: type, filepath: Path) -> None:
