@@ -81,6 +81,7 @@ from openavc.drivers.transport_choice import effective_transport
 # Building a device's transport from its config lives in its own module;
 # _ssh_option_list stays importable from here.
 from openavc.drivers.transport_ladder import TransportLadder, _ssh_option_list  # noqa: F401
+from openavc.drivers.unread_replies import UnreadReplies
 # A datagram beside the transport and Wake-on-LAN live in their own module;
 # these names stay importable from here, the path drivers use.
 from openavc.drivers.udp_side import (  # noqa: F401
@@ -178,8 +179,8 @@ class UnknownCommandError(ValueError):
 
 
 class BaseDriver(
-    ChildEntities, PushChannel, LivenessWatch, PollLoop, TransportLadder, ConnectLifecycle,
-    UdpSideSend, BridgePorts, SetupWizard, StateWrites, ABC,
+    ChildEntities, PushChannel, LivenessWatch, PollLoop, UnreadReplies, TransportLadder,
+    ConnectLifecycle, UdpSideSend, BridgePorts, SetupWizard, StateWrites, ABC,
 ):
     """Abstract base class for all device drivers."""
 
@@ -241,8 +242,9 @@ class BaseDriver(
         self.state = state
         self.events = events
         self.transport: Any = None
-        # The poll loop and its checks (drivers/polling.py).
+        # The poll loop and its checks (drivers/polling.py, drivers/unread_replies.py).
         self._init_polling()
+        self._init_unread_replies()
         self._connected = False
         # When the current connect() began, and when the latest poll() that
         # returned began (stamped by __init_subclass__'s wrapper). Together

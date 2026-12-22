@@ -59,8 +59,9 @@ loop's ``drop_notice``) asks. ``BaseDriver.__init__``
 calls ``_init_liveness()``. From its host this needs ``device_id``,
 ``config``, ``events``, ``_last_fault``, ``set_state()``, ``get_state()``,
 ``_link_alive()``, ``_stash_fault()``, ``disconnect()`` and
-``_handle_transport_disconnect()`` (BaseDriver), and ``_poll_task``, ``_io_counts()`` and
-``_unread_replies_explain()`` (drivers/polling.py).
+``_handle_transport_disconnect()`` (BaseDriver), ``_poll_task`` and
+``_io_counts()`` (drivers/polling.py), and ``_unread_replies_explain()``
+(drivers/unread_replies.py).
 """
 
 from __future__ import annotations

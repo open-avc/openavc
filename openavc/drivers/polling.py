@@ -23,11 +23,8 @@ Every cycle is judged three ways:
   reconnect then holds the device offline until it answers
   (drivers/liveness.py). Both drops for a device that stopped answering go
   through ``_drop_stopped_answering`` (drivers/liveness.py).
-* **Unread replies** (_parsed_count). Something that answers every poll in
-  its own language is not silent: ``max_missed_polls`` cycles in a row that
-  sent something, brought replies and had none read put a warning in the log and a sentence
-  in ``last_error``, and nothing else. The connection stays up, since many
-  drivers leave some replies unread by design.
+* **Unread replies** (drivers/unread_replies.py): replies came and the
+  driver read none of them. It warns; the connection stays up.
 
 The rule worth knowing before changing anything here: a count is judged on
 the connection it was taken on (_heard_since). A cycle judged after a
@@ -35,9 +32,8 @@ reconnect replaced the transport counts for nothing either way.
 
 ``PollLoop`` is a mixin that ``BaseDriver`` inherits, so every name stays on
 the driver object: drivers call ``start_polling`` and ``stop_polling`` and
-override ``_silence_expected``, ``_poll_waits_on_device``, ``_silence_fault``,
-``_parsed_count``, ``_framed_count`` and ``_unread_sample``, and read
-``_io_counts()``. A reader that says how a device is polled (the Device
+override ``_silence_expected``, ``_poll_waits_on_device`` and
+``_silence_fault``, and read ``_io_counts()``. A reader that says how a device is polled (the Device
 Audit) asks ``running_poll_interval()`` and ``max_missed_polls()``, never the
 config, and ``drop_notice()`` for how soon a device that went quiet is
 noticed. ``BaseDriver.__init__`` calls ``_init_polling()``. From its
@@ -45,8 +41,9 @@ host this needs ``DRIVER_INFO``, ``LAST_ERROR_PROPERTY``, ``device_id``,
 ``config``, ``events``, ``transport``, ``_connected``, ``_push_receives``,
 ``_last_error_writes``, ``_last_poll_started_at``, ``_connect_began_at``,
 ``poll()``, ``set_state()``, ``get_state()``, ``_effective_transport()``,
-``_reads_replies()`` and ``_handle_transport_disconnect()`` (BaseDriver), and
-``_held``, ``_last_fault``, ``_health_enabled()``, ``probe_timing()``,
+``_reads_replies()`` and ``_handle_transport_disconnect()`` (BaseDriver),
+``_unread_replies_hold``, ``_parsed_count()``, ``_framed_count()`` and
+``_judge_last_reading()`` (drivers/unread_replies.py), and ``_held``, ``_last_fault``, ``_health_enabled()``, ``probe_timing()``,
 ``_announce_held()``, ``_refused_credential()``, ``_miss_log()``, ``_say_drop()`` and
 ``_drop_stopped_answering()`` (drivers/liveness.py).
 """
@@ -163,15 +160,6 @@ class PollLoop:
         # The interval start_polling was given, while its loop runs
         # (running_poll_interval).
         self._poll_every: float = 0.0
-        # True while the unread-replies check holds: polls in a row brought
-        # replies and the driver's rules read none of them (_parsed_count).
-        # The loop owns `last_error` meanwhile, so the stale-error clear
-        # leaves its sentence alone.
-        self._unread_replies_hold: bool = False
-        # The sentence the check last wrote (it clears only its own), and the
-        # framed-message count when the current run of unread cycles began.
-        self._unread_sentence: str = ""
-        self._unread_run_framed_from: int | None = None
 
     async def start_polling(self, interval: float) -> None:
         """Start a background polling loop at the given interval (seconds)."""
@@ -691,149 +679,3 @@ class PollLoop:
             f"connection to try again",
         )
         self._drop_stopped_answering(self._silence_fault(cycles))
-
-    # --- Unread replies (something answers that the driver does not read) ---
-
-    def _parsed_count(self) -> int | None:
-        """How many received messages this driver's own rules have read on
-        this connection, or None when the platform cannot tell (the default:
-        a Python driver parses in its own code).
-
-        The poll loop compares it with the transport's receive count
-        (_io_counts): polls in a row that brought replies and moved this
-        count not at all mean something answers that the driver does not
-        understand, the wrong port or the wrong driver. Never a disconnect:
-        many drivers leave some replies unread by design (an acknowledgement,
-        a reply a rule does not need), so only "none at all" is a finding,
-        and it is reported, not acted on.
-        """
-        return None
-
-    def _framed_count(self) -> int | None:
-        """How many complete messages have reached this driver's response
-        rules on this connection, read or not; None when the platform cannot
-        tell. Bytes that arrive and never end the way the driver frames a
-        message (the wrong line ending, another protocol) count as received
-        but never as a message, which is how the unread-replies check tells
-        its two findings apart."""
-        return None
-
-    def _unread_sample(self) -> str:
-        """The last reply no rule read, for the log line (empty: none kept)."""
-        return ""
-
-    def _unread_replies_message(self, cycles: int, framed: bool = True) -> str:
-        """The ``last_error`` sentence while the unread-replies check holds:
-        ``framed`` False when no reply in the run ended the way this driver
-        frames a message."""
-        if not framed:
-            return (
-                f"Something is answering on this connection, but none of its "
-                f"replies ends the way this driver expects: "
-                f"{_polls_in_a_row(cycles)}. Check the port, and that this "
-                f"driver matches the device."
-            )
-        return (
-            f"Something is answering on this connection, but this driver reads "
-            f"none of it: {_polls_in_a_row(cycles)}. Check the port, and "
-            f"that this driver matches the device."
-        )
-
-    def _unread_replies_explain(self) -> str:
-        """The check's sentence while it holds on a connection that did
-        receive replies, else "". A device that stops answering a liveness
-        probe then is answering in a language this driver does not read (the
-        wrong port or the wrong driver), which the sentence names better than
-        "stopped answering" does (_probe_fault_message)."""
-        if not (self._unread_replies_hold and self._unread_sentence):
-            return ""
-        counts = self._io_counts()
-        if counts is None or counts.received <= 0:
-            return ""
-        return self._unread_sentence
-
-    def _judge_last_reading(self, watch: _PollWatch) -> None:
-        """The unread-replies check on the poll before this one (_judge_reading)."""
-        if watch.parse_pending is None:
-            return
-        watch.unread_cycles = self._judge_reading(
-            watch.parse_pending, watch.unread_cycles, watch.max_missed,
-        )
-        watch.parse_pending = None
-
-    def _judge_reading(
-        self, parse_pending: tuple[Any, int, int, int | None], cycles: int,
-        limit: int,
-    ) -> int:
-        """Judge one poll cycle for the unread-replies check and return the
-        new count of cycles in a row that heard replies and read none.
-
-        A cycle that heard nothing says nothing about reading (that is the
-        silence check's business) and leaves the count as it was. At
-        ``limit`` the check holds (_hold_unread_replies); the first cycle
-        that reads anything ends it (_end_unread_replies_hold).
-        """
-        transport, heard_before, parsed_before, framed_before = parse_pending
-        now = self._io_counts()
-        parsed = self._parsed_count()
-        if parsed is None or not _heard_since(now, transport, heard_before):
-            return cycles
-        if parsed > parsed_before:
-            self._end_unread_replies_hold()
-            return 0
-        if cycles == 0:
-            self._unread_run_framed_from = framed_before
-        cycles += 1
-        if cycles >= limit:
-            self._hold_unread_replies(cycles, limit)
-        return cycles
-
-    def _end_unread_replies_hold(self) -> None:
-        """A cycle read a reply: the hold ends, and its sentence clears from
-        ``last_error`` unless something else was written there since."""
-        if not self._unread_replies_hold:
-            return
-        self._unread_replies_hold = False
-        log.info(f"[{self.device_id}] The device's replies are read again")
-        if self.get_state(self.LAST_ERROR_PROPERTY) == self._unread_sentence:
-            self._clear_stale_last_error()
-
-    def _hold_unread_replies(self, cycles: int, limit: int) -> None:
-        """``cycles`` in a row, at least ``limit``, heard replies and read
-        none: a warning in the log once, the sentence in ``last_error`` every
-        cycle while it holds (when the driver declares the property)."""
-        framed = self._unread_run_framed()
-        self._unread_sentence = self._unread_replies_message(limit, framed)
-        if not self._unread_replies_hold:
-            self._unread_replies_hold = True
-            self._warn_unread_replies(cycles, framed)
-        if self.LAST_ERROR_PROPERTY in self.DRIVER_INFO.get("state_variables", {}):
-            self.set_state(self.LAST_ERROR_PROPERTY, self._unread_sentence)
-
-    def _unread_run_framed(self) -> bool:
-        """False when no reply in this run of unread cycles ended the way the
-        driver frames a message: the framed count has not moved since the
-        run began. True when it moved, or the platform cannot tell."""
-        framed_now = self._framed_count()
-        since = self._unread_run_framed_from
-        return framed_now is None or since is None or framed_now > since
-
-    def _warn_unread_replies(self, cycles: int, framed: bool) -> None:
-        """The one log warning a hold gives, with the last unread reply when
-        the replies were framed messages."""
-        if framed:
-            sample = self._unread_sample()
-            finding = "no response rule reads any of them"
-        else:
-            sample = ""
-            finding = (
-                "none of them ends the way this driver expects, so no "
-                "response rule can read them"
-            )
-        log.warning(
-            f"[{self.device_id}] Replies arrive but {finding} "
-            f"({_polls_in_a_row(cycles)})"
-            + (f"; the last one was {sample!r}" if sample else "")
-            + ". Check the port, and that this driver matches the "
-            "device."
-        )
