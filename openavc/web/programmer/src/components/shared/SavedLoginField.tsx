@@ -11,9 +11,12 @@
  * Edit Device's saved logins look the same (views/devices/DeviceDialogs.tsx),
  * but go with that dialog's one Save.
  */
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type ChangeEvent, type FocusEvent, type ReactNode } from "react";
 import { KeyRound } from "lucide-react";
 import { parseApiError } from "../../api/errors";
+import { PASSWORD_MANAGER_IGNORE } from "./passwordManagers";
+import { SecretTextArea } from "./SecretTextArea";
+import type { SecretBox } from "./secretSetting";
 
 /** Where a login stands on this system:
  *  - `saved`: the project marks it saved here and it is;
@@ -22,14 +25,6 @@ import { parseApiError } from "../../api/errors";
  *  - `none`: nothing is saved yet;
  *  - `checking`: not known yet. */
 export type SavedLoginState = "saved" | "needs_login" | "none" | "checking";
-
-/** Keeps a browser's password manager from filling in or offering to save a
- *  device or plugin login (NeedsLoginBanner.tsx carries the same). */
-export const PASSWORD_MANAGER_IGNORE = {
-  "data-1p-ignore": true,
-  "data-lpignore": "true",
-  "data-bwignore": true,
-} as const;
 
 export const NOT_SAVED_HERE = "Not saved on this system. Enter it here.";
 export const KEEP_SAVED_PLACEHOLDER = "Leave blank to keep the saved one";
@@ -90,6 +85,7 @@ export function SavedOnThisSystem({
  *  the value Generate made. `onLeave` runs when focus goes anywhere but the
  *  box's own buttons. */
 function LoginBox({
+  box,
   label,
   value,
   shown,
@@ -100,6 +96,7 @@ function LoginBox({
   onChange,
   onLeave,
 }: {
+  box: SecretBox;
   label: string;
   value: string;
   shown: boolean;
@@ -110,22 +107,26 @@ function LoginBox({
   onChange: (value: string) => void;
   onLeave: () => void;
 }) {
+  const shared = {
+    "aria-label": label,
+    "aria-describedby": describedBy,
+    autoFocus,
+    value,
+    disabled,
+    placeholder,
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(e.target.value),
+    onBlur: (e: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (!e.currentTarget.form?.contains(e.relatedTarget)) onLeave();
+    },
+    style: inputStyle,
+  };
+  if (box === "secret-text") return <SecretTextArea {...shared} />;
   return (
     <input
       type={shown ? "text" : "password"}
       autoComplete="new-password"
       {...PASSWORD_MANAGER_IGNORE}
-      aria-label={label}
-      aria-describedby={describedBy}
-      autoFocus={autoFocus}
-      value={value}
-      disabled={disabled}
-      placeholder={placeholder}
-      onChange={(e) => onChange(e.target.value)}
-      onBlur={(e) => {
-        if (!e.currentTarget.form?.contains(e.relatedTarget)) onLeave();
-      }}
-      style={inputStyle}
+      {...shared}
     />
   );
 }
@@ -180,6 +181,7 @@ export function SavedLoginField({
   label,
   state,
   onSave,
+  box = "password",
   placeholder,
   savedActions,
   savedView,
@@ -188,6 +190,9 @@ export function SavedLoginField({
 }: {
   label: string;
   state: SavedLoginState;
+  /** Which box it is typed in (`secretBox`): one line unless its field is
+   *  multi-line text. */
+  box?: SecretBox;
   /** Send the login typed. Resolve `false` (or throw) when it was not saved,
    *  and the box stays open with what was typed; a thrown error's reason is
    *  shown under it. `generated` is true when the value is one Generate made
@@ -270,6 +275,7 @@ export function SavedLoginField({
         }}
       >
         <LoginBox
+          box={box}
           label={label}
           value={value}
           shown={generated !== null && value === generated}

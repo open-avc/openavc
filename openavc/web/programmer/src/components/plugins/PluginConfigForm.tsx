@@ -29,11 +29,10 @@ import { MacroRefPicker, DeviceRefPicker, CommandRefPicker } from "../shared/Ref
 import { SearchableSelect } from "../shared/SearchableSelect";
 import { fieldShown } from "./pluginFieldShown";
 import { groupValues, schemaLevel } from "./pluginSchemaFields";
-import {
-  PASSWORD_MANAGER_IGNORE,
-  SavedLoginField,
-  type SavedLoginState,
-} from "../shared/SavedLoginField";
+import { PASSWORD_MANAGER_IGNORE } from "../shared/passwordManagers";
+import { SavedLoginField, type SavedLoginState } from "../shared/SavedLoginField";
+import { SecretInput } from "../shared/SecretInput";
+import { secretBox } from "../shared/secretSetting";
 import { SAVED_LOGIN } from "../../views/devices/deviceLogins";
 import type { SchemaField } from "../../api/types";
 import { RequiredMark } from "../shared/RequiredMark";
@@ -497,30 +496,29 @@ function SchemaLoginField({
   onSave?: (value: string) => Promise<boolean | void>;
 }) {
   const label = field.label || fieldKey;
+  const box = secretBox(field);
+  const shared = {
+    "aria-label": label,
+    value: value === SAVED_LOGIN || typeof value !== "string" ? "" : value,
+    placeholder: value === SAVED_LOGIN ? "Saved on this system" : field.placeholder,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(e.target.value),
+    style: {
+      width: "100%",
+      padding: "var(--space-sm) var(--space-md)",
+      borderRadius: "var(--border-radius)",
+      border: "1px solid var(--border-color)",
+      background: "var(--bg-surface)",
+      color: "var(--text-primary)",
+      fontSize: "var(--font-size-base)",
+    },
+  };
   return (
     <div>
       <FieldLabel field={field} />
       {onSave ? (
-        <SavedLoginField label={label} state={state} onSave={onSave} placeholder={field.placeholder} />
+        <SavedLoginField label={label} state={state} onSave={onSave} box={box} placeholder={field.placeholder} />
       ) : (
-        <input
-          type="password"
-          autoComplete="new-password"
-          {...PASSWORD_MANAGER_IGNORE}
-          aria-label={label}
-          value={value === SAVED_LOGIN || typeof value !== "string" ? "" : value}
-          placeholder={value === SAVED_LOGIN ? "Saved on this system" : field.placeholder}
-          onChange={(e) => onChange(e.target.value)}
-          style={{
-            width: "100%",
-            padding: "var(--space-sm) var(--space-md)",
-            borderRadius: "var(--border-radius)",
-            border: "1px solid var(--border-color)",
-            background: "var(--bg-surface)",
-            color: "var(--text-primary)",
-            fontSize: "var(--font-size-base)",
-          }}
-        />
+        <SecretInput box={box} {...PASSWORD_MANAGER_IGNORE} {...shared} />
       )}
       {field.description && (
         <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: "var(--space-xs)" }}>

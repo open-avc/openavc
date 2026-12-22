@@ -12,7 +12,7 @@
  * that; this draws it.
  */
 import { useEffect, useMemo, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ChangeEvent, CSSProperties, ReactNode } from "react";
 import { useProjectStore, syncDeviceConfig, syncDeviceFromServer } from "../../store/projectStore";
 import { showError, showSuccess } from "../../store/toastStore";
 import type { OptionRow } from "./paramOptions";
@@ -20,7 +20,8 @@ import * as api from "../../api/restClient";
 import { parseApiError } from "../../api/errors";
 import type { DriverInfo } from "../../api/types";
 import { coerceConfigValue, configFieldKind } from "../../views/devices/deviceConfigCoerce";
-import { isSecretSetting } from "./secretSetting";
+import { isSecretSetting, secretBox } from "./secretSetting";
+import { SecretTextArea } from "./SecretTextArea";
 import { SAVED_LOGIN } from "../../views/devices/deviceLogins";
 
 /** How a status word reads on screen. An unknown one is shown as published
@@ -154,7 +155,7 @@ export function SetupField({ device, field }: { device: string; field: string })
 
   const label = String(schema.label || field);
   const help = String(schema.help || schema.description || "");
-  const kind = secret ? "password" : configFieldKind(schema, field);
+  const kind = secret ? secretBox(schema) : configFieldKind(schema, field);
   const fieldType = String(schema.type || "string");
 
   const save = async () => {
@@ -196,26 +197,34 @@ export function SetupField({ device, field }: { device: string; field: string })
     }
   };
 
+  const box = {
+    value: text,
+    "aria-label": label,
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setText(e.target.value),
+    placeholder: secret
+      ? current === SAVED_LOGIN ? "Saved on this system" : ""
+      : schema.default != null ? String(schema.default) : "",
+    style: { flex: 1, minWidth: 0 },
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 3, marginTop: 2 }}>
       <label style={groupHeadingStyle}>{label}</label>
       <div style={{ display: "flex", gap: 4 }}>
-        <input
-          value={text}
-          type={kind === "password" ? "password" : kind === "number" ? "number" : "text"}
-          autoComplete={secret ? "new-password" : undefined}
-          aria-label={label}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") void save();
-          }}
-          placeholder={
-            secret
-              ? current === SAVED_LOGIN ? "Saved on this system" : ""
-              : schema.default != null ? String(schema.default) : ""
-          }
-          style={{ flex: 1, minWidth: 0 }}
-        />
+        {kind === "secret-text" ? (
+          <SecretTextArea {...box} />
+        ) : kind === "textarea" ? (
+          <textarea {...box} rows={4} spellCheck={false} />
+        ) : (
+          <input
+            {...box}
+            type={kind === "password" ? "password" : kind === "number" ? "number" : "text"}
+            autoComplete={secret ? "new-password" : undefined}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void save();
+            }}
+          />
+        )}
         <button
           onClick={() => void save()}
           disabled={saving || drivers === null}

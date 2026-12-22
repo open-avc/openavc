@@ -24,7 +24,8 @@ import type {
 import { commandShapeMismatch, defaultTestPort, driverTls } from "./liveTestHelpers";
 import { valueText } from "../shared/booleanWords";
 import { BUILTIN_CONFIG_KEYS } from "./configSchemaHelpers";
-import { isSecretSetting } from "../shared/secretSetting";
+import { isSecretSetting, secretBox } from "../shared/secretSetting";
+import { SecretInput } from "../shared/SecretInput";
 import type { DriverDraft } from "../../store/driverBuilderStore.helpers";
 
 // Re-pause cadence while devices stay paused. The server expires a pause
@@ -250,7 +251,7 @@ export function LiveTestPanel({ draft }: LiveTestPanelProps) {
       .map(([key, def]) => ({
         key,
         label: def.label ?? key,
-        secret: isSecretSetting(key, def),
+        secretIn: isSecretSetting(key, def) ? secretBox(def) : null,
         type: def.type ?? "string",
       }));
   }, [draft.config_schema]);
@@ -621,7 +622,19 @@ export function LiveTestPanel({ draft }: LiveTestPanelProps) {
                 >
                   {field.label}
                 </label>
-                {field.type === "text" ? (
+                {field.secretIn ? (
+                  <SecretInput
+                    box={field.secretIn}
+                    value={configOverrides[field.key] ?? ""}
+                    onChange={(e) =>
+                      setConfigOverrides((prev) => ({
+                        ...prev,
+                        [field.key]: e.target.value,
+                      }))
+                    }
+                    placeholder={field.key}
+                  />
+                ) : field.type === "text" ? (
                   <textarea
                     value={configOverrides[field.key] ?? ""}
                     onChange={(e) =>
@@ -641,7 +654,7 @@ export function LiveTestPanel({ draft }: LiveTestPanelProps) {
                   />
                 ) : (
                   <input
-                    type={field.secret ? "password" : "text"}
+                    type="text"
                     autoComplete="new-password"
                     value={configOverrides[field.key] ?? ""}
                     onChange={(e) =>

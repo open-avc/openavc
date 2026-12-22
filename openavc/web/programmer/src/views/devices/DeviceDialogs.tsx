@@ -19,6 +19,8 @@ import { holdsTypedLogin, keepSavedLogins, SAVED_LOGIN, withoutSavedLogins } fro
 import { usbSerialToSave } from "./serialPortPick";
 import { PortsAlikeNote } from "./RunNotes";
 import { RequiredMark } from "../../components/shared/RequiredMark";
+import { SecretInput } from "../../components/shared/SecretInput";
+import { isSecretBox, secretBox } from "../../components/shared/secretSetting";
 
 // --- Typed Config Fields ---
 
@@ -85,7 +87,7 @@ export function ConfigFieldInputs({
         // A saved login being changed, or one this system waits for, takes a
         // masked box whatever its field says (a field with no definition, one
         // a driver update unmarked), typed in or not.
-        const kind = changing.has(key) || waitsForLogin ? "password" : configFieldKind(schema, key);
+        const kind = changing.has(key) || waitsForLogin ? secretBox(schema) : configFieldKind(schema, key);
         // Build helpful placeholder from key name conventions
         const placeholder = isObjectField
           ? (defaultVal && typeof defaultVal === "object" && Object.keys(defaultVal).length > 0
@@ -204,18 +206,16 @@ export function ConfigFieldInputs({
               >
                 {booleanWord(shown === "true")}
               </button>
-            ) : kind === "password" ? (
-              <input
+            ) : isSecretBox(kind) ? (
+              <SecretInput
                 {...labelled}
-                type="password"
-                autoComplete="new-password"
+                box={kind}
                 autoFocus={changing.has(key)}
                 value={waits ? "" : configValues[key] ?? ""}
                 onChange={(e) =>
                   setConfigValues((v) => ({ ...v, [key]: e.target.value }))
                 }
                 placeholder={changing.has(key) ? "Leave blank to keep the saved one" : placeholder}
-                style={{ width: "100%" }}
               />
             ) : kind === "select" ? (
               <select

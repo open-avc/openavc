@@ -10,7 +10,7 @@
 // clear error instead of being silently stored as a string.
 
 import { CONNECTION_FIELDS } from "../../api/types.gen";
-import { isSecretSetting } from "../../components/shared/secretSetting";
+import { isSecretSetting, secretBox, type SecretBox } from "../../components/shared/secretSetting";
 
 export type CoerceResult =
   | { ok: true; value: unknown }
@@ -126,7 +126,7 @@ export function withConfigValue(
 // plaintext fallback.
 export type ConfigFieldKind =
   | "boolean"
-  | "password"
+  | SecretBox
   | "select"
   | "number"
   | "textarea"
@@ -148,7 +148,7 @@ export function configFieldKind(
   if (fieldType === "boolean") return "boolean";
   // Secret wins over every other widget: a dropdown or number input would
   // show the credential on screen.
-  if (isSecretSetting(key, field)) return "password";
+  if (isSecretSetting(key, field)) return secretBox(field);
   // A table field is a repeatable typed-row list, edited on the device page by
   // ConfigTableEditor — the Add/Edit dialog just shows a pointer to it (the
   // dialog form is a flat string map that can't hold a row array).

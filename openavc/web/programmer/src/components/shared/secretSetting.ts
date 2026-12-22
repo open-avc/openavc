@@ -25,6 +25,20 @@ export function isSecretSetting(key: string | null | undefined, def: unknown): b
   return d.secret === true || d.type === "password";
 }
 
+/** The box a secret declared as `def` is typed in: `secret-text`
+ *  (SecretTextArea) for a multi-line `text` field, whose line breaks are part
+ *  of the value and which a password input would drop, else `password`. */
+export type SecretBox = "password" | "secret-text";
+
+export function secretBox(def: unknown): SecretBox {
+  return (def as { type?: unknown } | null | undefined)?.type === "text" ? "secret-text" : "password";
+}
+
+/** Whether a form's widget for a field is one a secret is typed in. */
+export function isSecretBox(kind: string): kind is SecretBox {
+  return kind === "password" || kind === "secret-text";
+}
+
 /** The type of the plain input a form shows the value of field `key`
  *  (declared as `def`) in: masked for a secret, else `otherwise`. */
 export function maskedInputType(

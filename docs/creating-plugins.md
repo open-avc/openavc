@@ -496,7 +496,7 @@ It returns `"0.0.0.0"` for **Any network**, the chosen adapter's address for one
 
 Declare every setting that holds a password, an API key or a token, and OpenAVC keeps it on the system instead of in the project file. The project then holds `<saved on this system>` in its place, so a backup, an export, a template and every copy the cloud keeps carry no login.
 
-- **A settings field:** mark it `"secret": True` in `CONFIG_SCHEMA`, at the top level or inside a `group`. A field named `password` counts without the mark.
+- **A settings field:** mark it `"secret": True` in `CONFIG_SCHEMA`, at the top level or inside a `group`. A field named `password` counts without the mark. A secret `text` field takes several lines, such as a client key, and hides them.
 - **A list the plugin keeps in its config** (cameras, displays): declare it in `CONFIG_SECRETS`, keyed by the list's config key, with the key that holds each item's id and the item fields that hold a login. Add `"generated": True` when the plugin makes those values itself, so nobody is asked for one.
 
 ```python

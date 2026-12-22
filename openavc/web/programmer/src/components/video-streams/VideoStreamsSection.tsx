@@ -11,11 +11,8 @@ import { byGroup, chipStyle, groupHeadingStyle, OptionRowCard } from "../shared/
 import * as streamsApi from "../../api/streamsClient";
 import type { Stream, ProbeResult } from "../../api/streamsClient";
 import { SAVED_LOGIN } from "../../views/devices/deviceLogins";
-import {
-  KEEP_SAVED_PLACEHOLDER,
-  PASSWORD_MANAGER_IGNORE,
-  SavedOnThisSystem,
-} from "../shared/SavedLoginField";
+import { PASSWORD_MANAGER_IGNORE } from "../shared/passwordManagers";
+import { KEEP_SAVED_PLACEHOLDER, SavedOnThisSystem } from "../shared/SavedLoginField";
 
 // Stream add/edit/delete persists into the project's plugin config server-side,
 // outside the project store's save path. Re-sync the project store afterward so

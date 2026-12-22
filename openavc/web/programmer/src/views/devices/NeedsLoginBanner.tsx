@@ -3,6 +3,9 @@ import { KeyRound } from "lucide-react";
 import type { DriverParamDef } from "../../api/types";
 import { parseApiError } from "../../api/errors";
 import { paramLabel } from "../../components/shared/paramLabel";
+import { PASSWORD_MANAGER_IGNORE } from "../../components/shared/passwordManagers";
+import { SecretInput } from "../../components/shared/SecretInput";
+import { secretBox } from "../../components/shared/secretSetting";
 import { driverLoginDefaults, saveDeviceLogins } from "./deviceLogins";
 
 /**
@@ -96,17 +99,13 @@ export function NeedsLoginBanner({
                 style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--font-size-sm)", minWidth: 180 }}
               >
                 <span style={{ color: "var(--text-secondary)" }}>{label}</span>
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  data-1p-ignore
-                  data-lpignore="true"
-                  data-bwignore
+                <SecretInput
+                  box={secretBox(schema[field])}
+                  {...PASSWORD_MANAGER_IGNORE}
                   aria-label={label}
                   value={values[field] ?? ""}
                   disabled={saving}
                   onChange={(e) => setValues((v) => ({ ...v, [field]: e.target.value }))}
-                  style={{ width: "100%" }}
                 />
               </label>
             );

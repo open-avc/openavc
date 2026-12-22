@@ -158,8 +158,6 @@ TS_EXEMPT: dict[tuple[str, str], str] = {
     ("views/devices/deviceConfigCoerce.ts",
      'if (fieldType === "string" || fieldType === "password" || secret) {'):
         "coercion keeps a declared password as typed; every caller passes the rule as `secret`",
-    ("components/driver-builder/LiveTestPanel.tsx",
-     'type={field.secret ? "password" : "text"}'): "reads the flag the rule computed above it",
     ("components/driver-builder/paramEdits.ts",
      "return def.pattern !== undefined || def.trim !== undefined || def.secret !== undefined;"):
         "the Builder editing the mark",
