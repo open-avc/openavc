@@ -40,7 +40,7 @@ def opened(monkeypatch) -> list[str]:
         seen.append("serial")
         raise OSError("not opened in this test")
 
-    async def open_udp(self) -> None:
+    async def open_udp(self, **kwargs: Any) -> None:
         seen.append("udp")
         raise OSError("not opened in this test")
 

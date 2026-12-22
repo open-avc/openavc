@@ -21,7 +21,9 @@ Three ways to run a command, in descending fidelity:
   commands, no auth, no on_connect: "what does this device say if I send X".
   A serial port still opens with the line settings a connect would use, read
   from the draft's `default_config` and the panel's overrides when the request
-  carries a `definition` (`transport_ladder.serial_line_settings`). The text
+  carries a `definition` (`transport_ladder.serial_line_settings`), and a
+  network probe leaves through the adapter chosen in Reach devices through, or
+  is refused, as a connect is (`transport/endpoint.control_bind_address`). The text
   is read (`_escaped`) before anything opens. The AI's test_driver_command is
   this probe over TCP (`raw_tcp_probe`).
 
@@ -62,7 +64,12 @@ from openavc.drivers.spec import transport_has, transport_traits
 from openavc.drivers.transport_choice import effective_transport
 from openavc.drivers.transport_ladder import in_the_authors_words
 from openavc.transport.binary_helpers import encode_escape_sequences, has_incomplete_byte_escape
-from openavc.transport.endpoint import HttpEndpoint, UnusablePort, http_endpoint
+from openavc.transport.endpoint import (
+    HttpEndpoint,
+    UnusablePort,
+    control_bind_address,
+    http_endpoint,
+)
 from openavc.transport.http_line import body_parts, read_http_line
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import device_transport
@@ -699,6 +706,7 @@ async def raw_tcp_probe(body: TestCommandRequest) -> dict:
     delimiter = _escaped(body.delimiter, "message delimiter")
     port = _raw_port(body, "TCP")
     try:
+        bind = control_bind_address(body.host)
         transport = await TCPTransport.create(
             host=body.host,
             port=port,
@@ -708,6 +716,7 @@ async def raw_tcp_probe(body: TestCommandRequest) -> dict:
             timeout=body.timeout,
             ssl=body.ssl,
             ssl_verify=body.verify_ssl,
+            local_addr=(bind, 0) if bind else None,
         )
     except ConnectionError as e:
         return _not_opened(body, e)
@@ -758,7 +767,7 @@ async def _test_udp_raw(body: TestCommandRequest) -> dict:
     data = _escaped(body.command_string, "command")
     udp = UDPTransport(host=body.host, port=_raw_port(body, "UDP"), name="udp_test")
     try:
-        await udp.open()
+        await udp.open(local_addr=control_bind_address(body.host))
     except OSError as e:
         return _not_opened(body, e)
     return await _exchange(udp, body, data)
@@ -796,9 +805,11 @@ async def _test_http_raw(body: TestCommandRequest) -> dict:
     try:
         async with httpx.AsyncClient(
             timeout=body.timeout,
-            # Directly to equipment at a local address, whatever the proxy
-            # settings say (utils/outbound.py); the transport carries verify.
-            transport=device_transport(url, verify=endpoint.verify),
+            # The way the driver's own connection goes (utils/outbound.py);
+            # the transport carries verify.
+            transport=device_transport(
+                url, local_address=control_bind_address(body.host), verify=endpoint.verify,
+            ),
         ) as client:
             resp = await client.request(line.method, url, json=json_body, content=content)
             return {
@@ -840,9 +851,9 @@ async def _test_osc_raw(body: TestCommandRequest) -> dict:
     error_text = None
     sent = f"OSC {address}"
 
-    udp = UDPTransport(host=body.host, port=body.port, name="osc_test")
+    udp = UDPTransport(host=body.host, port=_raw_port(body, "OSC"), name="osc_test")
     try:
-        await udp.open()
+        await udp.open(local_addr=control_bind_address(body.host))
         msg = osc_encode_message(address)
         response = await udp.send_and_wait(msg, timeout=body.timeout)
         try:

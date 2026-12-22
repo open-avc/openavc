@@ -518,19 +518,16 @@ async def _head(host: str, port: Any, cfg: dict[str, Any]) -> str | None:
     if isinstance(target, str):
         return target
     url, verify = target
-    kwargs: dict[str, Any] = {"timeout": _CONNECT_TIMEOUT_S, "verify": verify}
     bind, refused = _bind_for(host)
     if refused:
         return refused
-    if bind:
-        # httpx ignores the client's `verify` once it is handed a transport.
-        kwargs["transport"] = httpx.AsyncHTTPTransport(local_address=bind, verify=verify)
-    else:
-        # The way the device's own connection goes: directly to a local
-        # address, through the environment's proxy to anything else.
-        kwargs["transport"] = device_transport(url, verify=verify)
+    # The way the device's own connection goes. The transport carries verify:
+    # httpx ignores the client's once it is handed one.
+    wire = device_transport(url, local_address=bind, verify=verify)
     try:
-        async with httpx.AsyncClient(**kwargs) as client:
+        async with httpx.AsyncClient(
+            timeout=_CONNECT_TIMEOUT_S, verify=verify, transport=wire,
+        ) as client:
             await client.head(url)
     except (httpx.HTTPError, OSError, ValueError) as exc:
         return _in_words(exc, host, port, "http")

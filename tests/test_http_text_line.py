@@ -234,7 +234,7 @@ def probe_wire(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
         return httpx.Response(200, text="ok")
 
     monkeypatch.setattr(
-        driver_test, "device_transport", lambda url, verify: httpx.MockTransport(answer),
+        driver_test, "device_transport", lambda url, **_settings: httpx.MockTransport(answer),
     )
     return seen
 

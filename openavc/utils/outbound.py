@@ -194,17 +194,23 @@ def env_proxy_for(url: str) -> str | None:
     return None
 
 
-def device_transport(url: str, **settings: Any) -> httpx.AsyncHTTPTransport:
+def device_transport(
+    url: str, local_address: str | None = None, **settings: Any,
+) -> httpx.AsyncHTTPTransport:
     """The httpx transport for one connection to equipment at ``url``.
 
-    Directly to a local destination, through the environment's proxy for
+    From ``local_address`` when it is given one, the address of the adapter
+    chosen in Reach devices through (``transport/endpoint.control_bind_address``),
+    and then straight to the device, never through a proxy. With none,
+    directly to a local destination and through the environment's proxy for
     anything else (:func:`env_proxy_for`). ``settings`` are the transport's
-    own (``verify``, ``cert``, ``local_address``, ...). A client given a
+    own (``verify``, ``cert``, ...). A client given a
     transport no longer reads proxies from the environment itself, and the
     transport keeps reading ``SSL_CERT_FILE`` for ``verify=True``, so a
     device's certificate is checked exactly as before.
     """
-    return httpx.AsyncHTTPTransport(proxy=env_proxy_for(url), **settings)
+    proxy = None if local_address else env_proxy_for(url)
+    return httpx.AsyncHTTPTransport(proxy=proxy, local_address=local_address, **settings)
 
 
 # --- what to say when it fails ---------------------------------------------

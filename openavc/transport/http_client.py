@@ -960,16 +960,13 @@ class HTTPClientTransport:
         """Where the session's requests go: out through the chosen adapter,
         or past the environment's proxy to a device at a local address; None
         for httpx's own way out."""
-        if self._local_address:
-            # httpx ignores the client's own `verify` once it is handed a
-            # transport, so the transport has to carry it.
-            return httpx.AsyncHTTPTransport(
-                local_address=self._local_address, verify=self.verify_ssl
+        if self._local_address or environment_has_proxy():
+            # The rule for both is device_transport's. httpx ignores the
+            # client's own `verify` once it is handed a transport, so the
+            # transport has to carry it.
+            return device_transport(
+                self.base_url, local_address=self._local_address, verify=self.verify_ssl,
             )
-        if environment_has_proxy():
-            # A proxy in the environment: a device at a local address is
-            # reached directly, anything else through the proxy (outbound.py).
-            return device_transport(self.base_url, verify=self.verify_ssl)
         return None
 
     async def close(self) -> None:
