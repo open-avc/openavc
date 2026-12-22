@@ -49,6 +49,7 @@ from openavc.core.connection_fault import (
     SimulatorGap,
     no_simulator_fault,
 )
+from openavc.core.disconnect_marks import DisconnectMarks
 from openavc.core.device_away import DeviceAwayMixin
 from openavc.core.device_bridges import DeviceBridgesMixin
 from openavc.core.device_build_failures import DeviceBuildFailuresMixin
@@ -134,7 +135,7 @@ class DeviceManager(
         self._device_configs: dict[str, dict[str, Any]] = {}
         self._init_reconnect()
         self._init_records()
-        self._intentional_disconnect: set[str] = set()  # suppress auto-reconnect
+        self._intentional_disconnect = DisconnectMarks()  # suppress auto-reconnect
         # Registered but not yet dialed — see add_device(defer_connect=True)
         # and bring_up(). A project save registers its devices inside the
         # request and connects them after it has answered.
@@ -334,8 +335,10 @@ class DeviceManager(
         """Dial a device being brought up, its bridge port prepared first
         (line settings such as baud and parity pushed, so the pass-through
         carries bytes at the right ones). None when a Reconnect, a pause or a
-        removal ended it while it waited: the door that ended it owns the
-        device now."""
+        removal ended it while it waited, or the device was paused before its
+        turn: that door owns the device now."""
+        if self.is_paused(device_id):
+            return None
         try:
             self._require_control_target(device_id)
             await self._connect_driver(device_id, driver)
@@ -343,7 +346,7 @@ class DeviceManager(
             return None
         except Exception as e:
             return Attempt(error=e)
-        return RETURNED
+        return None if await self._closed_for_pause(device_id, driver) else RETURNED
 
     async def _discard_if_superseded(self, device_id: str, driver: Any) -> bool:
         """True if ``driver`` is still this device's instance.
@@ -676,8 +679,8 @@ class DeviceManager(
         if device_id is None:
             return
 
-        # Before the intentional-disconnect / still-connected guards below, so
-        # a bridge being removed or updated still takes its dependents offline.
+        # First, so a bridge being removed or updated still takes its
+        # dependents offline.
         await self._bridge_went_down(device_id)
 
         # Only reconnect if device still exists and isn't being removed
@@ -692,22 +695,7 @@ class DeviceManager(
         if bridge_binding(dev_cfg).emits:
             return
 
-        # Skip if this is an intentional disconnect (reconnect_device, remove, update)
-        if device_id in self._intentional_disconnect:
-            return
-
-        # Skip a stale/deferred disconnect event for a device that's already
-        # back online. The transport schedules its drop emit via create_task
-        # (base.py:_handle_transport_disconnect), so it can fire AFTER a manual
-        # reconnect_device has already reconnected and cleared the intentional
-        # flag — without this guard that stale event would spin up a redundant
-        # reconnect loop against a live connection.
-        if driver.get_state("connected"):
-            return
-
-        # A drop while the retry runs is its own attempt's close, which it
-        # settles itself.
-        if device_id in self._reconnect_tasks:
+        if self._drop_is_settled(device_id, driver):
             return
 
         # Classified from the transport's stashed last error (no connect

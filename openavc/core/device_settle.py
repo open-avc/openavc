@@ -26,6 +26,7 @@ manager's name, which is how the log view files a line as the device's.
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass, replace
 from enum import Enum
 from typing import TYPE_CHECKING, Any
@@ -198,15 +199,33 @@ class DeviceSettleMixin:
         self, device_id: str, driver: BaseDriver, door: ConnectDoor,
     ) -> Settled | None:
         """Dial once through ``door`` and settle what followed. None when a
-        Reconnect, a pause or a removal ended the attempt: the door that
-        ended it owns the device now."""
+        Reconnect, a pause or a removal ended the attempt, or came before it
+        dialed: that door owns the device now. An instance removed or
+        replaced meanwhile keeps nothing it opened."""
+        if not await self._discard_if_superseded(device_id, driver):
+            return None
+        attempt = RETURNED
         try:
             await self._connect_driver(device_id, driver)
         except ConnectEndedError:
+            await self._discard_if_superseded(device_id, driver)
             return None
         except Exception as e:
-            return await self._settle_attempt(device_id, driver, door, Attempt(error=e))
-        return await self._settle_attempt(device_id, driver, door)
+            attempt = Attempt(error=e)
+        if not await self._discard_if_superseded(device_id, driver):
+            return None
+        if await self._closed_for_pause(device_id, driver):
+            return None
+        return await self._settle_attempt(device_id, driver, door, attempt)
+
+    async def _closed_for_pause(self, device_id: str, driver: BaseDriver) -> bool:
+        """Close the connection of a device paused before it was dialed, which
+        the pause found nothing open to close for. True when it was paused."""
+        if not self.is_paused(device_id):
+            return False
+        with contextlib.suppress(Exception):
+            await driver.disconnect()
+        return True
 
     async def _settle_returned(
         self, device_id: str, driver: BaseDriver, door: ConnectDoor, attempt: Attempt,

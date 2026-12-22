@@ -33,6 +33,7 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING
 
+from openavc.core.disconnect_marks import DisconnectMarks
 from openavc.core.connection_fault import (
     DRIVER_FAULT_CODES, TRANSPORT_DISCONNECTED, ConnectionFaultError, default_fault_message,
 )
@@ -70,7 +71,7 @@ class DeviceManualReconnectMixin:
 
     state: StateStore
     _devices: dict[str, BaseDriver]
-    _intentional_disconnect: set[str]
+    _intentional_disconnect: DisconnectMarks
 
     async def reconnect_device(self, device_id: str) -> None:
         """Force disconnect and reconnect a device. A device its driver could
@@ -94,7 +95,7 @@ class DeviceManualReconnectMixin:
         self._forget_stopped_retry(device_id)
         self._clear_offline_reason(device_id)
         # Suppress auto-reconnect during intentional disconnect
-        self._intentional_disconnect.add(device_id)
+        mark = self._intentional_disconnect.add(device_id)
         try:
             # Reconnect is "try again" with nothing changed: a device dropped
             # for its silence keeps its sentence if this attempt gets no
@@ -108,7 +109,7 @@ class DeviceManualReconnectMixin:
             # address yet.
             self._schedule_web_ui_probe(device_id)
         finally:
-            self._intentional_disconnect.discard(device_id)
+            self._intentional_disconnect.discard(device_id, mark)
 
     async def _reconnect_once(self, device_id: str, driver: BaseDriver) -> None:
         """Reconnect's one attempt, settled as every door's is: up sends the
@@ -133,11 +134,18 @@ class DeviceManualReconnectMixin:
         and add the device to the intentional-disconnect set so the
         auto-reconnect machinery doesn't race the handler's own connection. The
         device's live transport (if any) is left untouched — an offline device
-        is already down, and the handler doesn't use it. Pair with ``end_setup``.
+        is already down, and the handler doesn't use it. The exception is a
+        connection the retry was still bringing up: cut off part way it would
+        read online with nothing polling it, so it is closed and ``end_setup``
+        starts the retry again. Pair with ``end_setup``.
         """
         self._setup_instance(device_id, driver)
-        await self._cancel_reconnect(device_id)
+        part_way = device_id in self._retry_dialing
         self._intentional_disconnect.add(device_id)
+        await self._cancel_reconnect(device_id)
+        if part_way:
+            with contextlib.suppress(Exception):
+                await driver.disconnect()
 
     async def end_setup(self, device_id: str, driver: BaseDriver) -> None:
         """Re-enable auto-reconnect after a setup action on ``driver``. If the

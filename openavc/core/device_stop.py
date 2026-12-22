@@ -19,6 +19,7 @@ import asyncio
 from collections.abc import Awaitable
 from typing import TYPE_CHECKING, Any
 
+from openavc.core.disconnect_marks import DisconnectMarks
 from openavc.core.device_retire import RETIRED_STOPPING
 from openavc.utils.logger import get_logger
 
@@ -38,7 +39,7 @@ class DeviceStopMixin:
     _devices: dict[str, BaseDriver]
     _device_configs: dict[str, dict[str, Any]]
     _reconnect_tasks: dict[str, asyncio.Task]
-    _intentional_disconnect: set[str]
+    _intentional_disconnect: DisconnectMarks
     # The device disconnect_all is waiting on, and what it is doing there.
     _stop_waiting: tuple[str, str] | None = None
 

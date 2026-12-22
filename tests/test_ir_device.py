@@ -175,6 +175,7 @@ def _dm_with_bridge_and_ir():
     """A DeviceManager holding a live bridge and a bridge-routed IR device."""
     dm = DeviceManager(StateStore(), EventBus())
     bridge = _FakeBridge("b1", {"host": "192.0.2.9"}, dm.state, dm.events)
+    bridge._connected = True
     dm._devices["b1"] = bridge
     dm._device_configs["b1"] = {"id": "b1", "driver": "acme_bridge", "config": {"host": "192.0.2.9"}}
     dm.state.set("device.b1.name", "Acme Bridge")

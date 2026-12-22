@@ -155,13 +155,20 @@ class DeviceBridgesMixin:
         is told the bridge is back. A no-op for any other device.
         """
         await self._reprepare_bridge_ports(bridge_id)
+        bridge = self._devices.get(bridge_id)
+        if bridge is None or not getattr(bridge, "_connected", False):
+            return  # it dropped while its ports were prepared
         deps = self._bridge_routed_dependents(bridge_id)
         if deps:
             await self._mirror_bridge_state(bridge_id, True, deps)
 
     async def _bridge_went_down(self, bridge_id: str) -> None:
         """A device dropped: when it is a bridge, the devices it carries go
-        offline with it. A no-op for any other device."""
+        offline with it. A no-op for any other device, and for a bridge
+        already back up, which has brought them online with it."""
+        bridge = self._devices.get(bridge_id)
+        if bridge is not None and bridge.get_state("connected"):
+            return
         deps = self._bridge_routed_dependents(bridge_id)
         if deps:
             await self._mirror_bridge_state(bridge_id, False, deps)

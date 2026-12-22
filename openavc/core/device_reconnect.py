@@ -193,12 +193,33 @@ class DeviceReconnectMixin:
 
     def _init_reconnect(self) -> None:
         self._reconnect_tasks: dict[str, asyncio.Task] = {}
+        # The devices whose retry is past its wait: probing, dialing, or
+        # bringing the connection up.
+        self._retry_dialing: set[str] = set()
         # Flapping bookkeeping — see _FLAP_WINDOW_SECONDS. Lives here rather
         # than in the reconnect loop because the loop EXITS on success: a
         # device that connects and drops again starts a brand new loop, so a
         # counter inside one could never see the pattern it exists to catch.
         self._last_connect_at: dict[str, float] = {}
         self._flap_counts: dict[str, int] = {}
+
+    def _drop_is_settled(self, device_id: str, driver: BaseDriver) -> bool:
+        """Whether a drop's event asks for nothing here:
+
+        - an intentional disconnect (a Reconnect, a removal, an update);
+        - a new instance the bring-up round has yet to dial, which this is the
+          drop of the predecessor of;
+        - a device already back online. The event goes out from a task of its
+          own (``_handle_transport_disconnect``), so it can come after a
+          Reconnect has finished and cleared its mark;
+        - a drop while the retry runs: its own attempt's close, which it
+          settles itself."""
+        return (
+            device_id in self._intentional_disconnect
+            or device_id in self._deferred_connects
+            or bool(driver.get_state("connected"))
+            or device_id in self._reconnect_tasks
+        )
 
     def _forget_flap_history(self, device_id: str) -> None:
         """Drop a removed device's flap count and when it last connected."""
@@ -477,7 +498,9 @@ class DeviceReconnectMixin:
         The customer standing at the panel pressing a button on a dead device
         is the strongest "I want this back" signal the system gets, and it used
         to be thrown away. Cancels the sleeping loop and starts a fresh one, so
-        the next attempt is immediate. Does nothing for a device that isn't
+        the next attempt is immediate. An attempt already under way goes on:
+        started over at every command, one that takes longer than the time
+        between them never finishes. Does nothing for a device that isn't
         retrying (connected, disabled, or deliberately stopped) — a permanent
         fault still needs its human. Returns True if an attempt was triggered.
         """
@@ -485,6 +508,8 @@ class DeviceReconnectMixin:
             return False
         if device_id not in self._reconnect_tasks:
             return False
+        if device_id in self._retry_dialing:
+            return True
         task = self._reconnect_tasks.pop(device_id)
         task.cancel()
         fresh = asyncio.create_task(self._reconnect_loop(device_id, immediate=True))
@@ -567,6 +592,17 @@ class DeviceReconnectMixin:
         if device_id not in self._devices:
             log.debug(f"[{device_id}] Device removed during wait, stopping reconnect")
             return True
+        if driver.get_state("connected") or self.is_paused(device_id):
+            log.debug(f"[{device_id}] Connected or paused by another door, stopping reconnect")
+            return True
+        self._retry_dialing.add(device_id)
+        try:
+            return await self._try_once(device_id, driver, run)
+        finally:
+            self._retry_dialing.discard(device_id)
+
+    async def _try_once(self, device_id: str, driver: BaseDriver, run: _ReconnectRun) -> bool:
+        """The attempt itself, past its wait. True when the loop is finished."""
         await self._stop_polling_for_attempt(device_id, driver)
         if self._stopped_for_simulation(device_id, driver):
             return True

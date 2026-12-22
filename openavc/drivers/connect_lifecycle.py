@@ -64,6 +64,7 @@ from openavc.core.connection_fault import (
     typed_fault_from_exc,
 )
 from openavc.core.bridge_binding import bridge_binding
+from openavc.drivers.drop_teardown import DropTeardown
 from openavc.utils.logger import get_logger
 
 # These lines have always logged under the driver runtime's name, which the
@@ -187,6 +188,7 @@ class ConnectLifecycle:
         # The cleanup a drop runs, held apart from the session's tasks so no
         # driver's close can cancel it before it reports the drop.
         self._drop_cleanups: set[asyncio.Task] = set()
+        self._drop_teardown = DropTeardown()
 
     def spawn_task(self, coro: Coroutine[Any, Any, Any]) -> asyncio.Task:
         """Run ``coro`` as a task of this connection and return the task.
@@ -267,6 +269,7 @@ class ConnectLifecycle:
         self._connect_attempt = attempt
         async with self._connect_lock:
             try:
+                await self._drop_teardown.wait()
                 self._raise_if_ended(attempt)
                 await self._connect_once(attempt)
             finally:
@@ -781,9 +784,11 @@ class ConnectLifecycle:
         # is only weakly held and can be GC'd before it runs, orphaning the
         # poll loop or skipping the disconnect event. Held apart from the
         # session's tasks, which the cleanup itself ends.
+        self._drop_teardown.begin()
         task = loop.create_task(self._on_disconnect_cleanup())
         self._drop_cleanups.add(task)
         task.add_done_callback(self._drop_cleanups.discard)
+        task.add_done_callback(self._drop_teardown.done)
 
     async def _on_disconnect_cleanup(self) -> None:
         """Stop polling, close the dead transport, and emit the disconnect event.
@@ -806,4 +811,5 @@ class ConnectLifecycle:
         self._stash_transport_error()
         await self._close_transport_quietly("Error closing transport on disconnect")
         await self._close_session_quietly("Error closing driver session on disconnect")
+        self._drop_teardown.done()
         await self._report_connection_down()

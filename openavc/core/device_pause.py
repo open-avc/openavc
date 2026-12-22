@@ -37,6 +37,7 @@ import time
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from openavc.core.disconnect_marks import DisconnectMarks
 from openavc.core.device_settle import RESUME
 from openavc.utils.logger import get_logger
 
@@ -118,7 +119,7 @@ class DevicePauseMixin:
     """
 
     state: StateStore
-    _intentional_disconnect: set[str]
+    _intentional_disconnect: DisconnectMarks
 
     def _init_pause(self) -> None:
         self._pause_expiry_tasks: dict[str, asyncio.Task] = {}  # pause TTL backstops
@@ -343,6 +344,9 @@ class DevicePauseMixin:
         driver = self._live_driver(device_id)
         self._intentional_disconnect.discard(device_id)
         self._end_pause(device_id)
+        # Of a device that was not paused: its retry would dial again over
+        # the connection made here.
+        await self._cancel_reconnect(device_id)
         self._forget_stopped_retry(device_id)
         # Settled as every door's attempt is (core/device_settle.py): up
         # drops the stale reason and sends what was queued while it was away;
