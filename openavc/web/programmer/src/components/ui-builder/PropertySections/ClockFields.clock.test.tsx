@@ -7,7 +7,7 @@ import { ClockFields } from "./ClockFields";
 
 // The Format box's placeholder is the format the panel draws for a clock left
 // blank: the project schema's, by the clock's mode. The three durations read no
-// format at all, so they show none.
+// format at all, so they offer no Format box and none of its token help.
 
 type Case = { name: string; mode?: unknown; expected: string | null };
 
@@ -17,24 +17,26 @@ type Case = { name: string; mode?: unknown; expected: string | null };
 const casesPath = resolve(process.cwd(), "../../../tests/fixtures/clock_format_cases.json");
 const cases: Case[] = JSON.parse(readFileSync(casesPath, "utf-8")).cases;
 
-function formatBox(element: UIElement): HTMLInputElement {
+function drawn(element: UIElement): { box: HTMLInputElement | null; tokens: boolean } {
   const { container } = render(<ClockFields element={element} onChange={() => {}} />);
   const label = [...container.querySelectorAll("label")].find((n) => n.textContent === "Format");
-  const input = label?.parentElement?.querySelector("input");
-  if (!input) throw new Error("no Format box");
-  return input;
+  const box = label?.parentElement?.querySelector("input") ?? null;
+  return { box, tokens: container.textContent?.includes("Tokens:") ?? false };
 }
 
-describe("the clock's Format placeholder", () => {
+describe("the clock's Format box", () => {
   it.each(cases)("$name", ({ mode, expected }) => {
     const element = { id: "c", type: "clock", ...(mode === undefined ? {} : { clock_mode: mode }) } as UIElement;
-    const box = formatBox(element);
-    expect(box.getAttribute("placeholder")).toBe(expected);
-    expect(box.value).toBe("");
+    const { box, tokens } = drawn(element);
+    // A mode that reads no format has no box to type one in.
+    expect(box?.getAttribute("placeholder") ?? null).toBe(expected);
+    expect(box !== null).toBe(expected !== null);
+    expect(tokens).toBe(expected !== null);
+    expect(box?.value ?? "").toBe("");
   });
 
   it("is a format the author wrote, shown as written", () => {
-    const box = formatBox({ id: "c", type: "clock", clock_mode: "date", format: "D MMM" } as UIElement);
-    expect(box.value).toBe("D MMM");
+    const { box } = drawn({ id: "c", type: "clock", clock_mode: "date", format: "D MMM" } as UIElement);
+    expect(box?.value).toBe("D MMM");
   });
 });

@@ -8,7 +8,8 @@
  *
  * The Format box's placeholder is the format the panel draws while it is
  * empty: the project schema's, by the clock's mode (`blank_from` in
- * projectValues.gen.ts). The three durations read no format, so they show none.
+ * projectValues.gen.ts). The three durations read no format, so they have no
+ * Format box.
  */
 import { blankDrawn } from "../../../api/projectValues";
 import { PROJECT_VALUES } from "../../../api/projectValues.gen";
@@ -30,15 +31,7 @@ export function ClockFields({ element, onChange }: FieldProps) {
           <option value="meeting">Meeting Timer</option>
         </select>
       </FieldRow>
-      <FieldRow label="Format">
-        <input value={element.format || ""} onChange={(e) => onChange({ format: e.target.value })} placeholder={blankDrawn(PROJECT_VALUES.UIElement.format, element.clock_mode) ?? undefined} style={{ flex: 1 }} />
-      </FieldRow>
-      <div style={{ fontSize: 10, color: "var(--text-muted)", lineHeight: 1.5, padding: "0 4px", marginTop: -4 }}>
-        <strong>Tokens:</strong>{" "}
-        h/hh (12hr) &middot; H/HH (24hr) &middot; mm (min) &middot; ss (sec) &middot; A/a (AM/pm)
-        &middot; D/DD (day) &middot; M/MM (month #) &middot; MMM (Jan) &middot; MMMM (January)
-        &middot; YYYY (year) &middot; ddd (Mon) &middot; dddd (Monday)
-      </div>
+      <FormatFields element={element} onChange={onChange} />
       <ModeFields element={element} onChange={onChange} />
       <FieldRow label="Timezone">
         <input
@@ -51,6 +44,25 @@ export function ClockFields({ element, onChange }: FieldProps) {
       <FieldHint>
         Leave blank for local time. Uses IANA timezone names.
       </FieldHint>
+    </>
+  );
+}
+
+/** The format and its tokens; nothing for a mode that reads no format. */
+function FormatFields({ element, onChange }: FieldProps) {
+  const blank = blankDrawn(PROJECT_VALUES.UIElement.format, element.clock_mode);
+  if (blank === null) return null;
+  return (
+    <>
+      <FieldRow label="Format">
+        <input value={element.format || ""} onChange={(e) => onChange({ format: e.target.value })} placeholder={blank} style={{ flex: 1 }} />
+      </FieldRow>
+      <div style={{ fontSize: 10, color: "var(--text-muted)", lineHeight: 1.5, padding: "0 4px", marginTop: -4 }}>
+        <strong>Tokens:</strong>{" "}
+        h/hh (12hr) &middot; H/HH (24hr) &middot; mm (min) &middot; ss (sec) &middot; A/a (AM/pm)
+        &middot; D/DD (day) &middot; M/MM (month #) &middot; MMM (Jan) &middot; MMMM (January)
+        &middot; YYYY (year) &middot; ddd (Mon) &middot; dddd (Monday)
+      </div>
     </>
   );
 }

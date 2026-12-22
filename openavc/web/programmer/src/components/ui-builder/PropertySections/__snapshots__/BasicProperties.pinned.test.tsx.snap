@@ -2029,14 +2029,6 @@ exports[`the Basic section, every element type > clock, countdown from a start k
         "Meeting Timer"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
-      "Format"
-    input style="flex: 1 1 0%;" value=""
-  div style="font-size: 10px; color: var(--text-muted); line-height: 1.5; padding: 0px 4px; margin-top: -4px;"
-    strong
-      "Tokens:"
-    "h/hh (12hr) · H/HH (24hr) · mm (min) · ss (sec) · A/a (AM/pm) · D/DD (day) · M/MM (month #) · MMM (Jan) · MMMM (January) · YYYY (year) · ddd (Mon) · dddd (Monday)"
-  div style="display: flex; align-items: center; gap: var(--space-sm);"
-    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Target Time"
     input type="datetime-local" style="flex: 1 1 0%; font-size: 11px;" value=""
   div style="display: flex; align-items: center; gap: var(--space-sm);"
@@ -2081,26 +2073,18 @@ exports[`the Basic section, every element type > clock, countdown from a start k
 #3 select value="countdown" :: change "countdown" -> patch {clock_mode: "countdown", format: ""}
 #3 select value="countdown" :: change "elapsed" -> patch {clock_mode: "elapsed", format: ""}
 #3 select value="countdown" :: change "meeting" -> patch {clock_mode: "meeting", format: ""}
-#4 input value="" :: change "abc" -> patch {format: "abc"}
-#4 input value="" :: change "" -> nothing
-#4 input value="" :: change "{\\"a\\":1}" -> patch {format: "{\\"a\\":1}"}
-#4 input value="" :: change "abc", change "" -> patch {format: "abc"} ; patch {format: ""}
-#4 input value="" :: focus, blur -> nothing
-#4 input value="" :: focus, change " new_id ", blur -> patch {format: " new_id "}
-#4 input value="" :: focus, change "abc", key Enter -> patch {format: "abc"}
-#4 input value="" :: focus, change "abc", key Escape -> patch {format: "abc"}
-#5 input type="datetime-local" value="" :: change "2026-01-02T03:04" -> patch {target_time: "2026-01-02T03:04"}
-#5 input type="datetime-local" value="" :: change "" -> nothing
-#6 button data-emit="onChange \\"var.start\\"" :: click -> patch {bindings: {show: {value: {source: "state", key: "var.start"}}}, target_time: undefined}
-#7 button data-emit="onChange \\"\\"" :: click -> patch {bindings: {}, start_key: undefined}
-#8 input placeholder="America/New_York" value="" :: change "abc" -> patch {timezone: "abc"}
-#8 input placeholder="America/New_York" value="" :: change "" -> nothing
-#8 input placeholder="America/New_York" value="" :: change "{\\"a\\":1}" -> patch {timezone: "{\\"a\\":1}"}
-#8 input placeholder="America/New_York" value="" :: change "abc", change "" -> patch {timezone: "abc"} ; patch {timezone: undefined}
-#8 input placeholder="America/New_York" value="" :: focus, blur -> nothing
-#8 input placeholder="America/New_York" value="" :: focus, change " new_id ", blur -> patch {timezone: " new_id "}
-#8 input placeholder="America/New_York" value="" :: focus, change "abc", key Enter -> patch {timezone: "abc"}
-#8 input placeholder="America/New_York" value="" :: focus, change "abc", key Escape -> patch {timezone: "abc"}"
+#4 input type="datetime-local" value="" :: change "2026-01-02T03:04" -> patch {target_time: "2026-01-02T03:04"}
+#4 input type="datetime-local" value="" :: change "" -> nothing
+#5 button data-emit="onChange \\"var.start\\"" :: click -> patch {bindings: {show: {value: {source: "state", key: "var.start"}}}, target_time: undefined}
+#6 button data-emit="onChange \\"\\"" :: click -> patch {bindings: {}, start_key: undefined}
+#7 input placeholder="America/New_York" value="" :: change "abc" -> patch {timezone: "abc"}
+#7 input placeholder="America/New_York" value="" :: change "" -> nothing
+#7 input placeholder="America/New_York" value="" :: change "{\\"a\\":1}" -> patch {timezone: "{\\"a\\":1}"}
+#7 input placeholder="America/New_York" value="" :: change "abc", change "" -> patch {timezone: "abc"} ; patch {timezone: undefined}
+#7 input placeholder="America/New_York" value="" :: focus, blur -> nothing
+#7 input placeholder="America/New_York" value="" :: focus, change " new_id ", blur -> patch {timezone: " new_id "}
+#7 input placeholder="America/New_York" value="" :: focus, change "abc", key Enter -> patch {timezone: "abc"}
+#7 input placeholder="America/New_York" value="" :: focus, change "abc", key Escape -> patch {timezone: "abc"}"
 `;
 
 exports[`the Basic section, every element type > clock, countdown from state (page) 1`] = `
@@ -2139,14 +2123,6 @@ exports[`the Basic section, every element type > clock, countdown from state (pa
         "Elapsed"
       option value="meeting"
         "Meeting Timer"
-  div style="display: flex; align-items: center; gap: var(--space-sm);"
-    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
-      "Format"
-    input style="flex: 1 1 0%;" value=""
-  div style="font-size: 10px; color: var(--text-muted); line-height: 1.5; padding: 0px 4px; margin-top: -4px;"
-    strong
-      "Tokens:"
-    "h/hh (12hr) · H/HH (24hr) · mm (min) · ss (sec) · A/a (AM/pm) · D/DD (day) · M/MM (month #) · MMM (Jan) · MMMM (January) · YYYY (year) · ddd (Mon) · dddd (Monday)"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Target Time"
@@ -2193,26 +2169,18 @@ exports[`the Basic section, every element type > clock, countdown from state (pa
 #3 select value="countdown" :: change "countdown" -> patch {clock_mode: "countdown", format: ""}
 #3 select value="countdown" :: change "elapsed" -> patch {clock_mode: "elapsed", format: ""}
 #3 select value="countdown" :: change "meeting" -> patch {clock_mode: "meeting", format: ""}
-#4 input value="" :: change "abc" -> patch {format: "abc"}
-#4 input value="" :: change "" -> nothing
-#4 input value="" :: change "{\\"a\\":1}" -> patch {format: "{\\"a\\":1}"}
-#4 input value="" :: change "abc", change "" -> patch {format: "abc"} ; patch {format: ""}
-#4 input value="" :: focus, blur -> nothing
-#4 input value="" :: focus, change " new_id ", blur -> patch {format: " new_id "}
-#4 input value="" :: focus, change "abc", key Enter -> patch {format: "abc"}
-#4 input value="" :: focus, change "abc", key Escape -> patch {format: "abc"}
-#5 input type="datetime-local" value="" :: change "2026-01-02T03:04" -> patch {target_time: "2026-01-02T03:04"}
-#5 input type="datetime-local" value="" :: change "" -> nothing
-#6 button data-emit="onChange \\"var.start\\"" :: click -> patch {bindings: {show: {value: {source: "state", key: "var.start"}, look: {key: "var.x"}}, do: {press: {}}}, target_time: undefined}
-#7 button data-emit="onChange \\"\\"" :: click -> patch {bindings: {show: {look: {key: "var.x"}}, do: {press: {}}}, start_key: undefined}
-#8 input placeholder="America/New_York" value="" :: change "abc" -> patch {timezone: "abc"}
-#8 input placeholder="America/New_York" value="" :: change "" -> nothing
-#8 input placeholder="America/New_York" value="" :: change "{\\"a\\":1}" -> patch {timezone: "{\\"a\\":1}"}
-#8 input placeholder="America/New_York" value="" :: change "abc", change "" -> patch {timezone: "abc"} ; patch {timezone: undefined}
-#8 input placeholder="America/New_York" value="" :: focus, blur -> nothing
-#8 input placeholder="America/New_York" value="" :: focus, change " new_id ", blur -> patch {timezone: " new_id "}
-#8 input placeholder="America/New_York" value="" :: focus, change "abc", key Enter -> patch {timezone: "abc"}
-#8 input placeholder="America/New_York" value="" :: focus, change "abc", key Escape -> patch {timezone: "abc"}"
+#4 input type="datetime-local" value="" :: change "2026-01-02T03:04" -> patch {target_time: "2026-01-02T03:04"}
+#4 input type="datetime-local" value="" :: change "" -> nothing
+#5 button data-emit="onChange \\"var.start\\"" :: click -> patch {bindings: {show: {value: {source: "state", key: "var.start"}, look: {key: "var.x"}}, do: {press: {}}}, target_time: undefined}
+#6 button data-emit="onChange \\"\\"" :: click -> patch {bindings: {show: {look: {key: "var.x"}}, do: {press: {}}}, start_key: undefined}
+#7 input placeholder="America/New_York" value="" :: change "abc" -> patch {timezone: "abc"}
+#7 input placeholder="America/New_York" value="" :: change "" -> nothing
+#7 input placeholder="America/New_York" value="" :: change "{\\"a\\":1}" -> patch {timezone: "{\\"a\\":1}"}
+#7 input placeholder="America/New_York" value="" :: change "abc", change "" -> patch {timezone: "abc"} ; patch {timezone: undefined}
+#7 input placeholder="America/New_York" value="" :: focus, blur -> nothing
+#7 input placeholder="America/New_York" value="" :: focus, change " new_id ", blur -> patch {timezone: " new_id "}
+#7 input placeholder="America/New_York" value="" :: focus, change "abc", key Enter -> patch {timezone: "abc"}
+#7 input placeholder="America/New_York" value="" :: focus, change "abc", key Escape -> patch {timezone: "abc"}"
 `;
 
 exports[`the Basic section, every element type > clock, countdown to a time (page) 1`] = `
@@ -2251,14 +2219,6 @@ exports[`the Basic section, every element type > clock, countdown to a time (pag
         "Elapsed"
       option value="meeting"
         "Meeting Timer"
-  div style="display: flex; align-items: center; gap: var(--space-sm);"
-    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
-      "Format"
-    input style="flex: 1 1 0%;" value=""
-  div style="font-size: 10px; color: var(--text-muted); line-height: 1.5; padding: 0px 4px; margin-top: -4px;"
-    strong
-      "Tokens:"
-    "h/hh (12hr) · H/HH (24hr) · mm (min) · ss (sec) · A/a (AM/pm) · D/DD (day) · M/MM (month #) · MMM (Jan) · MMMM (January) · YYYY (year) · ddd (Mon) · dddd (Monday)"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Target Time"
@@ -2305,26 +2265,18 @@ exports[`the Basic section, every element type > clock, countdown to a time (pag
 #3 select value="countdown" :: change "countdown" -> patch {clock_mode: "countdown", format: ""}
 #3 select value="countdown" :: change "elapsed" -> patch {clock_mode: "elapsed", format: ""}
 #3 select value="countdown" :: change "meeting" -> patch {clock_mode: "meeting", format: ""}
-#4 input value="" :: change "abc" -> patch {format: "abc"}
-#4 input value="" :: change "" -> nothing
-#4 input value="" :: change "{\\"a\\":1}" -> patch {format: "{\\"a\\":1}"}
-#4 input value="" :: change "abc", change "" -> patch {format: "abc"} ; patch {format: ""}
-#4 input value="" :: focus, blur -> nothing
-#4 input value="" :: focus, change " new_id ", blur -> patch {format: " new_id "}
-#4 input value="" :: focus, change "abc", key Enter -> patch {format: "abc"}
-#4 input value="" :: focus, change "abc", key Escape -> patch {format: "abc"}
-#5 input type="datetime-local" value="2026-05-01T09:00" :: change "2026-01-02T03:04" -> patch {target_time: "2026-01-02T03:04"}
-#5 input type="datetime-local" value="2026-05-01T09:00" :: change "" -> patch {target_time: undefined}
-#6 button data-emit="onChange \\"var.start\\"" :: click -> patch {bindings: {show: {value: {source: "state", key: "var.start"}}}, target_time: undefined}
-#7 button data-emit="onChange \\"\\"" :: click -> patch {bindings: {}, start_key: undefined}
-#8 input placeholder="America/New_York" value="" :: change "abc" -> patch {timezone: "abc"}
-#8 input placeholder="America/New_York" value="" :: change "" -> nothing
-#8 input placeholder="America/New_York" value="" :: change "{\\"a\\":1}" -> patch {timezone: "{\\"a\\":1}"}
-#8 input placeholder="America/New_York" value="" :: change "abc", change "" -> patch {timezone: "abc"} ; patch {timezone: undefined}
-#8 input placeholder="America/New_York" value="" :: focus, blur -> nothing
-#8 input placeholder="America/New_York" value="" :: focus, change " new_id ", blur -> patch {timezone: " new_id "}
-#8 input placeholder="America/New_York" value="" :: focus, change "abc", key Enter -> patch {timezone: "abc"}
-#8 input placeholder="America/New_York" value="" :: focus, change "abc", key Escape -> patch {timezone: "abc"}"
+#4 input type="datetime-local" value="2026-05-01T09:00" :: change "2026-01-02T03:04" -> patch {target_time: "2026-01-02T03:04"}
+#4 input type="datetime-local" value="2026-05-01T09:00" :: change "" -> patch {target_time: undefined}
+#5 button data-emit="onChange \\"var.start\\"" :: click -> patch {bindings: {show: {value: {source: "state", key: "var.start"}}}, target_time: undefined}
+#6 button data-emit="onChange \\"\\"" :: click -> patch {bindings: {}, start_key: undefined}
+#7 input placeholder="America/New_York" value="" :: change "abc" -> patch {timezone: "abc"}
+#7 input placeholder="America/New_York" value="" :: change "" -> nothing
+#7 input placeholder="America/New_York" value="" :: change "{\\"a\\":1}" -> patch {timezone: "{\\"a\\":1}"}
+#7 input placeholder="America/New_York" value="" :: change "abc", change "" -> patch {timezone: "abc"} ; patch {timezone: undefined}
+#7 input placeholder="America/New_York" value="" :: focus, blur -> nothing
+#7 input placeholder="America/New_York" value="" :: focus, change " new_id ", blur -> patch {timezone: " new_id "}
+#7 input placeholder="America/New_York" value="" :: focus, change "abc", key Enter -> patch {timezone: "abc"}
+#7 input placeholder="America/New_York" value="" :: focus, change "abc", key Escape -> patch {timezone: "abc"}"
 `;
 
 exports[`the Basic section, every element type > clock, countdown with only a value binding (page) 1`] = `
@@ -2363,14 +2315,6 @@ exports[`the Basic section, every element type > clock, countdown with only a va
         "Elapsed"
       option value="meeting"
         "Meeting Timer"
-  div style="display: flex; align-items: center; gap: var(--space-sm);"
-    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
-      "Format"
-    input style="flex: 1 1 0%;" value=""
-  div style="font-size: 10px; color: var(--text-muted); line-height: 1.5; padding: 0px 4px; margin-top: -4px;"
-    strong
-      "Tokens:"
-    "h/hh (12hr) · H/HH (24hr) · mm (min) · ss (sec) · A/a (AM/pm) · D/DD (day) · M/MM (month #) · MMM (Jan) · MMMM (January) · YYYY (year) · ddd (Mon) · dddd (Monday)"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Target Time"
@@ -2417,26 +2361,18 @@ exports[`the Basic section, every element type > clock, countdown with only a va
 #3 select value="countdown" :: change "countdown" -> patch {clock_mode: "countdown", format: ""}
 #3 select value="countdown" :: change "elapsed" -> patch {clock_mode: "elapsed", format: ""}
 #3 select value="countdown" :: change "meeting" -> patch {clock_mode: "meeting", format: ""}
-#4 input value="" :: change "abc" -> patch {format: "abc"}
-#4 input value="" :: change "" -> nothing
-#4 input value="" :: change "{\\"a\\":1}" -> patch {format: "{\\"a\\":1}"}
-#4 input value="" :: change "abc", change "" -> patch {format: "abc"} ; patch {format: ""}
-#4 input value="" :: focus, blur -> nothing
-#4 input value="" :: focus, change " new_id ", blur -> patch {format: " new_id "}
-#4 input value="" :: focus, change "abc", key Enter -> patch {format: "abc"}
-#4 input value="" :: focus, change "abc", key Escape -> patch {format: "abc"}
-#5 input type="datetime-local" value="" :: change "2026-01-02T03:04" -> patch {target_time: "2026-01-02T03:04"}
-#5 input type="datetime-local" value="" :: change "" -> nothing
-#6 button data-emit="onChange \\"var.start\\"" :: click -> patch {bindings: {show: {value: {source: "state", key: "var.start"}}}, target_time: undefined}
-#7 button data-emit="onChange \\"\\"" :: click -> patch {bindings: {}, start_key: undefined}
-#8 input placeholder="America/New_York" value="" :: change "abc" -> patch {timezone: "abc"}
-#8 input placeholder="America/New_York" value="" :: change "" -> nothing
-#8 input placeholder="America/New_York" value="" :: change "{\\"a\\":1}" -> patch {timezone: "{\\"a\\":1}"}
-#8 input placeholder="America/New_York" value="" :: change "abc", change "" -> patch {timezone: "abc"} ; patch {timezone: undefined}
-#8 input placeholder="America/New_York" value="" :: focus, blur -> nothing
-#8 input placeholder="America/New_York" value="" :: focus, change " new_id ", blur -> patch {timezone: " new_id "}
-#8 input placeholder="America/New_York" value="" :: focus, change "abc", key Enter -> patch {timezone: "abc"}
-#8 input placeholder="America/New_York" value="" :: focus, change "abc", key Escape -> patch {timezone: "abc"}"
+#4 input type="datetime-local" value="" :: change "2026-01-02T03:04" -> patch {target_time: "2026-01-02T03:04"}
+#4 input type="datetime-local" value="" :: change "" -> nothing
+#5 button data-emit="onChange \\"var.start\\"" :: click -> patch {bindings: {show: {value: {source: "state", key: "var.start"}}}, target_time: undefined}
+#6 button data-emit="onChange \\"\\"" :: click -> patch {bindings: {}, start_key: undefined}
+#7 input placeholder="America/New_York" value="" :: change "abc" -> patch {timezone: "abc"}
+#7 input placeholder="America/New_York" value="" :: change "" -> nothing
+#7 input placeholder="America/New_York" value="" :: change "{\\"a\\":1}" -> patch {timezone: "{\\"a\\":1}"}
+#7 input placeholder="America/New_York" value="" :: change "abc", change "" -> patch {timezone: "abc"} ; patch {timezone: undefined}
+#7 input placeholder="America/New_York" value="" :: focus, blur -> nothing
+#7 input placeholder="America/New_York" value="" :: focus, change " new_id ", blur -> patch {timezone: " new_id "}
+#7 input placeholder="America/New_York" value="" :: focus, change "abc", key Enter -> patch {timezone: "abc"}
+#7 input placeholder="America/New_York" value="" :: focus, change "abc", key Escape -> patch {timezone: "abc"}"
 `;
 
 exports[`the Basic section, every element type > clock, date (page) 1`] = `
@@ -2673,14 +2609,6 @@ exports[`the Basic section, every element type > clock, elapsed (page) 1`] = `
         "Meeting Timer"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
-      "Format"
-    input style="flex: 1 1 0%;" value=""
-  div style="font-size: 10px; color: var(--text-muted); line-height: 1.5; padding: 0px 4px; margin-top: -4px;"
-    strong
-      "Tokens:"
-    "h/hh (12hr) · H/HH (24hr) · mm (min) · ss (sec) · A/a (AM/pm) · D/DD (day) · M/MM (month #) · MMM (Jan) · MMMM (January) · YYYY (year) · ddd (Mon) · dddd (Monday)"
-  div style="display: flex; align-items: center; gap: var(--space-sm);"
-    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Start Key"
     div data-stub="VariableKeyPicker" data-props="{\\"value\\":\\"var.started\\",\\"showDeviceState\\":true,\\"placeholder\\":\\"Select a state key (ISO datetime)...\\",\\"style\\":{\\"flex\\":1}}"
   div style="font-size: 10px; color: var(--text-muted); padding: 0px 0px 0px 76px;"
@@ -2721,24 +2649,16 @@ exports[`the Basic section, every element type > clock, elapsed (page) 1`] = `
 #3 select value="elapsed" :: change "countdown" -> patch {clock_mode: "countdown", format: ""}
 #3 select value="elapsed" :: change "elapsed" -> patch {clock_mode: "elapsed", format: ""}
 #3 select value="elapsed" :: change "meeting" -> patch {clock_mode: "meeting", format: ""}
-#4 input value="" :: change "abc" -> patch {format: "abc"}
-#4 input value="" :: change "" -> nothing
-#4 input value="" :: change "{\\"a\\":1}" -> patch {format: "{\\"a\\":1}"}
-#4 input value="" :: change "abc", change "" -> patch {format: "abc"} ; patch {format: ""}
-#4 input value="" :: focus, blur -> nothing
-#4 input value="" :: focus, change " new_id ", blur -> patch {format: " new_id "}
-#4 input value="" :: focus, change "abc", key Enter -> patch {format: "abc"}
-#4 input value="" :: focus, change "abc", key Escape -> patch {format: "abc"}
-#5 button data-emit="onChange \\"var.start\\"" :: click -> patch {start_key: "var.start"}
-#6 button data-emit="onChange \\"\\"" :: click -> patch {start_key: undefined}
-#7 input placeholder="America/New_York" value="" :: change "abc" -> patch {timezone: "abc"}
-#7 input placeholder="America/New_York" value="" :: change "" -> nothing
-#7 input placeholder="America/New_York" value="" :: change "{\\"a\\":1}" -> patch {timezone: "{\\"a\\":1}"}
-#7 input placeholder="America/New_York" value="" :: change "abc", change "" -> patch {timezone: "abc"} ; patch {timezone: undefined}
-#7 input placeholder="America/New_York" value="" :: focus, blur -> nothing
-#7 input placeholder="America/New_York" value="" :: focus, change " new_id ", blur -> patch {timezone: " new_id "}
-#7 input placeholder="America/New_York" value="" :: focus, change "abc", key Enter -> patch {timezone: "abc"}
-#7 input placeholder="America/New_York" value="" :: focus, change "abc", key Escape -> patch {timezone: "abc"}"
+#4 button data-emit="onChange \\"var.start\\"" :: click -> patch {start_key: "var.start"}
+#5 button data-emit="onChange \\"\\"" :: click -> patch {start_key: undefined}
+#6 input placeholder="America/New_York" value="" :: change "abc" -> patch {timezone: "abc"}
+#6 input placeholder="America/New_York" value="" :: change "" -> nothing
+#6 input placeholder="America/New_York" value="" :: change "{\\"a\\":1}" -> patch {timezone: "{\\"a\\":1}"}
+#6 input placeholder="America/New_York" value="" :: change "abc", change "" -> patch {timezone: "abc"} ; patch {timezone: undefined}
+#6 input placeholder="America/New_York" value="" :: focus, blur -> nothing
+#6 input placeholder="America/New_York" value="" :: focus, change " new_id ", blur -> patch {timezone: " new_id "}
+#6 input placeholder="America/New_York" value="" :: focus, change "abc", key Enter -> patch {timezone: "abc"}
+#6 input placeholder="America/New_York" value="" :: focus, change "abc", key Escape -> patch {timezone: "abc"}"
 `;
 
 exports[`the Basic section, every element type > clock, meeting (page) 1`] = `
@@ -2777,14 +2697,6 @@ exports[`the Basic section, every element type > clock, meeting (page) 1`] = `
         "Elapsed"
       option value="meeting"
         "Meeting Timer"
-  div style="display: flex; align-items: center; gap: var(--space-sm);"
-    label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
-      "Format"
-    input style="flex: 1 1 0%;" value=""
-  div style="font-size: 10px; color: var(--text-muted); line-height: 1.5; padding: 0px 4px; margin-top: -4px;"
-    strong
-      "Tokens:"
-    "h/hh (12hr) · H/HH (24hr) · mm (min) · ss (sec) · A/a (AM/pm) · D/DD (day) · M/MM (month #) · MMM (Jan) · MMMM (January) · YYYY (year) · ddd (Mon) · dddd (Monday)"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Duration"
@@ -2827,29 +2739,21 @@ exports[`the Basic section, every element type > clock, meeting (page) 1`] = `
 #3 select value="meeting" :: change "countdown" -> patch {clock_mode: "countdown", format: ""}
 #3 select value="meeting" :: change "elapsed" -> patch {clock_mode: "elapsed", format: ""}
 #3 select value="meeting" :: change "meeting" -> patch {clock_mode: "meeting", format: ""}
-#4 input value="" :: change "abc" -> patch {format: "abc"}
-#4 input value="" :: change "" -> nothing
-#4 input value="" :: change "{\\"a\\":1}" -> patch {format: "{\\"a\\":1}"}
-#4 input value="" :: change "abc", change "" -> patch {format: "abc"} ; patch {format: ""}
-#4 input value="" :: focus, blur -> nothing
-#4 input value="" :: focus, change " new_id ", blur -> patch {format: " new_id "}
-#4 input value="" :: focus, change "abc", key Enter -> patch {format: "abc"}
-#4 input value="" :: focus, change "abc", key Escape -> patch {format: "abc"}
-#5 input type="number" placeholder="60" min="1" value="30" :: change "7" -> patch {duration_minutes: 7}
-#5 input type="number" placeholder="60" min="1" value="30" :: change "" -> patch {duration_minutes: undefined}
-#5 input type="number" placeholder="60" min="1" value="30" :: change "2.5" -> patch {duration_minutes: 2.5}
-#5 input type="number" placeholder="60" min="1" value="30" :: change "0" -> patch {duration_minutes: 0}
-#5 input type="number" placeholder="60" min="1" value="30" :: change "40" -> patch {duration_minutes: 40}
-#5 input type="number" placeholder="60" min="1" value="30" :: change "-3" -> patch {duration_minutes: -3}
-#5 input type="number" placeholder="60" min="1" value="30" :: change "7", change "" -> patch {duration_minutes: 7} ; patch {duration_minutes: undefined}
-#6 input placeholder="America/New_York" value="" :: change "abc" -> patch {timezone: "abc"}
-#6 input placeholder="America/New_York" value="" :: change "" -> nothing
-#6 input placeholder="America/New_York" value="" :: change "{\\"a\\":1}" -> patch {timezone: "{\\"a\\":1}"}
-#6 input placeholder="America/New_York" value="" :: change "abc", change "" -> patch {timezone: "abc"} ; patch {timezone: undefined}
-#6 input placeholder="America/New_York" value="" :: focus, blur -> nothing
-#6 input placeholder="America/New_York" value="" :: focus, change " new_id ", blur -> patch {timezone: " new_id "}
-#6 input placeholder="America/New_York" value="" :: focus, change "abc", key Enter -> patch {timezone: "abc"}
-#6 input placeholder="America/New_York" value="" :: focus, change "abc", key Escape -> patch {timezone: "abc"}"
+#4 input type="number" placeholder="60" min="1" value="30" :: change "7" -> patch {duration_minutes: 7}
+#4 input type="number" placeholder="60" min="1" value="30" :: change "" -> patch {duration_minutes: undefined}
+#4 input type="number" placeholder="60" min="1" value="30" :: change "2.5" -> patch {duration_minutes: 2.5}
+#4 input type="number" placeholder="60" min="1" value="30" :: change "0" -> patch {duration_minutes: 0}
+#4 input type="number" placeholder="60" min="1" value="30" :: change "40" -> patch {duration_minutes: 40}
+#4 input type="number" placeholder="60" min="1" value="30" :: change "-3" -> patch {duration_minutes: -3}
+#4 input type="number" placeholder="60" min="1" value="30" :: change "7", change "" -> patch {duration_minutes: 7} ; patch {duration_minutes: undefined}
+#5 input placeholder="America/New_York" value="" :: change "abc" -> patch {timezone: "abc"}
+#5 input placeholder="America/New_York" value="" :: change "" -> nothing
+#5 input placeholder="America/New_York" value="" :: change "{\\"a\\":1}" -> patch {timezone: "{\\"a\\":1}"}
+#5 input placeholder="America/New_York" value="" :: change "abc", change "" -> patch {timezone: "abc"} ; patch {timezone: undefined}
+#5 input placeholder="America/New_York" value="" :: focus, blur -> nothing
+#5 input placeholder="America/New_York" value="" :: focus, change " new_id ", blur -> patch {timezone: " new_id "}
+#5 input placeholder="America/New_York" value="" :: focus, change "abc", key Enter -> patch {timezone: "abc"}
+#5 input placeholder="America/New_York" value="" :: focus, change "abc", key Escape -> patch {timezone: "abc"}"
 `;
 
 exports[`the Basic section, every element type > clock, unknown mode (page) 1`] = `
