@@ -9,6 +9,11 @@ blank setting, instead of the start-up and poll lines going into it until
 the device reads as not answering. Without a prompt, what the device sent
 meanwhile goes through the normal response matching.
 
+A unit may also ask on one connection and not on another (its password over the
+network, nothing on its serial port). ``prompt_optional`` signs in when the
+prompt comes and carries on when it does not, so a filled-in password does not
+fail the connection that never asks for one.
+
 The simulated side is the auto-simulator's ``sign_in_required`` error mode,
 which prompts whatever the device's settings say.
 
@@ -20,6 +25,8 @@ device and its simulator talk over real loopback sockets, through a real
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
@@ -135,9 +142,22 @@ async def rig(request):
     """The acme switcher's simulator (with a banner, or a slow one, when the
     test asks for it through ``indirect``) and a real DeviceManager; the
     test adds the device."""
-    definition = _switcher_def()
+    async with _running(getattr(request, "param", ""), _switcher_def()) as running:
+        yield running
+
+
+@pytest.fixture
+async def optional(request):
+    """The same, for a driver whose first prompt may not come."""
+    definition = _switcher_def(prompt_optional=True, timeout_seconds=2)
+    async with _running(getattr(request, "param", ""), definition) as running:
+        yield running
+
+
+@asynccontextmanager
+async def _running(greeting: str, definition: dict[str, Any]) -> AsyncIterator[_Rig]:
     cls = {"banner": _BannerSwitcher, "slow banner": _SlowBannerSwitcher}.get(
-        getattr(request, "param", ""), YAMLAutoSimulator,
+        greeting, YAMLAutoSimulator,
     )
     sim = cls("sw1", config={"password": ""}, driver_def=definition)
     register_driver(create_configurable_driver_class(definition))
@@ -246,6 +266,48 @@ def test_a_serial_device_does_not_wait():
     )
     assert tcp._auth_plan(auth) == "blank"
     assert serial._auth_plan(auth) is None
+
+
+# ── A prompt that may not come ──────────────────────────────────────────────
+
+async def test_a_password_entered_for_a_unit_that_never_asks_fails_without_the_option(rig):
+    await rig.add(password="SN123456")
+    assert await _until(lambda: rig.get("offline_reason") == "no_response", 5.0)
+    assert rig.get("connected") is False
+
+
+@pytest.mark.parametrize("optional", ["banner"], indirect=True)
+async def test_with_the_option_the_unit_that_never_asks_connects_and_is_sent_no_password(optional):
+    await optional.add(password="SN123456")
+    assert optional.get("connected") is True
+    # What came while the driver waited still went through the reply rules.
+    assert optional.get("firmware") == "V1.04"
+    assert await _until(lambda: optional.get("input") == 3, 3.0)
+    assert not [line for line in optional.received() if "SN123456" in line]
+
+
+@pytest.mark.parametrize("optional", ["", "slow banner"], indirect=True)
+async def test_with_the_option_a_unit_that_asks_is_signed_in_to(optional):
+    """However late the prompt comes, up to the block's own timeout. The unit
+    answers nothing before a password."""
+    optional.sim.inject_error(SIGN_IN_REQUIRED_MODE)
+    await optional.add(password="SN123456")
+    assert optional.get("connected") is True
+    assert await _until(lambda: optional.get("input") == 3, 3.0)
+
+
+async def test_with_the_option_a_unit_that_hangs_up_before_asking_is_not_connected(optional):
+    """A closed line is not a quiet one."""
+    async def hang_up(reader, writer):
+        optional.connections += 1
+        writer.close()
+
+    optional.sim._handle_client = hang_up
+    await optional.sim.stop()
+    await optional.sim.start(0)
+    await optional.add(password="SN123456")
+    assert optional.connections >= 1
+    assert optional.get("connected") is False
 
 
 # ── The simulator's side ────────────────────────────────────────────────────

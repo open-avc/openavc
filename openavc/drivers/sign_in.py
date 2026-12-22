@@ -25,6 +25,11 @@ The rules worth knowing before changing anything here:
   refused the login (a failure pattern matched, or no success indicator
   after the credentials went out); ``no_response`` when the expected prompt
   never came at all (wrong host, port or protocol, not a credential).
+* **A first prompt that may not come** (``prompt_optional``) is waited for
+  just as long, since a unit may be slow to ask. When it never comes the
+  connect carries on with nothing typed, and what the device sent meanwhile
+  goes through the frame parser into the reply rules. A failure pattern or a
+  flood still fails it, and the later stages wait as they always do.
 * **A blank credential still listens.** The sign-in is skipped when the
   credential it types first is blank (``skip_if_empty``, the default),
   which is right for a unit with no password set. A unit that has one still
@@ -51,7 +56,8 @@ to ``_take_sign_in_bytes`` while ``_auth_mode`` is on.
 ``drivers/dry_run.py`` previews the sign-in without a device: it arms it
 with ``_arm_sign_in()``, sets ``_auth_event`` so the drain after the
 password does not wait, and runs ``_perform_auth_handshake`` with its own
-``_auth_wait_for`` standing in. So every stage waits through that method.
+``_auth_wait_for`` standing in. So every stage waits through that method,
+which answers whether its pattern came.
 """
 
 from __future__ import annotations
@@ -115,6 +121,7 @@ class _Login(NamedTuple):
     pass_re: re.Pattern[str]
     success_re: re.Pattern[str] | None
     failure_re: re.Pattern[str] | None
+    prompt_optional: bool
     timeout: float
     line_ending: str
 
@@ -341,10 +348,11 @@ class SignIn:
         saved_parser = getattr(self, "_saved_frame_parser", None)
         replay: list[bytes] = []
         try:
-            await self._sign_in_stages(login)
-            if login.success_re is not None:
+            asked = await self._sign_in_stages(login)
+            if login.success_re is not None or not asked:
                 # The parser is still off the transport, so nothing that
-                # arrives next can be read ahead of these bytes.
+                # arrives next can be read ahead of these bytes: what follows
+                # the success indicator, or all of it when nobody asked.
                 after = _bytes_after(self._auth_buffer, self._auth_search_pos)
                 replay = _frames_of(saved_parser, after)
         finally:
@@ -367,19 +375,28 @@ class SignIn:
             pass_re=_compile(auth.password_prompt),
             success_re=_compile_optional(auth.success_pattern),
             failure_re=_compile_optional(auth.failure_pattern),
+            prompt_optional=auth.prompt_optional,
             timeout=auth.timeout,
             line_ending=auth.line_ending,
         )
 
-    async def _sign_in_stages(self, login: _Login) -> None:
+    async def _sign_in_stages(self, login: _Login) -> bool:
         """Username at its prompt, password at its prompt, then the success
-        indicator if the block declares one."""
+        indicator if the block declares one. False when a first prompt that
+        may not come did not: nothing was typed."""
         ending = _safe_encode_escapes(login.line_ending)
         log.info(f"[{self.device_id}] Starting auth handshake")
         self._auth_search_pos = 0
-        await self._auth_wait_for(
+        asked = await self._auth_wait_for(
             login.user_re, login.failure_re, login.timeout, stage="username_prompt",
+            optional=login.prompt_optional,
         )
+        if not asked:
+            log.info(
+                f"[{self.device_id}] The device asked for no sign-in within "
+                f"{login.timeout:g} s; carrying on without one"
+            )
+            return False
         await self.transport.send(login.username.encode("utf-8") + ending)
         log.debug(f"[{self.device_id}] Auth: sent username")
         await self._auth_wait_for(
@@ -388,6 +405,7 @@ class SignIn:
         await self.transport.send(login.password.encode("utf-8") + ending)
         log.debug(f"[{self.device_id}] Auth: sent password")
         await self._confirm_sign_in(login)
+        return True
 
     async def _confirm_sign_in(self, login: _Login) -> None:
         """Without a success indicator, success is assumed once the password
@@ -415,9 +433,11 @@ class SignIn:
         failure: re.Pattern[str] | None,
         timeout: float,
         stage: str = "prompt",
-    ) -> None:
+        optional: bool = False,
+    ) -> bool:
         """Wait until `target` regex matches the auth bytes received since
-        the previous stage's match.
+        the previous stage's match: True once it does, False when an
+        `optional` one never came.
 
         Patterns are string regexes matched against the buffer's UTF-8
         decoding (errors=replace). Raises a typed ConnectionFaultError so
@@ -437,7 +457,7 @@ class SignIn:
                 self._auth_search_pos:
             ]
             if self._stage_reached(target, failure, text):
-                return
+                return True
             remaining = deadline - asyncio.get_event_loop().time()
             if remaining <= 0:
                 break
@@ -445,6 +465,8 @@ class SignIn:
                 await asyncio.wait_for(self._auth_event.wait(), timeout=remaining)
             except asyncio.TimeoutError:
                 break
+        if optional:
+            return False
         raise _stage_timed_out(target, self._quotable(text), creds_sent)
 
     def _quotable(self, text: str) -> str:

@@ -25,6 +25,7 @@ from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.base import ConnectionFaultError
 from openavc.drivers.configurable import create_configurable_driver_class
+from openavc.drivers.sign_in import _AUTH_MAX_BUFFER
 
 _AUTH = {
     "type": "telnet_login",
@@ -349,6 +350,64 @@ async def test_a_stage_with_no_time_left_is_no_response():
         "for 'login: '; got 'welcome') — wrong host, port, or protocol for this "
         "device?"
     )
+
+
+def _at_the_first_prompt(received: bytes, **auth: Any) -> tuple[Any, _Wire]:
+    """A driver whose first prompt may not come, mid sign-in, with what the
+    device has sent so far."""
+    driver = _driver({**_AUTH, "prompt_optional": True, **auth})
+    driver.transport = _Wire(None)
+    driver._saved_frame_parser = _Parser()
+    driver._auth_mode = True
+    driver._auth_buffer = bytearray(received)
+    return driver, driver.transport
+
+
+async def test_a_first_prompt_that_may_not_come_carries_on_with_what_came():
+    driver, wire = _at_the_first_prompt(b"PWR=on\r\n")
+    parser = driver._saved_frame_parser
+    await driver._perform_auth_handshake()
+    assert wire.sent == []
+    assert driver._auth_mode is False
+    assert wire._frame_parser is parser
+    assert parser.fed == [b"PWR=on\r\n"]
+    assert driver.get_state("power") == "on"
+
+
+async def test_only_the_first_prompt_may_not_come():
+    """A device that asked for the username asks for the password next."""
+    driver, wire = _at_the_first_prompt(b"login: ")
+    with pytest.raises(ConnectionFaultError) as caught:
+        await driver._perform_auth_handshake()
+    assert caught.value.fault_code == "no_response"
+    assert wire.sent == [b"admin\r\n"]
+
+
+async def test_a_refused_login_after_a_prompt_that_came_is_auth_failed():
+    driver, wire = _at_the_first_prompt(b"login: ", success_pattern="Welcome")
+
+    async def answer(data: bytes) -> None:
+        wire.sent.append(bytes(data))
+        driver._take_sign_in_bytes(b"Password: " if data == b"admin\r\n" else b"\r\nlogin: ")
+
+    wire.send = answer
+    with pytest.raises(ConnectionFaultError) as caught:
+        await driver._perform_auth_handshake()
+    assert caught.value.fault_code == "auth_failed"
+    assert wire.sent == [b"admin\r\n", b"pw\r\n"]
+
+
+@pytest.mark.parametrize("received, code", [
+    pytest.param(b"Access denied\r\n", "auth_failed", id="a-refusal"),
+    pytest.param(b"x" * (_AUTH_MAX_BUFFER + 1), "no_response", id="a-flood"),
+])
+async def test_a_refusal_or_a_flood_still_fails_a_prompt_that_may_not_come(received, code):
+    driver, wire = _at_the_first_prompt(b"", failure_pattern="Access denied")
+    driver._take_sign_in_bytes(received)
+    with pytest.raises(ConnectionFaultError) as caught:
+        await driver._perform_auth_handshake()
+    assert caught.value.fault_code == code
+    assert wire.sent == []
 
 
 async def test_a_success_indicator_that_never_comes_is_auth_failed():

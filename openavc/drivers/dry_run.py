@@ -472,9 +472,10 @@ async def _preview_sign_in(driver: Any, rec: _Recording) -> None:
     if not (isinstance(auth_def, dict) and driver._auth_should_run(auth_def)):
         return
 
-    async def answered(target: Any, failure: Any, timeout: float, stage: str = "") -> None:
+    async def answered(target: Any, *_args: Any, **_kwargs: Any) -> bool:
         rec.drain("sign_in")
         rec.steps.append({"stage": "sign_in", "kind": "wait", "pattern": target.pattern})
+        return True
 
     driver._auth_wait_for = answered
     driver._arm_sign_in()

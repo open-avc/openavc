@@ -23,6 +23,11 @@ The rules worth knowing before changing anything here:
   number of 0 or less (``auth_problems``); a door that loads the driver names
   it and reads it as the default. Text and other shapes are the shape walk's
   to name.
+* **The first prompt may not come** when the block says so
+  (``prompt_optional``): a unit that asks for its password over the network
+  and not on its serial port, or one with no password set. The sign-in runs
+  when the prompt comes and is left out when it does not (``sign_in``). The
+  plan is still ``RUN``: only the line can say.
 * **A prompt or pattern that is not text reads as none.** With either prompt
   missing nothing signs in; the checker refuses that block at every door.
 * **The transport is the caller's.** The driver passes the transport the
@@ -77,6 +82,7 @@ class AuthModel:
     username_field: Any
     password_field: Any
     skip_if_empty: bool
+    prompt_optional: bool
     timeout: float
     line_ending: str
 
@@ -108,6 +114,7 @@ def read_auth(block: Any) -> AuthModel | None:
         username_field=block.get("username_field", DEFAULT_USERNAME_FIELD),
         password_field=block.get("password_field", DEFAULT_PASSWORD_FIELD),
         skip_if_empty=bool(block.get("skip_if_empty", True)),
+        prompt_optional=bool(block.get("prompt_optional", False)),
         timeout=_timeout(block.get("timeout_seconds")),
         line_ending=_line_ending(block.get("line_ending", DEFAULT_LINE_ENDING)),
     )

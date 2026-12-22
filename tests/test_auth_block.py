@@ -32,6 +32,7 @@ from openavc.drivers.auth_block import (
 )
 from openavc.drivers.avcdriver_semantic import check_driver_definition
 from openavc.drivers.configurable import create_configurable_driver_class
+from openavc.drivers.platform_floor_checks import platform_version_errors
 from openavc.drivers.registry import register_driver, unregister_driver
 from openavc.simulator.yaml_auto import SIGN_IN_REQUIRED_MODE, YAMLAutoSimulator
 
@@ -221,6 +222,21 @@ def test_a_usable_timeout_or_one_the_shape_walk_names_is_no_problem_of_its_own(t
 def test_a_block_that_is_not_a_mapping_reads_as_none(block):
     assert read_auth(block) is None
     assert auth_problems(block) == ()
+
+
+@pytest.mark.parametrize("written, read", [(True, True), (False, False), (None, False)])
+def test_a_prompt_that_may_not_come_is_said_by_the_block(written, read):
+    assert read_auth({**_AUTH, "prompt_optional": written}).prompt_optional is read
+    assert read_auth(_AUTH).prompt_optional is False
+
+
+def test_a_driver_with_the_option_still_installs_on_the_releases_before_it():
+    """They ignore it, and wait for the prompt as they always did."""
+    definition = _definition({**_AUTH, "prompt_optional": True}, polling={"queries": ["I\r\n"]})
+    verdict = check_driver_definition(definition, strict=True)
+    assert not [e for e in verdict.errors if "prompt_optional" in e]
+    floor = platform_version_errors({**definition, "min_platform_version": "0.9.0"}, require_declaration=True)
+    assert floor == []
 
 
 def test_the_defaults():

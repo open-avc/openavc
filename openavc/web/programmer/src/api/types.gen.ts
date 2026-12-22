@@ -1728,6 +1728,17 @@ export interface DriverAuthDef {
   password_field?: string;
   /** Skip the handshake when the username config is empty. Default true. */
   skip_if_empty?: boolean;
+  /**
+   * Set true when the device does not always ask for a sign-in: a unit that
+   * asks for its password over the network and not on its serial port, or one
+   * that may have no password set. The driver signs in when username_prompt
+   * comes; when it has not come within timeout_seconds, the connection carries
+   * on with nothing typed, and what the device sent meanwhile goes through the
+   * response rules. Default false: a prompt that never comes fails the
+   * connection. Takes effect on platform 0.43.0; an older platform ignores it
+   * and still runs the driver, so it does not raise min_platform_version.
+   */
+  prompt_optional?: boolean;
   /** Per-stage handshake timeout in seconds; must be more than 0. Default 10. */
   timeout_seconds?: number;
   /** Line ending appended to credentials. Default "\r\n". */

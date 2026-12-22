@@ -3065,6 +3065,11 @@ DEFS = {
                 'type': 'boolean',
                 'doc': 'Skip the handshake when the username config is empty. Default true.',
             },
+            'prompt_optional': {
+                'type': 'boolean',
+                'doc': "Set true when the device does not always ask for a sign-in: a unit that asks for its password over the network and not on its serial port, or one that may have no password set. The driver signs in when username_prompt comes; when it has not come within timeout_seconds, the connection carries on with nothing typed, and what the device sent meanwhile goes through the response rules. Default false: a prompt that never comes fails the connection.",
+                'enhancement_since': '0.43.0',
+            },
             'timeout_seconds': {
                 'type': 'number',
                 'doc': 'Per-stage handshake timeout in seconds; must be more than 0. Default 10.',

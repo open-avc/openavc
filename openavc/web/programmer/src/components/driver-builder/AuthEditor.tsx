@@ -230,6 +230,28 @@ export function AuthEditor({ draft, onUpdate }: AuthEditorProps) {
             that asks for a sign-in anyway shows as a refused login that names
             the blank setting. "No" runs the handshake unconditionally.
           </div>
+
+          <div>
+            <label style={labelStyle} htmlFor="auth-prompt-optional">
+              If the Username Prompt Never Comes
+            </label>
+            <select
+              id="auth-prompt-optional"
+              value={auth?.prompt_optional ? "carry-on" : "fail"}
+              onChange={(e) =>
+                update({ prompt_optional: e.target.value === "carry-on" ? true : undefined })
+              }
+              style={{ width: "100%" }}
+            >
+              <option value="fail">Fail the connection</option>
+              <option value="carry-on">Connect without signing in</option>
+            </select>
+            <div style={helpStyle}>
+              Choose "Connect without signing in" for a device that asks for a
+              password over the network but not on its serial port, or that may
+              have no password set. The connection waits the full timeout first.
+            </div>
+          </div>
         </div>
       )}
     </div>
