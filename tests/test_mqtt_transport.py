@@ -280,3 +280,34 @@ def _make_self_signed(tmp_path):
         )
     )
     return cert_path, key_path
+
+
+@pytest.mark.parametrize("closes", [False, True])
+async def test_a_broker_that_never_answers_fails_the_connect(monkeypatch, closes):
+    """gmqtt itself, on a port that takes the connection and says nothing, or
+    closes it: the connect waited for an answer without a limit."""
+    import asyncio
+
+    import openavc.transport.mqtt as mqtt
+
+    monkeypatch.undo()  # the real client
+    monkeypatch.setattr(mqtt, "CONNACK_TIMEOUT_S", 0.3)
+    dials = []
+
+    async def took_it(reader, writer):
+        dials.append(writer)
+        if closes:
+            await reader.read(1)
+            writer.close()
+
+    server = await asyncio.start_server(took_it, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    try:
+        with pytest.raises((ConnectionError, TimeoutError)):
+            await asyncio.wait_for(MQTTTransport.create(host="127.0.0.1", port=port), 3)
+        await asyncio.sleep(0.2)
+        assert len(dials) == 1
+    finally:
+        for writer in dials:
+            writer.close()
+        server.close()

@@ -51,12 +51,16 @@ import inspect
 import ssl
 import time
 import uuid
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Coroutine
 
 from openavc.core.device_traffic import RX, TX, record_traffic
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
+
+# How long a broker has to answer a connection request: the dial, TLS and its
+# CONNACK together.
+CONNACK_TIMEOUT_S = 15.0
 
 # A message handler the driver registers: called with (topic, payload_bytes).
 # May be sync or async; an async handler is awaited.
@@ -255,13 +259,13 @@ class MQTTTransport:
 
         self._client = client
         try:
-            await client.connect(
+            await self._answered(client.connect(
                 self.host,
                 self.port,
                 ssl=ssl_param,
                 keepalive=self.keepalive,
                 version=version,
-            )
+            ))
         except Exception as e:
             # gmqtt raises MQTTConnectError(code) on a non-zero CONNACK and does
             # NOT call on_connect, so read the CONNACK code off the exception
@@ -405,7 +409,7 @@ class MQTTTransport:
     def _on_disconnect(self, client: Any, packet: Any, exc: Any = None) -> None:
         if exc is not None:
             self._last_error = str(exc) or type(exc).__name__
-        if self._closing:
+        if self._closing or self._lost_while_connecting():
             return
         # Unexpected drop — let the device manager reconnect.
         cb = self.on_disconnect
@@ -416,6 +420,39 @@ class MQTTTransport:
                 log.exception(f"[{self._name}] MQTT on_disconnect callback error")
 
     # --- Internals -------------------------------------------------------
+
+    # Set by a connection lost while open() waits for the broker's answer.
+    _lost_unanswered: asyncio.Future[None] | None = None
+
+    def _lost_while_connecting(self) -> bool:
+        """Whether a connect is waiting for the broker, which then reports the
+        loss itself."""
+        lost = self._lost_unanswered
+        if lost is not None and not lost.done():
+            lost.set_result(None)
+        return lost is not None
+
+    async def _answered(self, connecting: Coroutine[Any, Any, Any]) -> None:
+        """Wait for the broker's answer. The client waits for it without a
+        limit, even once the broker has closed the connection, so a port that
+        takes the connection and never answers would hold this device, and
+        whoever dialed it, for good."""
+        lost = self._lost_unanswered = asyncio.get_running_loop().create_future()
+        attempt = asyncio.ensure_future(connecting)
+        try:
+            await asyncio.wait(
+                {attempt, lost}, timeout=CONNACK_TIMEOUT_S, return_when=asyncio.FIRST_COMPLETED,
+            )
+            if attempt.done():
+                attempt.result()
+            elif lost.done():
+                raise ConnectionResetError("The broker closed the connection before answering")
+            else:
+                raise TimeoutError("The broker did not answer the connection request")
+        finally:
+            self._lost_unanswered = None
+            if not attempt.done():
+                attempt.cancel()
 
     async def _safe_disconnect(self) -> None:
         client = self._client
