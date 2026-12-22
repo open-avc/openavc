@@ -69,6 +69,22 @@ def _is_localhost(host: str) -> bool:
     return host.split(".")[0].lower() == "localhost"
 
 
+def named_by_id(name: str, instance_id: str) -> str:
+    """``name``, or, where the system gives this computer none (empty, or
+    ``localhost``: appliance hardware), ``openavc-`` and the first eight
+    characters of this instance's id, so no two on a network share a name.
+    Empty with neither.
+
+    The name programs find this system by. A person is shown an address
+    instead (``resolvable_hostname`` of the system's own name).
+    """
+    host = sanitize_hostname(name)
+    if host and not _is_localhost(host):
+        return name
+    made = sanitize_label(instance_id, fallback="").replace("-", "").lower()[:8]
+    return f"openavc-{made}" if made else ""
+
+
 def resolvable_hostname(name: str) -> str:
     """The name to print on a screen or put in a URL, or "" when there is none.
 

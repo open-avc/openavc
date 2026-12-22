@@ -18,7 +18,6 @@ import hashlib
 import ipaddress
 import logging
 import os
-import socket
 import ssl
 import stat
 from dataclasses import dataclass
@@ -108,9 +107,10 @@ class CertInfo:
 def collect_local_identifiers(addresses: Sequence[str] | None) -> tuple[list[str], list[str]]:
     """Return (hostnames, ips) for inclusion in the cert's SubjectAlternativeName.
 
-    Always includes "localhost", every name the OS hostname makes reachable
-    (``utils.hostnames.cert_hostnames`` -- the machine name, its ``.local``
-    form, and a managed box's domain name), and "127.0.0.1".
+    Always includes "localhost", every name this computer's name makes
+    reachable (``utils.system_names.computer_name`` through
+    ``utils.hostnames.cert_hostnames`` -- the name, its ``.local`` form, and
+    a managed box's domain name), and "127.0.0.1".
 
     The hostname used to go through ``mdns_advertiser._sanitize_hostname``,
     which sanitizes a single DNS *label* and therefore strips dots: on macOS
@@ -129,15 +129,12 @@ def collect_local_identifiers(addresses: Sequence[str] | None) -> tuple[list[str
     "::1" is added whenever IPv6 is detected on any adapter.
     """
     from openavc.utils.hostnames import cert_hostnames
+    from openavc.utils.system_names import computer_name
 
     hostnames: list[str] = ["localhost"]
-
-    try:
-        for name in cert_hostnames(socket.gethostname()):
-            if name not in hostnames:
-                hostnames.append(name)
-    except OSError as exc:
-        log.debug("Could not determine OS hostname for cert SAN: %s", exc)
+    for name in cert_hostnames(computer_name()):
+        if name not in hostnames:
+            hostnames.append(name)
 
     ips: list[str] = ["127.0.0.1"]
     has_ipv6 = False
@@ -226,9 +223,9 @@ def generate_self_signed(
 ) -> CertPaths:
     """Generate a CA + server cert pair under ``data_dir/tls/``.
 
-    The CA is self-signed; the server cert is signed by the CA. Devices install
-    the CA cert once; subsequent server cert regenerations (e.g. on IP change)
-    don't require re-installing trust on the device. ``server.crt`` holds the
+    The CA is self-signed; the server cert is signed by the CA. Its key is
+    used here and never kept, so a later call (e.g. on IP change) makes a new
+    CA, which each device has to trust again. ``server.crt`` holds the
     full served chain (leaf then CA); ``ca.crt`` holds the CA alone for the
     /api/certificate download.
     """

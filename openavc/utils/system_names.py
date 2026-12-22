@@ -12,8 +12,9 @@ The names, each from something a site on the internet cannot write:
 - ``localhost`` and an address written in numbers
   (``hostnames.cannot_be_rebound``): no site can hold them, so no list of this
   system's addresses has to be kept current.
-- This computer's name as the system gives it, its first label, and that label
-  with ``.local``, which mDNS answers and Setup prints
+- This computer's name (``computer_name``: as the system gives it, or the one
+  made from this instance's id where it gives none), its first label, and that
+  label with ``.local``, which mDNS answers and Setup prints
   (``hostnames.cert_hostnames`` adds a managed box's domain name).
 - Every DNS name on the certificate the operator installed
   (``tls.cert_file``), a ``*.`` name covering one label as a browser reads it.
@@ -47,8 +48,9 @@ from typing import Any
 from starlette.requests import HTTPConnection
 
 from openavc import config
+from openavc.core.project_unit import INSTANCE_ID_FILE
 from openavc.system_config import get_system_config
-from openavc.utils.hostnames import address_host, cannot_be_rebound, cert_hostnames
+from openavc.utils.hostnames import address_host, cannot_be_rebound, cert_hostnames, named_by_id
 from openavc.utils.list_setting import entries_key, list_entries
 from openavc.utils.logger import get_logger
 from openavc.utils.request_origin import addressed_hosts
@@ -105,15 +107,38 @@ def added_names() -> frozenset[str]:
     return _names_for(entries_key(get_system_config().get("network", "host_names", [])))
 
 
-def computer_names() -> frozenset[str]:
-    """This computer's own names: ``localhost``, the name the system gives,
-    its first label, that label with ``.local``, and every name a certificate
-    made for it covers (``hostnames.cert_hostnames``). Read each time, so a
-    renamed computer answers to its new name."""
+def _system_name() -> str:
     try:
-        raw = socket.gethostname()
+        return socket.gethostname()
     except OSError:
-        raw = ""
+        return ""
+
+
+def computer_name() -> str:
+    """THE name this computer goes by on the network, the one the mDNS
+    advertiser announces and the certificate carries: the one the system
+    gives it, or, where it gives none, the one made from this instance's id
+    (``hostnames.named_by_id``). Empty with neither: a first start has no id
+    until the engine makes one, and asking never makes it, since the first
+    start reads whether it is there (``panel_devices.settle_access_default``)."""
+    given = _system_name()
+    return named_by_id(given, "") or named_by_id(given, _instance_id())
+
+
+def _instance_id() -> str:
+    try:
+        return (Path(config.PROJECT_PATH).parent / INSTANCE_ID_FILE).read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def computer_names() -> frozenset[str]:
+    """This computer's own names: ``localhost``, its name
+    (``computer_name``), the name's first label, that label with ``.local``,
+    and every name a certificate made for it covers
+    (``hostnames.cert_hostnames``). Read each time, so a renamed computer
+    answers to its new name."""
+    raw = computer_name()
     name = raw.strip().lower().rstrip(".")
     short = name.split(".")[0]
     names = {"localhost", name, short, f"{short}.local"} | {n.lower() for n in cert_hostnames(raw)}

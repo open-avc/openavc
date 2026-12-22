@@ -44,7 +44,7 @@ from openavc.discovery.multicast import (
     set_shared_port_reuse,
 )
 from openavc.discovery.network_scanner import get_interface_ips
-from openavc.utils.hostnames import sanitize_label
+from openavc.utils.hostnames import named_by_id, sanitize_label
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -130,9 +130,10 @@ def _sanitize_hostname(name: str) -> str:
     (mDNSResponder, avahi) that already owns and answers its real name;
     announcing the same name from here would be a second claimant to it, and
     RFC 6762 conflict resolution can rename the host. The deployments where
-    this advertiser is the ONLY responder -- the Pi image, the appliance
-    panel -- have a bare hostname, where a label and a hostname are the same
-    string.
+    this advertiser is the ONLY responder have a bare hostname (the Pi image)
+    or none, where the name is made from the instance's id
+    (``utils.hostnames.named_by_id``, appliance hardware), and there a label
+    and a hostname are the same string.
     """
     return sanitize_label(name)
 
@@ -411,7 +412,7 @@ class MDNSAdvertiser:
 
     async def _open_and_announce(self) -> None:
         """Open the socket, announce, and start the responder."""
-        self._hostname = _sanitize_hostname(socket.gethostname())
+        self._hostname = _sanitize_hostname(named_by_id(socket.gethostname(), self._instance_id))
         self._seen_ips = get_interface_ips() if self._interface_ips is None else []
         self._sock, self._joined_ips = _create_advertiser_socket(self._interface_ips)
         if self._joined_ips and self._joined_ips[0] != ANY_INTERFACE:
