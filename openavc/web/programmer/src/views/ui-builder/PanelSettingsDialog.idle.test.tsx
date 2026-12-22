@@ -7,6 +7,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 import type { UISettings } from "../../api/types";
 import { PanelSettingsDialog } from "./PanelSettingsDialog";
+import { projectWith } from "../../test/panelSettings";
 
 const settings = {
   theme: "dark", theme_id: "", theme_overrides: {}, accent_color: "", font_family: "",
@@ -19,7 +20,7 @@ describe("Panel Settings: Idle Timeout", () => {
   it("brings a timeout longer than a day down to a day", () => {
     const onUpdate = vi.fn();
     render(
-      <PanelSettingsDialog settings={settings} pages={[]} themeVariables={null} onUpdate={onUpdate} onClose={() => {}} />,
+      <PanelSettingsDialog project={projectWith(settings)} themeVariables={null} onUpdate={onUpdate} onClose={() => {}} />,
     );
     const box = screen.getByDisplayValue("0") as HTMLInputElement;
     fireEvent.focus(box);

@@ -26,6 +26,7 @@ vi.mock("./projectValues.gen", async (importOriginal) => {
       },
       MonitorConfig: { display_decimals: { default: null, min: 0, max: 5, integer: true } },
       UISettings: {
+        ...actual.PROJECT_VALUES.UISettings,
         idle_timeout_seconds: { default: 0, min: 0, max: 600, integer: true },
         idle_page: { default: "lobby" },
         show_error_messages: { default: false },
@@ -66,6 +67,7 @@ import type { MacroConfig, ProjectConfig, TriggerConfig, UIElement, UIPage, UISe
 import { ShownDecimalsRow } from "../components/ui-builder/PropertySections/ValueFields";
 import { MonitorControl } from "../components/shared/MonitorControl";
 import { PanelSettingsDialog } from "../views/ui-builder/PanelSettingsDialog";
+import { projectWith } from "../test/panelSettings";
 import { PropertiesPanel } from "../components/ui-builder/PropertiesPanel";
 import { WebPageFields } from "../components/ui-builder/PropertySections/WebPageFields";
 import { TriggerEditor } from "../components/macros/TriggerEditor";
@@ -88,7 +90,7 @@ function renderPanelSettings(overrides: Partial<UISettings> = {}, pages: UIPage[
     element_stagger_style: "fade-up", ...overrides,
   } as UISettings;
   const onUpdate = vi.fn();
-  render(<PanelSettingsDialog settings={settings} pages={pages} themeVariables={null} onUpdate={onUpdate} onClose={() => {}} />);
+  render(<PanelSettingsDialog project={projectWith(settings, pages)} themeVariables={null} onUpdate={onUpdate} onClose={() => {}} />);
   const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
   return { onUpdate, save };
 }
@@ -165,7 +167,8 @@ describe("The Builder's fields read the project schema's table", () => {
     const pages = ["main", "lobby"].map((id) => ({ id, name: id, elements: [] }) as unknown as UIPage);
     renderPanelSettings({ idle_page: "", show_error_messages: undefined }, pages);
     expect(screen.getByDisplayValue("lobby (lobby)")).toBeTruthy();
-    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole("tab", { name: "Automatic behavior" }));
+    expect(screen.getByRole("switch", { name: "Show a message when a control fails" }).getAttribute("aria-checked")).toBe("false");
   });
 
   it("an overlay's Width and Height take the overlay box's range", () => {

@@ -140,6 +140,7 @@ export function VariableKeyPicker({
   const projectDevices = useProjectStore((s) => s.project?.devices);
   const projectPages = useProjectStore((s) => s.project?.ui?.pages);
   const projectMasters = useProjectStore((s) => s.project?.ui?.master_elements);
+  const projectMacros = useProjectStore((s) => s.project?.macros);
   const storeUpdate = useProjectStore((s) => s.update);
   const liveState = useConnectionStore((s) => s.liveState);
   const hasPeerKeys = useMemo(() => Object.keys(liveState).some((key) => key.startsWith("isc.")), [liveState]);
@@ -263,7 +264,8 @@ export function VariableKeyPicker({
 
       // Labels show only in the open list: a closed picker works none out.
       const deviceLabels = open ? deviceLabelsReader(liveState) : () => undefined;
-      const names = { devices: deviceNames, deviceLabels, peers: peerNames };
+      const macros = Object.fromEntries((projectMacros ?? []).map((macro) => [macro.id, macro.name]));
+      const names = { devices: deviceNames, deviceLabels, peers: peerNames, macros };
       const places = { offered: offeredUiKeys, elements: uiElements, pageNames };
       for (const k of offeredLiveKeys(liveState, refusedPrefixes)) {
         const row = liveKeyRow(k, names) ?? uiKeyRow(k, places);
@@ -288,7 +290,7 @@ export function VariableKeyPicker({
     return entries;
     // labelsVersion re-runs this once lazily-fetched device labels land.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectVariables, projectDevices, projectPages, projectMasters, liveState, peerNames, showDeviceState, showUiOverrides, showTriggerContext, guardOf, eventContext, refusedPrefixes, labelsVersion, open]);
+  }, [projectVariables, projectDevices, projectPages, projectMasters, projectMacros, liveState, peerNames, showDeviceState, showUiOverrides, showTriggerContext, guardOf, eventContext, refusedPrefixes, labelsVersion, open]);
 
   // Display text for collapsed state
   const selectedEntry = allEntries.find((e) => e.key === value);

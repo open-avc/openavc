@@ -8,7 +8,7 @@ import { STATE_KEY_PREFIXES } from "../../api/projectValues.gen";
  * Human-readable header for a state-key picker group id.
  *
  * The group ids come from VariableKeyPicker's allEntries: "control",
- * "variables", "device:<id>", "system", "plugin:<id>", "isc:<peer>", "ui:<elId>", a bare
+ * "variables", "device:<id>", "system", "macro:<id>", "plugin:<id>", "isc:<peer>", "ui:<elId>", a bare
  * "ui" for ui.* keys whose element isn't in the project, "trigger", and
  * "fired" for the fields a trigger's guard reads.
  * `name` is the group's display name (device / plugin id / page) where one
@@ -33,10 +33,11 @@ const GROUP_LABELS: ReadonlyMap<string, string> = new Map([
   ["fired", "What fired this trigger"],
 ]);
 
-/** The groups named after their device, plugin or page: the id's prefix and
+/** The groups named after their device, macro, plugin or page: the id's prefix and
  *  the header's first word. */
 const NAMED_GROUPS: readonly (readonly [string, string])[] = [
   ["device:", "Device"],
+  ["macro:", "Macro"],
   ["plugin:", "Plugin"],
   ["isc:", "Peer"],
   ["ui:", "UI"],

@@ -8,6 +8,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 import type { UIPage, UISettings } from "../../api/types";
 import { PanelSettingsDialog } from "./PanelSettingsDialog";
+import { projectWith } from "../../test/panelSettings";
 import { FONT_CHOICES } from "../../components/ui-builder/quickAdjust";
 import { THEME_VALUES } from "../../api/themeValues.gen";
 
@@ -31,8 +32,7 @@ function open(settings: UISettings, themeVariables: Record<string, unknown> | nu
   const onUpdate = vi.fn();
   render(
     <PanelSettingsDialog
-      settings={settings}
-      pages={pages}
+      project={projectWith(settings, pages)}
       themeVariables={themeVariables}
       onUpdate={onUpdate}
       onClose={() => {}}
@@ -166,6 +166,7 @@ describe("Panel Settings: the schema's blanks", () => {
 
   it("shows the failure message on when the project leaves it unset", () => {
     open(settingsWith({ show_error_messages: undefined }), GOLD);
-    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("tab", { name: "Automatic behavior" }));
+    expect(screen.getByRole("switch", { name: "Show a message when a control fails" })).toBeChecked();
   });
 });

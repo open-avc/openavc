@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getTunnelPrefix, type ThemeDefinition } from "../../api/restClient";
 import { resolveProjectMatrices } from "../../api/matrixPreview";
 import type { ProjectConfig } from "../../api/types";
+import type { ShowAs } from "./automatic/behaviors";
 
 /**
  * The real panel, in a box, at panel dimensions, scaled to fit the space it is
@@ -17,6 +18,10 @@ import type { ProjectConfig } from "../../api/types";
  * `edit=1` is what keeps it honest as a preview rather than a live panel: the
  * panel opens no WebSocket in edit mode, so state is whatever `demoState`
  * carries and a control here cannot command a real room.
+ *
+ * With `showAs` it is a panel being tried out instead (`tryout=1`,
+ * web/panel/modules/tryout.js): touched, it answers as a panel in a space
+ * does, in the case named, and it is connected to nothing either.
  */
 export interface PanelPreviewFrameProps {
   /** The project as it stands in the editor, unsaved edits and all. */
@@ -26,6 +31,8 @@ export interface PanelPreviewFrameProps {
   inlineTheme?: ThemeDefinition | null;
   /** State the panel should pretend it has, so controls draw with values in them. */
   demoState?: Record<string, unknown>;
+  /** A case to show on a panel that can be touched; left out, a still preview. */
+  showAs?: ShowAs;
   panelWidth: number;
   panelHeight: number;
   title?: string;
@@ -36,6 +43,7 @@ export function PanelPreviewFrame({
   pageId,
   inlineTheme = null,
   demoState,
+  showAs,
   panelWidth,
   panelHeight,
   title = "Panel preview",
@@ -47,9 +55,11 @@ export function PanelPreviewFrame({
   const projectRef = useRef(project);
   const inlineThemeRef = useRef(inlineTheme);
   const demoStateRef = useRef(demoState);
+  const showAsRef = useRef(showAs);
   useEffect(() => { projectRef.current = project; }, [project]);
   useEffect(() => { inlineThemeRef.current = inlineTheme; }, [inlineTheme]);
   useEffect(() => { demoStateRef.current = demoState; }, [demoState]);
+  useEffect(() => { showAsRef.current = showAs; }, [showAs]);
 
   useEffect(() => {
     const update = () => {
@@ -68,6 +78,8 @@ export function PanelPreviewFrame({
     return () => ro.disconnect();
   }, [panelWidth, panelHeight]);
 
+  const mode = showAs === undefined ? "edit=1" : "preview=1&tryout=1";
+
   const handleLoad = () => {
     if (!pageId) return;
     // The preview iframe is served from this same origin; target it explicitly
@@ -84,6 +96,7 @@ export function PanelPreviewFrame({
           showGrid: false,
           demoState: demoStateRef.current,
           inlineTheme: inlineThemeRef.current,
+          showAs: showAsRef.current,
         },
         window.location.origin,
       );
@@ -104,13 +117,14 @@ export function PanelPreviewFrame({
             showGrid: false,
             demoState,
             inlineTheme,
+            showAs,
           },
           window.location.origin,
         );
       });
     }, 40);
     return () => { live = false; clearTimeout(timer); };
-  }, [project, pageId, demoState, inlineTheme]);
+  }, [project, pageId, demoState, inlineTheme, showAs]);
 
   return (
     <div
@@ -139,9 +153,9 @@ export function PanelPreviewFrame({
           }}
         >
           <iframe
-            key={pageId}
+            key={`${pageId}:${mode}`}
             ref={iframeRef}
-            src={`${getTunnelPrefix()}/panel/?page=${encodeURIComponent(pageId)}&edit=1`}
+            src={`${getTunnelPrefix()}/panel/?page=${encodeURIComponent(pageId)}&${mode}`}
             onLoad={handleLoad}
             title={title}
             style={{

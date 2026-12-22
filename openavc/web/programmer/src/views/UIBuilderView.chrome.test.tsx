@@ -271,6 +271,7 @@ describe("Validate", () => {
 
 describe("Panel Settings", () => {
   const open = () => call(() => fireEvent.click(screen.getByTitle("Panel Settings")));
+  const FAILURES = "Show a message when a control fails";
 
   it("saves the edited settings as one entry", async () => {
     await renderPage(UIBuilderView);
@@ -279,7 +280,8 @@ describe("Panel Settings", () => {
     expect(d.getByRole("button", { name: "Save" })).toBeDisabled();
     call(() => fireEvent.change(d.getByPlaceholderText("Leave empty for no lock"), { target: { value: "12a3456789" } }));
     expect((d.getByPlaceholderText("Leave empty for no lock") as HTMLInputElement).value).toBe("123456");
-    call(() => fireEvent.click(d.getByLabelText("Show a message when a control fails")));
+    call(() => fireEvent.click(d.getByRole("tab", { name: "Automatic behavior" })));
+    call(() => fireEvent.click(d.getByRole("switch", { name: FAILURES })));
     call(() => fireEvent.click(d.getByRole("button", { name: "Save" })));
     expect(undoLog()).toEqual([["Edit project settings", "settings"]]);
     expect(ui().settings).toMatchObject({ lock_code: "123456", show_error_messages: false });
@@ -417,6 +419,8 @@ describe("Validate's report, row by row", () => {
 
 describe("Panel Settings, field by field", () => {
   const open = () => call(() => fireEvent.click(screen.getByTitle("Panel Settings")));
+  const failures = () => within(dialog()).getByRole("switch", { name: "Show a message when a control fails" });
+  const openAutomatic = () => call(() => fireEvent.click(within(dialog()).getByRole("tab", { name: "Automatic behavior" })));
   const field = (label: string) => within(dialog()).getByText(label).parentElement!;
   const selectIn = (label: string) => field(label).querySelector("select")!;
   const optionsOf = (label: string) => [...selectIn(label).options].map((o) => [o.value, o.text]);
@@ -432,19 +436,17 @@ describe("Panel Settings, field by field", () => {
     await renderPage(UIBuilderView);
     open();
     expect(dialog().textContent).toBe(
-      "Panel Settings" +
+      "Panel SettingsGeneralAutomatic behavior" +
       "Accent ColorLeave blank to use the theme's accent." +
       "Font FamilyTheme font (Inter)InterSystem UIRobotoSegoe UISerifMonospace" +
-      "Lock Code (PIN)A PIN of up to 6 digits to lock the touch panel. Leave empty to disable." +
-      "Idle Timeout (seconds)Return to idle page after this many seconds of inactivity, up to 86400 (one day). 0 = disabled." +
-      "Idle PageMain (main)Other (other)" +
-      "Show a message when a control failsA press that does not reach its device puts the reason across the " +
-      "panel for about five seconds. Turn this off in a space that shows its own status." +
       "Page TransitionNone (instant)FadeSlide LeftSlide RightSlide UpScale" +
       "Transition Durationms" +
       "Element Entry AnimationNone (instant)Fade InFade UpScale InStagger" +
       "Stagger StyleFadeFade UpScaleHow each element animates in as the stagger sweeps across the page." +
       "Stagger Delayms per element" +
+      "Lock Code (PIN)A PIN of up to 6 digits to lock the touch panel. Leave empty to disable." +
+      "Idle Timeout (seconds)Return to idle page after this many seconds of inactivity, up to 86400 (one day). 0 = disabled." +
+      "Idle PageMain (main)Other (other)" +
       "CancelSave",
     );
   });
@@ -484,7 +486,6 @@ describe("Panel Settings, field by field", () => {
     expect((accent[1] as HTMLInputElement).value).toBe("");
     expect(selectIn("Page Transition").value).toBe("none");
     expect(selectIn("Element Entry Animation").value).toBe("none");
-    expect(within(dialog()).getByLabelText("Show a message when a control fails")).toBeChecked();
     // A blank transition is none, so it has no duration to set.
     expect(within(dialog()).queryByText("Transition Duration")).toBeNull();
     call(() => fireEvent.change(selectIn("Page Transition"), { target: { value: "slide-up" } }));
@@ -554,12 +555,14 @@ describe("Panel Settings, field by field", () => {
     call(() => fireEvent.keyDown(document, { key: "Escape" }));
     expect(screen.queryByRole("dialog", { name: "Panel Settings" })).toBeNull();
     open();
-    call(() => fireEvent.click(within(dialog()).getByLabelText("Show a message when a control fails")));
+    openAutomatic();
+    expect(failures()).toBeChecked();
+    call(() => fireEvent.click(failures()));
     call(() => fireEvent.keyDown(document, { key: "Escape" }));
     expect(screen.getByText("Discard unsaved settings changes?")).toBeInTheDocument();
     call(() => fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" })));
     expect(screen.queryByText("Discard unsaved settings changes?")).toBeNull();
-    expect(within(dialog()).getByLabelText("Show a message when a control fails")).not.toBeChecked();
+    expect(failures()).not.toBeChecked();
     call(() => fireEvent.click(within(dialog()).getByRole("button", { name: "Save" })));
     expect(ui().settings.show_error_messages).toBe(false);
   });

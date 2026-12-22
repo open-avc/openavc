@@ -99,7 +99,7 @@ export function UIBuilderView() {
                 <ToolbarActions
                   onTheme={() => dialogs.show("studio")}
                   onStylesheet={() => dialogs.show("stylesheet")}
-                  onSettings={() => dialogs.show("settings")}
+                  onSettings={() => dialogs.showSettings("general")}
                 />
               ) : undefined
             }
@@ -126,6 +126,7 @@ export function UIBuilderView() {
             theme={theme}
             onThemeChange={themeListChange(dialogs, panelEdits.chooseTheme)}
             onOpenStylesheet={() => dialogs.show("stylesheet")}
+            onOpenAutomatic={() => dialogs.showSettings("automatic")}
             edits={edits}
           />
         }

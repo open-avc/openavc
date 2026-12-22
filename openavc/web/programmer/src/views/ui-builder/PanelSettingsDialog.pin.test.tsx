@@ -8,6 +8,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { PROJECT_VALUES } from "../../api/projectValues.gen";
 import type { UISettings } from "../../api/types";
 import { PanelSettingsDialog } from "./PanelSettingsDialog";
+import { projectWith } from "../../test/panelSettings";
 
 const PIN = PROJECT_VALUES.UISettings.lock_code;
 
@@ -22,7 +23,7 @@ describe("Panel Settings: Lock Code", () => {
   it("keeps the digits typed, as many as a PIN holds", () => {
     const onUpdate = vi.fn();
     render(
-      <PanelSettingsDialog settings={settings} pages={[]} themeVariables={null} onUpdate={onUpdate} onClose={() => {}} />,
+      <PanelSettingsDialog project={projectWith(settings)} themeVariables={null} onUpdate={onUpdate} onClose={() => {}} />,
     );
     const box = screen.getByPlaceholderText("Leave empty for no lock") as HTMLInputElement;
     fireEvent.change(box, { target: { value: "1 2a3-4567890" } });
@@ -34,7 +35,7 @@ describe("Panel Settings: Lock Code", () => {
 
   it("says how long a PIN may be", () => {
     render(
-      <PanelSettingsDialog settings={settings} pages={[]} themeVariables={null} onUpdate={() => {}} onClose={() => {}} />,
+      <PanelSettingsDialog project={projectWith(settings)} themeVariables={null} onUpdate={() => {}} onClose={() => {}} />,
     );
     expect(screen.getByText(`A PIN of up to ${PIN.max_length} digits to lock the touch panel. Leave empty to disable.`)).toBeTruthy();
   });

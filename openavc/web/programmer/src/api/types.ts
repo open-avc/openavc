@@ -229,9 +229,25 @@ export interface ElementGrant {
   navigate: boolean;
 }
 
+/** How a button shows that a macro its press runs is going. */
+export type MacroRunningLook = "pulse" | "wheel" | "progress" | "off";
+
+/** What the panel does on its own for one control, where the control differs
+ *  from the project's setting (UISettings.auto_*). Absent follows the project. */
+export interface ElementAutomatic {
+  device_away?: boolean | null;
+  no_value?: boolean | null;
+  macro_running?: MacroRunningLook | null;
+  command_refused?: boolean | null;
+  error_messages?: boolean | null;
+  touch_effects?: boolean | null;
+  notes?: boolean | null;
+}
+
 export interface UIElement {
   id: string;
   type: string;
+  automatic?: ElementAutomatic | null;
   label?: string;
   text?: string;
   min?: number;
@@ -415,6 +431,17 @@ export interface UISettings {
   element_stagger_style?: string;
   /** Absent means on: a panel says why a press failed unless told not to. */
   show_error_messages?: boolean;
+  /** What the panel does on its own, each on when absent
+   *  (components/ui-builder/automatic/behaviors.ts says what each one is). */
+  auto_device_away?: boolean;
+  auto_no_value?: boolean;
+  auto_macro_running?: MacroRunningLook;
+  auto_command_refused?: boolean;
+  auto_offline_cover?: boolean;
+  auto_connection_tag?: boolean;
+  auto_simulated_tag?: boolean;
+  auto_touch_effects?: boolean;
+  auto_notes?: boolean;
 }
 
 export interface MasterElement extends UIElement {

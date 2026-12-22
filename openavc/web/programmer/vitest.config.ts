@@ -10,5 +10,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // Stylesheets are left empty under test, but the examples a project is given
+    // are text the Programmer shows and copies.
+    css: { include: [/automatic[\\/]starters/] },
   },
 });

@@ -26,7 +26,7 @@ import { ConfirmDialog } from "../../components/shared/ConfirmDialog";
 import { saveNow } from "../../store/saveState";
 import { variablesSetOver, type ThemeSummary } from "./builderTheme";
 import type { PanelEdits } from "./panelEdits";
-import { PanelSettingsDialog } from "./PanelSettingsDialog";
+import { PanelSettingsDialog, type SettingsTab } from "./PanelSettingsDialog";
 import { ValidationReport } from "./ValidationReport";
 
 export type BuilderDialog = "studio" | "stylesheet" | "settings" | "reset";
@@ -35,19 +35,27 @@ export interface BuilderDialogsState {
   open: Record<BuilderDialog, boolean>;
   show: (dialog: BuilderDialog) => void;
   hide: (dialog: BuilderDialog) => void;
+  /** The tab Panel Settings opens on, and opening it on one. */
+  settingsTab: SettingsTab;
+  showSettings: (tab: SettingsTab) => void;
 }
 
 const NONE_OPEN: Record<BuilderDialog, boolean> = { studio: false, stylesheet: false, settings: false, reset: false };
 
 export function useBuilderDialogs(): BuilderDialogsState {
   const [open, setOpen] = useState(NONE_OPEN);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   // Showing an open dialog, or hiding a closed one, leaves the state as it was.
   const set = useCallback((dialog: BuilderDialog, value: boolean) => {
     setOpen((o) => (o[dialog] === value ? o : { ...o, [dialog]: value }));
   }, []);
   const show = useCallback((dialog: BuilderDialog) => set(dialog, true), [set]);
   const hide = useCallback((dialog: BuilderDialog) => set(dialog, false), [set]);
-  return { open, show, hide };
+  const showSettings = useCallback((tab: SettingsTab) => {
+    setSettingsTab(tab);
+    set("settings", true);
+  }, [set]);
+  return { open, show, hide, settingsTab, showSettings };
 }
 
 /** What the Properties panel's theme list chooses with: nothing while the
@@ -133,9 +141,9 @@ export function BuilderDialogs({ dialogs, project, page, theme, edits, validatio
       {validation.issues !== null && <ValidationReport issues={validation.issues} onClose={validation.close} />}
       {open.settings && (
         <PanelSettingsDialog
-          settings={project.ui.settings}
-          pages={project.ui.pages}
+          project={project}
           themeVariables={theme.variables}
+          startOn={dialogs.settingsTab}
           onUpdate={edits.saveSettings}
           onClose={() => hide("settings")}
         />

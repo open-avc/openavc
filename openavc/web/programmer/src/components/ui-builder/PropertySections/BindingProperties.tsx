@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { UIElement, ProjectConfig } from "../../../api/types";
-import { slotActions, actionsCommandDevice, actionDanglingRef, actionIncompleteCheck, bindingRefIds, elementCommandActions } from "../bindingActions";
+import { actionsInPlace, slotActions, actionsCommandDevice, actionDanglingRef, actionIncompleteCheck, bindingRefIds, elementCommandActions } from "../bindingActions";
 import { BINDING_CAPABILITIES, type BindingCapability } from "../bindingCapabilities";
 import { stateKeyDevice } from "../validateProject";
 import { commandIssues, type CommandIssues } from "../../../api/commandIssues";
 import { ButtonBindingEditor, type ButtonBindings } from "../../shared/ButtonBindingEditor";
+import { controlBehavior } from "../automatic/behaviors";
+import { MacroLookRow } from "./AutomaticProperties";
 import { PressBindingEditor } from "../BindingEditor/PressBindingEditor";
 import { TextBindingEditor } from "../BindingEditor/TextBindingEditor";
 import { FeedbackBindingEditor } from "../BindingEditor/FeedbackBindingEditor";
@@ -24,6 +26,8 @@ interface BindingPropertiesProps {
   element: UIElement;
   project: ProjectConfig;
   onChange: (patch: Partial<UIElement>) => void;
+  /** Opens Panel Settings on what the panel does on its own. */
+  onOpenAutomatic?: () => void;
 }
 
 // The UI-event tokens each interaction delivers, surfaced as the "This control"
@@ -63,7 +67,13 @@ const INTERACTION_HELP: Record<string, string> = {
   audio_mute_route: "Audio mute when audio-follow-video is on. Use $output and $mute.",
 };
 
-export function BindingProperties({ element, project, onChange }: BindingPropertiesProps) {
+/** Whether the control shows a macro running: one its press can run, on a type that marks it. */
+function showsMacroRunning(element: UIElement): boolean {
+  return controlBehavior("macro_running").fits(element.type)
+    && actionsInPlace(element).some(([, , action]) => action.action === "macro");
+}
+
+export function BindingProperties({ element, project, onChange, onOpenAutomatic }: BindingPropertiesProps) {
   const bindings = (element.bindings || {}) as Record<string, unknown>;
   const show = (bindings.show || {}) as Record<string, unknown>;
   const doMap = (bindings.do || {}) as Record<string, unknown>;
@@ -370,6 +380,9 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
             </div>
           )}
           {doesCards}
+          {showsMacroRunning(element) && (
+            <MacroLookRow element={element} settings={project.ui?.settings} onChange={onChange} onOpenAutomatic={onOpenAutomatic} />
+          )}
         </Bucket>
       )}
     </div>

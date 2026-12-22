@@ -5,6 +5,7 @@ const names = {
   devices: { proj1: "Projector" },
   deviceLabels: (id: string) => (id === "proj1" ? { power: "Power" } : undefined),
   peers: { "4f1c": "Core" },
+  macros: { on: "System On" },
 };
 
 describe("a live key's row in the picker", () => {
@@ -28,6 +29,15 @@ describe("a live key's row in the picker", () => {
       key: "plugin.p1.level", label: "level", group: "plugin:p1",
       groupDesc: "State from a running plugin", deviceName: "p1",
     });
+  });
+
+  it("lists how far a macro is under the macro's name, in words", () => {
+    expect(liveKeyRow("system.macro.on.progress", names)).toEqual({
+      key: "system.macro.on.progress", label: "Progress, 0 to 100", group: "macro:on",
+      groupDesc: "How far this macro is, for a label, a gauge or a level meter", deviceName: "System On",
+    });
+    expect(liveKeyRow("system.macro.on.running", names)?.label).toBe("Running");
+    expect(liveKeyRow("system.macro.gone.step", names)).toMatchObject({ label: "Step it is on", deviceName: "gone" });
   });
 
   it("lists a peer's key by the key it shares, under the peer's name or its id", () => {

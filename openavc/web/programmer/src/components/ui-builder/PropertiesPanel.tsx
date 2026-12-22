@@ -11,6 +11,7 @@ import { GrantEditor } from "./PropertySections/GrantEditor";
 import { FieldRow } from "./PropertySections/FieldRow";
 import { LayoutProperties } from "./PropertySections/LayoutProperties";
 import { StyleProperties } from "./PropertySections/StyleProperties";
+import { AutomaticProperties } from "./PropertySections/AutomaticProperties";
 import { BindingProperties } from "./PropertySections/BindingProperties";
 import { stylesheetClassNames } from "./customCssHelpers";
 import { AssetPicker } from "./AssetPicker";
@@ -68,6 +69,8 @@ interface PropertiesPanelProps {
   /** Opens the project stylesheet editor, offered where an element has no
    *  classes to pick from yet. */
   onOpenStylesheet?: () => void;
+  /** Opens Panel Settings on what the panel does on its own. */
+  onOpenAutomatic?: () => void;
 }
 
 /**
@@ -107,6 +110,7 @@ export function PropertiesPanel({
   onDemoteMaster,
   onDeleteMaster,
   onOpenStylesheet,
+  onOpenAutomatic,
 }: PropertiesPanelProps) {
   // Typed coordinates belong to the layout being authored, not to whichever
   // one happens to be primary. Read before the early returns below so the hook
@@ -137,6 +141,7 @@ export function PropertiesPanel({
         onDelete={onDeleteMaster || (() => {})}
         stylesheetClasses={stylesheetClasses}
         onOpenStylesheet={onOpenStylesheet}
+        onOpenAutomatic={onOpenAutomatic}
       />
     );
   }
@@ -409,6 +414,12 @@ export function PropertiesPanel({
           customCss={project?.ui?.custom_css ?? ""}
           onOpenStylesheet={onOpenStylesheet}
         />
+        <AutomaticProperties
+          element={element}
+          settings={project?.ui?.settings}
+          onChange={handleChange}
+          onOpenAutomatic={onOpenAutomatic}
+        />
       </Section>
 
       <Section title="Bindings" defaultOpen highlight icon={<Link size={12} style={{ color: "var(--accent)" }} />}>
@@ -416,6 +427,7 @@ export function PropertiesPanel({
           element={element}
           project={project}
           onChange={handleChange}
+          onOpenAutomatic={onOpenAutomatic}
         />
       </Section>
     </div>
@@ -488,6 +500,7 @@ function MasterElementProperties({
   onDelete,
   stylesheetClasses,
   onOpenStylesheet,
+  onOpenAutomatic,
 }: {
   masterElement: MasterElement;
   page: UIPage;
@@ -500,6 +513,7 @@ function MasterElementProperties({
   onDelete: (elementId: string) => void;
   stylesheetClasses: string[];
   onOpenStylesheet?: () => void;
+  onOpenAutomatic?: () => void;
 }) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   // A master has no page layout of its own — its boxes are keyed by orientation
@@ -632,6 +646,12 @@ function MasterElementProperties({
           customCss={project?.ui?.custom_css ?? ""}
           onOpenStylesheet={onOpenStylesheet}
         />
+        <AutomaticProperties
+          element={masterElement}
+          settings={project?.ui?.settings}
+          onChange={handleElementChange}
+          onOpenAutomatic={onOpenAutomatic}
+        />
       </Section>
 
       <Section title="Bindings" defaultOpen highlight icon={<Link size={12} style={{ color: "var(--accent)" }} />}>
@@ -639,6 +659,7 @@ function MasterElementProperties({
           element={masterElement}
           project={project}
           onChange={handleElementChange}
+          onOpenAutomatic={onOpenAutomatic}
         />
       </Section>
 

@@ -29,6 +29,8 @@ export interface BuilderPropertiesProps {
   /** What the theme list chooses with; none while the Theme Studio is open. */
   onThemeChange: ((id: string) => void) | undefined;
   onOpenStylesheet: () => void;
+  /** Opens Panel Settings on what the panel does on its own. */
+  onOpenAutomatic: () => void;
   edits: Pick<ElementEdits, "editControl" | "rename" | "editPage" | "reparent" | "editMaster" | "demote" | "deleteMaster">;
 }
 
@@ -46,7 +48,7 @@ function themeDrawnFor(theme: BuilderPropertiesProps["theme"], shown: { type: st
   return shown ? { defaults: theme.defaults[shown.type], follows: theme.follows[shown.type] } : {};
 }
 
-export function BuilderProperties({ page, masters, project, theme, onThemeChange, onOpenStylesheet, edits }: BuilderPropertiesProps) {
+export function BuilderProperties({ page, masters, project, theme, onThemeChange, onOpenStylesheet, onOpenAutomatic, edits }: BuilderPropertiesProps) {
   const selectedElementId = useUIBuilderStore((s) => s.selectedElementId);
   const selectedElementIds = useUIBuilderStore((s) => s.selectedElementIds);
   const selectedMasterElementId = useUIBuilderStore((s) => s.selectedMasterElementId);
@@ -74,6 +76,7 @@ export function BuilderProperties({ page, masters, project, theme, onThemeChange
           currentThemeId={theme.id}
           onThemeChange={onThemeChange}
           onOpenStylesheet={onOpenStylesheet}
+          onOpenAutomatic={onOpenAutomatic}
           onChange={edits.editControl}
           onRenameElement={edits.rename}
           onPageChange={edits.editPage}

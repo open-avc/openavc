@@ -6,6 +6,9 @@ import { Modal } from "../shared/Modal";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { PanelPreviewFrame } from "./PanelPreviewFrame";
 import { stylesheetClassNames } from "./customCssHelpers";
+import { useConnectionStore } from "../../store/connectionStore";
+import { BEHAVIORS, type ShowAs } from "./automatic/behaviors";
+import { stateIn, withActionDevices } from "./automatic/sample";
 
 /**
  * The project stylesheet, with the panel next to it.
@@ -18,6 +21,8 @@ import { stylesheetClassNames } from "./customCssHelpers";
  * The preview to the right is the real panel showing the real page, re-seeded
  * as you type, because a stylesheet you cannot see the effect of is a stylesheet
  * you write by trial and error with a save and a reload between each try.
+ * "Show as" puts the page in a case that is hard to see otherwise (a device
+ * away, a macro running), so a rule for it can be written while looking at it.
  */
 const STARTER_CSS = `/* Project stylesheet.
  *
@@ -41,6 +46,10 @@ const STARTER_CSS = `/* Project stylesheet.
   text-transform: uppercase;
 }
 `;
+
+/** The cases "Show as" offers: each one a stylesheet can draw its own way, but
+ *  a touch, which a finger on the preview shows. */
+const STYLED_CASES = BEHAVIORS.filter((behavior) => behavior.styles && behavior.showAs !== "touch_effects");
 
 export interface StylesheetEditorProps {
   project: ProjectConfig;
@@ -72,6 +81,19 @@ export function StylesheetEditor({
     () => ({ ...project, ui: { ...project.ui, custom_css: draft } }),
     [project, draft],
   );
+
+  // Normal is the still preview; any other case is a panel that can be touched,
+  // over the readings as they were when the case was chosen.
+  const [showAs, setShowAs] = useState<ShowAs>("normal");
+  const caseShown = useMemo(() => {
+    if (showAs === "normal") return { project: previewProject };
+    const devices = (project.devices ?? []).map((device) => device.id);
+    return {
+      project: withActionDevices(previewProject),
+      showAs,
+      demoState: stateIn(showAs, useConnectionStore.getState().liveState, devices),
+    };
+  }, [showAs, previewProject, project.devices]);
 
   const classNames = useMemo(() => stylesheetClassNames(draft), [draft]);
 
@@ -239,14 +261,28 @@ export function StylesheetEditor({
               color: "var(--text-muted)",
               borderBottom: "1px solid var(--border-color)",
               background: "var(--bg-base)",
+              display: "flex",
+              alignItems: "center",
+              gap: "var(--space-sm)",
             }}
           >
-            Live preview:{" "}
-            {project.ui.pages.find((p) => p.id === previewPageId)?.name || previewPageId || "no page"}
+            <span style={{ flex: 1 }}>
+              Live preview:{" "}
+              {project.ui.pages.find((p) => p.id === previewPageId)?.name || previewPageId || "no page"}
+            </span>
+            <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              Show as
+              <select value={showAs} onChange={(e) => setShowAs(e.target.value as ShowAs)} style={{ fontSize: 11 }}>
+                <option value="normal">Normal</option>
+                {STYLED_CASES.map((behavior) => (
+                  <option key={behavior.showAs} value={behavior.showAs}>{behavior.label}</option>
+                ))}
+              </select>
+            </label>
           </div>
           <div style={{ flex: 1, position: "relative", minHeight: 0 }}>
             <PanelPreviewFrame
-              project={previewProject}
+              {...caseShown}
               pageId={previewPageId}
               panelWidth={panelWidth}
               panelHeight={panelHeight}

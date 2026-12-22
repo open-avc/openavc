@@ -1,14 +1,16 @@
 /**
- * Panel Settings: the project-wide settings the panel reads (its accent and
- * font, the lock and idle behaviour, whether a failed press says why, page
- * transitions and the entry animation), edited as a draft. Save hands the
- * whole draft back as one edit, and only when something changed; Cancel,
- * Escape or the backdrop ask before throwing a changed draft away.
+ * Panel Settings: the project-wide settings the panel reads, in two tabs.
+ * General holds its accent and font, the lock and idle behaviour, page
+ * transitions and the entry animation; Automatic behavior what the panel does
+ * on its own (AutomaticBehaviorTab.tsx), which can put an example in the
+ * project stylesheet. All of it is one draft. Save hands the settings back,
+ * with the stylesheet when that changed too, as one edit, and only when
+ * something changed; Cancel, Escape or the backdrop ask before throwing a
+ * changed draft away.
  *
  * Each choice is listed under the value the panel reads (panel.js). The range
  * each number takes, what the lock PIN may hold (the digits the panel's lock
- * screen takes, as many as it takes), and what a blank idle page, failure
- * message, transition, entry animation or stagger shows, are the project
+ * screen takes, as many as it takes), and what a blank idle page, transition, entry animation or stagger shows, are the project
  * schema's, from its generated table (projectValues.gen.ts), so a box never
  * offers a value the save refuses. A blank accent or font shows what the panel draws for it, the
  * chosen theme's (`blankLook`), and saves as blank: the choice follows the
@@ -16,12 +18,13 @@
  */
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { PROJECT_VALUES } from "../../api/projectValues.gen";
-import type { UIPage, UISettings } from "../../api/types";
+import type { ProjectConfig, UIPage, UISettings } from "../../api/types";
 import { parseColor, rgbToHex6 } from "../../components/ui-builder/colorUtils";
 import { FONT_CHOICES } from "../../components/ui-builder/quickAdjust";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog";
 import { Modal } from "../../components/shared/Modal";
 import { NumericInput } from "../../components/shared/NumericInput";
+import { AutomaticBehaviorTab } from "./AutomaticBehaviorTab";
 import { blankLook, type BlankLook } from "./builderTheme";
 
 type Choice = readonly [value: string, label: string];
@@ -191,8 +194,8 @@ function LookFields({ draft, patch, blank }: DraftProps & { blank: BlankLook }) 
   );
 }
 
-/** How the panel locks, idles, and answers a press that failed. */
-function LockIdleAndErrorFields({ draft, patch, pages }: DraftProps & { pages: UIPage[] }) {
+/** How the panel locks and idles. */
+function LockAndIdleFields({ draft, patch, pages }: DraftProps & { pages: UIPage[] }) {
   const pageChoices = pages.map((p): Choice => [p.id, `${p.name} (${p.id})`]);
   return (
     <>
@@ -222,21 +225,6 @@ function LockIdleAndErrorFields({ draft, patch, pages }: DraftProps & { pages: U
           onChange={(idle_page) => patch({ idle_page })}
         />
       </Field>
-      <div style={FIELD}>
-        <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-          <input
-            type="checkbox"
-            checked={draft.show_error_messages ?? SETTINGS.show_error_messages.default}
-            onChange={(e) => patch({ show_error_messages: e.target.checked })}
-          />
-          Show a message when a control fails
-        </label>
-        <div style={HINT}>
-          A press that does not reach its device puts the reason across the
-          panel for about five seconds. Turn this off in a space that shows
-          its own status.
-        </div>
-      </div>
     </>
   );
 }
@@ -325,23 +313,61 @@ function DialogButtons({ dirty, onCancel, onSave }: { dirty: boolean; onCancel: 
   );
 }
 
+export type SettingsTab = "general" | "automatic";
+
+const TABS: readonly (readonly [SettingsTab, string])[] = [
+  ["general", "General"],
+  ["automatic", "Automatic behavior"],
+];
+
+function Tabs({ tab, onTab }: { tab: SettingsTab; onTab: (tab: SettingsTab) => void }) {
+  return (
+    <div role="tablist" style={{ display: "flex", borderBottom: "1px solid var(--border-color)", marginBottom: "var(--space-lg)" }}>
+      {TABS.map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={tab === id}
+          onClick={() => onTab(id)}
+          style={{
+            padding: "var(--space-sm) var(--space-lg)",
+            cursor: "pointer",
+            fontWeight: tab === id ? 600 : 400,
+            color: tab === id ? "var(--accent)" : "var(--text-secondary)",
+            borderBottom: `2px solid ${tab === id ? "var(--accent)" : "transparent"}`,
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function PanelSettingsDialog({
-  settings,
-  pages,
+  project,
   themeVariables,
+  startOn = "general",
   onUpdate,
   onClose,
 }: {
-  settings: UISettings;
-  pages: UIPage[];
+  project: ProjectConfig;
   /** The chosen theme's variables, null while it is being read or when it cannot be. */
   themeVariables: Record<string, unknown> | null;
-  onUpdate: (s: UISettings) => void;
+  /** The tab it opens on. */
+  startOn?: SettingsTab;
+  /** The settings, with the project stylesheet when that changed too. */
+  onUpdate: (s: UISettings, css?: string) => void;
   onClose: () => void;
 }) {
+  const { settings, pages, custom_css: sheet = "" } = project.ui;
+  const [tab, setTab] = useState<SettingsTab>(startOn);
   const [draft, setDraft] = useState<UISettings>(settings);
+  const [css, setCss] = useState(sheet);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(settings);
+  const restyled = css !== sheet;
+  const dirty = restyled || JSON.stringify(draft) !== JSON.stringify(settings);
 
   const handleCancel = () => {
     if (dirty) { setShowDiscardConfirm(true); return; }
@@ -349,7 +375,8 @@ export function PanelSettingsDialog({
   };
 
   const handleSave = () => {
-    if (dirty) onUpdate(draft);
+    if (restyled) onUpdate(draft, css);
+    else if (dirty) onUpdate(draft);
     onClose();
   };
 
@@ -361,15 +388,29 @@ export function PanelSettingsDialog({
       label="Panel Settings"
       panelStyle={{
         padding: "var(--space-xl)",
-        width: 480,
-        maxHeight: "85vh",
-        overflow: "auto",
+        width: "min(1120px, 96vw)",
+        height: "min(760px, 90vh)",
+        display: "flex",
+        flexDirection: "column",
       }}
     >
-      <h3 style={{ fontSize: "var(--font-size-lg)", marginBottom: "var(--space-lg)" }}>Panel Settings</h3>
-      <LookFields draft={draft} patch={patch} blank={blankLook(themeVariables, draft)} />
-      <LockIdleAndErrorFields draft={draft} patch={patch} pages={pages} />
-      <MotionFields draft={draft} patch={patch} />
+      <h3 style={{ fontSize: "var(--font-size-lg)", marginBottom: "var(--space-md)" }}>Panel Settings</h3>
+      <Tabs tab={tab} onTab={setTab} />
+      <div role="tabpanel" style={{ flex: 1, minHeight: 0, overflow: tab === "general" ? "auto" : "hidden" }}>
+        {tab === "general" ? (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "0 var(--space-xl)" }}>
+            <div>
+              <LookFields draft={draft} patch={patch} blank={blankLook(themeVariables, draft)} />
+              <MotionFields draft={draft} patch={patch} />
+            </div>
+            <div>
+              <LockAndIdleFields draft={draft} patch={patch} pages={pages} />
+            </div>
+          </div>
+        ) : (
+          <AutomaticBehaviorTab project={project} draft={draft} patch={patch} css={css} onCss={setCss} />
+        )}
+      </div>
       <DialogButtons dirty={dirty} onCancel={handleCancel} onSave={handleSave} />
       {showDiscardConfirm && (
         <ConfirmDialog

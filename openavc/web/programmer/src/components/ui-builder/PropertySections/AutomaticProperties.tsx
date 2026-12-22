@@ -1,0 +1,111 @@
+/**
+ * What the panel does on its own for one control, where the control is to
+ * differ from the project: Style > Automatic behavior, and beside a button's
+ * actions the one of these its macro is about. Each list starts at "Same as
+ * panel", naming what that is now. The project's own choices are Panel
+ * Settings > Automatic behavior, which both open.
+ */
+import { useState, type CSSProperties } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import type { ElementAutomatic, MacroRunningLook, UIElement, UISettings } from "../../../api/types";
+import {
+  BEHAVIORS, choiceLabel, controlBehavior, isOff, MACRO_LOOKS, projectChoice, type Behavior,
+} from "../automatic/behaviors";
+
+const NOTE: CSSProperties = { fontSize: 10, color: "var(--text-muted)", marginTop: 2 };
+const LINK: CSSProperties = { fontSize: 11, color: "var(--accent)", cursor: "pointer", padding: 0, textAlign: "left" };
+
+interface AutomaticProps {
+  element: UIElement;
+  settings: Partial<UISettings> | undefined;
+  onChange: (patch: Partial<UIElement>) => void;
+  /** Opens Panel Settings > Automatic behavior. */
+  onOpenAutomatic?: () => void;
+}
+
+type Pick = boolean | MacroRunningLook;
+
+const ON_OFF: readonly (readonly [string, string, Pick])[] = [["on", "On", true], ["off", "Off", false]];
+const LOOKS: readonly (readonly [string, string, Pick])[] = MACRO_LOOKS.map(([look, label]) => [look, label, look]);
+
+const picksOf = (behavior: Behavior) => (behavior.control === "macro_running" ? LOOKS : ON_OFF);
+
+/** The control's choices with this one made; one it leaves to the project is not kept. */
+function withChoice(automatic: ElementAutomatic | null | undefined, key: keyof ElementAutomatic, pick: Pick | undefined) {
+  const next: Record<string, unknown> = { ...automatic, [key]: pick };
+  for (const [name, value] of Object.entries(next)) if (value == null) delete next[name];
+  return { automatic: Object.keys(next).length ? (next as ElementAutomatic) : undefined };
+}
+
+/** One behavior's list for this control. */
+function ChoiceRow({ behavior, label, element, settings, onChange }: AutomaticProps & { behavior: Behavior; label: string }) {
+  const key = behavior.control as keyof ElementAutomatic;
+  const own = element.automatic?.[key];
+  const picks = picksOf(behavior);
+  const project = projectChoice(settings, behavior);
+  const chosen = own ?? project;
+  return (
+    <div>
+      <label style={{ fontSize: 11, color: own == null ? "var(--text-muted)" : "var(--text-primary)", display: "block" }}>
+        {label}
+        <select
+          value={picks.find(([, , pick]) => pick === own)?.[0] ?? ""}
+          onChange={(e) => onChange(withChoice(element.automatic, key, picks.find(([id]) => id === e.target.value)?.[2]))}
+          style={{ width: "100%", marginTop: 2 }}
+        >
+          <option value="">Same as panel ({choiceLabel(project)})</option>
+          {picks.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+        </select>
+      </label>
+      {isOff(chosen) && behavior.styles && (
+        <div style={NOTE}>
+          Style it with {behavior.styles.map(({ name }) => name).join(", ")} in the project stylesheet.
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OpenAll({ onOpen, children }: { onOpen?: () => void; children: string }) {
+  return onOpen ? <button type="button" onClick={onOpen} style={LINK}>{children}</button> : null;
+}
+
+/** Style > Automatic behavior: every one of these that can happen to this control. */
+export function AutomaticProperties(props: AutomaticProps) {
+  const { element, onOpenAutomatic } = props;
+  const [open, setOpen] = useState(false);
+  const fitting = BEHAVIORS.filter((behavior) => behavior.control && behavior.fits(element.type));
+  if (!fitting.length) return null;
+  const own = Object.keys(element.automatic ?? {}).length > 0;
+  const Arrow = open ? ChevronDown : ChevronRight;
+  return (
+    <div style={{ marginTop: "var(--space-sm)" }}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", cursor: "pointer", padding: "4px 0", fontSize: 11 }}
+      >
+        <Arrow size={12} />
+        <span style={{ fontWeight: 600 }}>Automatic behavior</span>
+        <span style={{ color: own ? "var(--accent)" : "var(--text-muted)" }}>{own ? "Changed here" : "Same as panel"}</span>
+      </button>
+      {open && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)", paddingLeft: 16 }}>
+          {fitting.map((behavior) => <ChoiceRow key={behavior.setting} {...props} behavior={behavior} label={behavior.label} />)}
+          <OpenAll onOpen={onOpenAutomatic}>See each one and change the whole panel</OpenAll>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Beside a control's actions: how it shows that the macro it starts is running. */
+export function MacroLookRow(props: AutomaticProps) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "var(--space-sm) 0" }}>
+      <ChoiceRow {...props} behavior={controlBehavior("macro_running")} label="While its macro runs" />
+      <OpenAll onOpen={props.onOpenAutomatic}>See how each one looks</OpenAll>
+    </div>
+  );
+}

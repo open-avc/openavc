@@ -13,11 +13,13 @@ export interface KeyRow {
 }
 
 /** What the rows are named by: each device's name, a device's driver labels
- *  for its properties once read, and each Inter-System peer's name. */
+ *  for its properties once read, each Inter-System peer's name, and each
+ *  macro's. */
 export interface LiveKeyNames {
   devices: Readonly<Record<string, string>>;
   deviceLabels: (deviceId: string) => Readonly<Record<string, string>> | undefined;
   peers: Readonly<Record<string, string>>;
+  macros: Readonly<Record<string, string>>;
 }
 
 /** Where a `ui.` key's element is: the keys the project already offers, the
@@ -46,7 +48,26 @@ function pluginRow([, id = "", ...rest]: readonly string[]): Row {
   return { label: rest.join("."), group: `plugin:${id}`, groupDesc: "State from a running plugin", deviceName: id };
 }
 
-function systemRow([, ...rest]: readonly string[]): Row {
+/** How far a macro is (`system.macro.<id>.<property>`), in words. */
+const MACRO_PROPERTIES: Readonly<Record<string, string>> = {
+  running: "Running",
+  progress: "Progress, 0 to 100",
+  step: "Step it is on",
+};
+
+function systemRow([, first, id = "", ...property]: readonly string[], names: LiveKeyNames): Row {
+  if (first === "macro") {
+    return {
+      label: MACRO_PROPERTIES[property.join(".")] ?? property.join("."),
+      group: `macro:${id}`,
+      groupDesc: "How far this macro is, for a label, a gauge or a level meter",
+      deviceName: names.macros[id] || id,
+    };
+  }
+  return systemValueRow([first, id, ...property].filter(Boolean));
+}
+
+function systemValueRow(rest: readonly string[]): Row {
   return { label: rest.join("."), group: "system", groupDesc: "System-level values (uptime, status)" };
 }
 

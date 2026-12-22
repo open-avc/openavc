@@ -70,8 +70,9 @@ function saveStylesheet(project: ProjectConfig, css: string): ProjectEdit {
   return projectEdit(project, { custom_css: css }, "Edit project stylesheet");
 }
 
-function saveSettings(project: ProjectConfig, settings: UISettings): ProjectEdit {
-  return projectEdit(project, { settings }, "Edit project settings");
+function saveSettings(project: ProjectConfig, settings: UISettings, css?: string): ProjectEdit {
+  const changes = css === undefined ? { settings } : { settings, custom_css: css };
+  return projectEdit(project, changes, "Edit project settings");
 }
 
 export interface PanelEdits {
@@ -80,7 +81,8 @@ export interface PanelEdits {
   clearOverrides: () => void;
   resetStyles: () => void;
   saveStylesheet: (css: string) => void;
-  saveSettings: (settings: UISettings) => void;
+  /** Panel Settings, with the project stylesheet when it put an example there. */
+  saveSettings: (settings: UISettings, css?: string) => void;
 }
 
 /** The theme these edits read: its list (for the fallback treatment) and its
@@ -114,8 +116,8 @@ export function usePanelEdits(project: ProjectConfig | null, run: EditRun, theme
       run.commit(saveStylesheet(project, css));
       showSuccess("Project stylesheet saved");
     },
-    saveSettings: (settings) => {
-      if (project) run.commit(saveSettings(project, settings));
+    saveSettings: (settings, css) => {
+      if (project) run.commit(saveSettings(project, settings, css));
     },
   };
 }
