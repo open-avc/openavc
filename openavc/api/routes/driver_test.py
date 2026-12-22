@@ -628,16 +628,22 @@ async def _test_raw(body: TestCommandRequest) -> dict:
     )
 
 
+def _raw_answer(sent: str, received: str | None = None, error: str | None = None) -> dict:
+    """What a raw probe reports: what it sent, and the reply or why there is
+    none. It runs no driver, so it changes no state."""
+    return {
+        "success": error is None,
+        "sent": sent,
+        "received": [received] if received is not None else [],
+        "state_changes": {},
+        "error": error,
+    }
+
+
 def _not_opened(body: TestCommandRequest, error: BaseException) -> dict:
     """A raw probe whose transport could not be opened, a refused setting
     named where the draft's author changes it."""
-    return {
-        "success": False,
-        "sent": body.command_string,
-        "received": [],
-        "state_changes": {},
-        "error": in_the_authors_words(error),
-    }
+    return _raw_answer(body.command_string, error=in_the_authors_words(error))
 
 
 async def _exchange(transport: Any, body: TestCommandRequest, data: bytes) -> dict:
@@ -657,13 +663,7 @@ async def _exchange(transport: Any, body: TestCommandRequest, data: bytes) -> di
     finally:
         await transport.close()
 
-    return {
-        "success": error_text is None,
-        "sent": body.command_string,
-        "received": [response_text] if response_text is not None else [],
-        "state_changes": {},
-        "error": error_text,
-    }
+    return _raw_answer(body.command_string, response_text, error_text)
 
 
 def _raw_port(body: TestCommandRequest, name: str) -> int:
@@ -812,29 +812,11 @@ async def _test_http_raw(body: TestCommandRequest) -> dict:
             ),
         ) as client:
             resp = await client.request(line.method, url, json=json_body, content=content)
-            return {
-                "success": True,
-                "sent": sent,
-                "received": [f"HTTP {resp.status_code}\n{resp.text[:2000]}"],
-                "state_changes": {},
-                "error": None,
-            }
+            return _raw_answer(sent, f"HTTP {resp.status_code}\n{resp.text[:2000]}")
     except httpx.TimeoutException:
-        return {
-            "success": False,
-            "sent": sent,
-            "received": [],
-            "state_changes": {},
-            "error": "HTTP request timed out",
-        }
+        return _raw_answer(sent, error="HTTP request timed out")
     except Exception as e:
-        return {
-            "success": False,
-            "sent": sent,
-            "received": [],
-            "state_changes": {},
-            "error": str(e),
-        }
+        return _raw_answer(sent, error=str(e))
 
 
 async def _test_osc_raw(body: TestCommandRequest) -> dict:
@@ -869,13 +851,7 @@ async def _test_osc_raw(body: TestCommandRequest) -> dict:
     finally:
         await udp.close()
 
-    return {
-        "success": error_text is None,
-        "sent": sent,
-        "received": [response_text] if response_text is not None else [],
-        "state_changes": {},
-        "error": error_text,
-    }
+    return _raw_answer(sent, response_text, error_text)
 
 
 def _replies_trail(transport: str) -> bool:

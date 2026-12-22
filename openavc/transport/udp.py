@@ -191,14 +191,8 @@ class UDPTransport:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
             sock.bind(socket_address(bind_addr, 0))
             sock.setblocking(False)
-            if local_addr and not ipv6:
-                try:
-                    sock.setsockopt(
-                        socket.IPPROTO_IP, socket.IP_MULTICAST_IF,
-                        socket.inet_aton(local_addr),
-                    )
-                except OSError as exc:  # unicast and broadcast still bound
-                    log.debug(f"[{self._name}] Multicast interface not set: {exc}")
+            if local_addr:
+                self._multicast_through(sock, local_addr)
             self._transport, self._protocol = await loop.create_datagram_endpoint(
                 lambda: _UDPProtocol(
                     name=self._name,
@@ -218,6 +212,18 @@ class UDPTransport:
         self._multicast_sources = None
         self._connected = True
         log.debug(f"[{self._name}] UDP socket opened (bound to {bind_addr})")
+
+    def _multicast_through(self, sock: socket.socket, local_addr: str) -> None:
+        """Send this socket's multicast through the adapter it is bound to.
+        IPv4 groups only: nothing sends to an IPv6 one."""
+        if is_ipv6(local_addr):
+            return
+        try:
+            sock.setsockopt(
+                socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(local_addr),
+            )
+        except OSError as exc:  # unicast and broadcast still bound
+            log.debug(f"[{self._name}] Multicast interface not set: {exc}")
 
     async def wait_idle(self) -> None:
         """Return once no write is under way or waiting, the

@@ -168,7 +168,7 @@ class Adapter:
             link=bool(entry.get("link", True)),
             link_local=pairs("link_local"),
             label=str(entry.get("label") or ""),
-            ipv6=tuple(str(ip) for ip in entry.get("ipv6") or ()),
+            ipv6=tuple(entry.get("ipv6", ())),
         )
 
     def identity(self) -> dict[str, str]:

@@ -424,17 +424,12 @@ def local_address_for(
     pinned adapter's own, and refused without one. Separate so the plugin test
     harness answers by the same rule from addresses a test sets.
     """
-    ipv6 = tuple(ipv6)
-    if not control_ip and not ipv6:
-        return None
-    if _is_loopback(host):
+    if not control_ip or _is_loopback(host):
         return None
     if is_ipv6(host):
         from openavc.reach_devices import Resolved
 
-        return _bind_ipv6(host, Resolved(identity={}, address=control_ip or "", ipv6=ipv6))
-    if not control_ip:
-        return None
+        return _bind_ipv6(host, Resolved(identity={}, address=control_ip, ipv6=tuple(ipv6)))
     if link_local_ip and is_link_local(_dialed(host)):
         return link_local_ip
     return control_ip
