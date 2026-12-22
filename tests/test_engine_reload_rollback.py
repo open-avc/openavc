@@ -109,3 +109,84 @@ async def test_rollback_does_not_double_register_trigger_listeners(tmp_path, mon
     assert fire_count["n"] == 1, f"trigger fired {fire_count['n']} times, expected 1"
 
     await eng.triggers.stop()
+
+
+async def _applied(tmp_path):
+    from openavc.core.project_loader import load_project
+
+    path = _project_with_state_trigger(tmp_path)
+    eng = Engine(str(path))
+    eng.project = load_project(path)
+    eng._running = True
+    macros = [m.model_dump() for m in eng.project.macros]
+    eng.macros.load_macros(macros)
+    eng.triggers.load_triggers(macros)
+    await eng.triggers.start()
+    return eng, path
+
+
+def _renamed(project):
+    project.macros[0].name = "Renamed"
+
+
+@pytest.mark.asyncio
+async def test_a_change_cancelled_part_way_puts_the_previous_project_back(tmp_path, monkeypatch):
+    """The cloud unpaired while its push is applying cancels the push. The
+    triggers were already stopped for the change, and stayed stopped."""
+    import asyncio
+
+    eng, path = await _applied(tmp_path)
+    before = path.read_bytes()
+    part_way = asyncio.Event()
+
+    reconcile = eng._reconcile
+
+    async def never_done(run):
+        await reconcile(run)
+        if eng.project.macros[0].name == "Renamed":
+            part_way.set()
+            await asyncio.sleep(3600)
+
+    monkeypatch.setattr(eng, "_reconcile", never_done)
+    change = asyncio.ensure_future(eng.apply_project_edit(_renamed))
+    await asyncio.wait_for(part_way.wait(), 5)
+    change.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await change
+
+    assert eng.project.macros[0].name == "M1"
+    assert len(eng.triggers._state_sub_ids) == 1
+    assert path.read_bytes() == before
+    await eng.triggers.stop()
+
+
+@pytest.mark.asyncio
+async def test_a_change_cancelled_while_it_is_written_is_kept_and_on_disk(tmp_path, monkeypatch):
+    """A write in its thread cannot be called back, so what runs stays what
+    the file is about to hold."""
+    import asyncio
+    import threading
+
+    from openavc.core import project_loader
+
+    eng, path = await _applied(tmp_path)
+    writing, go_on = threading.Event(), threading.Event()
+    write = project_loader.atomic_write_bytes
+
+    def slow(*args, **kwargs):
+        writing.set()
+        go_on.wait(5)
+        return write(*args, **kwargs)
+
+    monkeypatch.setattr(project_loader, "atomic_write_bytes", slow)
+    change = asyncio.ensure_future(eng.apply_project_edit(_renamed))
+    await asyncio.to_thread(writing.wait, 5)
+    change.cancel()
+    await asyncio.sleep(0)
+    go_on.set()
+    with pytest.raises(asyncio.CancelledError):
+        await change
+
+    assert eng.project.macros[0].name == "Renamed"
+    assert json.loads(path.read_text(encoding="utf-8"))["macros"][0]["name"] == "Renamed"
+    await eng.triggers.stop()

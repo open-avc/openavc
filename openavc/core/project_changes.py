@@ -112,6 +112,7 @@ from openavc.core.saved_values import refuse_new_words
 from openavc.core.typed_fields import trim_device_settings
 from openavc.core.own_protocol_edits import refuse_rows_an_edit_makes
 from openavc.ui.page_edits import refuse_issues_an_edit_makes
+from openavc.utils.background import see_through
 from openavc.utils.logger import get_logger
 
 log = get_logger("openavc.core.engine")
@@ -643,11 +644,11 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         """Make ``taken.project`` the running project under a new revision,
         reconcile to it, and then save it; the reconcile's run, with the
         parts it could not run. The file is written last, so it always holds
-        what runs. Everything from the swap on is inside the guard: a failure
-        in the swap, the settings, the revision, the reconcile or the write
-        (a full disk) puts the runtime and the login file back on the project
-        before, with the file not written, and raises
-        :class:`ProjectNotAppliedError` from it."""
+        what runs. A failure from the swap on, the write included (a full
+        disk), puts the runtime and the login file back on the project before
+        and raises :class:`ProjectNotAppliedError` from it. So does a cancel
+        (the cloud unpaired during its push), raised on as itself; one that
+        comes once the file is being written leaves the change running."""
         previous = (
             self.project, self._project_revision, self._revision_counter,
             self._dirty_since_backup,
@@ -661,6 +662,7 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
                 replacing=self._values_coming_in is not None,
             ),
         )
+        saving = False
         try:
             # Swapping self.project IS the UI reload: UI dispatch looks
             # elements up at event time, so a UI-only change needs nothing
@@ -673,13 +675,18 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
                 # save_project stamps the derived dependency lists onto the
                 # running project in place, so after this await it matches
                 # the bytes on disk exactly.
-                await save_project_async(self.project_path, taken.project)
+                saving = True
+                await see_through(save_project_async(self.project_path, taken.project))
             # Once the file holds the change: the timed backup does not take
             # the reload lock, and one taken mid-apply copies the file before.
             await self._file_holds_change()
+        except asyncio.CancelledError:
+            if not saving:
+                log.warning("A project change was cancelled part way; putting the previous project back")
+                await self._roll_back(previous, run, taken.logins)
+            raise
         except Exception as failure:
-            log.error("Project apply failed, rolling back to previous "
-                      "project state", exc_info=True)
+            log.error("Project apply failed, rolling back to previous project state", exc_info=True)
             await self._roll_back(previous, run, taken.logins)
             raise ProjectNotAppliedError(failure) from failure
         if taken.write:
@@ -687,10 +694,9 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         return run
 
     async def _refresh_crash_copy(self, taken: _TakenIn) -> None:
-        """Once ``taken`` is written: when it moved logins out, the crash
-        copy is the file that write replaced, which held them when they came
-        in on disk (a backup restored, a bare push), so it is made the file
-        as now saved. The save has landed, so a failure here is logged."""
+        """When ``taken`` moved logins out, the crash copy is the file its save
+        replaced, which held them if they came in on disk (a backup restored,
+        a bare push), so it is made the file as now saved."""
         if taken.project is taken.as_given:
             return
         await _call_logged(
@@ -699,13 +705,10 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         )
 
     async def _roll_back(self, previous: tuple, run: ReconcileRun, logins: LoginChange) -> None:
-        """The runtime back on the project it ran before a failed swap,
-        reconcile or write. The project, revision, count and backup flag go
-        back first, so a failure in what follows cannot leave the new
-        revision on the old project; then the settings and the logins the
-        change filed, then each reconcile stage the change entered is
-        undone, last first (``core/project_reconcile.py``). Each is logged on
-        a failure and never raises, so the caller hears the original one."""
+        """The runtime back on the project it ran before. The revision, count
+        and backup flag go back first, so no failure after them leaves the new
+        revision on the old project; then the settings and logins, then each
+        stage entered, last first. Each failure is logged, not raised."""
         self.project, revision, counter, dirty = previous
         # The counter goes back too, so it stays a count of COMMITTED
         # saves. The token minted above never left the process (nothing
@@ -730,11 +733,10 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         self, diff: ProjectDiff, origin: ProjectOrigin, outcome: ApplyOutcome,
     ) -> None:
         """What an applied change tells the rest of the system. The change is
-        running under its new revision by now, so nothing here may answer it
-        as a failure: a part that raises is logged, and the parts after it
-        still go out (an open IDE still learns the revision when the panel
-        definition cannot be built). The parts it could not run are named in
-        one warning; each is published by its own surface already."""
+        running by now, so nothing here may answer it as a failure: a part
+        that raises is logged, and the parts after it still go out (an open
+        IDE still learns the revision when the panel definition cannot be
+        built). The parts it could not run are named in one warning."""
         parts = (
             (partial(self._publish_applied, diff), "publishing its state"),
             (partial(self._announce_panel_definition, diff), "sending the panel definition"),

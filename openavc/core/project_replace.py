@@ -514,7 +514,7 @@ class ProjectReplaceMixin:
         stage, before the triggers run), announced once. When that fails,
         the files before it are swapped back and the project before it
         loaded again, so what runs is what the files hold, and the first
-        failure is raised."""
+        failure is raised. A cancel is one, raised on as itself."""
         from openavc.core.project_changes import ProjectNotAppliedError
         from openavc.core.project_diff import ProjectOrigin
 
@@ -523,12 +523,12 @@ class ProjectReplaceMixin:
             running = self.project.project if self.project else None
             incoming = load_project(self.project_path, running=running)
             return await self._apply_project_locked(incoming, ProjectOrigin.LOAD, persist=False)
-        except Exception as failure:
+        except (Exception, asyncio.CancelledError) as failure:
             log.error("The replacing project could not be loaded; putting the previous one back", exc_info=True)
             self._values_coming_in = None
             self._swap_under_marker(staged, staged.swap_back, backup)
             await self._reload_after_failed_replace()
-            if isinstance(failure, ProjectNotAppliedError):
+            if isinstance(failure, (ProjectNotAppliedError, asyncio.CancelledError)):
                 raise
             raise ProjectNotAppliedError(failure) from failure
         finally:

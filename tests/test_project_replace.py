@@ -17,6 +17,7 @@ saved values and the persister.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import zipfile
@@ -688,3 +689,25 @@ def test_a_start_that_cannot_put_back_a_cut_off_replace_keeps_what_it_had_moved_
     )
     assert project_swap.read_marker(tmp_path) is None
     assert not (tmp_path / project_swap.WORK_DIR).exists()
+
+
+async def test_a_replace_cancelled_while_it_loads_puts_the_previous_project_back(hall, tmp_path, monkeypatch):
+    library_id = _library_lobby(tmp_path, monkeypatch)
+    reconcile = hall._reconcile
+    part_way = asyncio.Event()
+
+    async def lobby_waits(run) -> None:
+        await reconcile(run)
+        if hall.project.project.name == "Lobby":
+            part_way.set()
+            await asyncio.sleep(3600)
+
+    hall._reconcile = lobby_waits
+    opening = asyncio.ensure_future(_open_lobby(hall, library_id, monkeypatch))
+    await asyncio.wait_for(part_way.wait(), 5)
+    opening.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await opening
+
+    _hall_as_it_was(hall)
+    assert _saves_values(hall)

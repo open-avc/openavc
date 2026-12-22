@@ -24,6 +24,7 @@ Standard library only.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from typing import Any, Callable, Coroutine
 
@@ -68,3 +69,18 @@ def in_background(
     task = asyncio.create_task(coro, name=name)
     task.add_done_callback(failure_logger(log, says, then=then))
     return task
+
+
+async def see_through(coro: Coroutine[Any, Any, Any]) -> None:
+    """Await ``coro``, a write in a thread that cannot be called back, until
+    it is over whatever happens. A CancelledError from here says the write was
+    made; one that failed raises its own error instead."""
+    writing = asyncio.ensure_future(coro)
+    try:
+        await asyncio.shield(writing)
+    except asyncio.CancelledError:
+        while not writing.done():
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.wait({writing})
+        writing.result()
+        raise
