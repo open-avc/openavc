@@ -23,8 +23,13 @@ is not a line; it reads the command's path back with GET as it is.
 How a body goes out is ``body_parts``: as JSON when it parses as JSON, else as
 its text.
 
+Releases before ``READ_SINCE`` read only a command's ``send:`` this way: a
+poll, start-up, follow-up or ``read_back:`` line went out as a GET of its whole
+text, so the driver check asks ``more_than_a_path`` of one
+(``drivers/platform_floor_checks``).
+
 Pure (stdlib only), so the simulator process reads a line without importing
-the HTTP client.
+the HTTP client, and the driver check runs where no platform is installed.
 """
 
 from __future__ import annotations
@@ -34,6 +39,11 @@ from typing import Any, NamedTuple
 
 #: The methods a line may name, in the order the reading tries them.
 METHODS = ("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS")
+
+
+#: The first release that reads a poll, start-up, follow-up or read-back line
+#: as a request.
+READ_SINCE = "0.42.0"
 
 
 class HttpLine(NamedTuple):
@@ -53,6 +63,12 @@ def read_http_line(text: str) -> HttpLine:
     if parts and parts[0].upper() in METHODS:
         return _named(parts)
     return _unnamed(text)
+
+
+def more_than_a_path(text: str) -> bool:
+    """Whether ``text`` reads as anything but a GET of itself as a path, which
+    is all a release before ``READ_SINCE`` makes of a query line."""
+    return read_http_line(text) != HttpLine("GET", rooted(text.strip()), "")
 
 
 def body_parts(text: str) -> tuple[Any, bytes | None]:

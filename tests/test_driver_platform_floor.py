@@ -284,6 +284,72 @@ def test_a_python_drivers_serial_settings_are_held_to_the_same_forms():
     assert any("0.41.0" in i and '"Even"' in i for i in python_driver_info_issues(info))
 
 
+def _http(line: str, **over) -> dict:
+    return _d(**{"transport": "http", "polling": {"queries": [line]}, **over})
+
+
+@pytest.mark.parametrize("line", [
+    "POST /api/status",
+    "get /api/status",
+    'PUT /api/x {"a": 1}',
+    '/api/x {"a": 1}',
+    "/api/x and more",
+])
+def test_a_request_line_with_more_than_a_path_needs_the_release_that_reads_it(line):
+    """Releases before 0.42.0 send the whole line as the path of a GET."""
+    (message,) = platform_version_errors(_http(line, min_platform_version="0.41.0"))
+    assert "polling.queries[0]" in message and "before 0.42.0" in message
+    assert 'raise min_platform_version to "0.42.0"' in message
+    assert platform_version_errors(_http(line, min_platform_version="0.42.0")) == []
+
+
+@pytest.mark.parametrize("line", ["/api/status", "api/status?x=1", "/out/{host}/level", "noop"])
+def test_a_bare_path_or_a_command_name_needs_no_newer_release(line):
+    definition = _http(line, commands={"noop": {"method": "POST", "path": "/noop"}})
+    assert platform_version_errors(definition, require_declaration=True) == []
+
+
+def test_a_command_named_like_a_request_line_runs_as_the_command():
+    definition = _http("POST /noop", commands={"POST /noop": {"method": "POST", "path": "/noop"}})
+    assert platform_version_errors(definition, require_declaration=True) == []
+
+
+def test_every_request_line_a_driver_sends_on_its_own_is_read():
+    definition = _http(
+        "/status",
+        on_connect=["POST /login"],
+        responses=[{"match": "x", "set": {"power": "$0"}, "then_query": ["POST /a"]}],
+        commands={"on": {"method": "POST", "path": "/on", "read_back": "POST /b"}},
+        child_entity_types={"output": {
+            "label": "Output", "id_format": {"type": "integer"},
+            "state_variables": {"input": {"type": "integer", "label": "Input"}},
+        }},
+    )
+    definition["polling"]["queries"].append({"each_child": "output", "send": "POST /out/{child_id}"})
+    (message,) = platform_version_errors({**definition, "min_platform_version": "0.41.0"})
+    for place in ("on_connect[0]", "responses[0].then_query[0]", "commands.on.read_back", "polling.queries[1]"):
+        assert place in message
+    assert "polling.queries[0]" not in message
+
+
+def test_a_request_line_with_no_declaration_is_only_a_publishing_error():
+    assert platform_version_errors(_http("POST /api/status")) == []
+    (message,) = platform_version_errors(_http("POST /api/status"), require_declaration=True)
+    assert 'add min_platform_version: "0.42.0"' in message
+
+
+def test_a_line_of_another_transport_is_not_a_request_line():
+    for transport in ("tcp", "serial", "udp"):
+        definition = _http("GET STATUS", transport=transport)
+        assert platform_version_errors(definition, require_declaration=True) == []
+
+
+def test_the_author_is_told_where_the_driver_is_written():
+    definition = _http("POST /api/status", min_platform_version="0.41.0")
+    assert any("before 0.42.0" in e for e in validate_driver_definition(definition, strict=True))
+    assert not any("0.42.0" in e for e in validate_driver_definition(definition))
+
+
 def test_the_highest_floor_is_the_one_named():
     """One sentence: the floor that covers every other. Fixing it the other
     way (writing the letter) shows the next."""

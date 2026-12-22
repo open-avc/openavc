@@ -3,20 +3,22 @@
 Every field the platform grew carries the release that grew it (``since`` in
 ``spec``'s registry, read by ``spec.platform_requirements``), so the floor a
 driver needs is computed, and ``platform_version_errors`` says when its
-``min_platform_version`` is lower. Two floors are not a field: a Python driver
+``min_platform_version`` is lower. Three floors are not a field: a Python driver
 loads only from ``PYTHON_DRIVER_SINCE`` (a declaration below it is refused;
-none declared asks for one only when another need does), and a serial line
+none declared asks for one only when another need does); a serial line
 setting written in a form the older releases misread needs
-``serial_line.SPELLINGS_SINCE``. The highest of the three is the one named. The author's doors refuse it
-(``avcdriver_semantic.check_driver_definition``, which re-exports this);
-publishing additionally requires the declaration.
+``serial_line.SPELLINGS_SINCE``; and an HTTP driver's query line with more in
+it than a path, which they send as a GET of the whole line, needs
+``http_line.READ_SINCE``. The highest is the one named. The author's doors
+refuse it (``avcdriver_semantic.check_driver_definition``, which re-exports
+this); publishing additionally requires the declaration.
 
 A declared floor is read by the version rule (``utils/version_rule.py``), as
 the install gate reads it, so a release candidate is older than its release:
 a driver declaring ``0.40.0-rc1`` does not cover a field 0.40.0 grew.
 
-Purity contract: standard library plus ``spec``, ``serial_line`` and the
-version rule; vendored into openavc-drivers and openavc-sdk with the
+Purity contract: standard library plus ``spec``, ``serial_line``, the driver
+model, the HTTP line reading and the version rule; vendored into openavc-drivers and openavc-sdk with the
 definition walk.
 """
 
@@ -24,8 +26,11 @@ from __future__ import annotations
 
 from typing import Any, Callable, NamedTuple
 
+from openavc.drivers.driver_model import query_lines, read_driver, runs_as_command
 from openavc.drivers.serial_line import SPELLINGS_SINCE, spelling_floors
-from openavc.drivers.spec import platform_requirements
+from openavc.drivers.spec import platform_requirements, transport_traits
+from openavc.drivers.transport_choice import declared_transport
+from openavc.transport.http_line import READ_SINCE, more_than_a_path
 from openavc.utils.version_rule import read_version
 
 #: The first release whose platform package a Python driver imports: 0.24.x
@@ -104,6 +109,38 @@ def _spelling_need(driver_def: dict[str, Any]) -> _Need | None:
     )
 
 
+def _request_line_need(driver_def: dict[str, Any], tier: str) -> _Need | None:
+    """The lines an HTTP driver sends on its own that name a method or carry a
+    body. A line that is a command's name runs as that command, on any release."""
+    traits = transport_traits(declared_transport(driver_def))
+    if tier == "python" or traits is None or traits.line_form != "http":
+        return None
+    commands = driver_def.get("commands")
+    places = [
+        (line.place, READ_SINCE)
+        for sent in query_lines(read_driver(driver_def))
+        if more_than_a_path(sent.text) and not runs_as_command(commands, sent.text)
+        for line in sent.lines
+    ]
+    if not places:
+        return None
+    named, _ = _requirement_summary(places, READ_SINCE)
+    misread = (
+        f"platform releases before {READ_SINCE} send a request line that is more than a "
+        f"path ({named}) as a GET of the whole line"
+    )
+    fix = "Write a bare path or a command's name there"
+    return _Need(
+        READ_SINCE,
+        lambda declared: (
+            f'min_platform_version is "{declared}", but {misread}. {fix}, or '
+            f'raise min_platform_version to "{READ_SINCE}".'
+        ),
+        f"min_platform_version is not declared, but {misread}. {fix}, or add "
+        f'min_platform_version: "{READ_SINCE}".',
+    )
+
+
 def _python_need(tier: str) -> _Need | None:
     """A Python driver that declares a release declares one it loads on; one
     that declares none asks for no declaration on that account alone."""
@@ -132,7 +169,8 @@ def platform_version_errors(
     tier: str = "yaml",
 ) -> list[str]:
     """Check ``min_platform_version`` against the release the driver needs:
-    its fields', its format's, and its serial spellings', the highest named.
+    its fields', its format's, its serial spellings' and its request lines',
+    the highest named.
 
     Every field the platform grew carries the release that grew it (``since``
     in the registry), so what a driver needs is computable rather than
@@ -162,8 +200,13 @@ def platform_version_errors(
 
 def _needs(driver_def: dict[str, Any], tier: str) -> list[_Need]:
     """Every reason this driver needs a release: its fields', its serial
-    spellings', its format's."""
-    found = (_field_need(driver_def, tier), _spelling_need(driver_def), _python_need(tier))
+    spellings', its request lines', its format's."""
+    found = (
+        _field_need(driver_def, tier),
+        _spelling_need(driver_def),
+        _request_line_need(driver_def, tier),
+        _python_need(tier),
+    )
     return [need for need in found if need is not None]
 
 

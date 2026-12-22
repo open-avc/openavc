@@ -17,8 +17,9 @@ and the number rule they read numbers through, ``usable_number``),
 ``openavc/drivers/child_ids.py`` (with ``roster_source``, the roster-source rule it asks), ``openavc/drivers/python_info.py`` (with ``python_source``, the source read it asks) and ``openavc/drivers/simulator_info.py`` are shared beyond the server runtime (the
 community driver catalog runs the same rules in its CI, in a job that installs
 no ``openavc`` package), so they must stay importable with nothing but the
-standard library, each other and the two leaf rules they ask from ``utils/``
-(``regex_safety``, ``version_rule``): no runtime, no transports, no discovery, no
+standard library, each other, the two leaf rules they ask from ``utils/``
+(``regex_safety``, ``version_rule``) and the HTTP line reading (``transport/http_line``):
+no runtime, no transports, no discovery, no
 YAML. This test imports them in a clean subprocess and fails if anything
 outside the allowed closure gets pulled in.
 """
@@ -87,6 +88,8 @@ ALLOWED = {
     "openavc.drivers.unknown_keys",
     "openavc.drivers.usable_number",
     "openavc.drivers.yaml_text",
+    "openavc.transport",
+    "openavc.transport.http_line",
     "openavc.utils",
     "openavc.utils.regex_safety",
     "openavc.utils.version_rule",
