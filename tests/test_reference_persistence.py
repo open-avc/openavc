@@ -128,14 +128,14 @@ async def test_failed_materialization_preserves_file_and_stops_before_device_sta
     path = tmp_path / 'project.avc'
     path.write_text(json.dumps(document()))
     before = path.read_bytes()
-    original_copy = project_loader.shutil.copy2
+    original_write = project_loader.atomic_write_bytes
 
-    def unavailable(source, destination, *args, **kwargs):
-        if Path(source) == path:
-            raise PermissionError('Invented project backup write failure')
-        return original_copy(source, destination, *args, **kwargs)
+    def unavailable(target, *args, **kwargs):
+        if Path(target) == path:
+            raise PermissionError('Invented project write failure')
+        return original_write(target, *args, **kwargs)
 
-    monkeypatch.setattr(project_loader.shutil, 'copy2', unavailable)
+    monkeypatch.setattr(project_loader, 'atomic_write_bytes', unavailable)
     engine = Engine(str(path))
     try:
         with pytest.raises(OSError):

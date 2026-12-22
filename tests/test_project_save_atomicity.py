@@ -4,7 +4,7 @@ save_project must never leave the project file in a broken state:
 
 - a rolling ``.avc.bak`` crash-protection copy is taken before every overwrite
   (and only on overwrite — a first save has nothing to protect)
-- if the backup copy fails, the save aborts and the original file is untouched
+- a copy the system refuses does not stop the save (test_project_loader.py)
 - the write itself is write-temp-then-rename (utils/fileio), so a failure
   mid-write leaves the original file intact and no ``.avc.tmp`` file behind
 """
@@ -54,28 +54,6 @@ def test_overwrite_keeps_previous_content_in_bak(tmp_path):
     assert _tmp_leftovers(tmp_path) == []
     # The saved bytes are a loadable project, not just valid JSON.
     assert load_project(path).project.name == "Two"
-
-
-def test_save_aborts_when_bak_copy_fails(tmp_path, monkeypatch):
-    """If the crash-protection copy cannot be taken, the save must not
-    proceed: better to reject the write than to overwrite the only good
-    copy with no fallback."""
-    path = tmp_path / "p.avc"
-    save_project(path, _project("One"))
-    original = path.read_text(encoding="utf-8")
-
-    def failing_copy2(src, dst):
-        raise OSError("simulated backup failure")
-
-    monkeypatch.setattr(
-        "openavc.core.project_loader.shutil.copy2", failing_copy2
-    )
-
-    with pytest.raises(OSError):
-        save_project(path, _project("Two"))
-
-    assert path.read_text(encoding="utf-8") == original
-    assert _tmp_leftovers(tmp_path) == []
 
 
 def test_failure_at_replace_leaves_original_and_cleans_tmp(tmp_path, monkeypatch):
