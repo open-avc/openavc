@@ -3991,7 +3991,7 @@ raise ConnectionFaultError(
 )
 ```
 
-The code becomes `offline_reason` verbatim and the message becomes `offline_detail`; unknown codes raise immediately so a typo can't silently misclassify. Don't re-wrap transport errors that already carry their cause (a refused socket, a DNS failure) — re-raise those unchanged.
+The code becomes `offline_reason` verbatim and the message becomes `offline_detail`, with this device's passwords and other secrets of four characters or more shown as `***`, as in the log, so a message can quote what the device sent. Unknown codes raise immediately so a typo can't silently misclassify. Don't re-wrap transport errors that already carry their cause (a refused socket, a DNS failure) — re-raise those unchanged.
 
 For a failure with no exception to carry it — a keep-alive loop that stopped hearing replies — there is nothing for the classifier to read, so hand it the reason and tear the link down in one call:
 
