@@ -629,7 +629,7 @@ async def test_a_server_download_still_reports_progress_and_size(tmp_path, monke
     # The server download's own free-space floor, answered here rather than
     # by whatever disk runs the test.
     monkeypatch.setattr(
-        "openavc.updater.manager.shutil.disk_usage", lambda _p: SimpleNamespace(free=10 * 1024**3),
+        "openavc.updater.room.shutil.disk_usage", lambda _p: SimpleNamespace(free=10 * 1024**3),
     )
     mgr = _manager(tmp_path)
     path = await mgr._download_artifact(URL, "a.tar.gz")

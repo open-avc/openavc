@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from openavc.updater import backup as backup_module
-from openavc.updater import manager as manager_module
+from openavc.updater import room
 from openavc.updater.checker import ReleaseInfo
 from openavc.updater.manager import UpdateManager
 from openavc.updater.platform import DeploymentType
@@ -40,7 +40,7 @@ def _free(monkeypatch, *megabytes: int) -> None:
     """The free space each look at the disk finds, the last one repeated."""
     left = list(megabytes)
     monkeypatch.setattr(
-        manager_module.shutil, "disk_usage",
+        room.shutil, "disk_usage",
         lambda _path: SimpleNamespace(free=(left.pop(0) if len(left) > 1 else left[0]) * MB),
     )
 

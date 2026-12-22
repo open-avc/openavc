@@ -18,8 +18,6 @@ import asyncio
 import hashlib
 import json
 import logging
-import math
-import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,39 +53,13 @@ from openavc.updater.release_files import (
     listed_checksum,
     signature_name,
 )
+from openavc.updater.room import require_room_for_update, require_room_to_download
 from openavc.version import __version__
 from openavc.utils.background import in_background
 from openavc.utils.fileio import atomic_write_text
 from openavc.utils.outbound import internet_client, internet_failure
 
 log = logging.getLogger(__name__)
-
-#: Free space an update needs beside its backup: the download, and what
-#: applying it writes.
-ROOM_FOR_THE_UPDATE = 500 * 1000 * 1000
-_MB = 1000 * 1000
-
-
-class NoRoomForUpdate(RuntimeError):
-    """The disk has no room for the update; its text is the sentence the run
-    ends with, after "Update failed: "."""
-
-    def __init__(self, needed: int, free: int) -> None:
-        from openavc.drivers.command_files import describe_size
-
-        short = math.ceil((needed - free) / _MB) * _MB
-        super().__init__(
-            f"the disk does not have room for this update: it needs {describe_size(needed)} free "
-            f"and has {describe_size(free)}. Free up at least {describe_size(short)}, then try again."
-        )
-
-
-def _require_room(folder: Path, needed: int) -> None:
-    """Raise ``NoRoomForUpdate`` when the disk ``folder`` is on has fewer
-    than ``needed`` bytes free."""
-    free = shutil.disk_usage(str(folder)).free
-    if free < needed:
-        raise NoRoomForUpdate(needed, free)
 
 
 class UpdateManager:
@@ -394,7 +366,7 @@ class UpdateManager:
         download_dir.mkdir(parents=True, exist_ok=True)
         artifact_path = download_dir / filename
 
-        _require_room(download_dir, ROOM_FOR_THE_UPDATE)
+        require_room_to_download(download_dir)
 
         log.info("Downloading update artifact: %s", url)
         await self.download_to(
@@ -661,7 +633,7 @@ class UpdateManager:
         self._set_state("system.update_error", "")
 
         try:
-            await self._require_room_for_all_of_it()
+            await asyncio.to_thread(require_room_for_update, self._data_dir, self._project_path)
             backup_path = await self._back_up(release.version)
 
             # Step 2: Download + verify checksum
@@ -714,7 +686,7 @@ class UpdateManager:
         self._set_state("system.update_error", "")
 
         try:
-            await self._require_room_for_all_of_it()
+            await asyncio.to_thread(require_room_for_update, self._data_dir, self._project_path)
             backup_path = await self._back_up(target_version)
 
             # Step 2: Download from cloud-provided URL.
@@ -770,23 +742,6 @@ class UpdateManager:
             log.exception(error_msg)
             self._cleanup_failed_apply(target_version, error_msg)
             return {"success": False, "error": error_msg}
-
-    async def _require_room_for_all_of_it(self) -> None:
-        """Refuse an update the disk has no room for before it changes
-        anything (``NoRoomForUpdate``): its backup and its download together,
-        so a refused update leaves no backup behind and the free space it
-        names is the free space there is. What a backup holds that cannot be
-        read is the backup's own to say."""
-        from openavc.updater.backup import most_a_backup_takes
-
-        def check() -> None:
-            try:
-                backup = most_a_backup_takes(self._data_dir, self._project_path)
-            except OSError:
-                backup = 0
-            _require_room(self._data_dir, ROOM_FOR_THE_UPDATE + backup)
-
-        await asyncio.to_thread(check)
 
     async def _back_up(self, to_version: str, rollback: bool = False) -> Path:
         """Step 1 of every update and rollback: the backup it takes before
