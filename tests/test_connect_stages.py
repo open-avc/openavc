@@ -497,10 +497,14 @@ async def test_a_bridge_routed_device_follows_its_bridge(bridge_port, bridge_up,
     assert driver.sessions_closed == 1
 
 
-async def test_a_hold_asked_of_a_driver_that_cannot_see_an_answer_is_announced():
+async def test_a_hold_on_a_driver_that_asks_nothing_ends_as_it_is_waited_on():
+    # No poll and no probe runs, so no answer would ever end it.
     driver = _AcmeLink()
     driver._hold_next_connect = True
     await driver.connect()
-    assert driver._held is False
+    assert driver.held_offline
+    assert driver.emitted == []
+    assert await driver.wait_for_answer() is True
+    assert driver.held_offline is False
     assert driver.get_state("connected") is True
     assert driver.emitted == [CONNECTED]

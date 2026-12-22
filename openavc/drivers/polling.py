@@ -12,7 +12,9 @@ Every cycle is judged three ways:
   device's lockout. Polls that failed with no answer (``no_response``) are
   a device that stopped answering, dropped as silence is, so the automatic
   reconnect holds the next connection the same way; any other cause (a
-  refused port) is a plain drop.
+  refused port) is a plain drop. Where nothing else can hear the device
+  answer (HTTP, serial, a session of the driver's own), the first poll that
+  is not a missed one ends that hold (_only_polls_hear).
 * **Silence** (_watches_for_silence). A fire-and-forget poll over a byte
   stream returns as soon as its bytes are written, so a peer that accepts
   the connection and never answers would read connected for as long as the
@@ -346,9 +348,19 @@ class PollLoop:
             return 3
         return max(int(number), 1)
 
+    def _only_polls_hear(self) -> bool:
+        """True on a held connection where neither a liveness probe nor the
+        silence check can hear the device answer: a poll that is not a missed
+        one is then the answer. Every such hold began with missed polls, so
+        this driver's polls do raise when the device says nothing."""
+        return self._held and not (self._health_enabled() or self._watches_for_silence())
+
     async def _wait_after_connect_poll(self, interval: float) -> None:
         """Wait out the rest of the interval when this connect has polled
-        already: an _initial_sync that reads state was the first cycle."""
+        already: an _initial_sync that reads state was the first cycle. A
+        held device waiting on a poll to read connected is asked at once."""
+        if self._only_polls_hear():
+            return
         polled_at = self._last_poll_started_at
         began_at = self._connect_began_at
         if polled_at is None or began_at is None:
@@ -413,8 +425,10 @@ class PollLoop:
         that is reachable and misbehaving: logged and emitted as
         ``device.error``, never counted. The bookkeeping after a clean poll
         runs inside the same handlers, so a failure there is judged the way
-        a failing poll is.
+        a failing poll is. A poll that was not a missed one announces a held
+        connection nothing else can hear answer.
         """
+        missed_before = watch.dry_polls
         try:
             await self._poll_and_note(watch)
         except (ConnectionError, TimeoutError, OSError) as exc:
@@ -434,6 +448,8 @@ class PollLoop:
                 f"[{self.device_id}] Unexpected error during poll"
             )
             await self._emit_poll_error(exc)
+        if watch.dry_polls <= missed_before and self._only_polls_hear():
+            await self._announce_held()
         return False
 
     async def _poll_and_note(self, watch: _PollWatch) -> None:

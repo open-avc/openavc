@@ -563,24 +563,17 @@ class ConnectLifecycle:
         await self._end_session()
         self._connected = False
 
-    def _connect_is_held(self, hold: bool) -> bool:
-        """Whether this connection comes up held: the reconnect asked for it,
-        and a liveness probe or the poll loop's silence check can see the
-        device answer."""
-        if not hold:
-            return False
-        return self._health_enabled() or self._watches_for_silence()
-
     async def _connect_declare(self, hold: bool, transport_type: str) -> None:
         """The canonical declare: the up write (drivers/liveness.py
         ``_declare_up``: the internal flag, the ``connected`` state key), then
         the ``device.connected.<id>`` event.
 
-        A held connection gets the flag alone. Sends, polling and the
-        liveness probe run as usual; ``connected`` and the event wait for the
-        first poll or probe the device answers (_announce_held).
+        A connection the reconnect asked to hold gets the flag alone. Sends,
+        polling and the liveness probe run as usual; ``connected`` and the
+        event wait for the first poll or probe the device answers
+        (_announce_held).
         """
-        if self._connect_is_held(hold):
+        if hold:
             self._connected = True
             self._held = True
             self._answer_waiter = asyncio.get_running_loop().create_future()
