@@ -450,3 +450,26 @@ async def test_a_debounced_write_that_fails_is_tried_again_without_another_chang
 
     assert json.loads(tmp_state_file.read_text()) == {"var.a": "pressed"}
     persister.stop()
+
+
+@pytest.mark.asyncio
+async def test_a_save_the_disk_refused_is_tried_again_after_a_project_change(
+    tmp_state_file, store, persister, monkeypatch,
+):
+    """The project change ended the retry, and the value waited in memory for
+    the next change to any saved variable."""
+    persister.start({"var.level"})
+    from openavc.core import state_persister
+
+    def full_disk(*_args, **_kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(state_persister, "atomic_write_bytes", full_disk)
+    store.set("var.level", 7, source="ui")
+    persister.update_keys({"var.level", "var.source"})
+    monkeypatch.undo()
+
+    await asyncio.sleep(1.2)
+
+    assert json.loads(tmp_state_file.read_text())["var.level"] == 7
+    persister.stop()

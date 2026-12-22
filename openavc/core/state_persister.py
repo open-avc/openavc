@@ -164,6 +164,7 @@ class StatePersister:
         # Prune de-persisted keys from disk so they aren't restored next start.
         if removed and self._state_file.exists():
             self._write()
+        self._try_a_refused_write_again()
 
     @property
     def persistent_keys(self) -> frozenset[str]:
@@ -181,7 +182,16 @@ class StatePersister:
     def _on_state_change(self, key: str, old_value: Any, new_value: Any, source: str) -> None:
         """Called when a persistent variable changes."""
         self._dirty = True
-        # Schedule a debounced flush
+        self._schedule_flush()
+
+    def _try_a_refused_write_again(self) -> None:
+        """After a key-set update, which ends the task that was to do it."""
+        if self._dirty and not self._stopped:
+            self._flush_task = None
+            self._schedule_flush()
+
+    def _schedule_flush(self) -> None:
+        """Set off the debounced write, unless one is on its way."""
         if self._flush_task is None or self._flush_task.done():
             try:
                 loop = asyncio.get_running_loop()
