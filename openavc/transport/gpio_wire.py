@@ -37,9 +37,9 @@ DIRECTIONS = ("in", "out")
 #: line number is not one the simulated chip has, or the ask made no sense.
 ERRORS = ("busy", "no_line", "bad_request")
 
-#: The most lines a simulated chip has (line numbers 0 to LINES - 1): the
-#: 40-pin header's GPIO numbering fits, as does a 64-line expander.
-LINES = 64
+#: The most lines a simulated chip has (line numbers 0 to LINES - 1): more than
+#: a PC chipset's GPIO controller, which numbers its lines into the hundreds.
+LINES = 1024
 
 
 def encode(message: dict[str, Any]) -> bytes:

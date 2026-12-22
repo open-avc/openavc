@@ -88,8 +88,8 @@ async def test_a_line_claimed_twice_is_refused_as_busy(device):
 
 async def test_a_line_the_simulated_chip_does_not_have_is_refused(device):
     _, transport, _ = device
-    with pytest.raises(ConnectionFaultError, match="has no line 64") as caught:
-        await transport.claim_output(64)
+    with pytest.raises(ConnectionFaultError, match="has no line 1024") as caught:
+        await transport.claim_output(1024)
     assert caught.value.fault_code == "invalid_config"
 
 

@@ -32,12 +32,18 @@ class _Line:
     """One claimed line, as periphery's GPIO object is to the transport."""
 
     refuse: int | None = None  # errno the next constructor raises
+    no_edges: int | None = None  # errno a claim asking for edges raises
+    lines = 64  # how many the chip has; one past them is refused every time
     made: list[_Line] = []
 
     def __init__(self, path, line, direction, label=None, **settings):
+        if line >= _Line.lines:
+            raise _GPIOError(errno.EINVAL, os.strerror(errno.EINVAL))
         if _Line.refuse is not None:
             code, _Line.refuse = _Line.refuse, None
             raise _GPIOError(code, os.strerror(code))
+        if _Line.no_edges is not None and settings.get("edge"):
+            raise _GPIOError(_Line.no_edges, os.strerror(_Line.no_edges))
         self.path, self.line, self.direction = path, line, direction
         self.label, self.settings = label, settings
         self.level = direction == "high"
@@ -91,6 +97,7 @@ def pins(tmp_path, monkeypatch):
     monkeypatch.setattr(gpio_chips, "_on_linux", lambda: True)
     _Line.made = []
     _Line.refuse = None
+    _Line.no_edges = None
     chip = tmp_path / "gpiochip0"
     chip.write_bytes(b"")
     return str(chip)
@@ -153,20 +160,25 @@ async def test_an_input_reports_each_value_it_settles_on(pins):
     await transport.close()
 
 
+async def _reports_of_a_bouncing_contact(chip, move, gap, debounce):
+    """What the driver hears of a contact ``move`` bounces to on, before and
+    after it has held for ``debounce``."""
+    transport = await _opened(chip)
+    heard: list[bool] = []
+    await transport.watch_input(17, lambda line, value: heard.append(value), debounce=debounce)
+    for level in (True, False, True, False, True):
+        move(_line(17), level)
+        await asyncio.sleep(gap)
+    before = list(heard)
+    await _settle(debounce * 3)
+    await transport.close()
+    return before, heard
+
+
 @watches_inputs
 async def test_a_bouncing_contact_is_reported_once_after_it_holds(pins):
-    transport = await _opened(pins)
-    heard: list[bool] = []
-    await transport.watch_input(17, lambda line, value: heard.append(value), debounce=0.05)
-
-    for level in (True, False, True, False, True):
-        _line(17).edge(level)
-        await asyncio.sleep(0.005)
-    assert heard == []
-    await _settle(0.15)
-
-    assert heard == [True]
-    await transport.close()
+    reports = await _reports_of_a_bouncing_contact(pins, _Line.edge, gap=0.005, debounce=0.05)
+    assert reports == ([], [True])
 
 
 @watches_inputs
@@ -218,6 +230,84 @@ async def test_a_handler_that_raises_does_not_stop_the_next_report(pins):
     await transport.close()
 
 
+@pytest.fixture
+def pins_without_edges(pins, monkeypatch):
+    """A chip that cannot report an input's changes: the kernel refuses a
+    claim that asks for them the way it refuses a chip that is not there."""
+    monkeypatch.setattr(gpio_chips, "SAMPLE_SECONDS", 0.01)
+    _Line.no_edges = errno.ENXIO
+    return pins
+
+
+async def test_an_input_whose_chip_reports_no_changes_is_read_on_a_timer(pins_without_edges):
+    transport = await _opened(pins_without_edges)
+    heard: list[tuple[int, bool]] = []
+    first = await transport.watch_input(
+        17, lambda line, value: heard.append((line, value)), bias="pull_up", active_low=True,
+    )
+    assert first is False
+    assert _line(17).settings == {"bias": "pull_up", "inverted": True}
+
+    _line(17).level = True
+    await _settle()
+    _line(17).level = False
+    await _settle()
+
+    assert heard == [(17, True), (17, False)]
+    await transport.close()
+    assert _line(17).closed
+
+
+async def test_a_timed_input_still_waits_out_a_bouncing_contact(pins_without_edges):
+    def move(line, level):
+        line.level = level
+
+    reports = await _reports_of_a_bouncing_contact(pins_without_edges, move, gap=0.03, debounce=0.1)
+    assert reports == ([], [True])
+
+
+async def test_a_released_timed_input_is_read_no_more(pins_without_edges):
+    transport = await _opened(pins_without_edges)
+    heard: list[int] = []
+    await transport.watch_input(17, lambda line, value: heard.append(line))
+    await transport.watch_input(18, lambda line, value: heard.append(line))
+    await transport.release(17)
+
+    _line(17).level = _line(18).level = True
+    await _settle()
+
+    assert heard == [18]
+    await transport.close()
+
+
+async def test_a_timed_input_whose_chip_goes_tells_the_driver_once(pins_without_edges):
+    dropped: list[str] = []
+    transport = await _opened(pins_without_edges, on_disconnect=lambda: dropped.append("lost"))
+    await transport.watch_input(17, lambda line, value: None)
+    await transport.watch_input(18, lambda line, value: None)
+
+    def gone():
+        raise _GPIOError(errno.ENODEV, os.strerror(errno.ENODEV))
+
+    _line(17).read = _line(18).read = gone
+    await _settle()
+
+    assert dropped == ["lost"]
+    assert "is no longer available" in transport.last_error
+    await transport.close()
+
+
+@pytest.mark.parametrize("code", [errno.EBUSY, errno.EACCES])
+async def test_a_refusal_that_is_not_about_changes_is_not_tried_again(pins, code):
+    transport = await _opened(pins)
+    _Line.refuse = code
+    with pytest.raises(ConnectionFaultError) as caught:
+        await transport.watch_input(17, lambda line, value: None)
+    assert caught.value.fault_code == "unreachable"
+    assert _Line.made == []
+    await transport.close()
+
+
 async def test_a_line_another_program_holds_is_said_so(pins):
     transport = await _opened(pins)
     _Line.refuse = errno.EBUSY
@@ -229,7 +319,6 @@ async def test_a_line_another_program_holds_is_said_so(pins):
 
 async def test_a_line_the_chip_does_not_have_is_a_setting_to_change(pins):
     transport = await _opened(pins)
-    _Line.refuse = errno.EINVAL
     with pytest.raises(ConnectionFaultError, match="has no line 99") as caught:
         await transport.watch_input(99, lambda line, value: None)
     assert caught.value.fault_code == "invalid_config"

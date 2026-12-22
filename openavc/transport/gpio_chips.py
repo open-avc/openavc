@@ -17,6 +17,11 @@ The rules worth knowing before changing anything here:
   device in words (``gpio_support_refusal``).
 * **An input's changes arrive on the line's own file descriptor**, watched by
   the event loop (``add_reader``): no thread and no polling.
+* **A chip that cannot report changes is read on a timer instead** (a shift
+  register, an expander whose interrupt is not wired). The kernel refuses such
+  a line's edges with an errno that reads as a missing chip, so the errno is
+  not judged: the line is claimed again without edges, and if that is granted
+  the line was fine.
 * **An output is requested at the level it starts at**, so a relay never
   flicks to the other level while it is claimed. ``periphery`` takes that
   level as the physical one, so an active-low output asks for the opposite.
@@ -27,6 +32,7 @@ The rules worth knowing before changing anything here:
 from __future__ import annotations
 
 import asyncio
+import errno
 import os
 import sys
 from collections.abc import Callable
@@ -37,6 +43,13 @@ from openavc.transport import gpio_faults, gpio_wire
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
+
+#: How often an input whose chip reports no changes is read: a change shorter
+#: than this can be missed.
+SAMPLE_SECONDS = 0.05
+
+# Refusals that say why a line cannot be claimed at all, edges or not.
+_LINE_REFUSED = (errno.EBUSY, errno.EACCES, errno.EPERM)
 
 EdgeCallback = Callable[[int], None]
 LostCallback = Callable[[str], None]
@@ -69,6 +82,8 @@ class PeripheryChip:
         self._on_lost = on_lost
         self._lines: dict[int, Any] = {}
         self._watched: set[int] = set()
+        self._sampled: dict[int, bool] = {}  # the value each timed line last read
+        self._sampler: asyncio.Task[None] | None = None
 
     async def open(self) -> None:
         refusal = gpio_support_refusal()
@@ -80,7 +95,16 @@ class PeripheryChip:
             raise gpio_faults.chip_fault(err.errno, self.path) from err
 
     async def claim_input(self, line: int, *, bias: str, active_low: bool) -> None:
-        gpio = self._request(line, "in", edge="both", bias=bias, inverted=active_low)
+        from periphery import GPIOError
+
+        try:
+            gpio = self._open_line(line, "in", edge="both", bias=bias, inverted=active_low)
+        except GPIOError as err:
+            if err.errno in _LINE_REFUSED:
+                raise gpio_faults.line_fault(err.errno, self.path, line) from err
+            self._request(line, "in", bias=bias, inverted=active_low)
+            self._sample(line)
+            return
         asyncio.get_running_loop().add_reader(gpio.fd, self._event, line)
         self._watched.add(line)
 
@@ -89,14 +113,53 @@ class PeripheryChip:
         self._request(line, "high" if physical_high else "low", inverted=active_low)
 
     def _request(self, line: int, direction: str, **settings: Any) -> Any:
-        from periphery import GPIO, GPIOError
+        from periphery import GPIOError
 
         try:
-            gpio = GPIO(self.path, line, direction, label=self._label, **settings)
+            return self._open_line(line, direction, **settings)
         except GPIOError as err:
             raise gpio_faults.line_fault(err.errno, self.path, line) from err
+
+    def _open_line(self, line: int, direction: str, **settings: Any) -> Any:
+        from periphery import GPIO
+
+        gpio = GPIO(self.path, line, direction, label=self._label, **settings)
         self._lines[line] = gpio
         return gpio
+
+    def _sample(self, line: int) -> None:
+        """Read input ``line`` on the timer, its chip reporting no changes."""
+        log.info("GPIO line %s on %s reports no changes, so it is read on a timer", line, self.path)
+        self._sampled[line] = self.read(line)
+        if self._sampler is None:
+            self._sampler = asyncio.get_running_loop().create_task(self._sample_lines())
+
+    async def _sample_lines(self) -> None:
+        while self._sampled:
+            await asyncio.sleep(SAMPLE_SECONDS)
+            for line in list(self._sampled):
+                if not self._read_sample(line):
+                    return
+                # An expander's read is a bus transfer: let others run between.
+                await asyncio.sleep(0)
+        self._sampler = None
+
+    def _read_sample(self, line: int) -> bool:
+        """Read one timed line, reporting it when it moved. False when the
+        chip is gone."""
+        if line not in self._sampled:
+            return True  # released since this round began
+        try:
+            value = self.read(line)
+        except OSError as err:
+            self._sampled.clear()
+            self._sampler = None
+            self._on_lost(gpio_faults.lost_sentence(self.path, err))
+            return False
+        if value != self._sampled[line]:
+            self._sampled[line] = value
+            self._on_edge(line)
+        return True
 
     def _event(self, line: int) -> None:
         gpio = self._lines.get(line)
@@ -122,6 +185,9 @@ class PeripheryChip:
             self._drop(line, gpio)
 
     async def close(self) -> None:
+        if self._sampler is not None:
+            self._sampler.cancel()
+            self._sampler = None
         for line, gpio in list(self._lines.items()):
             self._drop(line, gpio)
         self._lines.clear()
@@ -133,6 +199,7 @@ class PeripheryChip:
 
     def _drop(self, line: int, gpio: Any) -> None:
         self._stop_watching(line, gpio)
+        self._sampled.pop(line, None)
         try:
             gpio.close()
         except OSError:
