@@ -47,7 +47,11 @@ from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from tests.drivers.acme_display import AcmeDisplayDriver
 from tests.drivers.acme_power_relay import AcmePowerRelayDriver
+from tests.node_modules_flag import read_modules_by_their_syntax
 from tests.simulators.acme_display_simulator import AcmeDisplaySimulator
+
+# Before any test starts Node, and inherited by every one that does.
+read_modules_by_their_syntax(os.environ)
 
 # Register the built-in drivers (the generic tcp / serial / http devices among
 # them) that a test reaching the device layer expects to find. The server does
