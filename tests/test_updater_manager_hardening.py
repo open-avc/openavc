@@ -151,8 +151,14 @@ async def test_apply_policy_valid_schedules_one_task_and_reconfigures(tmp_path):
         task1 = mgr._maintenance_task
         assert task1 is not None and not task1.done()
 
+        # The same policy, which every reconnect brings again, leaves the loop
+        # and an update it is downloading alone.
+        await mgr.apply_update_policy(dict(policy))
+        await asyncio.sleep(0)
+        assert mgr._maintenance_task is task1 and not task1.done()
+
         # Reconfiguring must cancel + await the old loop, leaving exactly one.
-        await mgr.apply_update_policy(policy)
+        await mgr.apply_update_policy({**policy, "maintenance_window_end": "04:00"})
         task2 = mgr._maintenance_task
         assert task1.done()          # old loop torn down
         assert task2 is not task1 and not task2.done()

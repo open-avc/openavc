@@ -110,6 +110,7 @@ class UpdateManager:
         self._deployment_type = detect_deployment_type()
         self._auto_check_task: asyncio.Task | None = None
         self._maintenance_task: asyncio.Task | None = None
+        self._maintenance_window: tuple | None = None  # the one that task runs on
         self._history: list[dict[str, Any]] = []
 
         # Data directory for backups and update cache
@@ -1361,9 +1362,30 @@ class UpdateManager:
         UTC. Keys: policy, maintenance_window_start, maintenance_window_end,
         maintenance_window_tz.
         """
-        if self._firmware_host:
-            await self._cancel_maintenance_task()
+        window = None if self._firmware_host else self._automatic_window(policy_config)
+        running = self._maintenance_task is not None and not self._maintenance_task.done()
+        if running and window == self._maintenance_window:
+            return  # sent again on every reconnect: an update under way goes on
+        # Tear down any existing maintenance loop and WAIT for it to stop before
+        # starting a new one, so two loops can't transiently overlap.
+        await self._cancel_maintenance_task()
+        self._maintenance_window = window
+        if window is None:
             return
+        start_time, end_time, tz = window
+        self._maintenance_task = in_background(
+            self._maintenance_window_loop(start_time, end_time, tz), log,
+            "Automatic updates in the maintenance window stopped",
+        )
+        log.info(
+            "Auto-update scheduled during %02d:%02d-%02d:%02d %s",
+            start_time.hour, start_time.minute, end_time.hour, end_time.minute,
+            getattr(tz, "key", None) or "UTC",
+        )
+
+    def _automatic_window(self, policy_config: dict[str, Any]):
+        """The window (start, end, tz) this policy installs updates in with
+        nobody present, or None when it installs none on this system."""
         policy = policy_config.get("policy")
         if policy not in ("auto", "manual"):
             if policy is not None:
@@ -1371,12 +1393,8 @@ class UpdateManager:
             policy = "manual"
         log.info("Cloud update policy: %s", policy)
 
-        # Tear down any existing maintenance loop and WAIT for it to stop before
-        # starting a new one, so two loops can't transiently overlap.
-        await self._cancel_maintenance_task()
-
         if policy != "auto" or not updates_itself(self._deployment_type):
-            return
+            return None
 
         # This loop is the only thing anywhere that installs an update with
         # nobody present, so it is the one `notify_only` has to reach -- an
@@ -1390,21 +1408,8 @@ class UpdateManager:
                 "Cloud policy asks for automatic updates during a maintenance "
                 "window, but this system is set to notify only; not scheduling"
             )
-            return
-
-        window = self._window_of(policy_config)
-        if window is None:
-            return
-        start_time, end_time, tz = window
-        self._maintenance_task = in_background(
-            self._maintenance_window_loop(start_time, end_time, tz), log,
-            "Automatic updates in the maintenance window stopped",
-        )
-        log.info(
-            "Auto-update scheduled during %02d:%02d-%02d:%02d %s",
-            start_time.hour, start_time.minute, end_time.hour, end_time.minute,
-            getattr(tz, "key", None) or "UTC",
-        )
+            return None
+        return self._window_of(policy_config)
 
     @classmethod
     def _window_of(cls, policy: dict[str, Any]):
