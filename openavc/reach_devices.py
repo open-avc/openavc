@@ -38,7 +38,15 @@ is why they work with every adapter (the OS picks a 169.254 source) and not
 from the adapter's other address.
 An adapter that holds none still binds its other address, never a wider one;
 :func:`missing_link_local` is what the device card says then. A literal
-address (``OPENAVC_CONTROL_INTERFACE``) is bound as it is, for every device.
+address (``OPENAVC_CONTROL_INTERFACE``) is bound as it is, for every device
+of its own kind.
+
+**A device at an IPv6 address** is reached from one of the chosen adapter's
+own IPv6 addresses (:attr:`Resolved.ipv6`; ``transport/endpoint.py`` picks
+which), since a socket for IPv6 cannot leave from an IPv4 address. An adapter
+that holds none refuses the connection (:func:`no_ipv6_sentence`), and so does
+one that is gone: its last IPv6 address is not kept. With a literal IPv4
+address the adapter is the one holding that address (:func:`chosen_for_ipv6`).
 
 **``OPENAVC_CONTROL_INTERFACE``** keeps its meaning: one literal address, or
 empty for every adapter. It holds the choice when set, as
@@ -86,6 +94,7 @@ class Resolved:
     :meth:`to_dict`: Settings lists and shows an adapter by its other
     addresses. ``link`` is whether the adapter is plugged in, apart from
     ``connected``, which is also False for one holding only a 169.254 address.
+    ``ipv6`` is the adapter's IPv6 addresses, not in :meth:`to_dict` either.
     """
 
     identity: dict[str, str]
@@ -94,6 +103,7 @@ class Resolved:
     connected: bool = True
     link_local_address: str = ""
     link: bool = True
+    ipv6: tuple[str, ...] = ()
 
     @property
     def broadcast_source(self) -> str:
@@ -169,6 +179,7 @@ def resolve(
             adapter_name=holder.shown_name if holder else "",
             connected=bool(holder and holder.link),
             link=bool(holder and holder.link),
+            ipv6=holder.ipv6 if holder else (),
         )
     adapter = listen.match_adapter(identity, adapters)
     name = listen.shown_name(adapter, identity, absent)
@@ -182,6 +193,7 @@ def resolve(
         return Resolved(
             identity=identity, address=last, adapter_name=name, connected=False,
             link_local_address=link_local, link=bool(adapter and adapter.link),
+            ipv6=adapter.ipv6 if adapter else (),
         )
     return Resolved(
         identity=identity,
@@ -190,6 +202,7 @@ def resolve(
         connected=adapter.link,
         link_local_address=link_local,
         link=adapter.link,
+        ipv6=adapter.ipv6,
     )
 
 
@@ -203,6 +216,15 @@ _cached: tuple[tuple, Resolved, float] | None = None
 
 def _key(identity: dict[str, str]) -> tuple:
     return tuple(sorted(identity.items()))
+
+
+def _kept(key: tuple) -> Resolved | None:
+    """The answer kept for this choice, while it is still trusted."""
+    with _lock:
+        cached = _cached
+    if cached and cached[0] == key and time.monotonic() - cached[2] < _STALE_AFTER:
+        return cached[1]
+    return None
 
 
 def _last(cfg: Any) -> str:
@@ -229,10 +251,9 @@ def current(
         # No enumeration needed to know what to bind.
         return Resolved(identity=identity, address=identity["address"])
     key = _key(identity)
-    with _lock:
-        cached = _cached
-    if adapters is None and not fresh and cached and cached[0] == key and time.monotonic() - cached[2] < _STALE_AFTER:
-        return cached[1]
+    kept = _kept(key)
+    if adapters is None and not fresh and kept is not None:
+        return kept
     found = list(adapters) if adapters is not None else listen.list_adapters()
     resolved = resolve(identity, found, _last(cfg), listen.label_absent if adapters is None else None)
     with _lock:
@@ -333,11 +354,29 @@ def pinned_is_kept() -> bool:
 
     if listen.is_literal(identity):
         return True
-    with _lock:
-        cached = _cached
-    return bool(
-        cached and cached[0] == _key(identity) and time.monotonic() - cached[2] < _STALE_AFTER
-    )
+    return _kept(_key(identity)) is not None
+
+
+def chosen_for_ipv6() -> Resolved | None:
+    """:func:`pinned`, for a device at an IPv6 address: the chosen adapter
+    with the IPv6 addresses it holds, or None with every adapter.
+
+    A literal address is answered everywhere else without reading the
+    adapters. Its adapter's IPv6 addresses are not in it, so here they are
+    read, and kept as long as any other answer. Blocking when it reads them."""
+    from openavc import listen
+
+    chosen = pinned()
+    if chosen is None or not listen.is_literal(chosen.identity):
+        return chosen
+    kept = _kept(_key(chosen.identity))
+    if kept is not None:
+        return kept
+    try:
+        return current(adapters=listen.list_adapters())
+    except Exception:
+        log.debug("Reach devices through: lookup failed", exc_info=True)
+        return chosen
 
 
 def unusable_choice() -> Resolved | None:
@@ -363,19 +402,40 @@ def no_address_sentence(unusable: Resolved) -> str:
     Programmer: the adapter, what it holds, and where to change it. An
     adapter holding only a 169.254 address still reaches a device at one
     (``transport/endpoint.py``), so it is not called addressless."""
-    name = (unusable.adapter_name or "").strip()
-    who = f"{name}, chosen" if name else "The adapter chosen"
-    where = f"{who} in Settings > Network > Reach devices through"
+    where = _chosen_there(unusable)
     if unusable.link_local_address:
         return (
-            f"{where}, has only a self-assigned address, {unusable.link_local_address}, so only "
+            f"{where} has only a self-assigned address, {unusable.link_local_address}, so only "
             "devices at 169.254 addresses can be reached through it. Connect it to a network that "
-            "gives it an address, or choose another adapter (or Every connected adapter) there."
+            f"gives it an address, {_OR_ANOTHER}"
         )
-    return (
-        f"{where}, has no address. "
-        "Connect it, or choose another adapter (or Every connected adapter) there."
-    )
+    return f"{where} has no address. Connect it, {_OR_ANOTHER}"
+
+
+_OR_ANOTHER = "or choose another adapter (or Every connected adapter) there."
+
+
+def _chosen_there(chosen: Resolved) -> str:
+    """The chosen adapter as the subject of a sentence, and where it was
+    chosen; "The adapter" when its name is not known."""
+    name = (chosen.adapter_name or "").strip()
+    place = "in Settings > Network > Reach devices through"
+    return f"{name}, chosen {place}," if name else f"The adapter chosen {place}"
+
+
+def no_ipv6_sentence(chosen: Resolved) -> str:
+    """:func:`no_address_sentence` for a device at an IPv6 address the chosen
+    adapter holds no IPv6 address to reach from."""
+    where = _chosen_there(chosen)
+    if not chosen.link:
+        return f"{where} isn't connected. Connect it, {_OR_ANOTHER}"
+    instead = f"Use the device's IPv4 address if it has one, {_OR_ANOTHER}"
+    if chosen.ipv6:
+        return (
+            f"{where} has only a self-assigned IPv6 address, {chosen.ipv6[0].partition('%')[0]}, "
+            f"so the only IPv6 devices it can reach are at fe80:: addresses. {instead}"
+        )
+    return f"{where} has no IPv6 address to reach it from. {instead}"
 
 
 def missing_link_local(host: Any) -> Resolved | None:

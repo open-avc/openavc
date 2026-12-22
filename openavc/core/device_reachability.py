@@ -99,6 +99,7 @@ from openavc.transport.endpoint import (
     control_bind_address,
     gpio_chip,
     http_endpoint,
+    socket_address,
     url_address,
 )
 from openavc.transport.gpio_chips import PeripheryChip
@@ -490,7 +491,7 @@ async def _point_datagram_socket(host: str, port: Any, cfg: dict[str, Any]) -> s
         family, kind, proto, _name, sockaddr = infos[0]
         with socket.socket(family, kind, proto) as sock:
             if bind:
-                sock.bind((bind, 0))
+                sock.bind(socket_address(bind, 0))
             sock.connect(sockaddr)
     except OSError as exc:
         return _in_words(exc, host, port, "udp")

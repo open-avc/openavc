@@ -11,6 +11,10 @@ Supports two modes:
    Wake-on-LAN. Use send_to() and broadcast() with explicit addresses.
 
 Each UDP packet is a complete message — no framing or delimiters needed.
+
+The socket is an IPv4 one unless the target, or the local address it is opened
+from, is written as an IPv6 address: a socket for one kind of address reaches
+no address of the other.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ from typing import Callable
 
 from openavc.core.device_traffic import RX, TX, record_traffic
 from openavc.transport.wire_log import format_wire_data, wire_held
+from openavc.transport.endpoint import is_ipv6, socket_address
 from openavc.transport.handler_runs import HandlerRuns
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
@@ -48,7 +53,8 @@ def _expected_source_ip(host: str | None):
     if not host:
         return None
     try:
-        ip = ipaddress.ip_address(host)
+        # A datagram's source comes without the zone an fe80:: target has.
+        ip = ipaddress.ip_address(host.partition("%")[0])
     except ValueError:
         return None  # hostname — don't do a blocking lookup on the hot path
     if ip.is_multicast or ip.is_unspecified:
@@ -174,17 +180,18 @@ class UDPTransport:
                 connected adapter (:meth:`send_to`).
         """
         loop = asyncio.get_running_loop()
-        bind_addr = local_addr or "0.0.0.0"
+        ipv6 = is_ipv6(local_addr or self.host)
+        bind_addr = local_addr or ("::" if ipv6 else "0.0.0.0")
         # Opened here rather than by create_datagram_endpoint so this
         # transport holds the socket: the copies of a multicast send to every
         # adapter go from it directly (send_to says why).
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock = socket.socket(socket.AF_INET6 if ipv6 else socket.AF_INET, socket.SOCK_DGRAM)
         try:
             if allow_broadcast:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-            sock.bind((bind_addr, 0))
+            sock.bind(socket_address(bind_addr, 0))
             sock.setblocking(False)
-            if local_addr:
+            if local_addr and not ipv6:
                 try:
                     sock.setsockopt(
                         socket.IPPROTO_IP, socket.IP_MULTICAST_IF,
@@ -364,7 +371,7 @@ class UDPTransport:
         # not raise here: asyncio hands the error to error_received during
         # the call, so the count is what says whether this one went out.
         errors = self._errors_seen
-        self._transport.sendto(data, (host, port))
+        self._transport.sendto(data, socket_address(host, port))
         if self._errors_seen == errors:
             self._note_sent(host, port)
         else:

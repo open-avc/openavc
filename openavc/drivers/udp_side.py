@@ -39,6 +39,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from openavc.transport.endpoint import is_ipv6
 from openavc.transport.udp import UDPTransport
 from openavc.utils.logger import get_logger
 
@@ -304,8 +305,12 @@ class UdpSideSend:
     async def _send_udp_from(
         self, local_addr: str | None, data: bytes, target: tuple[str, int],
     ) -> None:
-        """One datagram from a socket opened for it and closed after."""
-        udp = await self._open_udp(local_addr=local_addr)
+        """One datagram from a socket opened for it and closed after. The
+        socket is opened for no host, so with nothing to bind, one for an IPv6
+        address is asked for by IPv6's unbound address."""
+        udp = await self._open_udp(
+            local_addr=local_addr or ("::" if is_ipv6(target[0]) else None)
+        )
         try:
             await udp.send_to(data, target[0], target[1])
         finally:

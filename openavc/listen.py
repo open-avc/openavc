@@ -125,7 +125,8 @@ class Adapter:
 
     ``link_local`` is its 169.254 addresses, which nothing here listens on or
     shows; Reach devices through binds one for a device at a 169.254 address
-    (``openavc/reach_devices.py``). ``label`` is the name a person sees for
+    (``openavc/reach_devices.py``), and one of ``ipv6``, its IPv6 addresses,
+    for a device at an IPv6 address. ``label`` is the name a person sees for
     it (``discovery/adapter_names.py``), which every sentence uses; ``name``
     is the OS's, which a choice stores and matches.
     """
@@ -136,6 +137,7 @@ class Adapter:
     link: bool = True
     link_local: tuple[tuple[str, str], ...] = ()  # (ip, subnet)
     label: str = ""
+    ipv6: tuple[str, ...] = ()  # an fe80:: one with its zone
 
     @property
     def ips(self) -> tuple[str, ...]:
@@ -166,6 +168,7 @@ class Adapter:
             link=bool(entry.get("link", True)),
             link_local=pairs("link_local"),
             label=str(entry.get("label") or ""),
+            ipv6=tuple(str(ip) for ip in entry.get("ipv6") or ()),
         )
 
     def identity(self) -> dict[str, str]:

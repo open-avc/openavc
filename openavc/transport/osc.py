@@ -26,6 +26,7 @@ import time
 from typing import Any
 
 from openavc.core.device_traffic import RX, record_traffic
+from openavc.transport.endpoint import is_ipv6
 from openavc.transport.handler_runs import HandlerRuns
 from openavc.transport.osc_codec import osc_encode_message
 from openavc.transport.udp import UDPTransport, _expected_source_ip
@@ -86,7 +87,8 @@ class OSCTransport:
             await self._open_tcp(local_addr)
             return
 
-        bind_addr = local_addr or "0.0.0.0"
+        # Every address of the kind the device's is: IPv4, or IPv6.
+        bind_addr = local_addr or ("::" if is_ipv6(self._host) else "0.0.0.0")
 
         self._udp = UDPTransport(
             host=self._host,

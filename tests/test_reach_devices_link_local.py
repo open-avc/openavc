@@ -292,6 +292,14 @@ class TestTheRule:
         assert control_bind_address("10.20.30.80") == "10.20.30.5"
         assert control_bind_address("127.0.0.1") is None
 
+    def test_a_host_written_as_a_url_is_the_device_it_names(self, choose):
+        choose(ETHERNET.identity(), [ETHERNET_LL, WIFI])
+        assert control_bind_address(f"http://{DEVICE}:8080/api") == OUR_LINK_LOCAL
+        assert control_bind_address("https://10.20.30.80") == "10.20.30.5"
+        assert control_bind_address("http://127.0.0.1:19001") is None
+        choose(ETHERNET.identity(), [ONLY_LL])
+        assert control_bind_address(f"http://{DEVICE}") == OUR_LINK_LOCAL
+
     def test_another_adapter_chosen_binds_its_own(self, choose):
         choose(WIFI.identity(), [ETHERNET_LL, WIFI])
         assert control_bind_address(DEVICE) == "192.168.1.40"

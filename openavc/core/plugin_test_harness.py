@@ -98,6 +98,10 @@ class PluginTestHarness:
         # That adapter's 169.254 address ("" = it holds none), which
         # api.local_address answers for a host at a 169.254 address.
         self.reach_devices_link_local_address: str = ""
+        # That adapter's IPv6 addresses ([] = it holds none), one of which
+        # api.local_address answers for a host at an IPv6 address; with none
+        # it refuses the connection, as the platform does.
+        self.reach_devices_ipv6_addresses: list[str] = []
         # What api.listen_address answers: Settings > Network > Accept
         # connections from as one address ("0.0.0.0" = any network).
         self.accept_connections_address: str = "0.0.0.0"
@@ -165,6 +169,7 @@ class PluginTestHarness:
         def _stub_local_address(host: str) -> str | None:
             return local_address_for(
                 host, self.reach_devices_address, self.reach_devices_link_local_address,
+                self.reach_devices_ipv6_addresses,
             )
 
         api.local_address = _stub_local_address

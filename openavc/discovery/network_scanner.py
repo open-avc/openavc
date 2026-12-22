@@ -9,7 +9,7 @@ import platform
 import re
 import socket
 import struct
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Iterator
 
 from openavc.discovery import adapter_names, icmp
 from openavc.discovery.scan_scope import host_count
@@ -235,7 +235,8 @@ def get_adapter_inventory() -> list[dict[str, Any]]:
 
         [{"name": "Ethernet", "mac": "aa:bb:...", "addresses":
           [{"ip": "10.20.30.5", "subnet": "10.20.30.0/24"}], "link": True,
-          "has_address": True, "link_local": [], "label": "Ethernet"}, ...]
+          "has_address": True, "link_local": [], "ipv6": ["2001:db8::5"],
+          "label": "Ethernet"}, ...]
 
     ``get_network_adapters`` lists addresses, so an adapter with two appears
     twice and one with none does not appear at all. A choice of adapter has to
@@ -251,7 +252,9 @@ def get_adapter_inventory() -> list[dict[str, Any]]:
     ``addresses``: an adapter is listed, chosen and listened on by its other
     addresses only, and ``has_address`` ignores these. Reach devices through
     binds one for a device at a 169.254 address (``transport/endpoint.py``),
-    which only a connection from the same link can reach.
+    which only a connection from the same link can reach. ``ipv6`` is its IPv6
+    addresses, kept apart the same way: Reach devices through binds one for a
+    device at an IPv6 address, and nothing else reads them.
 
     ``label`` is the name a person sees for the adapter
     (``adapter_names``): "Wi-Fi" where macOS and Linux say ``en0`` or
@@ -308,14 +311,16 @@ def get_adapter_inventory() -> list[dict[str, Any]]:
 
 def _completed(result: list[dict[str, Any]], services: dict[str, str] | None) -> list[dict[str, Any]]:
     """The inventory's entries with what is read for each adapter as a whole:
-    whether it holds an address, its 169.254 addresses and its label."""
+    whether it holds an address, its 169.254 and IPv6 addresses and its label."""
     link_local = _link_local_by_adapter()
+    ipv6 = _ipv6_by_adapter()
     labels = adapter_names.labels_for(
         [item["name"] for item in result], system=_label_system(), services=services or {},
     )
     for item in result:
         item["has_address"] = bool(item["addresses"])
         item["link_local"] = link_local.get(item["name"], [])
+        item["ipv6"] = ipv6.get(item["name"], [])
         item["label"] = labels.get(item["name"], item["name"])
     return result
 
@@ -330,35 +335,84 @@ def _label_system() -> str:
     return "Linux" if platform.system() == "Linux" else ""
 
 
-def _link_local_by_adapter() -> dict[str, list[dict[str, str]]]:
-    """Each adapter's 169.254 addresses, by the OS's name for it (the name
-    the inventory uses). Linux names an address added under a label
-    ``eth0:avahi``; it belongs to ``eth0``. Empty when psutil cannot say."""
-    found: dict[str, list[dict[str, str]]] = {}
+def _held_addresses(family: int) -> Iterator[tuple[str, Any]]:
+    """Every address of ``family`` this computer holds, as (the OS's name for
+    its adapter, psutil's entry): the name the inventory uses. Linux names an
+    address added under a label ``eth0:avahi``; it belongs to ``eth0``. None
+    when psutil cannot say."""
     try:
         import psutil
 
         addrs = psutil.net_if_addrs()
     except (ImportError, OSError, RuntimeError) as exc:
-        log.debug("Link-local addresses unavailable: %s", exc)
-        return found
+        log.debug("Adapter addresses unavailable: %s", exc)
+        return
     for name, entries in addrs.items():
         base = name.split(":", 1)[0]
         owner = base if base != name and base in addrs else name
         for entry in entries:
-            if entry.family != socket.AF_INET or not entry.address.startswith("169.254."):
-                continue
-            try:
-                subnet = str(ipaddress.IPv4Network(
-                    f"{entry.address}/{getattr(entry, 'netmask', None) or '255.255.0.0'}",
-                    strict=False,
-                ))
-            except ValueError:
-                subnet = "169.254.0.0/16"
-            held = found.setdefault(owner, [])
-            if all(a["ip"] != entry.address for a in held):
-                held.append({"ip": entry.address, "subnet": subnet})
+            if entry.family == family:
+                yield owner, entry
+
+
+def _link_local_by_adapter() -> dict[str, list[dict[str, str]]]:
+    """Each adapter's 169.254 addresses, by the OS's name for it."""
+    found: dict[str, list[dict[str, str]]] = {}
+    for owner, entry in _held_addresses(socket.AF_INET):
+        if not entry.address.startswith("169.254."):
+            continue
+        try:
+            subnet = str(ipaddress.IPv4Network(
+                f"{entry.address}/{getattr(entry, 'netmask', None) or '255.255.0.0'}",
+                strict=False,
+            ))
+        except ValueError:
+            subnet = "169.254.0.0/16"
+        held = found.setdefault(owner, [])
+        if all(a["ip"] != entry.address for a in held):
+            held.append({"ip": entry.address, "subnet": subnet})
     return found
+
+
+def _ipv6_by_adapter() -> dict[str, list[str]]:
+    """Each adapter's IPv6 addresses, by the OS's name for it, an fe80:: one
+    with the zone a socket needs to bind it: ``fe80::5%eth0`` as Linux and
+    macOS write it, and on Windows, where psutil leaves the zone out,
+    ``fe80::5%12`` with the number ifaddr has."""
+    found: dict[str, list[str]] = {}
+    zones: dict[str, int] | None = None
+    for owner, entry in _held_addresses(socket.AF_INET6):
+        bare, _, zone = entry.address.partition("%")
+        try:
+            address = ipaddress.IPv6Address(bare)
+        except ValueError:
+            continue
+        if address.is_loopback:
+            continue
+        if address.is_link_local and not zone:
+            zones = _ipv6_zone_numbers() if zones is None else zones
+            zone = str(zones.get(str(address)) or "")
+        written = f"{address}%{zone}" if zone else str(address)
+        held = found.setdefault(owner, [])
+        if written not in held:
+            held.append(written)
+    return found
+
+
+def _ipv6_zone_numbers() -> dict[str, int]:
+    """The zone number of each IPv6 address that has one, from ifaddr."""
+    try:
+        import ifaddr
+
+        return {
+            str(ipaddress.IPv6Address(ip_info.ip[0])): ip_info.ip[2]
+            for adapter in ifaddr.get_adapters()
+            for ip_info in adapter.ips
+            if not isinstance(ip_info.ip, str) and ip_info.ip[2]
+        }
+    except (ImportError, OSError, ValueError) as exc:
+        log.debug("IPv6 zone numbers unavailable: %s", exc)
+        return {}
 
 
 def get_interface_ips() -> list[str]:

@@ -28,6 +28,13 @@ device connects, which the reconnect check dials) both ask it.
 tcp, udp and osc have no fallback port: the driver must declare one
 (``BaseDriver._required_port``), and a device without one is a config error.
 
+THE local address a connection leaves from is :func:`control_bind_address`.
+A device at an IPv6 address leaves from one of the chosen adapter's own IPv6
+addresses (:func:`ipv6_source`), any other from its IPv4 one. A caller that
+binds or sends on a socket of its own, rather than handing the address to
+asyncio or httpx, writes it with :func:`socket_address`: an IPv6 address is a
+four-part one there, and the two-part form loses its zone.
+
 THE chip a GPIO device opens is :func:`gpio_chip`: its ``chip`` setting, else
 ``DEFAULT_GPIO_CHIP``. The transport's builder and
 ``core/device_config.connection_of`` (the address a device list shows) ask it.
@@ -36,12 +43,16 @@ THE chip a GPIO device opens is :func:`gpio_chip`: its ``chip`` setting, else
 from __future__ import annotations
 
 import ipaddress
-from collections.abc import Mapping
+import socket
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from openavc.transport.snmp_codec import SNMP_PORT
+
+if TYPE_CHECKING:
+    from openavc.reach_devices import Resolved
 
 #: The port each transport dials when the device's config names none. http's
 #: depends on ``ssl`` and is answered by :func:`implied_port`. mqtt stays on
@@ -193,8 +204,11 @@ class HttpEndpoint:
 
     @property
     def base_url(self) -> str:
-        """What the HTTP transport is built with, the port always written."""
-        return f"{self.scheme}://{self.host}:{self.port}{self.path}"
+        """What the HTTP transport is built with, the port always written. An
+        fe80:: address's zone has a plain ``%`` here: httpx dials the address
+        as it is written, where a browser's URL has ``%25``."""
+        host = self.host.replace("%25", "%") if self.host.startswith("[") else self.host
+        return f"{self.scheme}://{host}:{self.port}{self.path}"
 
 
 def http_endpoint(host: Any, config: Mapping[str, Any]) -> HttpEndpoint:
@@ -257,6 +271,86 @@ def is_link_local(host: Any) -> bool:
         return False
 
 
+def _dialed(host: Any) -> str:
+    """The name or address a connection to ``host`` dials, lower-cased and
+    without brackets: a host written as a URL names its own."""
+    url = url_address(host)
+    name = url.name if url is not None else str(host or "").strip()
+    return name.strip("[]").lower()
+
+
+def _ipv6(host: Any) -> ipaddress.IPv6Address | None:
+    try:
+        address = ipaddress.ip_address(_dialed(host))
+    except ValueError:
+        return None
+    return address if isinstance(address, ipaddress.IPv6Address) else None
+
+
+def is_ipv6(host: Any) -> bool:
+    """True when ``host`` is written as an IPv6 address. A hostname is never
+    resolved here (:func:`is_link_local`)."""
+    return _ipv6(host) is not None
+
+
+def socket_address(ip: str, port: int) -> tuple[Any, ...]:
+    """``ip`` and ``port`` as a bind or a send on a raw socket takes them:
+    an IPv6 address as its four parts, its zone as a number. In two parts
+    the zone is lost, which an fe80:: address cannot do without, and Windows'
+    asyncio sends no datagram to an IPv6 address written so. ``OSError`` for
+    a zone that names no adapter here."""
+    if not is_ipv6(ip):
+        return (ip, port)
+    found = socket.getaddrinfo(
+        ip.strip("[]"), port, socket.AF_INET6, socket.SOCK_DGRAM, 0, socket.AI_NUMERICHOST,
+    )
+    return found[0][4]
+
+
+def ipv6_source(host: Any, held: Iterable[str]) -> str:
+    """Which of an adapter's IPv6 addresses (``held``) a connection to the
+    IPv6 address ``host`` leaves from, or "" when none of them reaches it.
+
+    A device at an fe80:: address is reached from the adapter's own fe80::
+    address. Any other is reached from the address whose network is nearest
+    its own (the longest shared prefix, over the 64 bits that name a
+    network), and never from an fe80:: one, which no router passes on."""
+    device = _ipv6(host)
+    if device is None:
+        return ""
+    addresses = [(ip, ipaddress.IPv6Address(ip)) for ip in held]
+    if device.is_link_local:
+        own = next((ip for ip, address in addresses if address.is_link_local), "")
+        if own:
+            return own
+
+    def shared_prefix(address: ipaddress.IPv6Address) -> int:
+        return 64 - ((int(address) ^ int(device)) >> 64).bit_length()
+
+    routed = [(ip, address) for ip, address in addresses if not address.is_link_local]
+    return max(routed, key=lambda one: shared_prefix(one[1]), default=("",))[0]
+
+
+def _bind_ipv6(host: Any, chosen: Resolved) -> str:
+    """The local address a connection to the IPv6 address ``host`` leaves
+    from with ``chosen`` in Reach devices through, or the refusal."""
+    if is_ipv6(chosen.address):
+        return chosen.address  # an address the environment holds, bound as it is
+    source = ipv6_source(host, chosen.ipv6)
+    if source:
+        return source
+    from openavc import reach_devices
+
+    raise _cannot_reach(host, reach_devices.no_ipv6_sentence(chosen))
+
+
+def _cannot_reach(host: Any, why: str) -> Exception:
+    from openavc.core.connection_fault import UNREACHABLE, ConnectionFaultError
+
+    where = str(host or "").strip() or "the device"
+    return ConnectionFaultError(f"Can't reach {where}. {why}", code=UNREACHABLE)
+
+
 def control_bind_address(host: Any) -> str | None:
     """The local IP a connection to ``host`` is bound to, or None.
 
@@ -266,31 +360,32 @@ def control_bind_address(host: Any) -> str | None:
     has no address at all, except for a host on this computer, which is
     never bound. An adapter holding only a 169.254 address (a network with no
     DHCP server) still reaches a 169.254 device from it, and sends a
-    broadcast or a multicast from it.
+    broadcast or a multicast from it. A device at an IPv6 address is bound to
+    one of the adapter's IPv6 addresses, and refused when it holds none that
+    reaches it.
     """
     from openavc import reach_devices
 
+    if _is_loopback(host):
+        return None
+    if is_ipv6(host):
+        chosen = reach_devices.chosen_for_ipv6()
+        return _bind_ipv6(host, chosen) if chosen is not None else None
+    name = _dialed(host)
     pinned = reach_devices.address()
-    if not pinned and not _is_loopback(host):
+    if not pinned:
         # An adapter chosen with nothing to send from: refused, never left to
         # the operating system, which would route it through another adapter.
         unusable = reach_devices.unusable_choice()
         if unusable is not None:
-            if unusable.link_local_address and is_link_local(host):
+            if unusable.link_local_address and is_link_local(name):
                 return unusable.link_local_address
-            if unusable.broadcast_source and _is_broadcast_or_multicast(host):
+            if unusable.broadcast_source and _is_broadcast_or_multicast(name):
                 # Leaves from where send_udp and UDPTransport send one: the
                 # adapter's 169.254 address while it holds no other.
                 return unusable.broadcast_source
-            from openavc.core.connection_fault import UNREACHABLE, ConnectionFaultError
-
-            where = str(host or "").strip() or "the device"
-            raise ConnectionFaultError(
-                f"Can't reach {where}. "
-                + reach_devices.no_address_sentence(unusable),
-                code=UNREACHABLE,
-            )
-    link_local = reach_devices.link_local_address() if pinned and is_link_local(host) else ""
+            raise _cannot_reach(host, reach_devices.no_address_sentence(unusable))
+    link_local = reach_devices.link_local_address() if pinned and is_link_local(name) else ""
     return local_address_for(host, pinned, link_local)
 
 
@@ -304,7 +399,7 @@ def _is_broadcast_or_multicast(host: Any) -> bool:
 
 
 def _is_loopback(host: Any) -> bool:
-    name = str(host or "").strip().strip("[]").lower()
+    name = _dialed(host)
     try:
         return name == "localhost" or ipaddress.ip_address(name).is_loopback
     except ValueError:
@@ -313,6 +408,7 @@ def _is_loopback(host: Any) -> bool:
 
 def local_address_for(
     host: Any, control_ip: str | None, link_local_ip: str | None = None,
+    ipv6: Iterable[str] = (),
 ) -> str | None:
     """The rule :func:`control_bind_address` applies, given the pinned address.
 
@@ -324,14 +420,21 @@ def local_address_for(
     169.254 address, when it holds one: many such devices answer only a
     source on their own link. Without one it gets ``control_ip`` like any
     other host, never None, which would let the OS route it through another
-    adapter. Separate so the plugin test harness answers by the same rule
-    from addresses a test sets.
+    adapter. A device at an IPv6 address is reached from one of ``ipv6``, the
+    pinned adapter's own, and refused without one. Separate so the plugin test
+    harness answers by the same rule from addresses a test sets.
     """
+    ipv6 = tuple(ipv6)
+    if not control_ip and not ipv6:
+        return None
+    if _is_loopback(host):
+        return None
+    if is_ipv6(host):
+        from openavc.reach_devices import Resolved
+
+        return _bind_ipv6(host, Resolved(identity={}, address=control_ip or "", ipv6=ipv6))
     if not control_ip:
         return None
-    name = str(host or "").strip().strip("[]").lower()
-    if _is_loopback(name):
-        return None
-    if link_local_ip and is_link_local(name):
+    if link_local_ip and is_link_local(_dialed(host)):
         return link_local_ip
     return control_ip
