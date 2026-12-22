@@ -1690,7 +1690,7 @@ def test_pressing_a_backed_lock_writes_its_variable(panel_page, style) -> None:
     _mount(panel_page, _locked(style), 700, 400)
     panel_page.locator(".matrix-lock-btn").click()
     assert _sent(panel_page) == [
-        {"type": "state.set", "key": "var.mx_lock_1", "value": True},
+        {"type": "state.set", "key": "var.mx_lock_1", "value": True, "element_id": "mx1"},
     ]
 
 
@@ -1943,7 +1943,7 @@ def test_a_preset_with_no_name_is_called_preset(panel_page) -> None:
     buttons = panel_page.locator(".matrix-preset-btn")
     assert buttons.all_text_contents() == ["Preset", "Show"]
     buttons.first.click()
-    assert _sent(panel_page) == [{"type": "macro.execute", "macro_id": "m1"}]
+    assert _sent(panel_page) == [{"type": "macro.execute", "macro_id": "m1", "element_id": "mx1"}]
 
 
 def test_an_audio_route_on_an_unreachable_device_is_not_named(panel_page) -> None:
@@ -2098,7 +2098,7 @@ def test_pressing_an_engaged_backed_lock_writes_false(panel_page, held) -> None:
     panel_page.evaluate("(s) => window.__setState(s)", {"var.mx_lock_1": held})
     panel_page.locator(".matrix-lock-btn").click()
     assert _sent(panel_page) == [
-        {"type": "state.set", "key": "var.mx_lock_1", "value": False},
+        {"type": "state.set", "key": "var.mx_lock_1", "value": False, "element_id": "mx1"},
     ]
 
 
