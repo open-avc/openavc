@@ -1140,6 +1140,32 @@ VOCABULARIES: dict[str, tuple[Entry, ...]] = {
         Entry("selective_merge", "The cloud merged a template into this system's project "
                                  "before sending it; it replaces this one the same way."),
     ),
+    # The project file format (its `openavc_version`) a pushed or backed-up
+    # project is in, with the first release that runs it, so a project made on
+    # a newer release can be told from what an older one runs. In the order of
+    # core/project_migration.py's chain, which gains a row here with every step;
+    # a format no release wrote is dated with the one it shipped beside.
+    "project_formats": (
+        Entry("0.1.0", "The first format; a project with no version is read as this."),
+        Entry("0.2.0", "Addresses and ports in a connections table."),
+        Entry("0.3.0", "Plugins."),
+        Entry("0.4.0", "Device groups."),
+        Entry("0.5.0", "Child entities on a device.", since="0.13.0"),
+        Entry("0.6.0", "A connection through a bridge device.", since="0.19.0"),
+        Entry("0.7.0", "A control's bindings as what it shows and what it does.", since="0.20.0"),
+        Entry("0.8.0", "Page layouts in percent, one per orientation.", since="0.24.0"),
+        Entry("0.9.0", "Custom controls.", since="0.27.0"),
+        Entry("0.10.0", "A matrix as a list of sources and a list of destinations.", since="0.27.0"),
+        Entry("0.11.0", "The readings a project monitors.", since="0.28.0"),
+        Entry("0.12.0", "A control that calls a function or sends an event.", since="0.30.0"),
+        Entry("0.13.0", "The settings a whole site shares.", since="0.33.0"),
+        Entry("0.14.0", "A control that names itself to the macro it runs.", since="0.35.0"),
+        Entry("0.15.0", "No label on a control that draws none.", since="0.37.2"),
+        Entry("0.16.0", "A fader's unit written out.", since="0.37.2"),
+        Entry("0.17.0", "Numbers and boxes held to the bounds the platform reads.", since="0.41.0"),
+        Entry("0.18.0", "A project's own events outside the platform's `system.` names.", since="0.41.0"),
+        Entry("0.19.0", "A condition's value that names a key.", since="0.42.0"),
+    ),
     "restart_modes": (
         Entry("graceful", "Waits two seconds for the answer to get out, then stops and restarts."),
         Entry("hard", "Stops and restarts at once."),

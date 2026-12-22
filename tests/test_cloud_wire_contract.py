@@ -193,6 +193,18 @@ def test_the_certificate_names_are_the_csrs():
     }
 
 
+def test_the_project_formats_are_the_migration_chains():
+    """The cloud tells a project made on a newer release from what an older
+    one runs by the release that first ran its format, so a new migration step
+    needs its row here, dated with the release it will ship in."""
+    from openavc.core.project_migration import CURRENT_VERSION, MIGRATIONS
+    chain = (MIGRATIONS[0][0], *(target for _source, target, _step in MIGRATIONS))
+    assert protocol.vocabulary("project_formats") == chain
+    assert chain[-1] == CURRENT_VERSION
+    sinces = [_v(entry.since) for entry in VOCABULARIES["project_formats"]]
+    assert sinces == sorted(sinces)
+
+
 def test_a_push_with_no_earlier_project_answers_the_vocabularys_word():
     assert protocol.CONFIG_APPLIED == "Config applied"
 

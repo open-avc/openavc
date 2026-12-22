@@ -4499,6 +4499,103 @@
         "description": "The cloud merged a template into this system's project before sending it; it replaces this one the same way."
       }
     ],
+    "project_formats": [
+      {
+        "value": "0.1.0",
+        "since": "0.5.14",
+        "description": "The first format; a project with no version is read as this."
+      },
+      {
+        "value": "0.2.0",
+        "since": "0.5.14",
+        "description": "Addresses and ports in a connections table."
+      },
+      {
+        "value": "0.3.0",
+        "since": "0.5.14",
+        "description": "Plugins."
+      },
+      {
+        "value": "0.4.0",
+        "since": "0.5.14",
+        "description": "Device groups."
+      },
+      {
+        "value": "0.5.0",
+        "since": "0.13.0",
+        "description": "Child entities on a device."
+      },
+      {
+        "value": "0.6.0",
+        "since": "0.19.0",
+        "description": "A connection through a bridge device."
+      },
+      {
+        "value": "0.7.0",
+        "since": "0.20.0",
+        "description": "A control's bindings as what it shows and what it does."
+      },
+      {
+        "value": "0.8.0",
+        "since": "0.24.0",
+        "description": "Page layouts in percent, one per orientation."
+      },
+      {
+        "value": "0.9.0",
+        "since": "0.27.0",
+        "description": "Custom controls."
+      },
+      {
+        "value": "0.10.0",
+        "since": "0.27.0",
+        "description": "A matrix as a list of sources and a list of destinations."
+      },
+      {
+        "value": "0.11.0",
+        "since": "0.28.0",
+        "description": "The readings a project monitors."
+      },
+      {
+        "value": "0.12.0",
+        "since": "0.30.0",
+        "description": "A control that calls a function or sends an event."
+      },
+      {
+        "value": "0.13.0",
+        "since": "0.33.0",
+        "description": "The settings a whole site shares."
+      },
+      {
+        "value": "0.14.0",
+        "since": "0.35.0",
+        "description": "A control that names itself to the macro it runs."
+      },
+      {
+        "value": "0.15.0",
+        "since": "0.37.2",
+        "description": "No label on a control that draws none."
+      },
+      {
+        "value": "0.16.0",
+        "since": "0.37.2",
+        "description": "A fader's unit written out."
+      },
+      {
+        "value": "0.17.0",
+        "since": "0.41.0",
+        "description": "Numbers and boxes held to the bounds the platform reads."
+      },
+      {
+        "value": "0.18.0",
+        "since": "0.41.0",
+        "description": "A project's own events outside the platform's `system.` names."
+      },
+      {
+        "value": "0.19.0",
+        "since": "0.42.0",
+        "description": "A condition's value that names a key."
+      }
+    ],
     "restart_modes": [
       {
         "value": "graceful",
