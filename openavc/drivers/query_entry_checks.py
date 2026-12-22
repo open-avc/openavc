@@ -17,7 +17,9 @@ state variables (what ``when_state:`` and a plain ``query_for:`` name), the
 child types and their variables, and ``ListReads``, what the ``child_list:``
 rules fill. A query sent once reports a child variable only through one of
 those rules, and a paged per-child query only through a rule that can place
-each page.
+each page. The runtime reads a page with the first rule that matches it, so
+that rule comes before one counting from a fixed start (``page_order_errors``,
+which only the author's doors refuse).
 
 A then_query entry is checked in two passes over the rule's list: first
 against the rule it follows (``FollowUp``: ``{child_id}`` is the child the
@@ -142,19 +144,23 @@ class ListReads:
     (``id``) or takes its start from the reply (``start: $N``). A rule
     counting from a fixed start writes every page onto the same first
     children. A rule whose ``child_list`` or its ``state`` is not a mapping
-    fills nothing (the response rule's own check reports it).
+    fills nothing (the response rule's own check reports it). ``first`` and
+    ``first_paged`` hold the place in ``responses`` of the first rule that
+    fills each, and of the first that can place a page of it.
     """
 
     def __init__(self, responses: list[Any]) -> None:
         self.filled: set[tuple[Any, Any]] = set()
         self.paged: set[tuple[Any, Any]] = set()
+        self.first: dict[tuple[Any, Any], int] = {}
+        self.first_paged: dict[tuple[Any, Any], int] = {}
         self._type_paged: dict[Any, bool] = {}
-        for rule in responses:
+        for index, rule in enumerate(responses):
             spec = rule.get("child_list") if isinstance(rule, dict) else None
             if isinstance(spec, dict) and isinstance(spec.get("state"), dict):
-                self._add(spec)
+                self._add(index, spec)
 
-    def _add(self, spec: dict[str, Any]) -> None:
+    def _add(self, index: int, spec: dict[str, Any]) -> None:
         start = spec.get("start")
         places_a_page = "id" in spec or names_a_capture(start)
         child_type = spec.get("type")
@@ -163,8 +169,10 @@ class ListReads:
         )
         for prop in spec["state"]:
             self.filled.add((child_type, prop))
+            self.first.setdefault((child_type, prop), index)
             if places_a_page:
                 self.paged.add((child_type, prop))
+                self.first_paged.setdefault((child_type, prop), index)
 
     def type_paged(self, child_type: Any) -> bool | None:
         """Whether some rule filling this type can place a page; None when
@@ -318,6 +326,29 @@ class QueryEntries:
                 f"'{read}' counts from a fixed start. {_FIXED_START}"
             ]
         return []
+
+    def page_order_errors(self, where: str, entry: Any) -> list[str]:
+        """A paged per-child query whose list a rule counting from a fixed
+        start reads before the rule that places each page.
+
+        The first rule that matches a reply reads it, and the simulator
+        answers in the first rule's shape. A door that loads the driver only
+        names this: the two patterns may never match one reply."""
+        if not isinstance(entry, dict) or "page_size" not in entry:
+            return []
+        child_type, read = entry.get("each_child"), entry.get("query_for")
+        if not isinstance(read, str) or not self._declares(child_type, read):
+            return []
+        first = self._lists.first.get((child_type, read))
+        paged = self._lists.first_paged.get((child_type, read))
+        if first is None or paged is None or first == paged:
+            return []
+        return [
+            f"{where}: every page of this paged query would land on the same "
+            f"children of {child_type!r}: responses[{first}], the first child_list "
+            f"rule that fills '{read}', counts from a fixed start. Move "
+            f"responses[{paged}], which places each page, above it"
+        ]
 
     def _list_read_errors(self, where: str, read: str) -> list[str]:
         # <child type>.<variable>: a list read sent once, whose reply a

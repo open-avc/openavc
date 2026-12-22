@@ -15,7 +15,10 @@ from typing import Any
 
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
-from openavc.drivers.avcdriver_semantic import validate_driver_warnings
+from openavc.drivers.avcdriver_semantic import (
+    check_driver_definition,
+    validate_driver_warnings,
+)
 from openavc.drivers.child_ids import page_starts
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.driver_loader import validate_driver_definition
@@ -364,6 +367,68 @@ def test_page_size_belongs_to_a_per_child_query():
     }]
     assert any("2 or more" in e for e in _errors(definition))
 
+
+# A rule that counts from the first output, and one that takes the start of
+# each page from the reply. Both match a page's reply.
+_FROM_ONE = {
+    "match": r"^LST\d+ ((?:\d+ ?)+)$",
+    "child_list": {"type": "output", "element": r"(\d+)", "state": {"input": "$1"}},
+}
+_FROM_THE_PAGE = {
+    "match": r"^LST(\d+) ((?:\d+ ?)+)$",
+    "child_list": {
+        "type": "output", "group": "$2", "start": "$1", "element": r"(\d+)",
+        "state": {"input": "$1"},
+    },
+}
+_LIST_PAGE = {"each_child": "output", "page_size": 16, "send": "LST{child_id}\r", "query_for": "input"}
+
+
+def _paged(*rules: dict[str, Any], **over: Any) -> dict[str, Any]:
+    return _matrix(copy.deepcopy(list(rules)), **{"polling": {"queries": [dict(_LIST_PAGE)]}, **over})
+
+
+async def test_a_page_is_read_by_the_first_list_rule_that_matches():
+    """Why the order of the two rules matters: the page from output 17 lands
+    on output 1 when the rule counting from one is read first."""
+    page = b"LST17 5 6"
+    wrong = _driver(_paged(_FROM_ONE, _FROM_THE_PAGE), outputs=32)
+    await wrong.on_data_received(page)
+    assert _inputs(wrong, 18)[:2] == [5, 6]
+    right = _driver(_paged(_FROM_THE_PAGE, _FROM_ONE), outputs=32)
+    await right.on_data_received(page)
+    assert _inputs(right, 18)[16:] == [5, 6]
+
+
+def test_a_paged_query_is_refused_when_a_fixed_start_rule_reads_its_list_first():
+    definition = _paged(_FROM_ONE, _FROM_THE_PAGE)
+    assert _errors(definition) == [
+        "polling.queries[0]: every page of this paged query would land on the same children of "
+        "'output': responses[0], the first child_list rule that fills 'input', counts from a "
+        "fixed start. Move responses[1], which places each page, above it"
+    ]
+    assert _errors(_paged(_FROM_THE_PAGE, _FROM_ONE)) == []
+
+
+def test_the_order_is_checked_wherever_a_paged_query_is_sent():
+    changed = {"match": r"^CHG (\w+)$", "set": {"power": "$1"}, "then_query": [dict(_LIST_PAGE)]}
+    definition = _paged(
+        _FROM_ONE, _FROM_THE_PAGE, changed, polling={"queries": []}, on_connect=[dict(_LIST_PAGE)],
+    )
+    places = [e.split(":")[0] for e in _errors(definition) if "every page" in e]
+    assert places == ["on_connect[0]", "responses[2].then_query[0]"]
+
+
+def test_an_installed_driver_with_the_rules_in_that_order_still_loads():
+    verdict = check_driver_definition(_paged(_FROM_ONE, _FROM_THE_PAGE))
+    assert list(verdict.errors) == []
+    assert [n for n in verdict.notices if "Move responses[1]" in n]
+
+
+def test_a_query_sent_once_per_child_does_not_depend_on_the_order():
+    definition = _paged(_FROM_ONE, _FROM_THE_PAGE)
+    del definition["polling"]["queries"][0]["page_size"]
+    assert _errors(definition) == []
 
 
 # ---------------------------------------------------------------------------

@@ -652,12 +652,17 @@ class _DefinitionWalk:
         """The poll's entries, the start-up's and each text rule's then_query,
         checked in query_entry_checks against what the definition declares,
         read once for all three. Where each entry sits is the driver model's
-        reading (``wire.queries``), the one substitution_checks reads too."""
+        reading (``wire.queries``), the one substitution_checks reads too. The
+        order a paged query's list rules sit in is the author's doors' to
+        refuse (``page_order_errors``)."""
         queries = QueryEntries(self.driver_def, self.declared)
         self._poll(queries)
         self._each_line(self._lines(START_UP), partial(queries.entry_errors, osc_form=True))
         for i, rule in enumerate(self.declared.responses):
             self._follow_ups(i, rule, queries)
+        for line in self.model.wire.queries:
+            for message in queries.page_order_errors(line.place, line.written):
+                self.authored.at(line.place, message)
 
     def _poll(self, queries: QueryEntries) -> None:
         errors = self.errors

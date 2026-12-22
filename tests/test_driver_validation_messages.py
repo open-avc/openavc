@@ -642,6 +642,16 @@ CASES: dict[str, Any] = {
     "query_entry_paged_unnamed_list_counts_from_a_fixed_start": _list_read(
         each_child="zone", send="L{child_id}?", page_size=2
     ),
+    "query_entry_paged_list_read_first_from_a_fixed_start": _d(
+        child_entity_types=dict(_CHILD_TYPES),
+        responses=[
+            {"match": r"LEVELS \d+ (.+)", "child_list": dict(_LIST)},
+            {"match": r"LEVELS (\d+) (.+)", "child_list": {**_LIST, "group": "$2", "start": "$1"}},
+        ],
+        polling={"queries": [
+            {"each_child": "zone", "send": "L{child_id}?", "page_size": 2, "query_for": "level"},
+        ]},
+    ),
     "query_entry_paged_query_for_no_list_rule": _d(
         child_entity_types=dict(_CHILD_TYPES),
         polling={"queries": [
