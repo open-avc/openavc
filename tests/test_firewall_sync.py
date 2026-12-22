@@ -448,3 +448,10 @@ class TestTheHelperSaysWhichFirewallItFound:
     def test_a_dry_run_records_nothing(self, tmp_path):
         run_sync(tmp_path)
         assert not (tmp_path / answer_ports.FIREWALL_BACKEND).exists()
+
+
+def test_only_ports_are_read_from_the_list_of_opened_ports(tmp_path):
+    fields, planned = run_sync(tmp_path, state="9999/tcp root:x:0 --force 9000-9010/udp 7000")
+
+    assert sorted(fields["REMOVE"].split()) == ["7000/tcp", "9000-9010/udp", "9999/tcp"]
+    assert not any("root" in command or "force" in command for command in planned)

@@ -193,20 +193,25 @@ run_or_print() {
     fi
 }
 
-# Write TEXT to FILE in the data folder with the rights of the account that owns
-# the folder, the service's: root writing there would write through a link that
-# account had put in the file's place. Through a new file renamed over it, since
-# that account may not write to one root left there before.
-data_write() {
+# Run a command with the rights of the account that owns the data folder, the
+# service's: that account can put a link in place of any file there, and root
+# would read or write whatever the link names.
+as_data_owner() {
     local account
     account=$(stat -c %U "$DATA_DIR" 2>/dev/null || stat -f %Su "$DATA_DIR" 2>/dev/null)
-    # shellcheck disable=SC2016  # expanded by the shell it starts
-    set -- /bin/sh -c 'rm -f "$1.new" && printf "%s\n" "$2" > "$1.new" && mv -f "$1.new" "$1"' sh "$1" "$2"
     case "$(id -u):$account" in
         0:|0:root|0:UNKNOWN) "$@" ;;
         0:*) runuser -u "$account" -- "$@" ;;
         *) "$@" ;;
     esac
+}
+
+# Write TEXT to FILE in the data folder. Through a new file renamed over it,
+# since the account that owns the folder may not write to one root left there
+# before.
+data_write() {
+    # shellcheck disable=SC2016  # expanded by the shell it starts
+    as_data_owner /bin/sh -c 'rm -f "$1.new" && printf "%s\n" "$2" > "$1.new" && mv -f "$1.new" "$1"' sh "$1" "$2"
 }
 
 main() {
@@ -230,8 +235,11 @@ main() {
         # A state file written before UDP existed holds bare port numbers.
         # Those were all TCP, so read them as such -- otherwise every one of
         # them looks unmanaged, and the next run re-adds rules that are already
-        # there and never closes the ones that should go.
-        for _p in $(cat "$STATE_FILE" 2>/dev/null); do
+        # there and never closes the ones that should go. A word that is not a
+        # port is left out: what is read here reaches the firewall's command
+        # line and the system log.
+        for _p in $(as_data_owner cat "$STATE_FILE" 2>/dev/null); do
+            [[ "$_p" =~ ^[0-9]+(-[0-9]+)?(/(tcp|udp))?$ ]] || continue
             case "$_p" in
                 */tcp|*/udp) MANAGED="$MANAGED $_p" ;;
                 *) MANAGED="$MANAGED $_p/tcp" ;;

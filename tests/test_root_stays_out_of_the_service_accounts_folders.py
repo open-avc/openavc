@@ -74,6 +74,21 @@ def test_the_firewall_sync_hands_over_both_files_it_keeps(tmp_path, as_root):
     assert ".firewall_ports" in handed_over() and ".firewall_backend" in handed_over()
 
 
+def test_the_list_of_opened_ports_is_read_as_the_service_account(tmp_path, as_root):
+    """A link in its place is any file on the system, and each word read from
+    it went to the firewall's command line and the system log."""
+    run, handed_over = as_root
+    data, closed = tmp_path / "data", tmp_path / "closed"
+    data.mkdir()
+    (data / ".firewall_ports").write_text("9999/tcp")
+    (tmp_path / "bin" / "ufw").write_text(f'#!/bin/bash\necho "$*" >> "{closed}"\n')
+
+    run("firewall-sync.sh", data, FIREWALL_SYNC_BACKEND="ufw")
+
+    assert "9999" not in closed.read_text()
+    assert f"cat {data}/.firewall_ports" in handed_over()
+
+
 def test_the_pi_helper_touches_the_spool_as_the_service_account_only(tmp_path, as_root):
     run, handed_over = as_root
     requests = tmp_path / "data" / "priv-requests"
