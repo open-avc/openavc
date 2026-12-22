@@ -44,13 +44,23 @@ def _root(data_dir) -> bytes:
     return (data_dir / "tls" / "ca.crt").read_bytes()
 
 
-def _opens(data_dir, host: str, trusted: bytes | None = None) -> bool:
+def _device(trusted: bytes, *, strict: bool) -> ssl.SSLContext:
+    """A device that trusts ``trusted`` and nothing else."""
+    device = ssl.create_default_context(cadata=trusted.decode())
+    if not strict:
+        device.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    return device
+
+
+def _opens(data_dir, host: str, trusted: bytes | None = None, *, strict: bool = True) -> bool:
     """Whether a device that trusts ``trusted`` (this system's authority)
-    opens https://``host`` on this system without a warning."""
+    opens https://``host`` on this system without a warning. ``strict``
+    keeps the extra checks Python makes by default from 3.13 on, which no
+    certificate of an earlier release passes."""
     folder = data_dir / "tls"
     server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server.load_cert_chain(folder / "server.crt", folder / "server.key")
-    device = ssl.create_default_context(cadata=(trusted or _root(data_dir)).decode())
+    device = _device(trusted or _root(data_dir), strict=strict)
     to_server, to_device = ssl.MemoryBIO(), ssl.MemoryBIO()
     ends = [
         device.wrap_bio(to_device, to_server, server_hostname=host),
@@ -306,7 +316,7 @@ def test_a_rollback_and_a_move_there_do_not_revive_the_old_signer(home, monkeypa
     _at(monkeypatch, HOME[0], ["127.0.0.1", "10.4.0.9"])
     _start(home)
     assert _root(home) == trusted
-    assert _opens(home, "10.4.0.9", trusted)
+    assert _opens(home, "10.4.0.9", trusted, strict=False)
 
 
 def test_an_earlier_releases_system_changes_authority_once_more_and_never_again(earlier, monkeypatch):
