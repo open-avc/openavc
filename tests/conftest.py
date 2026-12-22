@@ -7,7 +7,8 @@ import importlib.util
 import json
 import os
 import sys
-import tempfile
+
+from tests.run_data_dir import VARIABLE, named_or_made
 
 # Pin an isolated, empty data dir BEFORE anything imports `openavc.config`.
 # config.py computes TLS_ENABLED / HTTP_PORT / TLS_PORT (and friends) as
@@ -23,9 +24,7 @@ import tempfile
 # made it look random. Setting the env var here, before the server imports
 # below, guarantees the first import of config.py reads an empty dir. Honor an
 # explicit override if the developer set one.
-os.environ.setdefault(
-    "OPENAVC_DATA_DIR", tempfile.mkdtemp(prefix="openavc_test_import_")
-)
+os.environ.setdefault(VARIABLE, named_or_made(os.environ))
 
 # Run the whole suite with driver-contract violations promoted from a warning
 # to a raise. A driver that writes a state variable it never declared in
