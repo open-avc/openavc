@@ -22,9 +22,8 @@ reload.
 with its conventional siblings — ``<id>_discovery.py`` (discovery probe) and
 ``<id>_sim.py`` (simulator). Install fetches the trio as one unit, so export
 and delete treat it as one unit too. The sibling lookup lives in
-``drivers.driver_loader.driver_companions`` and project exports use it too.
-``routes/drivers.py`` calls ``remove_python_companions`` when uninstalling a
-``.py`` driver.
+``drivers.driver_loader.driver_companions``, which the uninstall and project
+exports ask too.
 
 Note the auth posture, which is deliberately *stricter* than its neighbours:
 every write here carries `require_claimed_auth` on top of the router's

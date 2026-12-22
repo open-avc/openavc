@@ -559,7 +559,8 @@ class _Swap:
         self.staged = staged
         self.main = _path_in(folder, change.main)
         self.removals = [
-            path for path in (_path_in(folder, name, _PLAIN_NAME) for name in change.removes)
+            path
+            for path in (_path_in(folder, name, _PLAIN_NAME) for name in dict.fromkeys(change.removes))
             if path.is_file() or path.is_symlink()
         ]
         self.module = module_name(self.main) if self.main.suffix == ".py" else None
@@ -610,7 +611,7 @@ class _Swap:
         default), ``Acme.avcdriver`` and ``acme.avcdriver`` are one file."""
         placed = [before.path for before in self.applied]
         for path in self.removals:
-            if any(_same_file(path, target) for target in placed):
+            if any(same_file(path, target) for target in placed):
                 continue
             before = _Before(path)
             path.unlink()
@@ -628,7 +629,7 @@ class _Swap:
             sys.modules.pop(self.module, None)
 
 
-def _same_file(path: Path, other: Path) -> bool:
+def same_file(path: Path, other: Path) -> bool:
     """Whether two names in the folder are one file; False when either is
     gone."""
     try:

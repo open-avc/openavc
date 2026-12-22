@@ -29,14 +29,13 @@ from openavc.api import driver_catalog
 from openavc.api.routes import drivers as routes
 from openavc.drivers import driver_change
 from openavc.api.routes.drivers import (
-    _remove_other_copies,
     install_community_driver,
     uninstall_driver,
     update_driver,
     upload_driver,
     upload_driver_bundle,
 )
-from openavc.drivers.driver_loader import companion_relpath_from_yaml
+from openavc.drivers.driver_loader import companion_relpath_from_yaml, serving_file
 from openavc.utils.community_integrity import ArtifactHashes
 
 CATALOG = "https://raw.githubusercontent.com/open-avc/openavc-drivers/main/utility/"
@@ -1256,28 +1255,209 @@ async def test_uninstall_of_every_copy_and_each_kind_of_companion(world):
     assert set(_tree(world.repo)) == {"unrelated.py"}
 
 
-# --- the copies an upload replaces --------------------------------------------
+# --- the copies an arriving driver replaces -----------------------------------
 
 
-def test_an_upload_removes_a_yaml_copy_of_the_same_id(world):
-    kept = world.repo / "acme_widget.avcdriver"
-    kept.write_bytes(_yaml())
+SIM = b"SIM = 1\n"
+OLD_PROBE = b"OLD_PROBE = 1\n"
+
+
+async def _arrive(world, door: str, file_name: str, files: dict[str, bytes]) -> dict:
+    """``files``, the driver file ``file_name`` and its companions, brought in
+    by ``door``; the single-file import brings the driver file alone."""
+    if door == "upload":
+        return await upload_driver(_form(file_name, files[file_name]))
+    if door == "bundle":
+        return await upload_driver_bundle(_form("acme.zip", _zip(files)))
+    for name, data in files.items():
+        world.catalog.pages[CATALOG + name] = data
+    return await (_install if door == "install" else _update)(file_name)
+
+
+DOORS = ["upload", "bundle", "install", "update"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("door", DOORS)
+async def test_a_definition_replaces_a_python_driver_of_its_id(world, door):
+    """Left behind, the Python file would serve the id again at the next
+    start, over the definition just brought in."""
+    (world.repo / "acme_widget.py").write_bytes(_python(mark="old"))
+    (world.repo / "acme_widget_sim.py").write_bytes(SIM)
+    (world.repo / "acme_widget_discovery.py").write_bytes(OLD_PROBE)
+    (world.repo / "unrelated.py").write_bytes(_python("someone_else"))
+
+    result = await _arrive(world, door, "acme_widget.avcdriver", {"acme_widget.avcdriver": _yaml()})
+
+    assert result["driver_id"] == DRIVER_ID
+    assert _tree(world.repo) == {
+        "acme_widget.avcdriver": _yaml(), "unrelated.py": _python("someone_else"),
+    }
+    assert serving_file([world.repo], DRIVER_ID) == world.repo / "acme_widget.avcdriver"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("door", DOORS)
+async def test_a_python_driver_replaces_a_definition_of_its_id(world, door):
+    (world.repo / "acme_widget.avcdriver").write_bytes(_yaml(companion="./acme_widget_discovery.py"))
+    (world.repo / "acme_widget_discovery.py").write_bytes(OLD_PROBE)
+
+    await _arrive(world, door, "acme_widget.py", {"acme_widget.py": _python()})
+
+    assert _tree(world.repo) == {"acme_widget.py": _python()}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("door", ["bundle", "install", "update"])
+@pytest.mark.parametrize("kind", ["definition", "python"])
+async def test_a_companion_the_new_driver_brings_stays_when_the_old_one_had_the_name(world, door, kind):
+    definition = _yaml(companion="./acme_widget_discovery.py")
+    old, new = ("acme_widget.py", "acme_widget.avcdriver")
+    files = {new: definition, "acme_widget_discovery.py": COMPANION}
+    before = _python(mark="old")
+    if kind == "python":
+        old, new = new, old
+        files, before = {new: _python(), "acme_widget_discovery.py": COMPANION}, definition
+    (world.repo / old).write_bytes(before)
+    (world.repo / "acme_widget_discovery.py").write_bytes(OLD_PROBE)
+
+    await _arrive(world, door, new, files)
+
+    assert _tree(world.repo) == files
+
+
+@pytest.mark.asyncio
+async def test_a_definition_keeps_the_installed_discovery_file_it_names(world):
+    """Imported on its own, a definition runs with the discovery file already
+    here, which the Python driver it replaces also had."""
+    (world.repo / "acme_widget.py").write_bytes(_python(mark="old"))
+    (world.repo / "acme_widget_sim.py").write_bytes(SIM)
+    (world.repo / "acme_widget_discovery.py").write_bytes(COMPANION)
+    definition = _yaml(companion="./acme_widget_discovery.py")
+
+    await _arrive(world, "upload", "acme_widget.avcdriver", {"acme_widget.avcdriver": definition})
+
+    assert _tree(world.repo) == {
+        "acme_widget.avcdriver": definition, "acme_widget_discovery.py": COMPANION,
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_python_driver_keeps_its_own_companions_when_a_definition_beside_it_goes(world):
+    """Both files were left here by an earlier release: the discovery file the
+    definition names is the Python driver's by its name too."""
+    (world.repo / "acme_widget.py").write_bytes(_python(mark="old"))
+    (world.repo / "acme_widget_sim.py").write_bytes(SIM)
+    (world.repo / "acme_widget_discovery.py").write_bytes(COMPANION)
+    (world.repo / "acme_widget.avcdriver").write_bytes(_yaml(companion="./acme_widget_discovery.py"))
+
+    await _arrive(world, "upload", "acme_widget.py", {"acme_widget.py": _python()})
+
+    assert _tree(world.repo) == {
+        "acme_widget.py": _python(),
+        "acme_widget_discovery.py": COMPANION,
+        "acme_widget_sim.py": SIM,
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("door", DOORS)
+async def test_every_renamed_copy_of_either_kind_goes(world, door):
+    (world.repo / "old_name.avcdriver").write_bytes(_yaml(companion="./old_name_discovery.py"))
+    (world.repo / "old_name_discovery.py").write_bytes(OLD_PROBE)
+    (world.repo / "_backup.avcdriver").write_bytes(_yaml())
+    (world.repo / "older.py").write_bytes(_python(mark="old"))
+    (world.repo / "older_sim.py").write_bytes(SIM)
+
+    await _arrive(world, door, "acme_widget.avcdriver", {"acme_widget.avcdriver": _yaml()})
+
+    assert _tree(world.repo) == {"acme_widget.avcdriver": _yaml()}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("door", DOORS)
+async def test_a_refused_driver_takes_no_copy_away(world, door):
+    (world.repo / "acme_widget.py").write_bytes(_python(mark="old"))
     (world.repo / "old_name.avcdriver").write_bytes(_yaml())
-    (world.repo / "old_name.py").write_bytes(_python())
-    assert _remove_other_copies(world.repo, DRIVER_ID, kept) == ["old_name.avcdriver"]
-    assert set(_tree(world.repo)) == {"acme_widget.avcdriver", "old_name.py"}
+    before = _tree(world.repo)
+    broken = _yaml(transport="carrier_pigeon")
+
+    refusal = await _refused(_arrive(
+        world, door, "acme_widget.avcdriver", {"acme_widget.avcdriver": broken}
+    ))
+
+    assert refusal.status_code == 422
+    assert _tree(world.repo) == before
 
 
-def test_an_upload_drops_a_python_copy_s_companion_the_kept_name_already_has(world):
-    kept = world.repo / "acme_widget.py"
-    kept.write_bytes(_python())
+@pytest.mark.asyncio
+async def test_an_upload_drops_a_python_copy_s_companion_the_kept_name_already_has(world):
+    (world.repo / "acme_widget.py").write_bytes(_python(mark="old"))
     (world.repo / "acme_widget_sim.py").write_bytes(b"KEPT_SIM = 1\n")
-    (world.repo / "old_name.py").write_bytes(_python())
+    (world.repo / "old_name.py").write_bytes(_python(mark="old"))
     (world.repo / "old_name_sim.py").write_bytes(b"OLD_SIM = 1\n")
     (world.repo / "old_name_discovery.py").write_bytes(b"OLD_DISCOVERY = 1\n")
-    assert _remove_other_copies(world.repo, DRIVER_ID, kept) == ["old_name.py"]
+
+    await _arrive(world, "upload", "acme_widget.py", {"acme_widget.py": _python()})
+
     assert _tree(world.repo) == {
         "acme_widget.py": _python(),
         "acme_widget_discovery.py": b"OLD_DISCOVERY = 1\n",
         "acme_widget_sim.py": b"KEPT_SIM = 1\n",
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("answer", "left"),
+    [(404, {}), (500, {"acme_widget_sim.py": SIM}), (b"NEW_SIM = 1\n", {"acme_widget_sim.py": b"NEW_SIM = 1\n"})],
+    ids=["no longer published", "not reached", "published"],
+)
+async def test_an_update_of_a_renamed_python_driver_and_its_simulator(world, answer, left):
+    """The old simulator goes with the version it was for; when the catalog
+    could not say, the driver keeps it under its new name."""
+    (world.repo / "renamed.py").write_bytes(_python(mark="old"))
+    (world.repo / "renamed_sim.py").write_bytes(SIM)
+    world.catalog.pages[CATALOG + "acme_widget.py"] = _python()
+    world.catalog.pages[CATALOG + "acme_widget_sim.py"] = answer
+
+    await _update("acme_widget.py")
+
+    assert _tree(world.repo) == {"acme_widget.py": _python(), **left}
+
+
+@pytest.mark.asyncio
+async def test_a_file_named_in_other_capitals_is_not_another_copy(world):
+    """Where the file system ignores case, the import goes into the file that
+    is there, which keeps the capitals it had."""
+    (world.repo / "Acme_Widget.avcdriver").write_bytes(_yaml())
+
+    await _arrive(
+        world, "upload", "acme_widget.avcdriver", {"acme_widget.avcdriver": _yaml(version="2.0.0")}
+    )
+
+    assert list(_tree(world.repo).values()) == [_yaml(version="2.0.0")]
+
+
+@pytest.mark.asyncio
+async def test_a_copy_that_cannot_be_removed_is_logged_and_the_import_stands(
+    world, monkeypatch, caplog
+):
+    old = world.repo / "acme_widget.py"
+    old.write_bytes(_python(mark="old"))
+    real_unlink = Path.unlink
+
+    def _locked(self, *args, **kwargs):
+        if self == old:
+            raise PermissionError("in use by another program")
+        return real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", _locked)
+    with caplog.at_level("WARNING"):
+        result = await _arrive(
+            world, "upload", "acme_widget.avcdriver", {"acme_widget.avcdriver": _yaml()}
+        )
+
+    assert result["status"] == "uploaded"
+    assert world.events[-len(_followed()):] == _followed()
+    assert "acme_widget.py, which acme_widget.avcdriver replaces, could not be removed" in caplog.text
