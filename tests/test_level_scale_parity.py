@@ -122,7 +122,11 @@ def test_the_corpus_reaches_every_form_of_the_rule() -> None:
     assert any(ends_set(el) == 1 for el in stretched) and any(ends_set(el) == 1 for el in held)
     both = [el for el in stretched + held if ends_set(el) == 2]
     assert any(el["output_min"] == el["output_max"] for el in both)
-    assert any(el["output_min"] > el["output_max"] for el in both)
+    # A reversed output range is drawn backwards where it is stretched and
+    # turned round where the control is held to it.
+    for form in (stretched, held):
+        assert any(el["output_min"] > el["output_max"] for el in form if ends_set(el) == 2)
     assert any(el.get("min") == el.get("max") for el in elements if "min" in el)
     assert any("min" not in el for el in elements)
-    assert any(el["type"] == "fader" and el.get("min", 0) > el.get("max", 100) for el in elements)
+    for kind in ("slider", "fader"):
+        assert any(el["type"] == kind and el.get("min", 0) > el.get("max", 100) for el in elements)

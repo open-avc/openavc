@@ -13,10 +13,14 @@
  * tests/test_level_scale_parity.py). Both send through one rate
  * (`liveSender`).
  *
+ * A reversed range never stands a control on its head: a Min above its Max is
+ * turned round, and so is an output range the control is held inside, so the
+ * bottom of the travel is always the low number. An output range stretched
+ * over the travel keeps its direction: the bottom sends Output Min, whichever
+ * of the two is larger.
+ *
  * The two controls read some settings differently, and each keeps its own
- * reading: the slider takes its range as written and places readings against
- * it read as numbers, the fader reads it as numbers and turns a reversed one
- * round; the slider snaps a moved value and then holds it to the range and
+ * reading: the slider snaps a moved value and then holds it to the range and
  * the output range, the fader holds it to the output range and then snaps;
  * their readout decimals and rates default differently.
  *
@@ -158,6 +162,9 @@ class LevelScale {
         this.outputMin = settings.outputMin ?? (ranged ? min : null);
         this.outputMax = settings.outputMax ?? (ranged ? max : null);
         this.scaleToFull = settings.scaleToFull;
+        if (!this.scaleToFull && this.outputMin > this.outputMax) {
+            [this.outputMin, this.outputMax] = [this.outputMax, this.outputMin];
+        }
     }
 
     /**
@@ -294,11 +301,23 @@ class LevelControl {
         return formatLevel(value, this.decimals, this.unit);
     }
 
+    /** The display value a reading draws at. */
+    readingOf(raw) {
+        return this.scale.reading(raw, this.host.design());
+    }
+
     /** What the control is first drawn showing: its device's reading, or the design sample; null with neither. */
     startingReading() {
         const raw = this.valueKey ? this.host.read(this.valueKey) : undefined;
-        return this.scale.reading(raw, this.host.design());
+        return this.readingOf(raw);
     }
+}
+
+/** A control's range, read as numbers: a blank end is the default, and a reversed range is turned round. */
+function displayRange(element) {
+    const min = parseFloat(element.min ?? 0);
+    const max = parseFloat(element.max ?? 100);
+    return min > max ? [max, min] : [min, max];
 }
 
 /** How many positions a slider's range input has: one per step, and never fewer than one (or LOG_MIN_STEPS). */
@@ -317,10 +336,7 @@ export class SliderControl extends LevelControl {
     constructor(element, host) {
         const settings = levelSettings(element, { decimals: null, rateMs: SLIDER_RATE_MS });
         super(element, host, settings);
-        this.scale = new LevelScale(element.min ?? 0, element.max ?? 100, settings);
-        // A reading is placed against the range read as numbers; the travel
-        // is drawn against the range as written.
-        this.readings = new LevelScale(parseFloat(element.min ?? 0), parseFloat(element.max ?? 100), settings);
+        this.scale = new LevelScale(...displayRange(element), settings);
         if (this.decimals == null) this.decimals = this.step < 1 ? 1 : 0;
         this.steps = travelSteps(this.scale.span, this.step, settings.response);
         this.vertical = element.orientation === 'vertical';
@@ -434,11 +450,6 @@ export class SliderControl extends LevelControl {
         else this.fill.style.width = pct + '%';
     }
 
-    /** The display value a reading draws at: placed against the range read as numbers. */
-    readingOf(raw) {
-        return this.readings.reading(raw, this.host.design());
-    }
-
     /** Show the device's reading, or that there is none. */
     show(raw, offline) {
         const value = this.readingOf(raw);
@@ -463,19 +474,12 @@ export class SliderControl extends LevelControl {
      */
     showUnknown() {
         const input = this.input;
-        input.value = this.positionOf(this.readings.min);
+        input.value = this.positionOf(this.scale.min);
         input.removeAttribute('aria-valuetext');
         input.classList.add('no-reading');
         this.fillTo(0);
         if (this.valueDisplay) this.valueDisplay.textContent = unknownText(this.unit);
     }
-}
-
-/** A fader's range, read as numbers, a reversed one turned round. */
-function faderRange(element) {
-    const min = element.min != null ? parseFloat(element.min) : 0;
-    const max = element.max != null ? parseFloat(element.max) : 100;
-    return min >= max ? [max, min] : [min, max];
 }
 
 /** 1 for a key that steps a fader up, -1 for one that steps it down, 0 for any other. */
@@ -493,8 +497,7 @@ export class FaderControl extends LevelControl {
     constructor(element, style, host) {
         const settings = levelSettings(element, { decimals: FADER_DECIMALS, rateMs: FADER_RATE_MS });
         super(element, host, settings);
-        const [min, max] = faderRange(element);
-        this.scale = new LevelScale(min, max, settings);
+        this.scale = new LevelScale(...displayRange(element), settings);
         this.horizontal = (element.orientation || 'vertical') === 'horizontal';
         this.showValue = style.show_value !== false;
         this.showScale = style.show_scale !== false;
@@ -730,11 +733,6 @@ export class FaderControl extends LevelControl {
             ? Math.min(this.scale.max, snapToStep(current + this.step, this.step))
             : Math.max(this.scale.min, snapToStep(current - this.step, this.step));
         return this.scale.limited ? this.scale.toOutput(next) : next;
-    }
-
-    /** The display value a reading draws at. */
-    readingOf(raw) {
-        return this.scale.reading(raw, this.host.design());
     }
 
     /** Show the device's reading, or that there is none; never while the handle is held. */

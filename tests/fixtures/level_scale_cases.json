@@ -134,6 +134,36 @@
       "pairs": [[-60, -60.0], [-30, -30.0], [0, 0.0]]
     },
     {
+      "name": "a slider whose Min is above its Max is turned round",
+      "element": {"type": "slider", "min": 100, "max": 0, "step": 1},
+      "ends": [0, 100],
+      "pairs": [[0, 0], [40, 40], [100, 100]]
+    },
+    {
+      "name": "a slider whose Min is above its Max, stretched over an output range",
+      "element": {"type": "slider", "min": 100, "max": 0, "step": 1, "output_min": 0, "output_max": 255},
+      "ends": [0, 100],
+      "pairs": [[0, 0], [40, 102], [100, 255]]
+    },
+    {
+      "name": "a slider whose Min is above its Max, with only an Output Max, in dead space, stops at it",
+      "element": {"type": "slider", "min": 100, "max": 0, "step": 1, "output_max": 80, "scale_to_full": false},
+      "ends": [0, 80],
+      "pairs": [[0, 0], [80, 80]]
+    },
+    {
+      "name": "a slider in dead space whose Output Min is above its Output Max is turned round",
+      "element": {"type": "slider", "min": 0, "max": 100, "step": 1, "output_min": 80, "output_max": 20, "scale_to_full": false},
+      "ends": [20, 80],
+      "pairs": [[20, 20], [50, 50], [80, 80]]
+    },
+    {
+      "name": "a fader in dead space whose Output Min is above its Output Max is turned round",
+      "element": {"type": "fader", "min": -80, "max": 0, "step": 1, "output_min": -10, "output_max": -60, "scale_to_full": false},
+      "ends": [-60, -10],
+      "pairs": [[-60, -60], [-35, -35], [-10, -10]]
+    },
+    {
       "name": "a slider whose range is one value sends the bottom of its output range",
       "element": {"type": "slider", "min": 5, "max": 5, "step": 1, "output_min": 0, "output_max": 255},
       "ends": [5, 5],

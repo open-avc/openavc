@@ -708,7 +708,7 @@ def _properties_read(methods: set[str], own: dict[str, str], module_reach: dict[
 _LEVEL_PLANTS = {
     "SliderControl": {"slider"},
     "FaderControl": {"fader"},
-    "faderRange": {"fader"},
+    "displayRange": {"slider", "fader"},
     "LevelControl": {"slider", "fader"},
     "levelSettings": {"slider", "fader"},
 }

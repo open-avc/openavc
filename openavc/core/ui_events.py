@@ -354,16 +354,14 @@ _LEVEL_DEFAULT_MAX = 100.0
 
 def _display_range(element: Any) -> tuple[float, float]:
     """The display range a slider's or fader's travel covers, read the way the
-    panel's control reads it: a blank end is the default, and a fader whose
-    Min is above its Max is turned round (the panel draws it the right way up,
-    so its top sends the top of the output range)."""
+    panel's control reads it: a blank end is the default, and a Min above its
+    Max is turned round (the panel draws the control the right way up, so its
+    top sends the top of the output range)."""
     low = getattr(element, "min", None)
     high = getattr(element, "max", None)
     low = _LEVEL_DEFAULT_MIN if low is None else low
     high = _LEVEL_DEFAULT_MAX if high is None else high
-    if getattr(element, "type", None) == "fader" and low > high:
-        return high, low
-    return low, high
+    return (high, low) if low > high else (low, high)
 
 
 class UIEventRuntime:
@@ -895,7 +893,9 @@ class UIEventRuntime:
 
         Stretched from the display range onto output_min..output_max, or held
         inside the output range (the dead space, and an output range of one
-        value, which nothing can be stretched over). A blank end of the output
+        value, which nothing can be stretched over). A reversed output range
+        is stretched backwards, and turned round where the value is held
+        inside it. A blank end of the output
         range is the control's own Min or Max (the Builder's "Same as Min");
         with both blank the value goes as it is. A display range of one
         value sends the bottom of the output range. The panel reads the same
@@ -915,7 +915,8 @@ class UIEventRuntime:
 
         val = float(raw_value)
         if getattr(element, "scale_to_full", None) is False or output_min == output_max:
-            result = max(output_min, min(output_max, val))
+            low, high = sorted((output_min, output_max))
+            result = max(low, min(high, val))
         else:
             display_range = display_max - display_min
             frac = (val - display_min) / display_range if display_range else 0.0
