@@ -54,15 +54,19 @@ These names do not change between versions:
 With this off, a control keeps its last value and your colors, and its presses are still sent.
 
 ```css
-/* Device away. data-presence says which: offline, asleep, restarting. */
+/* Device away. The control fades and says which: offline, asleep, restarting. */
 .device-offline,
 .action-offline {
-  opacity: 0.5;
-  outline: 2px dashed currentColor;
-  outline-offset: -2px;
+  opacity: 0.6;
 }
-[data-presence="asleep"] {
-  outline-style: dotted;
+.device-offline::after,
+.action-offline::after {
+  content: attr(data-presence);
+  position: absolute;
+  top: 0.25rem;
+  right: 0.5rem;
+  font-size: 1.2rem;
+  color: var(--panel-warning);
 }
 ```
 
@@ -121,7 +125,7 @@ To write the step on the button:
   bottom: 0.25rem;
   left: 0;
   right: 0;
-  font-size: 0.8rem;
+  font-size: 1.2rem;
 }
 ```
 

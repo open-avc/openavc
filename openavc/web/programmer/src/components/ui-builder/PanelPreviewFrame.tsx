@@ -35,6 +35,8 @@ export interface PanelPreviewFrameProps {
   showAs?: ShowAs;
   panelWidth: number;
   panelHeight: number;
+  /** The type scale to draw at, in px; left out, the frame's own size decides it. */
+  vmin?: number;
   title?: string;
 }
 
@@ -46,6 +48,7 @@ export function PanelPreviewFrame({
   showAs,
   panelWidth,
   panelHeight,
+  vmin,
   title = "Panel preview",
 }: PanelPreviewFrameProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -155,7 +158,7 @@ export function PanelPreviewFrame({
           <iframe
             key={`${pageId}:${mode}`}
             ref={iframeRef}
-            src={`${getTunnelPrefix()}/panel/?page=${encodeURIComponent(pageId)}&${mode}`}
+            src={`${getTunnelPrefix()}/panel/?page=${encodeURIComponent(pageId)}&${mode}${vmin ? `&vmin=${vmin}` : ""}`}
             onLoad={handleLoad}
             title={title}
             style={{

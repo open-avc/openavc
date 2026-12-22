@@ -7455,8 +7455,13 @@ const tests = {
             assert(!document.body.classList.contains('panel-offline'), 'and it is back');
 
             show('error_messages');
-            assert(/projector/.test(document.getElementById('error-banner')?.textContent
-                || document.body.textContent), 'the failure message is up');
+            const band = () => document.getElementById('panel-failure-message');
+            assert(band().classList.contains('visible') && /projector/.test(band().textContent), 'the failure message is up');
+            show('error_messages', { show_error_messages: false });
+            assert(!band().classList.contains('visible'), 'turned off, it comes down at once');
+            show('error_messages');
+            show('normal');
+            assert(!band().classList.contains('visible'), 'and the next case takes it down');
 
             show('command_refused');
             assert(tried.app.send({ type: 'ui.change', element_id: 'vol', value: 80 }) === true, 'a press is taken');

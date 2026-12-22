@@ -12,7 +12,7 @@ import {
 } from "../../components/ui-builder/automatic/behaviors";
 import { OwnWay, StarterStyle } from "../../components/ui-builder/automatic/OwnWay";
 import {
-  SAMPLE_HEIGHT, SAMPLE_PAGE_ID, SAMPLE_WIDTH, sampleProject, sampleState,
+  SAMPLE_HEIGHT, SAMPLE_PAGE_ID, SAMPLE_VMIN, SAMPLE_WIDTH, sampleProject, sampleState,
 } from "../../components/ui-builder/automatic/sample";
 import { PanelPreviewFrame } from "../../components/ui-builder/PanelPreviewFrame";
 import { Toggle } from "../settings/settingsControls";
@@ -23,7 +23,8 @@ const SAMPLE: CSSProperties = { flex: "1 1 46%", minWidth: 0, display: "flex", f
 
 /** What to do on the sample page to see a case, where looking is not enough. */
 const TRY: Partial<Record<ShowAs, string>> = {
-  command_refused: "Move the fader or press Projector. It is refused a moment later.",
+  normal: "Click Show me on a row to see it here.",
+  command_refused: "Move Volume or press Projector. It is refused a moment later.",
   error_messages: "Press Projector to see it again.",
   touch_effects: "Touch or point at the controls.",
   offline_cover: "Try to touch a control.",
@@ -136,10 +137,11 @@ export function AutomaticBehaviorTab({ project, draft, patch, css, onCss }: TabP
             showAs={showAs}
             panelWidth={SAMPLE_WIDTH}
             panelHeight={SAMPLE_HEIGHT}
+            vmin={SAMPLE_VMIN}
             title="Automatic behavior sample"
           />
         </div>
-        <div style={NOTE}>{TRY[showAs] ?? "Click Show me on a row to see it here."} Nothing here is sent to a device.</div>
+        <div style={NOTE}>{TRY[showAs]} Nothing here is sent to a device.</div>
       </div>
     </div>
   );

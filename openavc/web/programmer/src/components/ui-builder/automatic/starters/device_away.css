@@ -1,10 +1,14 @@
-/* Device away. data-presence says which: offline, asleep, restarting. */
+/* Device away. The control fades and says which: offline, asleep, restarting. */
 .device-offline,
 .action-offline {
-  opacity: 0.5;
-  outline: 2px dashed currentColor;
-  outline-offset: -2px;
+  opacity: 0.6;
 }
-[data-presence="asleep"] {
-  outline-style: dotted;
+.device-offline::after,
+.action-offline::after {
+  content: attr(data-presence);
+  position: absolute;
+  top: 0.25rem;
+  right: 0.5rem;
+  font-size: 1.2rem;
+  color: var(--panel-warning);
 }

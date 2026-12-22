@@ -38,8 +38,8 @@ export function isTryout(params, embedded) {
 export class Tryout {
     /**
      * @param host the panel, lent: `runs()` (modules/macro_runs.js),
-     *     `set(changes)`, `refuse(elementId)`, `fail(text)`,
-     *     `connected(is)` and `word(connected)`.
+     *     `set(changes)`, `refuse(elementId)`, `fail(text)`, `quiet()` (take
+     *     the failure message down), `connected(is)` and `word(connected)`.
      */
     constructor(host) {
         this._host = host;
@@ -103,6 +103,7 @@ export class Tryout {
         this._runTimer = null;
         for (const timer of this._timers) clearTimeout(timer);
         this._timers.clear();
+        this._host.quiet();
         if (this._show === 'macro_running') this._host.runs().forgetRuns();
     }
 }

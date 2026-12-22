@@ -292,6 +292,7 @@ class PanelApp {
             set: (changes) => this._takeChanges({ changes }),
             refuse: (elementId) => this._revertRefusedInteraction(elementId),
             fail: (text) => this._failureBand.show(text),
+            quiet: () => this._failureBand.dismiss(),
             connected: (is) => this.setConnectionStatus(is),
             word: (connected) => this._showConnectionWord(connected),
         };

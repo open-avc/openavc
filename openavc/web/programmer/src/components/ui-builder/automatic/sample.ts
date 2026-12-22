@@ -13,6 +13,8 @@ import type { ShowAs } from "./behaviors";
 export const SAMPLE_PAGE_ID = "automatic_behavior_sample";
 export const SAMPLE_WIDTH = 640;
 export const SAMPLE_HEIGHT = 480;
+/** The type scale of a 1280 by 800 panel, so the small words read on a page this size. */
+export const SAMPLE_VMIN = 8;
 
 const PROJECTOR = "sample_projector";
 const MIXER = "sample_mixer";
@@ -54,12 +56,12 @@ const MISSING: ServedElement = {
 };
 
 const PLACES = {
-  sample_start: { x: 5, y: 7, w: 43, h: 26 },
-  sample_power: { x: 52, y: 7, w: 43, h: 26 },
-  sample_input: { x: 5, y: 40, w: 43, h: 14 },
-  sample_level: { x: 52, y: 38, w: 43, h: 36 },
-  sample_picture: { x: 5, y: 40, w: 43, h: 34 },
-  sample_volume: { x: 5, y: 78, w: 90, h: 16 },
+  sample_start: { x: 5, y: 5, w: 43, h: 26 },
+  sample_power: { x: 52, y: 5, w: 43, h: 26 },
+  sample_input: { x: 5, y: 36, w: 43, h: 14 },
+  sample_level: { x: 52, y: 35, w: 43, h: 36 },
+  sample_picture: { x: 5, y: 36, w: 43, h: 34 },
+  sample_volume: { x: 5, y: 74, w: 90, h: 22 },
 };
 
 function samplePage(showAs: ShowAs): UIPage {
