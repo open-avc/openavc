@@ -556,6 +556,7 @@ class RuntimeServicesMixin:
                 monitors_provider=self.monitors,
             )
             alert_monitor.read_pauses_from(self.devices.pause_held)
+            alert_monitor.read_reports_from(self.devices.last_report)
             self.cloud_agent.set_alert_monitor(alert_monitor)
 
             tunnel_handler = TunnelHandler(self.cloud_agent)

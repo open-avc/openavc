@@ -187,6 +187,10 @@ number. For **is one of** and **isn't one of**, separate the values with commas.
 and 1 and 1.0 are the same number. A space on an earlier release matches the exact text, and the
 rule's row shows how many spaces do, such as "7 spaces match exact text. Update them to v0.42.0."
 
+**What counts as reporting.** An Absence rule times each device from the last reading it sent, even
+one that had not changed. A device that is asleep, restarting or turned off in the project does not
+raise the alert, nor does one paused for less than an hour. Deleting a device clears it.
+
 A Threshold, Pattern or Absence rule is checked on the system itself. On OpenAVC 0.42.0 or later,
 an alert raised while the space is offline is sent once it is back online, with the time it was
 raised.

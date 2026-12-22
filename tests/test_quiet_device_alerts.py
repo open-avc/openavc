@@ -330,7 +330,7 @@ async def test_within_the_hour_a_tick_raises_nothing(dm):
     mon = _monitor(dm)
     await dm.pause_device("mixer")
     _back_date(dm, PAUSE_ON_PURPOSE_SECONDS - 60)
-    mon._last_state_times["mixer"] = time.monotonic() - 600
+    mon._heard._at["mixer"] = time.monotonic() - 600
     await mon._run_periodic_checks(time.monotonic())
     assert await _alerts(mon) == []
 
@@ -353,7 +353,7 @@ async def test_past_the_hour_the_rules_apply_again_and_name_the_pause(dm):
 async def test_past_the_hour_an_absence_rule_names_the_pause(dm):
     mon = _monitor(dm)
     await dm.pause_device("mixer", purpose=PAUSED_FOR_AUDIT)
-    mon._last_state_times["mixer"] = time.monotonic() - 600
+    mon._heard._at["mixer"] = time.monotonic() - 600
     _back_date(dm, PAUSE_ON_PURPOSE_SECONDS + 1)
     await mon._run_periodic_checks(time.monotonic())
     absence = [p for t, p in mon._queued if p["rule_id"] == "silent"]

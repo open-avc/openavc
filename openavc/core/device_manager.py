@@ -596,6 +596,13 @@ class DeviceManager(
         """
         return self._devices.get(device_id)
 
+    def last_report(self, device_id: str) -> float | None:
+        """When the device's driver last wrote a reading, a value that did
+        not change included (monotonic, ``BaseDriver.last_report``), or None
+        when it has written none or the device has no driver running."""
+        driver = self._devices.get(device_id)
+        return driver.last_report if driver is not None else None
+
     async def reload_driver(self, driver_id: str) -> list[str]:
         """
         Reconnect all devices using a given driver after it has been reloaded.

@@ -18,7 +18,8 @@ heartbeat writes stops with the connection, so its armed hold waits for it.
 An alert somebody marked resolved in the cloud (``alert_forget``) is
 forgotten and its rule judged again at once (``forget``). A key the cloud
 never gets (``state_relay.is_cloud_excluded_key``) is judged on no path: a
-change, the sweep on connect, or a judgement again.
+change, the sweep on connect, or a judgement again. An absence rule is judged
+on the tick, on when each device was last heard from (``alert_absence.py``).
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from collections.abc import Callable
 from fnmatch import fnmatch
 from typing import Any, TYPE_CHECKING
 
+from openavc.cloud.alert_absence import PRESENCE_PROPS, LastHeard, Reports
 from openavc.cloud.alert_outbox import AlertOutbox
 from openavc.cloud.alert_quiet import QuietDevices
 from openavc.cloud.alert_rule_shapes import (
@@ -42,6 +44,7 @@ from openavc.cloud.protocol import (
     build_alert_payload, build_alert_resolved_payload, build_monitors_payload, read_as,
 )
 from openavc.cloud.state_relay import cloud_state_value, is_cloud_excluded_key
+from openavc.core.device_presence import DISABLED
 from openavc.core.monitors import (
     RAISE, CLEAR, alert_answer, alert_operator, compile_alert_rules, monitor_reading, value_words,
 )
@@ -113,8 +116,8 @@ class AlertMonitor:
         # every wait here: a clock put right after a start is no time passing)
         self._pattern_timers: dict[str, float] = {}
 
-        # Device activity tracking for absence rules
-        self._last_state_times: dict[str, float] = {}
+        # When each device was last heard from, for absence rules
+        self._heard = LastHeard()
 
         # What it raised and the cloud has not acknowledged (the one holder);
         # the set of open alerts is read as it goes.
@@ -279,19 +282,42 @@ class AlertMonitor:
         if is_cloud_excluded_key(key):
             return
 
-        # Track device activity for absence detection
         if key.startswith("device."):
-            parts = key.split(".")
-            if len(parts) >= 2:
-                self._last_state_times[parts[1]] = time.monotonic()
-            # The device's quiet just ended (it woke, a restart window ended,
-            # a pause was lifted and the dial has its answer): its presence
-            # keys are judged again with the values they hold, so a wake that
-            # fails alerts on the real fault though `connected` did not change.
-            if self._quiet.quiet_ended(parts, old_value, new_value):
-                self._judge_when_settled(parts[1])
+            self._follow_device(key, old_value, new_value)
 
         self._evaluate(key, new_value)
+
+    def _follow_device(self, key: str, old_value: Any, new_value: Any) -> None:
+        """What a change to a device's key says about the device itself: that
+        it was heard from, that its quiet ended, or that it is gone."""
+        parts = key.split(".")
+        # The device's quiet just ended (it woke, a restart window ended,
+        # a pause was lifted and the dial has its answer): its presence
+        # keys are judged again with the values they hold, so a wake that
+        # fails alerts on the real fault though `connected` did not change.
+        quiet_ended = self._quiet.quiet_ended(parts, old_value, new_value)
+        if quiet_ended:
+            self._judge_when_settled(parts[1])
+        if new_value is not None or self._state.has(key):
+            self._heard.changed(
+                parts, new_value, excused=quiet_ended or self._quiet_presence_key(key),
+            )
+        elif parts[2:] == ["connected"]:
+            self._device_gone(parts[1])
+
+    def _device_gone(self, device_id: str) -> None:
+        """The device was deleted, or taken down to be set up again: it is not
+        one that went quiet, so its absence alerts close."""
+        self._heard.forget(device_id)
+        for rule in self._all_rules():
+            if rule.get("rule_type") == "absence":
+                self._close(f"rule:{rule['id']}:{device_id}", RESOLVED_READING_REMOVED)
+
+    def _close(self, alert_key: str, reason: str) -> None:
+        """Close an alert, if it is open, saying why."""
+        resolved_id = self._active_alerts.pop(alert_key, None)
+        if resolved_id is not None:
+            self._queue_send(ALERT_RESOLVED, build_alert_resolved_payload(resolved_id, reason=reason))
 
     def _evaluate(self, key: str, value: Any) -> None:
         """Evaluate threshold and pattern rules for one key. Two sources (the
@@ -324,10 +350,8 @@ class AlertMonitor:
             self._raise(rule, key, value, alert_key)
             return
         self._pattern_timers.pop(alert_key, None)
-        if answer == CLEAR and alert_key in self._active_alerts:
-            resolved_id = self._active_alerts.pop(alert_key)
-            reason = RESOLVED_RECOVERED if self._state.has(key) else RESOLVED_READING_REMOVED
-            self._queue_send(ALERT_RESOLVED, build_alert_resolved_payload(resolved_id, reason=reason))
+        if answer == CLEAR:
+            self._close(alert_key, RESOLVED_RECOVERED if self._state.has(key) else RESOLVED_READING_REMOVED)
 
     def _raise(self, rule: dict[str, Any], key: str, value: Any, alert_key: str) -> None:
         """Raise a rule's alert on ``key``, or arm its hold.
@@ -354,6 +378,11 @@ class AlertMonitor:
         device has been paused: a pause is away on purpose for an hour, and
         an alert past it names it."""
         self._quiet.read_pauses_from(pauses)
+
+    def read_reports_from(self, reports: Reports) -> None:
+        """Ask ``reports`` (the device manager's ``last_report``) when a
+        device's driver last wrote a reading, one that did not change included."""
+        self._heard.read_reports_from(reports)
 
     def _quiet_device(self, device_id: str) -> bool:
         """True while the device is away on purpose, as its presence word
@@ -495,24 +524,10 @@ class AlertMonitor:
         self._judge_what_is_due(now)
         self._fire_what_has_held(now)
 
-        # Prune stale device entries. The horizon must outlast the largest
-        # absence threshold, or a device would be evicted before its absence
-        # rule can fire (the absence check below iterates _last_state_times).
-        # A hardcoded 24h floor made any threshold above 86400s unreachable.
-        max_absence = 0.0
+        heard = self._heard.times()
         for rule in self._all_rules():
             if rule.get("rule_type") == "absence" and rule.get("enabled", True):
-                max_absence = max(max_absence, timeout_of(rule) or 0.0)
-        # +60s slack so at least one 30s tick runs after the threshold elapses
-        # but before the entry is pruned.
-        stale_cutoff = now - max(86400, max_absence + 60)
-        for dev_id in [k for k, t in self._last_state_times.items() if t < stale_cutoff]:
-            self._last_state_times.pop(dev_id, None)
-
-        # Check absence rules
-        for rule in self._all_rules():
-            if rule.get("rule_type") == "absence" and rule.get("enabled", True):
-                await self._check_absence(rule, now)
+                self._check_absence(rule, heard, now)
 
     def _fire_what_has_held(self, now: float) -> None:
         """Raise each armed hold once it has held long enough."""
@@ -540,34 +555,35 @@ class AlertMonitor:
             value = self._state.get(key)
             self._queue_send(ALERT, self._condition_alert(rule, key, value, duration))
 
-    async def _check_absence(self, rule: dict[str, Any], now: float) -> None:
+    def _check_absence(self, rule: dict[str, Any], heard: dict[str, float], now: float) -> None:
         """Raise or resolve one absence rule's alert for each device it watches."""
         threshold_secs = timeout_of(rule)
         if threshold_secs is None:
             return
         key_prefix = prefix_of(rule)
-        for device_id, last_time in list(self._last_state_times.items()):
+        for device_id, last_time in heard.items():
             if self._watches(key_prefix, device_id):
-                await self._judge_absence(rule, device_id, now - last_time, threshold_secs)
+                self._judge_absence(rule, device_id, now - last_time, threshold_secs)
 
     def _watches(self, key_prefix: str, device_id: str) -> bool:
         """Whether an absence rule on ``key_prefix`` watches this device: one it
-        matches (``matches_key_prefix``) that is not away on purpose."""
-        return matches_key_prefix(f"device.{device_id}", key_prefix) and not self._quiet_device(device_id)
+        matches (``matches_key_prefix``) that is neither away on purpose nor
+        turned off in the project."""
+        if self._state.get(f"device.{device_id}.presence") == DISABLED or self._quiet_device(device_id):
+            return False
+        return matches_key_prefix(f"device.{device_id}", key_prefix)
 
-    async def _judge_absence(
+    def _judge_absence(
         self, rule: dict[str, Any], device_id: str, quiet_for: float, threshold_secs: float,
     ) -> None:
         """Raise a device's alert past the timeout, or resolve it once back in time."""
         alert_key = f"rule:{rule['id']}:{device_id}"
-        is_open = alert_key in self._active_alerts
-        if quiet_for > threshold_secs and not is_open:
+        if quiet_for <= threshold_secs:
+            self._close(alert_key, RESOLVED_RECOVERED)
+        elif alert_key not in self._active_alerts:
             self._queue_send(ALERT, self._absence_alert(
                 rule, device_id, int(quiet_for), threshold_secs,
             ))
-        elif quiet_for <= threshold_secs and is_open:
-            resolved_id = self._active_alerts.pop(alert_key)
-            self._queue_send(ALERT_RESOLVED, build_alert_resolved_payload(resolved_id))
 
     def _absence_alert(
         self, rule: dict, device_id: str, elapsed: int, threshold_secs: Any,
@@ -833,13 +849,6 @@ def _clip_message(message: str) -> str:
     if len(message) <= _MAX_MESSAGE_LEN:
         return message
     return message[: _MAX_MESSAGE_LEN - 1] + "…"
-
-
-# The keys a device's (or a child's) reachability is published under. A rule
-# on one of these keys of a device away on purpose neither arms nor fires.
-PRESENCE_PROPS = frozenset({
-    "connected", "online", "presence", "offline_reason", "offline_detail", "reconnect_attempt",
-})
 
 
 def read_alert_forget(msg: dict[str, Any]) -> list[str]:

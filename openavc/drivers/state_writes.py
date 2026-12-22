@@ -45,6 +45,7 @@ entities. ``UndeclaredStateError``, ``strict_driver_state`` and
 from __future__ import annotations
 
 import os
+import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -169,9 +170,13 @@ class StateWrites:
         # How many times each name (``power``, ``zone.01.mode``) was written
         # through ``_write_state`` (``writes_made``).
         self._write_counts: dict[str, int] = {}
+        # When a reading was last written through ``_write_state``
+        # (``last_report``); what a new instance starts with is not one.
+        self._last_report: float | None = None
 
         # Initialize state variables from DRIVER_INFO
         self._init_state_variables()
+        self._last_report = None
 
     def _init_state_variables(self) -> None:
         """Create a state key for every variable this driver declares.
@@ -423,6 +428,8 @@ class StateWrites:
         if declared:
             for name, value in values.items():
                 self._warn_on_type_mismatch(name, value, declared.get(name))
+        if declared is not None:
+            self._note_report(values)
         for name in values:
             self._write_counts[name] = self._write_counts.get(name, 0) + 1
         self._learn_reported_secrets(values)
@@ -432,6 +439,20 @@ class StateWrites:
             {prefix + name: value for name, value in values.items()},
             source=f"device.{self.device_id}",
         )
+
+    def _note_report(self, values: Mapping[str, Any]) -> None:
+        """Note the time, when ``values`` hold a reading with a value: not
+        ``connected`` or another of the platform's keys, nor a reading cleared."""
+        if any(value is not None and name not in PLATFORM_DEVICE_KEYS for name, value in values.items()):
+            self._last_report = time.monotonic()
+
+    @property
+    def last_report(self) -> float | None:
+        """When this driver last wrote a reading, its own or a child's
+        (monotonic), or None before its first. A write of the value it already
+        held counts, which the state store does not announce as a change: the
+        device answered (cloud/alert_absence.py)."""
+        return self._last_report
 
     def writes_made(self, name: str) -> int:
         """How many times this driver has written ``name`` (``power``,

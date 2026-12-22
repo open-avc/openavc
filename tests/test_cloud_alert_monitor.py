@@ -490,7 +490,7 @@ async def test_absence_alert_includes_rule_id():
     import time as _t
     now = _t.monotonic()
     state.set("device.projector1.power", "on")
-    monitor._last_state_times["projector1"] = now - 120  # 2 minutes stale
+    monitor._heard._at["projector1"] = now - 120  # 2 minutes stale
 
     await monitor._run_periodic_checks(now=now)
     await monitor._drain()
@@ -745,7 +745,7 @@ async def test_absence_default_key_prefix_fires():
 
     import time as _t
     now = _t.monotonic()
-    monitor._last_state_times["projector1"] = now - 120  # 2 min stale
+    monitor._heard._at["projector1"] = now - 120  # 2 min stale
 
     await monitor._run_periodic_checks(now=now)
     await monitor._drain()
@@ -780,14 +780,14 @@ async def test_absence_threshold_beyond_24h_fires():
     now = _t.monotonic()
     # Stale just past the 25h threshold. The old 24h prune evicted this entry
     # before the absence check could ever see it.
-    monitor._last_state_times["projector1"] = now - 90030
+    monitor._heard._at["projector1"] = now - 90030
 
     await monitor._run_periodic_checks(now=now)
     await monitor._drain()
 
     alerts = [m for m in agent.sent_messages if m[0] == "alert"]
     assert len(alerts) == 1
-    assert monitor._last_state_times.get("projector1") is not None  # not pruned
+    assert monitor._heard._at.get("projector1") is not None  # not pruned
 
     await monitor.stop()
 
@@ -2048,7 +2048,7 @@ async def test_an_absence_rule_whose_timeout_is_no_number_is_set_aside():
 
     import time as _t
     now = _t.monotonic()
-    monitor._last_state_times["projector1"] = now - 120
+    monitor._heard._at["projector1"] = now - 120
 
     await monitor._run_periodic_checks(now=now)
     await monitor._drain()
