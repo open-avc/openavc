@@ -89,3 +89,31 @@ async def test_disable_isc_on_reload_unbinds_script_proxy(tmp_path):
     # And calling through the proxy now gives the intended clean error.
     with pytest.raises(RuntimeError, match="ISC not enabled"):
         await isc_proxy.send_to("peer", "evt")
+
+
+@pytest.mark.asyncio
+async def test_an_isc_that_fails_part_way_through_its_start_is_stopped(tmp_path, monkeypatch):
+    """A saved peer whose port is not a number fails the start after the
+    beacon and the subscriptions are up. Dropped without a stop, they ran on
+    beside the ISC the corrected project started."""
+    from openavc.core.isc import ISCManager
+    from openavc.core.project_loader import load_project
+
+    path = _project_with_isc(tmp_path, enabled=True)
+    eng = Engine(path)
+    eng.project = load_project(path)
+    eng.project.isc.peers = ["10.0.0.5:not-a-port"]
+    eng.project.isc.shared_state = ["var.*"]
+    monkeypatch.setattr(eng, "isc_gates", lambda: (True, True))
+    started = []
+
+    async def no_network(self):
+        started.append(self)
+
+    monkeypatch.setattr(ISCManager, "_start_discovery", no_network)
+
+    assert await eng._start_isc() is False
+
+    assert eng.isc is None
+    assert started and not started[0]._running
+    assert not started[0]._tasks and not started[0]._state_sub_ids

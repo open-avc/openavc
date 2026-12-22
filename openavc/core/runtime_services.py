@@ -262,9 +262,21 @@ class RuntimeServicesMixin:
             _plug_in_isc(self.isc)
         except Exception:  # Catch-all: isolates ISC subsystem errors from core startup
             log.exception("ISC: Failed to start — continuing without ISC")
-            self.isc = None
+            await self._drop_isc_part_started()
             return self._did_not_start("isc")
         return True
+
+    async def _drop_isc_part_started(self) -> None:
+        """An ISC whose start failed part way: what it did start (its beacon,
+        its port, its subscriptions) is stopped, so the one a corrected
+        project starts is the only one."""
+        isc, self.isc = self.isc, None
+        if isc is None:
+            return
+        try:
+            await isc.stop()
+        except Exception:
+            log.exception("ISC: what had started could not be stopped")
 
     async def _reload_isc(self) -> None:
         """Reload ISC configuration after project change."""
