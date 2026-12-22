@@ -240,6 +240,16 @@ class TunnelHandler:
         return f"http://localhost:{target_port}"
 
     @staticmethod
+    def _local_path(path: str) -> str:
+        """The path the cloud asked for, which must be one: the local address
+        is written in front of it, so text that began any other way would
+        become part of the host's name, and the request, with the tunnel's
+        secret on it, would go to another computer. ValueError otherwise."""
+        if not path.startswith("/"):
+            raise ValueError("the path does not start with /")
+        return path
+
+    @staticmethod
     def _loopback_ws_url(target_port: int, path: str) -> tuple[str, ssl.SSLContext | None]:
         """Return (url, ssl_ctx) for tunneled WebSocket requests.
 
@@ -552,7 +562,6 @@ class TunnelHandler:
         body_b64 = msg["body"]
 
         local_origin = self._loopback_origin(conn.target_port)
-        url = f"{local_origin}{path}"
 
         # True once this response's status and headers have gone up. After
         # that a failure can no longer be reported as a 502 -- the only honest
@@ -560,6 +569,7 @@ class TunnelHandler:
         started = False
 
         try:
+            url = f"{local_origin}{self._local_path(path)}"
             client = await self._get_http_client()
             body = base64.b64decode(body_b64) if body_b64 else None
 
@@ -719,7 +729,6 @@ class TunnelHandler:
         # `path` may include a query string (A47): preserve it intact so
         # endpoints that rely on `?token=…` style auth still authenticate.
         path = msg["path"]
-        url, ssl_ctx = self._loopback_ws_url(conn.target_port, path)
 
         # Subprotocols arrive as a structured list; pass them to the
         # `websockets` client so it can negotiate with the local server.
@@ -748,6 +757,7 @@ class TunnelHandler:
             additional_headers.append((CLOUD_SESSION_HEADER, conn.session_secret))
 
         try:
+            url, ssl_ctx = self._loopback_ws_url(conn.target_port, self._local_path(path))
             local_ws = await websockets.connect(
                 url,
                 ping_interval=None,
@@ -794,8 +804,9 @@ class TunnelHandler:
             conn._forward_tasks.add(task)
             task.add_done_callback(conn._forward_tasks.discard)
 
-        except (ConnectionClosed, OSError, InvalidURI, InvalidHandshake) as e:
-            log.warning(f"Tunnel {conn.tunnel_id}: WS open to {url} failed: {e}")
+        except (ConnectionClosed, OSError, InvalidURI, InvalidHandshake, ValueError) as e:
+            # Without the query, which carries tokens.
+            log.warning(f"Tunnel {conn.tunnel_id}: WS open to {path.split('?')[0]} failed: {e}")
             # Drop any queued frames; the local socket never came up.
             conn.pending_ws_opens.pop(ws_id, None)
             # Tell the cloud this socket could not be opened here, so the

@@ -865,3 +865,29 @@ async def test_an_unencrypted_data_socket_to_another_host_is_refused(tunnel_hand
     assert kind == "tunnel_failed"
     assert payload["tunnel_id"] == "t-plain"
     assert "not encrypted" in payload["reason"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["@elsewhere.example/panel", "0/panel", ".elsewhere.example/", "panel", ""])
+async def test_a_path_that_would_change_the_host_is_not_sent(tunnel_handler, monkeypatch, path):
+    """The local address is written in front of the path, so one that does not
+    start with / names another computer, and the tunnel's secret with it."""
+    from openavc.cloud.tunnel import TunnelConnection
+
+    data_ws = AsyncMock()
+    conn = TunnelConnection(tunnel_id="t-path", target_port=8080, data_ws=data_ws, session_secret="s3cret")
+    tunnel_handler._tunnels["t-path"] = conn
+    tunnel_handler._http_client = MagicMock()
+    connect = AsyncMock()
+    monkeypatch.setattr("openavc.cloud.tunnel.websockets.connect", connect)
+
+    await tunnel_handler._handle_http_request(
+        conn, {"type": "http_request", "id": "r1", "method": "GET", "path": path, "headers": {}, "body": ""})
+    await tunnel_handler._handle_ws_open(
+        conn, {"type": "ws_open", "id": "w1", "path": path, "headers": {}, "subprotocols": []})
+
+    tunnel_handler._http_client.stream.assert_not_called()
+    connect.assert_not_called()
+    answers = [json.loads(call.args[0]) for call in data_ws.send.call_args_list]
+    assert [a["type"] for a in answers] == ["http_response", "ws_close"]
+    assert answers[0]["status"] == 502
