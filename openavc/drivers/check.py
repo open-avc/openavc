@@ -29,10 +29,10 @@ the save doors, the loader and the catalog already call:
     .py          python_info.extract_python_driver_info_full  ->
                  python_info.python_driver_refusals (a key the contract
                  does not declare, then python_driver_info_issues' strict
-                 verdict, as the Code view's save asks it), plus
-                 driver_warnings.credential_name_warnings, the warning both
-                 kinds of driver draw alike, on the values the source reader
-                 saw (python_info.holds_unread)
+                 verdict, as the Code view's save asks it), plus the two
+                 warnings both kinds of driver draw, on the values the source
+                 reader saw: driver_warnings.credential_name_warnings
+                 (python_info.holds_unread) and high_byte_warnings
     _sim.py      simulator_info.check_simulator_file, for a driver's
                  companion simulator (<driver>_sim.py, checked with the
                  driver, each finding opening with its file's name) and for
@@ -63,7 +63,7 @@ from pathlib import Path
 
 import yaml
 
-from openavc.drivers.driver_warnings import credential_name_warnings
+from openavc.drivers.driver_warnings import credential_name_warnings, high_byte_warnings
 from openavc.drivers.python_info import (
     CLASS_DEPENDENT_CHECKS,
     ExtractError,
@@ -201,6 +201,7 @@ def _check_python_driver(path: Path) -> FileCheckResult:
 
     result.errors.extend(python_driver_refusals(info))
     result.warnings.extend(credential_name_warnings(info, _seen_whole))
+    result.warnings.extend(message for _, message in high_byte_warnings(info, python=True))
 
     for skip in python_driver_reference_skips(info):
         result.notes.append(f"not checked: {skip}")

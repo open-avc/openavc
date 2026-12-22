@@ -1430,7 +1430,7 @@ FIELDS = {
     },
     'delimiter': {
         'type': 'string',
-        'doc': 'Message delimiter. Default "\\r". Use "\\r\\n" for CRLF. Escape sequences \\r and \\n are interpreted.',
+        'doc': 'Message delimiter. Default "\\r". Use "\\r\\n" for CRLF. Escape sequences \\r, \\n and \\xHH are interpreted. In a driver file, write a byte above 7F in single quotes: in double quotes YAML makes it a character, which is sent as two bytes.',
     },
     'command_prefix': {
         'type': 'string',

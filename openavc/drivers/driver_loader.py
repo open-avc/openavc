@@ -48,6 +48,7 @@ from openavc.drivers.avcdriver_semantic import (
     validate_driver_issues as _validate_definition_issues,
 )
 from openavc.drivers import refused_files
+from openavc.drivers.driver_warnings import high_byte_warnings
 from openavc.drivers.python_modules import (
     NO_DRIVER_CLASS,
     PythonRead,
@@ -345,7 +346,9 @@ class DefinitionRead:
     not load (sentences without the file's path, which at an import is a
     staging folder's); the id it declares, when one can be read; and, for a
     definition that loads, the notices: what the author's doors refuse in it
-    (``check_driver_definition``), which a door loading it says instead."""
+    (``check_driver_definition``), which a door loading it says instead, and
+    the one warning that means the device never answers
+    (``driver_warnings.high_byte_warnings``)."""
 
     definition: dict[str, Any] | None
     reasons: tuple[str, ...] = ()
@@ -439,7 +442,8 @@ def _definition_refusals(
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """``read_driver_file``'s verdict on a definition it read: why the loader
     drops it (each reason logged), or nothing when it loads, with what the
-    author's doors would refuse in it (each logged too)."""
+    author's doors would refuse in it, and a framing byte it writes so that it
+    is sent as two (each logged too)."""
     verdict = check_driver_definition(driver_def)
     if verdict.errors:
         log.warning(
@@ -455,7 +459,8 @@ def _definition_refusals(
     # hasn't learned yet, which is no mistake in the file. Neither is worth
     # dropping the driver over, which would take its devices offline; the
     # authoring gates refuse both outright.
-    for message in verdict.notices:
+    notices = (*verdict.notices, *(message for _, message in high_byte_warnings(driver_def)))
+    for message in notices:
         log.warning(f"Driver definition {filepath}: {message}")
     for message in _unknown_key_errors(driver_def):
         log.warning(f"Driver definition {filepath}: {message}")
@@ -465,7 +470,7 @@ def _definition_refusals(
         log.warning(f"Driver {filepath.name}: {missing} Skipping driver")
         return (missing,), ()
 
-    return (), tuple(verdict.notices)
+    return (), notices
 
 
 def missing_companion(driver_def: dict[str, Any], folder: Path) -> str | None:

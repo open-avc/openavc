@@ -75,6 +75,7 @@ from openavc.drivers.declared_names import (
 )
 from openavc.drivers.driver_warnings import (
     credential_name_warnings,
+    high_byte_warnings,
     ir_code_set_warnings,
     masked_default_warnings,
     needed_param_warnings,
@@ -781,6 +782,7 @@ class _WarningWalk:
             (self.unsendable_queries, "polling.queries"),
             (self.poll_length, "polling.queries"),
             (self.silence, "liveness"),
+            (self.high_bytes, "delimiter"),
         ]
 
     def masked_defaults(self) -> None:
@@ -822,6 +824,10 @@ class _WarningWalk:
 
     def silence(self) -> None:
         self.warnings.extend(unwatched_silence_warnings(self.driver_def))
+
+    def high_bytes(self) -> None:
+        for place, message in high_byte_warnings(self.driver_def):
+            self.warnings.at(place, message)
 
 
 def _as_issues(messages: list[str], severity: str) -> list[dict[str, str]]:

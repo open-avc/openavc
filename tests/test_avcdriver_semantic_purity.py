@@ -18,7 +18,8 @@ and the number rule they read numbers through, ``usable_number``),
 community driver catalog runs the same rules in its CI, in a job that installs
 no ``openavc`` package), so they must stay importable with nothing but the
 standard library, each other, the two leaf rules they ask from ``utils/``
-(``regex_safety``, ``version_rule``) and the HTTP line reading (``transport/http_line``):
+(``regex_safety``, ``version_rule``) and two from ``transport/``, the HTTP line reading (``http_line``) and the escape
+decoder (``binary_helpers``):
 no runtime, no transports, no discovery, no
 YAML. This test imports them in a clean subprocess and fails if anything
 outside the allowed closure gets pulled in.
@@ -89,6 +90,7 @@ ALLOWED = {
     "openavc.drivers.usable_number",
     "openavc.drivers.yaml_text",
     "openavc.transport",
+    "openavc.transport.binary_helpers",
     "openavc.transport.http_line",
     "openavc.utils",
     "openavc.utils.regex_safety",

@@ -75,6 +75,28 @@ def has_incomplete_byte_escape(s: str) -> bool:
     return any("\\x" in literal for literal in ESCAPE_SEQUENCE.split(s))
 
 
+def high_characters(s: str) -> list[str]:
+    """The characters of ``s`` from U+0080 to U+00FF, each once, in order: what
+    a byte above 7F becomes when YAML reads its escape in double quotes, and
+    what ``encode_escape_sequences`` sends as two bytes."""
+    return list(dict.fromkeys(char for char in s if "\x80" <= char <= "\xff"))
+
+
+def escaped_bytes(s: str) -> str:
+    r"""``s`` with each of its ``high_characters``, and each control character,
+    typed as the escape for the one byte it names, so
+    ``encode_escape_sequences`` sends that byte. An escape already typed stays."""
+    return re.sub(f"{ESCAPE_SEQUENCE.pattern}|[\\\x00-\x1f\x7f-\xff]", _as_escape, s)
+
+
+def _as_escape(found: re.Match[str]) -> str:
+    text = found.group(0)
+    if len(text) > 1:
+        return text
+    named = {char: escape for escape, char in _ESCAPE_MAP.items()}
+    return named.get(text) or f"\\x{ord(text):02X}"
+
+
 def received_text(data: bytes) -> str:
     """Bytes off the wire as the text a reader matches them by: UTF-8, a byte
     that is not text read as U+FFFD. The simulator's dispatcher reads what

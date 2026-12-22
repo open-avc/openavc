@@ -24,11 +24,14 @@ warnings beside the errors. One function per rule, in the order they report:
   ``drivers.check`` asks it of a Python driver too
 * ``poll_length_warnings``: a poll cycle longer than the poll interval
 * ``unwatched_silence_warnings``: a device whose silence nothing notices
+* ``high_byte_warnings``: a framing byte above 7F written so that it is sent
+  as two (``"\\xFE"`` in double quotes). The device never answers a driver with
+  one, so a door that loads a driver says it too (``driver_loader``)
 
 The per-field rules yield a field's name or place only with what it draws,
 so the walk writes one into a tag only when there is a warning to tag.
 
-The last two read what the driver does at its default config
+The poll and silence rules read what the driver does at its default config
 (``_AtDefaults``) and the numbers the runtime acts on from ``spec``: the line
 gap, the transports it applies to, and the transports the poll loop watches
 for silence. Some of those reads raise on a value no driver should carry (a
@@ -61,6 +64,7 @@ from openavc.drivers.spec import (
 )
 from openavc.drivers.tagged_errors import TaggedErrors
 from openavc.drivers.usable_number import usable_number
+from openavc.transport.binary_helpers import escaped_bytes, high_characters
 
 def masked_default_warnings(driver_def: dict[str, Any]) -> Iterator[tuple[Any, list[str]]]:
     """Each config field that draws the masked-default warning, with it."""
@@ -542,3 +546,59 @@ def _sends_polls(at: _AtDefaults) -> bool:
     if not at.queries:
         return False
     return interval is not None and interval > 0
+
+
+#: What ends a line or goes around a command, set by the driver or, over it, by
+#: the device's config.
+_LINE_BYTES = ("delimiter", "command_prefix", "command_suffix")
+
+#: The fields that hold bytes put around what is sent or read, by the section
+#: they are in ("" is the definition itself). A command's own text is not one:
+#: a message on a display may carry an accent.
+_BYTE_FIELDS = (
+    ("", _LINE_BYTES),
+    ("default_config", _LINE_BYTES),
+    ("send_frame", ("header", "after_length")),
+    ("auth", ("line_ending",)),
+)
+
+
+def _in_yaml(typed: str) -> str:
+    return "in a driver file, in single quotes: '" + typed.replace("'", "''") + "'"
+
+
+def _in_python(typed: str) -> str:
+    return f"in Python, {typed!r}"
+
+
+def high_byte_warnings(
+    driver_def: dict[str, Any], *, python: bool = False
+) -> Iterator[tuple[str, str]]:
+    """Each byte field holding a character from U+0080 to U+00FF, as (its
+    place, the warning), which spells the byte as the file does: YAML, or a
+    ``DRIVER_INFO`` when ``python``."""
+    in_the_file = _in_python if python else _in_yaml
+    for section, keys in _BYTE_FIELDS:
+        block = _mapping(driver_def.get(section)) if section else driver_def
+        for key in keys:
+            value = block.get(key)
+            characters = high_characters(value) if isinstance(value, str) else []
+            if characters:
+                place = f"{section}.{key}" if section else key
+                typed = in_the_file(escaped_bytes(value))
+                yield place, f"{place}: {_sent_as_two(characters)} ({typed})"
+
+
+def _sent_as_two(characters: list[str]) -> str:
+    """What each character is sent as, and the escape for the byte instead."""
+    names = ", ".join(c if c.isprintable() else f"U+{ord(c):04X}" for c in characters)
+    sent = ", ".join(c.encode("utf-8").hex(" ").upper() for c in characters)
+    meant = ", ".join(f"{ord(c):02X}" for c in characters)
+    typed = ", ".join(escaped_bytes(c) for c in characters)
+    what, is_sent, byte = (
+        ("character", "is", "byte") if len(characters) == 1 else ("characters", "are each", "bytes")
+    )
+    return (
+        f"the {what} {names} {is_sent} sent as two bytes ({sent}). To send the {byte} {meant}, "
+        f"write {typed}"
+    )
