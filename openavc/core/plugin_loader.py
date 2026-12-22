@@ -667,7 +667,7 @@ class PluginLoader:
             # firewall. Guarded, so this is free unless the set actually moved.
             self.sync_declared_ports()
             return True
-        except Exception as e:  # Catch-all: plugin start() runs arbitrary code
+        except (Exception, asyncio.CancelledError) as e:  # start() runs arbitrary code
             await self._record_start_failure(plugin_id, e, _Run(instance, registry, api))
             return False
 
@@ -755,14 +755,23 @@ class PluginLoader:
         self._clear_missing_state(plugin_id)
         self._clear_plugin_flags(plugin_id)
 
-    async def _record_start_failure(self, plugin_id: str, error: Exception, run: _Run) -> None:
+    async def _record_start_failure(self, plugin_id: str, error: BaseException, run: _Run) -> None:
         """A start() that raised or timed out: the error the card shows, then
         the teardown. A child process, a socket, a serial port or a hardware
         handle start() opened is the plugin's to close, and its own teardown
         is what was interrupted; without its stop() the handle stays open
         with nothing referencing it until the server restarts. A stop() that
         trips over an attribute start() never assigned is an ordinary outcome
-        here."""
+        here.
+
+        A start cancelled part way (the server stopping, or the request that
+        enabled the plugin ended) is taken back the same way and raised on."""
+        if isinstance(error, asyncio.CancelledError):
+            for running in (self._instances, self._registries, self._apis):
+                running.pop(plugin_id, None)
+            self._status[plugin_id] = "stopped"
+            await self._teardown(plugin_id, START_FAILED, run)
+            raise error
         msg = _start_failure_text(plugin_id, error)
         self._status[plugin_id] = "error"
         self._set_error(

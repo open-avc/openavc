@@ -255,3 +255,19 @@ async def test_a_start_that_worked_is_not_torn_down(loader) -> None:
 
     assert await plugins.start_plugin("clean") is True
     assert plugins._instances["clean"].stopped is False
+
+
+async def test_a_start_whose_caller_is_cancelled_still_releases_what_it_opened(loader) -> None:
+    """The server stopping while its plugins start cancels start_plugin itself."""
+    plugins, _state = loader
+    register_plugin_class(HangingStartPlugin)
+    starting = asyncio.ensure_future(plugins.start_plugin("hanging_start"))
+    while "hanging_start" not in HANDLES:
+        await asyncio.sleep(0)
+
+    starting.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await starting
+
+    assert HANDLES["hanging_start"].open is False
+    assert plugins.get_plugin_status("hanging_start") == "stopped"
