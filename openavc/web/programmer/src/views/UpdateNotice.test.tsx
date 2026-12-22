@@ -33,6 +33,17 @@ describe("the update notice", () => {
     expect(screen.getByText("Main > volume")).toBeInTheDocument();
   });
 
+  it("does not say the project was updated when nothing in it changed", async () => {
+    const message = "This project was saved by a newer release of OpenAVC than this system runs.";
+    api.getUpdateNotice.mockResolvedValue({
+      at: "t1", notes: [{ kind: "found", message, location: "Project file", page_id: "", element_id: "" }],
+    });
+    render(<UpdateNotice />);
+    expect(await screen.findByText("Check this project: 2 issues to review")).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(/was updated/)).toBeNull();
+  });
+
   it("shows nothing when there is nothing to say", async () => {
     api.getUpdateNotice.mockResolvedValue({ at: "", notes: [] });
     const { container } = render(<UpdateNotice />);

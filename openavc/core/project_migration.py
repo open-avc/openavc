@@ -885,10 +885,10 @@ def migrate_project(data: dict, notes: MigrationNotes | None = None, *, repair: 
 
     if current != CURRENT_VERSION:
         log.warning(
-            "Project version %s does not match current platform version %s "
-            "— some features may not work correctly",
+            "Project version %s does not match current platform version %s — some features may not work correctly",
             current, CURRENT_VERSION,
         )
+        notes.found_newer_format(current, CURRENT_VERSION)
 
     if repair:  # saved_values reads the models, which import CURRENT_VERSION from here
         from openavc.core.saved_values import repair_saved_values

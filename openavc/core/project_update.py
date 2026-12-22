@@ -44,6 +44,7 @@ from typing import TYPE_CHECKING, Any
 
 from openavc.utils.fileio import atomic_write_text
 from openavc.utils.logger import get_logger
+from openavc.utils.version_rule import compare_versions
 
 if TYPE_CHECKING:
     from openavc.core.state_store import StateStore
@@ -90,6 +91,16 @@ class MigrationNotes:
 
     def found(self, message: str, location: str, *, page_id: str = "", element_id: str = "") -> None:
         self._add(UpdateNote(FOUND, message, location, page_id, element_id))
+
+    def found_newer_format(self, saved: object, current: str) -> None:
+        """Note a project whose format is newer than ``current``, the one this
+        release writes; one that reads as no version is not."""
+        if compare_versions(saved, current) == 1:
+            self.found(
+                "This project was saved by a newer release of OpenAVC than this system runs. "
+                "Anything only the newer release has will not work here. Update OpenAVC on this system.",
+                "Project file",
+            )
 
     def _add(self, note: UpdateNote) -> None:
         """A note said once: a format step and the repair every load makes can

@@ -9,6 +9,8 @@ publishes system.project_update_at so the Programmer shows them.
 import json
 import math
 
+import pytest
+
 from openavc.core import project_update
 from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
@@ -119,6 +121,26 @@ def test_a_current_project_is_not_migrated_and_says_nothing():
     notes = MigrationNotes()
     _, migrated = migrate_project({"openavc_version": CURRENT_VERSION, "project": {"id": "p", "name": "P"}}, notes)
     assert migrated is False and notes.notes == []
+
+
+def test_a_project_a_newer_release_saved_says_so_and_is_left_as_it_is():
+    notes = MigrationNotes()
+    saved = {"openavc_version": "99.0.0", "project": {"id": "p", "name": "P"}}
+    data, migrated = migrate_project(dict(saved), notes)
+    assert (migrated, data) == (False, saved)
+    [note] = notes.notes
+    assert (note.kind, note.location) == ("found", "Project file")
+    assert note.message == (
+        "This project was saved by a newer release of OpenAVC than this system runs. "
+        "Anything only the newer release has will not work here. Update OpenAVC on this system."
+    )
+
+
+@pytest.mark.parametrize("version", ["soon", None, 7])
+def test_a_version_that_reads_as_no_release_says_nothing_about_a_newer_one(version):
+    notes = MigrationNotes()
+    migrate_project({"openavc_version": version, "project": {"id": "p", "name": "P"}}, notes)
+    assert notes.notes == []
 
 
 # --- The record a load keeps ---

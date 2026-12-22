@@ -78,6 +78,7 @@ export function UpdateNotice() {
   const issues = useProjectIssues(notes.length ? project : null);
   if (!notes.length) return null;
   const summary = updateSummary(notes, issues?.length ?? null);
+  const heading = notes.some((note) => note.kind === "changed") ? "This project was updated" : "Check this project";
 
   return (
     <div
@@ -97,7 +98,7 @@ export function UpdateNotice() {
       <Info size={18} style={{ color: "var(--accent)", flexShrink: 0, marginTop: 2 }} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 600, fontSize: "var(--font-size-sm)" }}>
-          {summary ? `This project was updated: ${summary}` : "This project was updated"}
+          {summary ? `${heading}: ${summary}` : heading}
         </div>
         <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 13, maxHeight: 180, overflowY: "auto" }}>
           {notes.map((note, i) => <NoteRow key={i} note={note} />)}
