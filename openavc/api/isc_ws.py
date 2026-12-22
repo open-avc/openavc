@@ -84,7 +84,7 @@ async def isc_websocket_endpoint(ws: WebSocket) -> None:
         await ws.close(code=4001, reason="Invalid hello message")
         return
 
-    if hello.get("type") != "isc.hello":
+    if not isinstance(hello, dict) or hello.get("type") != "isc.hello":
         await ws.close(code=4002, reason="Expected isc.hello")
         return
 

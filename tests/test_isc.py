@@ -4,6 +4,8 @@ import asyncio
 import json
 from types import SimpleNamespace
 
+from unittest.mock import AsyncMock
+
 import pytest
 
 from openavc.core.isc import (
@@ -1590,3 +1592,18 @@ async def test_a_held_discovery_port_is_explained_not_dumped(isc, caplog, monkey
     assert records, "the degradation still has to be reported"
     assert all(r.exc_info is None for r in records)
     assert any("manual peers still work" in r.message for r in records)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("instance_id", [{"a": 1}, ["x"], 7, None])
+async def test_a_hello_whose_id_is_not_text_is_turned_away(isc_with_auth, instance_id):
+    """Read before the other system has proved anything, so it may be anything."""
+    ws = AsyncMock()
+    assert await isc_with_auth.accept_inbound(ws, {"type": "isc.hello", "instance_id": instance_id}) is None
+
+
+@pytest.mark.asyncio
+async def test_an_answer_to_the_challenge_that_is_not_an_object_is_turned_away(isc_with_auth):
+    ws = AsyncMock()
+    ws.receive_text = AsyncMock(return_value="[1]")
+    assert await isc_with_auth.accept_inbound(ws, {"type": "isc.hello", "instance_id": "peer"}) is None

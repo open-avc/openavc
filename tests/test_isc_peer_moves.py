@@ -305,3 +305,24 @@ async def test_a_dial_under_way_after_a_failed_one_still_counts(isc):
         isc._running = False
         ends.set()
         await _stop(isc)
+
+
+@pytest.mark.parametrize("extra", [
+    {"instance_id": {"a": 1}}, {"instance_id": ""}, {"port": "80 80"}, {"port": 0}, {"port": True},
+    {"scheme": "https", "tls_port": [1]},
+])
+def test_an_announcement_that_is_not_one_is_ignored(isc, extra):
+    isc._handle_beacon(_beacon(**extra), ("192.0.2.10", 51000))
+    isc._handle_beacon(DISCOVERY_MAGIC + b"[1]", ("192.0.2.11", 51000))
+    assert isc._peers == {}
+
+
+def test_made_up_systems_are_listed_only_to_a_limit(isc, monkeypatch):
+    """Each listed system is dialed for as long as it is listed, before it has
+    proved anything."""
+    monkeypatch.setattr("openavc.core.isc.MAX_DISCOVERED_PEERS", 3)
+    dialed = []
+    monkeypatch.setattr(isc, "_schedule_connect", lambda peer_id, *where: dialed.append(peer_id))
+    for n in range(6):
+        isc._handle_beacon(_beacon(instance_id=f"made-up-{n}"), (f"192.0.2.{n + 1}", 51000))
+    assert len(isc._peers) == len(dialed) == 3

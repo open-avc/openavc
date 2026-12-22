@@ -130,6 +130,12 @@ PING_TIMEOUT = 20.0
 # state, so it's safe to drop wholesale once the cap is hit.
 MAX_AUTH_FAIL_ENTRIES = 1024
 
+# The most systems found by their announcements that are listed at once. Each
+# one is dialed for as long as it is listed, and an announcement is believed
+# before the system proves it holds the key, so without a limit a computer on
+# the network making up systems would add one, and its dialing, for each.
+MAX_DISCOVERED_PEERS = 500
+
 # Cap on concurrently-executing remote device commands (all peers combined).
 # Each accepted isc.command awaits DeviceManager.send_command; without a cap,
 # a peer that drops its socket mid-command and reconnects can stack unbounded
@@ -303,6 +309,32 @@ class PeerInfo:
     last_seen: float = field(default_factory=time)
     source: str = "discovered"  # "discovered", "manual", "inbound"
     scheme: str = "http"  # set to "https" when the peer advertises TLS
+
+
+def _read_beacon(data: bytes, host: str) -> PeerInfo | None:
+    """The system an announcement from ``host`` names, or None for anything
+    that is not one: it is read before its sender has proved anything.
+
+    A system serving HTTPS says so with ``scheme`` and its ``tls_port``, and is
+    dialed at wss://host:tls_port: a socket does not follow a redirect.
+    """
+    try:
+        payload = json.loads(data)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    peer_id, name, version = (
+        value if isinstance(value := payload.get(key), str) else ""
+        for key in ("instance_id", "name", "version")
+    )
+    scheme = "https" if payload.get("scheme") == "https" else "http"
+    port = payload.get("port", 8443 if scheme == "https" else 8080)
+    if scheme == "https":
+        port = payload.get("tls_port") or port
+    if not peer_id or type(port) is not int or not 0 < port < 65536:
+        return None
+    return PeerInfo(instance_id=peer_id, name=name, host=host, port=port, version=version, scheme=scheme)
 
 
 class PeerConnection:
@@ -791,9 +823,10 @@ class ISCManager:
         Returns the peer's ``instance_id`` on success, or ``None`` if rejected
         (the WebSocket is closed with a reject message in that case).
         """
-        peer_id = hello.get("instance_id", "")
-        peer_name = hello.get("name", "")
-        peer_version = hello.get("version", "")
+        peer_id, peer_name, peer_version = (
+            value if isinstance(value := hello.get(key), str) else ""
+            for key in ("instance_id", "name", "version")
+        )
 
         if not peer_id:
             await _ws_reject(ws, "missing instance_id")
@@ -837,7 +870,7 @@ class ISCManager:
             self._log_inbound_auth_fail(peer_id, "peer closed during the challenge")
             return None
 
-        if auth_msg.get("type") != "isc.auth":
+        if not isinstance(auth_msg, dict) or auth_msg.get("type") != "isc.auth":
             await _ws_reject(ws, "expected isc.auth")
             return None
 
@@ -1140,25 +1173,11 @@ class ISCManager:
         if not _is_private_ip(source_ip):
             return
 
-        try:
-            payload = json.loads(data[len(DISCOVERY_MAGIC):])
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return
-
-        peer_id = payload.get("instance_id", "")
-        if not peer_id or peer_id == self.instance_id:
-            return  # Skip self
-
-        peer_name = payload.get("name", "")
-        # The peer's beacon may advertise scheme="https" + a separate tls_port.
-        # In that case we connect to wss://host:tls_port rather than ws://host:port
-        # — outbound WebSocket clients don't follow HTTP 301 redirects.
-        peer_scheme = payload.get("scheme", "http")
-        if peer_scheme == "https":
-            peer_port = int(payload.get("tls_port") or payload.get("port", 8443))
-        else:
-            peer_port = int(payload.get("port", 8080))
-        host = addr[0]  # Sender's IP from the UDP packet
+        # Reached at the sender's address, whatever the announcement says.
+        announced = _read_beacon(data[len(DISCOVERY_MAGIC):], source_ip)
+        if announced is None or announced.instance_id == self.instance_id:
+            return  # Not an announcement, or our own
+        peer_id, endpoint = announced.instance_id, (announced.host, announced.port, announced.scheme)
 
         existing = self._peers.get(peer_id)
         if existing and existing.connected:
@@ -1172,24 +1191,30 @@ class ISCManager:
             # restart on another port, HTTPS turned on): its reconnect loop
             # dials whatever is recorded here, so record it and cut the wait.
             existing.last_seen = time()
-            self._take_endpoint(existing, (host, peer_port, peer_scheme))
+            self._take_endpoint(existing, endpoint)
             # A dial that ended (turned away as a duplicate, or given up for
             # the peer's own, which has dropped since) begins again.
-            self._schedule_connect(peer_id, host, peer_port, peer_scheme)
+            self._schedule_connect(peer_id, *endpoint)
             return
 
-        log.info(f"ISC: Discovered «{peer_name}» ({peer_id[:8]}) at {peer_scheme}://{host}:{peer_port}")
+        if existing is None and self._discovered_count() >= MAX_DISCOVERED_PEERS:
+            log.debug("ISC: %d systems are listed already; %s is not added", MAX_DISCOVERED_PEERS, source_ip)
+            return
 
-        self._peers[peer_id] = PeerInfo(
-            instance_id=peer_id, name=peer_name, host=host, port=peer_port,
-            version=payload.get("version", ""), source="discovered",
-            scheme=peer_scheme,
+        log.info(
+            f"ISC: Discovered «{announced.name}» ({peer_id[:8]}) at "
+            f"{announced.scheme}://{announced.host}:{announced.port}"
         )
+
+        self._peers[peer_id] = announced
         self._push_isc_update()
 
         # Connect if not already connected
         if peer_id not in self._connections:
-            self._schedule_connect(peer_id, host, peer_port, peer_scheme)
+            self._schedule_connect(peer_id, *endpoint)
+
+    def _discovered_count(self) -> int:
+        return sum(1 for peer in self._peers.values() if peer.source == "discovered")
 
     def _take_endpoint(self, peer: PeerInfo, endpoint: tuple[str, int, str]) -> None:
         """Record where a peer can be reached now, and cut its reconnect's
