@@ -1,7 +1,8 @@
 """TLS certificate generation and loading for OpenAVC HTTPS support.
 
 This module handles:
-- Auto-generating a self-signed CA + leaf cert pair on first start.
+- When to make this system's own certificate, sign it again, or start over
+  with a new authority (``local_authority.py`` makes and signs them).
 - Loading user-provided certs and validating them up-front.
 - Reading cert info for the /api/system/tls-status endpoint.
 - The cloud-issued trusted certificate: atomic install, SNI-based dual
@@ -15,20 +16,16 @@ from __future__ import annotations
 
 import datetime as _dt
 import hashlib
-import ipaddress
 import logging
-import os
 import ssl
-import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
 from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+from cryptography.hazmat.primitives import serialization
 
+from openavc import local_authority
 from openavc.cert_pair import key_matches
 from openavc.utils.fileio import atomic_write_bytes
 
@@ -37,10 +34,6 @@ log = logging.getLogger(__name__)
 # A certificate is public: readable by every account, as it always was.
 _PUBLIC = 0o644
 
-# Validity windows: 10 years each, matching realistic AV install lifetimes.
-_CA_VALIDITY_DAYS = 365 * 10
-_SERVER_VALIDITY_DAYS = 365 * 10
-_RSA_KEY_SIZE = 2048
 _EXPIRY_WARNING_DAYS = 30
 
 
@@ -173,61 +166,18 @@ def collect_local_identifiers(addresses: Sequence[str] | None) -> tuple[list[str
 # ---------------------------------------------------------------------------
 
 
-def _build_san(hostnames: list[str], ips: list[str]) -> x509.SubjectAlternativeName:
-    entries: list[x509.GeneralName] = []
-    for name in hostnames:
-        entries.append(x509.DNSName(name))
-    for raw_ip in ips:
-        try:
-            entries.append(x509.IPAddress(ipaddress.ip_address(raw_ip)))
-        except ValueError:
-            log.warning("Skipping invalid IP in cert SAN: %r", raw_ip)
-    return x509.SubjectAlternativeName(entries)
-
-
-def _write_key(key: Any, path: Path) -> None:
-    pem = key.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.TraditionalOpenSSL,
-        encryption_algorithm=serialization.NoEncryption(),
-    )
-    # POSIX: restrict to owner-only. Windows: the key inherits the data
-    # folder's ACL, which the installer restricts to SYSTEM and Administrators
-    # (installer/secure-data-dir.bat); chmod cannot change an ACL.
-    owner_only = stat.S_IRUSR | stat.S_IWUSR if os.name == "posix" else None
-    atomic_write_bytes(path, pem, owner_only)
-
-
-def _write_cert(cert: x509.Certificate, path: Path) -> None:
-    atomic_write_bytes(path, cert.public_bytes(serialization.Encoding.PEM), _PUBLIC)
-
-
-def _write_fullchain(leaf: x509.Certificate, ca: x509.Certificate, path: Path) -> None:
-    # The TLS listener serves exactly this file's contents as the handshake
-    # chain. The CA must be in it: chain-pinning clients (the panel app pins
-    # the CA it downloads from /api/certificate) match pins against the
-    # presented chain, and a bare leaf gives them nothing to match.
-    atomic_write_bytes(
-        path,
-        leaf.public_bytes(serialization.Encoding.PEM)
-        + ca.public_bytes(serialization.Encoding.PEM),
-        _PUBLIC,
-    )
-
-
 def generate_self_signed(
     data_dir: Path,
     *,
     hostnames: list[str],
     ips: list[str],
 ) -> CertPaths:
-    """Generate a CA + server cert pair under ``data_dir/tls/``.
+    """A new authority and the certificate HTTPS serves under it, in
+    ``data_dir/tls/`` (``local_authority.make``), over any that were there.
 
-    The CA is self-signed; the server cert is signed by the CA. Its key is
-    used here and never kept, so a later call (e.g. on IP change) makes a new
-    CA, which each device has to trust again. ``server.crt`` holds the
-    full served chain (leaf then CA); ``ca.crt`` holds the CA alone for the
-    /api/certificate download.
+    Each device has to trust the new authority (``ca.crt``, what
+    /api/certificate downloads), so this is for a system that has none it can
+    go on using.
     """
     tls_dir = data_dir / "tls"
     try:
@@ -237,112 +187,9 @@ def generate_self_signed(
             f"TLS enabled but data dir is not writable: {tls_dir}",
             log_message=f"Cannot create {tls_dir}: {exc}",
         ) from exc
-
-    now = _dt.datetime.now(_dt.timezone.utc)
-
-    # --- CA key + self-signed root cert ---
-    ca_key = rsa.generate_private_key(public_exponent=65537, key_size=_RSA_KEY_SIZE)
-    ca_subject = x509.Name(
-        [
-            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "OpenAVC"),
-            x509.NameAttribute(NameOID.COMMON_NAME, "OpenAVC Local Root CA"),
-        ]
-    )
-    ca_cert = (
-        x509.CertificateBuilder()
-        .subject_name(ca_subject)
-        .issuer_name(ca_subject)
-        .public_key(ca_key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - _dt.timedelta(minutes=5))
-        .not_valid_after(now + _dt.timedelta(days=_CA_VALIDITY_DAYS))
-        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
-        .add_extension(
-            x509.KeyUsage(
-                digital_signature=True,
-                content_commitment=False,
-                key_encipherment=False,
-                data_encipherment=False,
-                key_agreement=False,
-                key_cert_sign=True,
-                crl_sign=True,
-                encipher_only=False,
-                decipher_only=False,
-            ),
-            critical=True,
-        )
-        .add_extension(
-            x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()),
-            critical=False,
-        )
-        .sign(ca_key, hashes.SHA256())
-    )
-
-    # --- Server key + leaf cert signed by the CA ---
-    server_key = rsa.generate_private_key(public_exponent=65537, key_size=_RSA_KEY_SIZE)
-    common_name = hostnames[0] if hostnames else "openavc"
-    server_subject = x509.Name(
-        [
-            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "OpenAVC"),
-            x509.NameAttribute(NameOID.COMMON_NAME, common_name),
-        ]
-    )
-    server_cert = (
-        x509.CertificateBuilder()
-        .subject_name(server_subject)
-        .issuer_name(ca_subject)
-        .public_key(server_key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - _dt.timedelta(minutes=5))
-        .not_valid_after(now + _dt.timedelta(days=_SERVER_VALIDITY_DAYS))
-        .add_extension(_build_san(hostnames, ips), critical=False)
-        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-        .add_extension(
-            x509.KeyUsage(
-                digital_signature=True,
-                content_commitment=False,
-                key_encipherment=True,
-                data_encipherment=False,
-                key_agreement=False,
-                key_cert_sign=False,
-                crl_sign=False,
-                encipher_only=False,
-                decipher_only=False,
-            ),
-            critical=True,
-        )
-        .add_extension(
-            x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]),
-            critical=False,
-        )
-        .add_extension(
-            x509.SubjectKeyIdentifier.from_public_key(server_key.public_key()),
-            critical=False,
-        )
-        .add_extension(
-            x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()),
-            critical=False,
-        )
-        .sign(ca_key, hashes.SHA256())
-    )
-
-    cert_path = tls_dir / "server.crt"
-    key_path = tls_dir / "server.key"
-    ca_cert_path = tls_dir / "ca.crt"
-
-    _write_fullchain(server_cert, ca_cert, cert_path)
-    _write_key(server_key, key_path)
-    _write_cert(ca_cert, ca_cert_path)
-
-    log.info(
-        "Generated self-signed cert at %s (DNS SANs: %s; IP SANs: %s; valid until %s)",
-        cert_path,
-        ", ".join(hostnames),
-        ", ".join(ips),
-        (now + _dt.timedelta(days=_SERVER_VALIDITY_DAYS)).date().isoformat(),
-    )
-
-    return CertPaths(cert_path=cert_path, key_path=key_path, ca_cert_path=ca_cert_path)
+    local_authority.make(tls_dir, hostnames, ips)
+    log.info("Made a new certificate authority for this system in %s", tls_dir)
+    return CertPaths(tls_dir / "server.crt", tls_dir / "server.key", tls_dir / "ca.crt")
 
 
 # ---------------------------------------------------------------------------
@@ -374,16 +221,17 @@ def read_cert_info(cert_path: Path) -> CertInfo:
     Raises ``ValueError`` from ``cryptography`` or ``OSError`` from the
     filesystem on read failure — callers should handle both.
     """
-    return _cert_info(_read_cert(cert_path))
+    return cert_info(_read_cert(cert_path))
 
 
 def pem_cert_info(pem: bytes) -> CertInfo:
     """:func:`read_cert_info` for a certificate already read (the first one
     in ``pem``). Raises ``ValueError`` when it does not parse."""
-    return _cert_info(x509.load_pem_x509_certificate(pem))
+    return cert_info(x509.load_pem_x509_certificate(pem))
 
 
-def _cert_info(cert: x509.Certificate) -> CertInfo:
+def cert_info(cert: x509.Certificate) -> CertInfo:
+    """:func:`read_cert_info` for a certificate already parsed."""
     expires_at = cert.not_valid_after_utc
     now = _dt.datetime.now(_dt.timezone.utc)
     days_until_expiry = (expires_at - now).days
@@ -440,9 +288,9 @@ def load_or_generate(config: Any, data_dir: Path) -> tuple[Path, Path]:
         :class:`TLSConfigError` on any read/parse failure. Logs (but does
         not fail) on expiry or hostname mismatch.
       - **Auto-generate** when neither file is set and
-        ``TLS_AUTO_GENERATE`` is True: reuses ``data_dir/tls/server.{crt,key}``
-        if present, valid, and still covers the host's current IPs.
-        Regenerates otherwise.
+        ``TLS_AUTO_GENERATE`` is True: serves ``data_dir/tls/server.{crt,key}``,
+        signed again first when it no longer names the host or is due for
+        renewal. Makes a new authority only when there is none to sign with.
       - **Misconfigured** (TLS enabled, no certs configured, auto-generate
         off): raises :class:`TLSConfigError` with a precise reason.
     """
@@ -544,7 +392,7 @@ def _why_regenerate(cert_path: Path, key_path: Path, ips: list[str]) -> str | No
         return f"Self-signed cert is unreadable ({exc})"
     if not matches:
         return "Self-signed cert has another one's key"
-    if cert.not_valid_after_utc < _dt.datetime.now(_dt.timezone.utc):
+    if cert.not_valid_after_utc < local_authority.clock():
         return "Self-signed cert expired"
     if not _cert_covers_current_host(cert_path, ips):
         return "Host IP changed"
@@ -556,18 +404,61 @@ def _load_or_generate_auto(
 ) -> tuple[Path, Path]:
     hostnames, ips = collect_local_identifiers(addresses)
     tls_dir = data_dir / "tls"
-    cert_path = tls_dir / "server.crt"
-    key_path = tls_dir / "server.key"
+    if not _goes_on_with_its_authority(tls_dir, hostnames, ips):
+        generate_self_signed(data_dir, hostnames=hostnames, ips=ips)
+    return tls_dir / "server.crt", tls_dir / "server.key"
 
-    if cert_path.exists() and key_path.exists():
-        why = _why_regenerate(cert_path, key_path, ips)
-        if why is None:
-            _ensure_chain_includes_ca(cert_path, tls_dir / "ca.crt")
-            return cert_path, key_path
+
+def _goes_on_with_its_authority(tls_dir: Path, hostnames: list[str], ips: list[str]) -> bool:
+    """Whether the authority devices already trust still serves this system,
+    its certificate signed again first if that has to change."""
+    signer = local_authority.load_signer(tls_dir)
+    if signer is None:
+        return _an_earlier_releases_pair_fits(tls_dir, ips)
+    if not signer.reaches(ips):
+        log.info("This system's addresses are outside what its certificate authority may vouch for")
+        return False
+    _sign_again_if_needed(tls_dir, signer, hostnames, ips)
+    return True
+
+
+def _an_earlier_releases_pair_fits(tls_dir: Path, ips: list[str]) -> bool:
+    """Whether a certificate with no signer behind it can be served as it is."""
+    cert_path, key_path = tls_dir / "server.crt", tls_dir / "server.key"
+    if not (cert_path.exists() and key_path.exists()):
+        return False
+    why = _why_regenerate(cert_path, key_path, ips)
+    if why is not None:
         log.info("%s, regenerating", why)
+        return False
+    _ensure_chain_includes_ca(cert_path, tls_dir / "ca.crt")
+    return True
 
-    paths = generate_self_signed(data_dir, hostnames=hostnames, ips=ips)
-    return paths.cert_path, paths.key_path
+
+def _sign_again_if_needed(
+    tls_dir: Path, signer: local_authority.Signer, hostnames: list[str], ips: list[str],
+) -> bool:
+    why = local_authority.why_sign_again(tls_dir, signer, hostnames, ips)
+    if why is None:
+        return False
+    log.info("Signing this system's HTTPS certificate again: %s", why)
+    local_authority.sign_server_certificate(tls_dir, signer, hostnames, ips)
+    return True
+
+
+def refresh_made_here(data_dir: Path, addresses: Sequence[str] | None) -> bool:
+    """Bring the certificate made here up to date while the server runs: a new
+    address, a new name, a renewal. True when it changed on disk.
+
+    Only ever under the authority devices already trust. A system that needs a
+    new authority gets it at a start (:func:`load_or_generate`), so no device
+    begins refusing it in the middle of a day.
+    """
+    tls_dir = data_dir / "tls"
+    signer = local_authority.load_signer(tls_dir)
+    if signer is None:
+        return False
+    return _sign_again_if_needed(tls_dir, signer, *collect_local_identifiers(addresses))
 
 
 # ---------------------------------------------------------------------------

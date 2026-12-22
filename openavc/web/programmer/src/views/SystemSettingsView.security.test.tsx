@@ -18,6 +18,13 @@ import {
   api, CERT, clipboard, cloudCert, fileText, renderLoaded, resetHarness, saveButton, served, toast,
 } from "../test/settingsHarness";
 
+const AUTHORITY = {
+  fingerprint: "0a1b2c",
+  expires_at: "2036-11-01T00:00:00Z",
+  days_until_expiry: 3600,
+  android_app_fingerprint: null,
+};
+
 function switchBeside(text: string): HTMLElement {
   let el: HTMLElement | null = screen.getByText(text);
   while (el && !el.querySelector("[role=switch]")) el = el.parentElement;
@@ -87,12 +94,36 @@ describe("A certificate made here", () => {
     served.tls = { enabled: true, mode: "auto", cert: CERT };
     await renderLoaded(<SystemSettingsView />);
     expect(screen.getByText(/trusts this server automatically/)).toBeTruthy();
-    expect(screen.getByText("Verify fingerprint")).toBeTruthy();
-    expect(screen.getAllByText("AA:BB:CC:DD").length).toBe(2);
+    expect(screen.getByText("AA:BB:CC:DD")).toBeTruthy();
     expect(screen.getByText("200 days")).toBeTruthy();
     expect(screen.getByText("Current certificate")).toBeTruthy();
     expect(screen.getByText("CN=OpenAVC Root CA")).toBeTruthy();
     expect(screen.getByText(/Valid for:/).parentElement?.textContent).toContain("192.168.1.40, localhost");
+  });
+
+  // The certificate HTTPS serves is renewed by itself; what a person installed
+  // on a device is the authority above it, and that is what to compare and date.
+  it("shows the fingerprint and end date a device shows", async () => {
+    served.tls = { enabled: true, mode: "auto", cert: CERT, authority: AUTHORITY };
+    await renderLoaded(<SystemSettingsView />);
+    expect(screen.getByText("Verify fingerprint")).toBeTruthy();
+    expect(screen.getByText("0A:1B:2C")).toBeTruthy();
+    expect(screen.queryByText(/Panel app on Android shows/)).toBeNull();
+    expect(screen.getByText("3600 days")).toBeTruthy();
+    expect(screen.queryByText("200 days")).toBeNull();
+  });
+
+  it("shows the one the Android Panel app shows, where it differs", async () => {
+    served.tls = {
+      enabled: true, mode: "auto", cert: CERT,
+      authority: { ...AUTHORITY, android_app_fingerprint: "ff00ee" },
+    };
+    await renderLoaded(<SystemSettingsView />);
+    expect(screen.getByText(/Panel app on Android shows/)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Copy" })[1]);
+    await waitFor(() => expect(clipboard.copyToClipboard).toHaveBeenCalledWith("FF:00:EE"));
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
   });
 
   it.each([
@@ -123,13 +154,13 @@ describe("A certificate made here", () => {
   });
 
   it("copies the fingerprint and says so for a moment", async () => {
-    served.tls = { enabled: true, mode: "auto", cert: CERT };
+    served.tls = { enabled: true, mode: "auto", cert: CERT, authority: AUTHORITY };
     await renderLoaded(<SystemSettingsView />);
     vi.useFakeTimers();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     });
-    expect(clipboard.copyToClipboard).toHaveBeenCalledWith("AA:BB:CC:DD");
+    expect(clipboard.copyToClipboard).toHaveBeenCalledWith("0A:1B:2C");
     expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
     await act(async () => {
       vi.advanceTimersByTime(1600);
@@ -138,7 +169,7 @@ describe("A certificate made here", () => {
   });
 
   it("says so when the copy did not happen", async () => {
-    served.tls = { enabled: true, mode: "auto", cert: CERT };
+    served.tls = { enabled: true, mode: "auto", cert: CERT, authority: AUTHORITY };
     clipboard.copyToClipboard.mockResolvedValueOnce(false);
     await renderLoaded(<SystemSettingsView />);
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
@@ -220,7 +251,7 @@ describe("A certificate made here", () => {
     await renderLoaded(<SystemSettingsView />);
     expect(screen.queryByLabelText("Install on")).toBeNull();
     expect(screen.queryByRole("button", { name: /Download CA certificate/ })).toBeNull();
-    expect(screen.getByText("Verify fingerprint")).toBeTruthy();
+    expect(screen.queryByText("Verify fingerprint")).toBeNull();
   });
 
   it("says nothing about a certificate while HTTPS is not running", async () => {

@@ -644,7 +644,19 @@ Auto-generated certs are signed by an internal CA that no client trusts out of t
 4. **Android:** open the file via **Settings > Security > Encryption & credentials > Install a certificate > CA certificate** (path varies by manufacturer).
 5. **Windows / macOS / Linux:** add the cert to the system trust store (or browser trust store, depending on the browser).
 
-When the server moves to an address its certificate does not list, it makes a new certificate and a new CA at the next start, and each device needs the new CA installed. Give the server a fixed address, or a DHCP reservation, so this does not happen.
+Each device needs this once. When the server's address or name changes, it signs a new certificate with the same CA within about a minute, with no restart, and renews that certificate the same way before it expires. The CA itself is good for ten years.
+
+The server makes a new CA, which every device then needs installed, in these cases:
+
+- Its certificate was made by OpenAVC 0.42 or earlier. The next address change makes a new CA one last time.
+- It moves to a public address it did not have when the CA was made. A fixed address or a DHCP reservation prevents this.
+- The `tls` folder in its data folder is deleted, or the server is installed again without it.
+
+The server keeps a signing key so it can do this (`tls/signer.key`, readable only by the account OpenAVC runs as and by administrators). That key can sign certificates only for private and local addresses, `.local` names, the name `openavc`, and the server's own name and public address, so a copy of it cannot be used to imitate a website on the internet. It is in no backup, export or support report. If someone may have copied it, delete the `tls` folder, restart the server, remove the old CA from each device and install the new one.
+
+Safari on an iPhone, iPad or Mac refuses a certificate made by OpenAVC 0.42 or earlier even with its CA installed. To replace it, delete the `tls` folder, restart the server and install the new CA.
+
+A computer name made only of letters, such as `boardroom`, is left off the certificate, because a name like that can also be the ending of internet addresses. Open the server at `boardroom.local` or at its IP address instead.
 
 ### Trusted certificates without any client setup
 

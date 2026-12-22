@@ -383,6 +383,11 @@ class PushListeners:
         self._failed.pop(host, None)
         log.info("Receiving device updates on %s:%d", host, port)
 
+    def tls_contexts(self) -> list[Any]:
+        """What the listeners that are up answer TLS with (none over HTTP)."""
+        contexts = (getattr(server.config, "ssl", None) for server, _ in self._servers.values())
+        return [context for context in contexts if context is not None]
+
     async def stop(self) -> None:
         for server, task in list(self._servers.values()):
             server.should_exit = True

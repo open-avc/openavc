@@ -10,14 +10,14 @@ import { saveCaCertificate } from "../../components/system/caCertificate";
 import { btnStyle, fieldRow, labelStyle, selectStyle, subCardTitle } from "../../components/system/settingsStyles";
 import { showError, showSuccess } from "../../store/toastStore";
 import { parseApiError } from "../../api/errors";
-import type { TlsCertInfo, TlsStatus } from "../../api/restClient";
+import type { TlsAuthority, TlsStatus } from "../../api/restClient";
 import { CA_INSTALL_OS_LABELS, CA_INSTALL_STEPS, detectOs, type CaInstallOs } from "./caInstallSteps";
 import { ExpiryBadge } from "./CertificateStatus";
 
 export function useCertificateMadeHere() {
   const [installOs, setInstallOs] = useState<CaInstallOs>(() => detectOs());
   const [installStepsOpen, setInstallStepsOpen] = useState(false);
-  const [fingerprintCopied, setFingerprintCopied] = useState(false);
+  const [fingerprintCopied, setFingerprintCopied] = useState("");
 
   const copyFingerprint = (fingerprint: string) => {
     copyToClipboard(fingerprint).then((copied) => {
@@ -25,8 +25,8 @@ export function useCertificateMadeHere() {
         showError("Couldn't copy to clipboard");
         return;
       }
-      setFingerprintCopied(true);
-      setTimeout(() => setFingerprintCopied(false), 1500);
+      setFingerprintCopied(fingerprint);
+      setTimeout(() => setFingerprintCopied(""), 1500);
     });
   };
 
@@ -44,18 +44,24 @@ async function downloadCaCertificate() {
   }
 }
 
+/** What HTTPS runs on now. Until a restart that may still be your own
+ *  certificate, or nothing. */
+function running(tlsStatus: TlsStatus | null) {
+  if (!tlsStatus?.enabled) return { servedHere: false, cert: null, authority: null };
+  return {
+    servedHere: tlsStatus.mode === "auto",
+    cert: tlsStatus.cert ?? null,
+    authority: tlsStatus.authority ?? null,
+  };
+}
+
 export function CertificateMadeHere({ tlsStatus, view }: { tlsStatus: TlsStatus | null; view: CertificateMadeHereView }) {
-  // The server runs HTTPS on a certificate made here now; until a restart it
-  // may still run your own.
-  const servedHere = !!tlsStatus?.enabled && tlsStatus.mode === "auto";
-  const cert = tlsStatus?.enabled ? tlsStatus.cert ?? null : null;
+  const { servedHere, cert, authority } = running(tlsStatus);
   return (
     <>
       {servedHere && <PanelAppTrustNote />}
-      {cert && (
-        <FingerprintCheck fingerprint={cert.fingerprint} copied={view.fingerprintCopied} onCopy={view.copyFingerprint} />
-      )}
-      <CertificateLine cert={cert} canDownload={servedHere} />
+      {authority && <FingerprintCheck authority={authority} view={view} />}
+      <CertificateLine ends={authority ?? cert} canDownload={servedHere} />
       {servedHere && <InstallSteps view={view} />}
     </>
   );
@@ -86,13 +92,10 @@ function PanelAppTrustNote() {
   );
 }
 
-/** The fingerprint a device shows when the CA is installed on it, to check
- *  the downloaded CA is the one this server serves. */
-function FingerprintCheck({ fingerprint, copied, onCopy }: {
-  fingerprint: string;
-  copied: boolean;
-  onCopy: (fingerprint: string) => void;
-}) {
+/** The fingerprint a device shows for this server, to check that what it
+ *  trusts is what this server serves. */
+function FingerprintCheck({ authority, view }: { authority: TlsAuthority; view: CertificateMadeHereView }) {
+  const { fingerprint, android_app_fingerprint: androidApp } = authority;
   return (
     <div style={{
       padding: "var(--space-md)",
@@ -106,52 +109,71 @@ function FingerprintCheck({ fingerprint, copied, onCopy }: {
         When you install this certificate on a device, the device will show this same SHA-256
         fingerprint. They should match exactly.
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", flexWrap: "wrap" }}>
-        <code style={{
-          fontFamily: "var(--font-mono, monospace)",
-          fontSize: 12,
-          padding: "var(--space-xs) var(--space-sm)",
-          background: "var(--bg-surface)",
-          border: "1px solid var(--border-color)",
-          borderRadius: 4,
-          wordBreak: "break-all",
-          flex: 1,
-          minWidth: 240,
-        }}>
-          {fingerprint}
-        </code>
-        <button
-          type="button"
-          onClick={() => onCopy(fingerprint)}
-          style={{
-            ...btnStyle,
-            background: "var(--bg-surface)",
-            color: "var(--text-primary)",
-            border: "1px solid var(--border-color)",
-          }}
-        >
-          <Copy size={14} />
-          <span>{copied ? "Copied" : "Copy"}</span>
-        </button>
-      </div>
+      <Fingerprint value={fingerprint} view={view} />
+      {androidApp && (
+        <>
+          <div style={{ fontSize: 12, color: "var(--text-muted)", margin: "var(--space-sm) 0", lineHeight: 1.5 }}>
+            The OpenAVC Panel app on Android shows this one:
+          </div>
+          <Fingerprint value={androidApp} view={view} />
+        </>
+      )}
     </div>
   );
 }
 
-/** When the certificate expires, or that one is made at the next restart,
+/** One fingerprint, written the way devices write it, with its Copy button. */
+function Fingerprint({ value, view }: { value: string; view: CertificateMadeHereView }) {
+  const shown = (value.toUpperCase().match(/../g) ?? []).join(":");
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", flexWrap: "wrap" }}>
+      <code style={{
+        fontFamily: "var(--font-mono, monospace)",
+        fontSize: 12,
+        padding: "var(--space-xs) var(--space-sm)",
+        background: "var(--bg-surface)",
+        border: "1px solid var(--border-color)",
+        borderRadius: 4,
+        wordBreak: "break-all",
+        flex: 1,
+        minWidth: 240,
+      }}>
+        {shown}
+      </code>
+      <button
+        type="button"
+        onClick={() => view.copyFingerprint(shown)}
+        style={{
+          ...btnStyle,
+          background: "var(--bg-surface)",
+          color: "var(--text-primary)",
+          border: "1px solid var(--border-color)",
+        }}
+      >
+        <Copy size={14} />
+        <span>{view.fingerprintCopied === shown ? "Copied" : "Copy"}</span>
+      </button>
+    </div>
+  );
+}
+
+/** When the certificate a device trusts expires, or that one is made at the next restart,
  *  and the CA download while one made here is served. */
-function CertificateLine({ cert, canDownload }: { cert: TlsCertInfo | null; canDownload: boolean }) {
+function CertificateLine({ ends, canDownload }: {
+  ends: Pick<TlsAuthority, "expires_at" | "days_until_expiry"> | null;
+  canDownload: boolean;
+}) {
   return (
     <div style={fieldRow}>
       <label style={labelStyle}>Certificate</label>
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-xs)" }}>
-        {cert ? (
+        {ends ? (
           <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", flexWrap: "wrap" }}>
             <span style={{ fontSize: "var(--font-size-sm)" }}>
               Valid until{" "}
-              <strong>{new Date(cert.expires_at).toLocaleDateString()}</strong>
+              <strong>{new Date(ends.expires_at).toLocaleDateString()}</strong>
             </span>
-            <ExpiryBadge days={cert.days_until_expiry} />
+            <ExpiryBadge days={ends.days_until_expiry} />
           </div>
         ) : (
           <span style={{ fontSize: "var(--font-size-sm)", color: "var(--text-muted)" }}>

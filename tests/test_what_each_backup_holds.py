@@ -51,7 +51,7 @@ ROWS: dict[str, list[tuple[str, str]]] = {
     "Project Library": [("data", "saved_projects/acme_other/project.avc")],
     "Plugin data": [("data", "plugin_data/acme_plugin/notes.json")],
     "The key the device logins are sealed with": [("data", "device_logins.key")],
-    "HTTPS certificate": [("data", "tls/cert.pem"), ("data", "tls/ca.crt")],
+    "HTTPS certificate": [("data", "tls/server.crt"), ("data", "tls/ca.crt"), ("data", "tls/signer.key")],
     "OpenAVC SSH key": [("data", "ssh/id_openavc")],
     "Time zone": [("data", "time_zone.json")],
     "Update History": [("data", "update-history.json")],

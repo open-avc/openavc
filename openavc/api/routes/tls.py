@@ -19,7 +19,7 @@ then points at.
 
 from typing import Any
 
-from openavc import cert_pair
+from openavc import cert_pair, local_authority
 from openavc.api import security_log
 from openavc.api.host_policy import ProgrammerRoute, PublicProgrammerRoute
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
@@ -31,7 +31,7 @@ open_router = APIRouter(route_class=PublicProgrammerRoute)
 
 
 @open_router.get("/certificate")
-async def download_ca_certificate():
+async def download_ca_certificate(request: Request):
     """Serve the auto-generated CA cert so panel devices can trust it.
 
     No auth — this is a public certificate (it's already presented during
@@ -55,7 +55,9 @@ async def download_ca_certificate():
     if not serving.tls_enabled or serving.certificate_mode != "auto":
         raise HTTPException(status_code=404, detail="No CA certificate available")
 
-    ca_path = get_system_config().data_dir / "tls" / "ca.crt"
+    ca_path = local_authority.certificate_to_trust(
+        get_system_config().data_dir / "tls", request.headers.get("user-agent", ""),
+    )
     if not ca_path.exists():
         raise HTTPException(status_code=404, detail="CA certificate not found")
 
@@ -133,7 +135,7 @@ async def get_tls_status() -> dict[str, Any]:
     Shape:
       - TLS off: {"enabled": false, cloud_cert: {...}, waiting}
       - TLS on:  {enabled, port, redirect_http, mode, cert: {...},
-                  cloud_cert: {...}, waiting, [error]}
+                  authority, cloud_cert: {...}, waiting, [error]}
 
     The HTTPS listener as it runs (``listen.running``): a setting saved since
     the start does not move it until the restart, so ``enabled``, ``port``,
@@ -141,6 +143,11 @@ async def get_tls_status() -> dict[str, Any]:
     Dashboard's addresses built from them open. ``waiting`` is your own
     certificate saved since the start and not served yet, which HTTPS serves
     after the restart: {mode: "provided", cert, [error]}, or null.
+
+    ``authority`` is what a device trusts when the certificate was made here
+    (null for your own): {fingerprint, expires_at, days_until_expiry,
+    android_app_fingerprint}, the last being what the Android panel app shows
+    where that differs, else null.
 
     Cert dict contains: subject, issuer, expires_at (ISO 8601),
     days_until_expiry, fingerprint (sha256 hex), sans (list), warnings (list).

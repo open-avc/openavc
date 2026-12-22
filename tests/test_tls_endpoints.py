@@ -16,10 +16,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from cryptography import x509
 from fastapi.testclient import TestClient
 
 from openavc.main import app
 from openavc import tls as tls_module
+from tests import earlier_release_certificate
 from openavc.system_config import get_system_config
 
 
@@ -172,12 +174,58 @@ def test_tls_status_on_auto(client, monkeypatch, tls_dir):
     cert = body["cert"]
     assert cert is not None
     assert "OpenAVC" in cert["issuer"]
-    assert cert["days_until_expiry"] > 365 * 9
     assert "localhost" in cert["sans"]
     assert "127.0.0.1" in cert["sans"]
     assert len(cert["fingerprint"]) == 64
     # Auto cert was just generated → no warnings.
     assert "expired" not in cert["warnings"]
+
+
+def _file_fingerprint(path: Path) -> str:
+    return tls_module.read_cert_info(path).fingerprint_sha256
+
+
+def test_tls_status_says_what_a_device_trusts(client, monkeypatch, tls_dir):
+    """The authority's fingerprint and end date are what a device that
+    installed it shows, not those of the certificate HTTPS serves."""
+    _tls_running(monkeypatch, enabled=True, auto_generate=True, cert_file="", key_file="")
+    _generate_test_cert(tls_dir.parent)
+    body = client.get("/api/system/tls-status").json()
+    assert body["authority"]["fingerprint"] == _file_fingerprint(tls_dir / "ca.crt")
+    assert body["authority"]["android_app_fingerprint"] == _file_fingerprint(tls_dir / "signer.crt")
+    assert body["authority"]["days_until_expiry"] > 365 * 9
+
+
+def test_tls_status_for_an_earlier_releases_certificate(client, monkeypatch, tls_dir):
+    _tls_running(monkeypatch, enabled=True, auto_generate=True, cert_file="", key_file="")
+    earlier_release_certificate.make(tls_dir.parent, ["localhost"], ["127.0.0.1"])
+    authority = client.get("/api/system/tls-status").json()["authority"]
+    assert authority["fingerprint"] == _file_fingerprint(tls_dir / "ca.crt")
+    assert authority["android_app_fingerprint"] is None
+
+
+ANDROID_APP = {"user-agent": "Dalvik/2.1.0 (Linux; U; Android 14; Acme Tablet Build/A1)"}
+
+
+def test_the_android_app_is_given_the_certificate_it_can_judge_by(client, monkeypatch, tls_dir):
+    """It opens the panel only when what it was given signed the server's own
+    certificate. Everyone else is given the authority, the only one of the
+    two a phone or computer will install."""
+    _tls_running(monkeypatch, enabled=True, auto_generate=True, cert_file="", key_file="")
+    served = x509.load_pem_x509_certificate(_generate_test_cert(tls_dir.parent).read_bytes())
+    given = x509.load_pem_x509_certificate(client.get("/api/certificate", headers=ANDROID_APP).content)
+    served.verify_directly_issued_by(given)
+    for agent in ("Mozilla/5.0 (Linux; Android 14) Chrome/150", "curl/8.7.1", "OpenAVCPanel/1 CFNetwork/3860 Darwin/25"):
+        other = client.get("/api/certificate", headers={"user-agent": agent})
+        assert other.content == (tls_dir / "ca.crt").read_bytes(), agent
+
+
+def test_the_android_app_on_an_earlier_releases_certificate(client, monkeypatch, tls_dir):
+    _tls_running(monkeypatch, enabled=True, auto_generate=True, cert_file="", key_file="")
+    earlier_release_certificate.make(tls_dir.parent, ["localhost"], ["127.0.0.1"])
+    served = x509.load_pem_x509_certificate((tls_dir / "server.crt").read_bytes())
+    given = x509.load_pem_x509_certificate(client.get("/api/certificate", headers=ANDROID_APP).content)
+    served.verify_directly_issued_by(given)
 
 
 def test_tls_status_on_provided(client, monkeypatch, tls_dir, tmp_path):
@@ -218,7 +266,6 @@ def test_tls_status_flags_expired_cert(client, monkeypatch, tmp_path):
     """An expired user-provided cert surfaces 'expired' in warnings."""
     # Build an expired cert pair manually.
     import datetime as dt
-    from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
     from cryptography.x509.oid import NameOID

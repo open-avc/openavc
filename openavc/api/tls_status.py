@@ -26,9 +26,36 @@ def listener(serving, data_dir: Path) -> dict[str, Any]:
         "redirect_http": serving.redirect_http,
         "mode": serving.certificate_mode,
         "cert": None,
+        "authority": None,
     }
     _describe(status, *_served(serving, data_dir))
+    if serving.certificate_mode == "auto":
+        status["authority"] = _authority(serving, data_dir)
     return status
+
+
+def _authority(serving, data_dir) -> dict[str, Any] | None:
+    """What a device trusts to open this system without a warning, as that
+    device shows it, read from the certificate being served. None when that
+    does not say."""
+    from openavc import local_authority
+    from openavc import tls as tls_module
+
+    try:
+        pem = serving.certificate or (data_dir / "tls" / "server.crt").read_bytes()
+        above = local_authority.served_authorities(pem)
+    except (ValueError, OSError):
+        return None
+    if above is None:
+        return None
+    authority, signer = above
+    facts = tls_module.cert_info(authority)
+    return {
+        "fingerprint": facts.fingerprint_sha256,
+        "expires_at": facts.expires_at.isoformat(),
+        "days_until_expiry": facts.days_until_expiry,
+        "android_app_fingerprint": signer and tls_module.cert_info(signer).fingerprint_sha256,
+    }
 
 
 def _served(serving, data_dir) -> tuple[Any, str | None]:

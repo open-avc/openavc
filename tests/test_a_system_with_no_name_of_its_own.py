@@ -17,6 +17,7 @@ from openavc.core.isc import get_or_create_instance_id
 from openavc.discovery.mdns_advertiser import MDNSAdvertiser
 from openavc.utils import system_names
 from openavc.utils.hostnames import named_by_id, resolvable_hostname
+from tests import earlier_release_certificate
 
 ONE = "475386f9-9467-4d26-b21b-913e060d3e62"
 OTHER = "d25994e4-898a-4d92-b387-322d006c73ad"
@@ -88,15 +89,23 @@ def test_the_certificate_covers_the_announced_name(system):
     assert "openavc-475386f9.local" in hostnames
 
 
-def test_a_certificate_made_before_the_name_is_left_as_it_is(system, monkeypatch):
+def test_an_earlier_releases_certificate_is_left_without_the_name(system):
     """Making it again makes a new authority with it, and every tablet that
     trusts the old one would refuse this system. The name goes in when the
     certificate is next made for its own reasons."""
-    with monkeypatch.context() as before:
-        before.setattr(tls, "collect_local_identifiers", lambda _a: (["localhost"], ["127.0.0.1"]))
-        cert, _ = tls._load_or_generate_auto(system, [])
+    cert = earlier_release_certificate.make(system, ["localhost"], ["127.0.0.1"]) / "server.crt"
     made = cert.read_bytes()
     assert tls._load_or_generate_auto(system, [])[0].read_bytes() == made
+
+
+def test_a_certificate_made_before_the_name_gains_it(system, monkeypatch):
+    with monkeypatch.context() as before:
+        before.setattr(tls, "collect_local_identifiers", lambda _a: (["localhost"], ["127.0.0.1"]))
+        tls._load_or_generate_auto(system, [])
+    trusted = (system / "tls" / "ca.crt").read_bytes()
+    cert, _ = tls._load_or_generate_auto(system, [])
+    assert "openavc-475386f9.local" in tls.read_cert_info(cert).sans
+    assert (system / "tls" / "ca.crt").read_bytes() == trusted
 
 
 def test_asking_the_name_never_makes_the_id(tmp_path, monkeypatch):

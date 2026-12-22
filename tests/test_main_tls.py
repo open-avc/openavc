@@ -346,7 +346,8 @@ async def _served_chain_der(port: int) -> list[bytes]:
     reason="ssl get_unverified_chain requires Python 3.13+",
 )
 async def test_no_sni_handshake_presents_leaf_plus_ca(cert_paths):
-    """The bare-IP handshake must present leaf + CA, not just the leaf.
+    """The bare-IP handshake must present every certificate up to the CA, not
+    just the leaf.
 
     The panel app pins the CA it downloads from /api/certificate and matches
     the pin byte-for-byte against the presented chain — a leaf-only chain
@@ -367,7 +368,8 @@ async def test_no_sni_handshake_presents_leaf_plus_ca(cert_paths):
     async with _running_server(server, tls_sock):
         chain = await _served_chain_der(tls_port)
 
-    assert chain == [leaf_der, ca_der]
+    signer_der = _pem_to_der((cert_path.parent / "signer.crt").read_bytes())
+    assert chain == [leaf_der, signer_der, ca_der]
 
 
 @pytest.mark.asyncio

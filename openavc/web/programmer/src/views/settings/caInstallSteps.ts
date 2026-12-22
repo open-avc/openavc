@@ -32,7 +32,7 @@ export const CA_INSTALL_STEPS: Record<CaInstallOs, string[]> = {
   macos: [
     "Double-click the downloaded openavc-ca.crt file to open it in Keychain Access.",
     "Pick the \"System\" keychain (or \"login\" if you only want to trust it for your own user) and add the certificate.",
-    "In Keychain Access, find \"OpenAVC Root CA\", double-click it, expand \"Trust\", and set \"When using this certificate\" to \"Always Trust\".",
+    "In Keychain Access, find \"OpenAVC Local Root CA\", double-click it, expand \"Trust\", and set \"When using this certificate\" to \"Always Trust\".",
     "Close the window and authenticate. Restart Safari / Chrome to pick up the new trust setting.",
   ],
   ios: [

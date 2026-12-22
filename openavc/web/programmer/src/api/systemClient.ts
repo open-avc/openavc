@@ -684,6 +684,14 @@ export interface TlsCertInfo {
   warnings: string[];
 }
 
+export interface TlsAuthority {
+  fingerprint: string;
+  expires_at: string;
+  days_until_expiry: number;
+  /** What the Panel app on Android shows, where that is another one. */
+  android_app_fingerprint: string | null;
+}
+
 /** State of the cloud-issued trusted certificate (browser-trusted, no
  *  warnings). Present even when TLS is off so the Settings callout can
  *  offer the enable flow before HTTPS exists. */
@@ -718,6 +726,8 @@ export interface TlsStatus {
   redirect_http?: boolean;
   mode?: "auto" | "provided";
   cert?: TlsCertInfo | null;
+  /** What a device trusts when the certificate is made here. */
+  authority?: TlsAuthority | null;
   cloud_cert?: CloudCertStatus;
   error?: string;
   /** Your own certificate saved since the start and not served yet: HTTPS

@@ -15,6 +15,7 @@ import pytest
 from starlette.requests import Request
 
 from openavc import tls
+from tests import earlier_release_certificate
 from openavc.utils.system_names import (
     addressed_by_own_name,
     answers_to,
@@ -113,8 +114,8 @@ class TestReadingTheSetting:
 
 class TestTheInstalledCertificatesNames:
     def _install(self, tmp_path, monkeypatch, names: list[str]) -> None:
-        paths = tls.generate_self_signed(tmp_path, hostnames=names, ips=["127.0.0.1"])
-        monkeypatch.setattr("openavc.config.TLS_CERT_FILE", str(paths.cert_path))
+        folder = earlier_release_certificate.make(tmp_path, names, ["127.0.0.1"])
+        monkeypatch.setattr("openavc.config.TLS_CERT_FILE", str(folder / "server.crt"))
 
     def test_a_name_on_it_answers(self, tmp_path, monkeypatch, no_cloud_certificate):
         self._install(tmp_path, monkeypatch, ["av.example.edu"])

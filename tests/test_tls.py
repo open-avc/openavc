@@ -16,7 +16,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
-from openavc import tls
+from openavc import local_authority, tls
+from tests import earlier_release_certificate
 from tests.listen_helpers import plan_for
 
 
@@ -94,7 +95,8 @@ def test_generate_self_signed_creates_valid_cert(tmp_path):
     assert "127.0.0.1" in ip_addrs
     assert "192.168.1.50" in ip_addrs
 
-    # Validity is ~10 years out, ±1 day.
+    # The authority devices trust is good for ~10 years, ±1 day.
+    cert = x509.load_pem_x509_certificate(paths.ca_cert_path.read_bytes())
     now = _dt.datetime.now(_dt.timezone.utc)
     expected = now + _dt.timedelta(days=365 * 10)
     delta = abs((cert.not_valid_after_utc - expected).total_seconds())
@@ -103,15 +105,16 @@ def test_generate_self_signed_creates_valid_cert(tmp_path):
     )
 
 
-def test_generate_self_signed_ca_signs_server_cert(tmp_path):
-    """The server cert's issuer matches the CA subject."""
+def test_generate_self_signed_ca_vouches_for_server_cert(tmp_path):
+    """The CA signed the signer, and the signer the server cert."""
     paths = tls.generate_self_signed(
         tmp_path, hostnames=["localhost"], ips=["127.0.0.1"]
     )
-    server_cert = x509.load_pem_x509_certificate(paths.cert_path.read_bytes())
+    server_cert, signer_cert, _ = x509.load_pem_x509_certificates(paths.cert_path.read_bytes())
     ca_cert = x509.load_pem_x509_certificate(paths.ca_cert_path.read_bytes())
 
-    assert server_cert.issuer == ca_cert.subject
+    server_cert.verify_directly_issued_by(signer_cert)
+    signer_cert.verify_directly_issued_by(ca_cert)
     assert ca_cert.issuer == ca_cert.subject  # CA self-signed
 
 
@@ -138,17 +141,16 @@ def test_generate_self_signed_unwritable_dir_raises(tmp_path, monkeypatch):
 
 
 def test_generate_writes_fullchain(tmp_path):
-    """server.crt holds leaf + CA. The TLS listener serves exactly this file
+    """server.crt holds leaf + signer + CA. The TLS listener serves exactly this file
     as the handshake chain, and chain-pinning clients (the panel app pins the
     CA it downloads from /api/certificate) need the CA present to match."""
     paths = tls.generate_self_signed(
         tmp_path, hostnames=["localhost"], ips=["127.0.0.1"]
     )
     chain = x509.load_pem_x509_certificates(paths.cert_path.read_bytes())
-    assert len(chain) == 2
-    leaf, ca = chain
-    assert ca == x509.load_pem_x509_certificate(paths.ca_cert_path.read_bytes())
-    leaf.verify_directly_issued_by(ca)
+    assert len(chain) == 3
+    assert chain[2] == x509.load_pem_x509_certificate(paths.ca_cert_path.read_bytes())
+    assert chain[1] == x509.load_pem_x509_certificate((tmp_path / "tls" / "signer.crt").read_bytes())
 
 
 # ---------------------------------------------------------------------------
@@ -215,7 +217,7 @@ def test_load_upgrades_legacy_leaf_only_chain(tmp_path):
     next load — same leaf, same CA, no regeneration, so devices that already
     pinned the CA stay trusted."""
     cfg = _make_config()
-    cert_path, _ = tls.load_or_generate(cfg, tmp_path)
+    cert_path = earlier_release_certificate.make(tmp_path, ["localhost"], ["127.0.0.1"]) / "server.crt"
     chain = x509.load_pem_x509_certificates(cert_path.read_bytes())
     leaf_pem = chain[0].public_bytes(serialization.Encoding.PEM)
     cert_path.write_bytes(leaf_pem)  # rewrite as the legacy leaf-only layout
@@ -237,7 +239,7 @@ def test_load_does_not_rewrite_fullchain(tmp_path, monkeypatch):
     replaces: list[tuple] = []
     real_replace = os.replace
     monkeypatch.setattr(
-        tls.os, "replace", lambda *a: (replaces.append(a), real_replace(*a))[1]
+        os, "replace", lambda *a: (replaces.append(a), real_replace(*a))[1]
     )
     cert2, _ = tls.load_or_generate(cfg, tmp_path)
     assert cert2 == cert_path
@@ -248,7 +250,7 @@ def test_load_skips_append_when_ca_is_not_issuer(tmp_path):
     """A ca.crt that did not sign the leaf is never appended — the bare leaf
     is still a correct chain; a wrong CA in the handshake is not."""
     cfg = _make_config()
-    cert_path, _ = tls.load_or_generate(cfg, tmp_path)
+    cert_path = earlier_release_certificate.make(tmp_path, ["localhost"], ["127.0.0.1"]) / "server.crt"
     chain = x509.load_pem_x509_certificates(cert_path.read_bytes())
     leaf_pem = chain[0].public_bytes(serialization.Encoding.PEM)
     cert_path.write_bytes(leaf_pem)  # legacy layout
@@ -348,16 +350,16 @@ def test_load_or_generate_provided_unreadable_cert(tmp_path):
 def test_read_cert_info_fields(tmp_path):
     paths = tls.generate_self_signed(
         tmp_path,
-        hostnames=["localhost", "mybox"],
+        hostnames=["localhost", "my-box"],
         ips=["127.0.0.1", "10.1.2.3"],
     )
     info = tls.read_cert_info(paths.cert_path)
 
     assert "OpenAVC" in info.issuer
-    assert info.days_until_expiry > 365 * 9  # ~10 years out
+    assert info.days_until_expiry == local_authority.CERTIFICATE_DAYS - 1
     assert len(info.fingerprint_sha256) == 64
     assert "localhost" in info.sans
-    assert "mybox" in info.sans
+    assert "my-box" in info.sans
     assert "127.0.0.1" in info.sans
     assert "10.1.2.3" in info.sans
     assert info.warnings == []

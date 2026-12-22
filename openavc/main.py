@@ -908,7 +908,30 @@ async def _run_tls(sockets: list) -> None:
     if _port80_redirect_beside_https():
         _start_port80_redirect(tasks, config.TLS_PORT, "https")
 
-    await _serve_until_first_exit(tasks)
+    upkeep = _keep_certificate_current(main_server.config.ssl)
+    try:
+        await _serve_until_first_exit(tasks)
+    finally:
+        if upkeep is not None:
+            upkeep.cancel()
+
+
+def _keep_certificate_current(context) -> asyncio.Task | None:
+    """The certificate made here follows this system's address and is renewed
+    while HTTPS serves it; your own certificate is yours to replace."""
+    from openavc import certificate_upkeep, listen_sockets
+    from openavc.system_config import get_system_config
+    from openavc.utils.background import in_background
+
+    if listen.running().certificate_mode != "auto":
+        return None
+    return in_background(
+        certificate_upkeep.keep_current(
+            get_system_config().data_dir,
+            lambda: [context, *listen_sockets.push_listeners.tls_contexts()],
+        ),
+        log,
+    )
 
 
 def _main_http_config() -> "uvicorn.Config":
