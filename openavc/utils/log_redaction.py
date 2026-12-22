@@ -176,6 +176,44 @@ _URL_PASSWORD = re.compile(
 )
 
 
+# The scheme typed in front of an address (``http://``), when there is one.
+_SCHEME = re.compile(r"\s*[a-z][a-z0-9+.\-]*://", re.IGNORECASE)
+
+
+def _typed_password_span(host: str) -> tuple[int, int] | None:
+    """Where the password of a login typed into ``host`` starts and ends:
+    everything between the first colon after the scheme and the last ``@``,
+    so one holding an ``@`` or a ``/`` is taken whole. None for a host with
+    no ``@`` after its first colon (a port, an IPv6 address, ``user@host``)."""
+    scheme = _SCHEME.match(host)
+    colon = host.find(":", scheme.end() if scheme else 0)
+    at = host.rfind("@")
+    return None if colon < 0 or at <= colon + 1 else (colon + 1, at)
+
+
+def mask_typed_login(host: str) -> str:
+    """``host`` with the password of a login typed into it shown as
+    :data:`REDACTED`: ``admin:secret@10.0.0.5`` and
+    ``http://admin:secret@cam.local`` keep the username and the address. An
+    HTTP device dials such a host with that login."""
+    span = _typed_password_span(host)
+    return host if span is None else host[:span[0]] + REDACTED + host[span[1]:]
+
+
+# The connection field an address is typed into, with or without a scheme.
+HOST_FIELD = "host"
+
+
+def _passwords_in_address(name: str, value: Any) -> set[str]:
+    """The passwords of the logins typed into the config field ``name``: of
+    any URL in its text, and of a host's own (:func:`mask_typed_login`)."""
+    if not isinstance(value, str) or "@" not in value:
+        return set()
+    found = {match.group("password") for match in _URL_PASSWORD.finditer(value)}
+    span = _typed_password_span(value) if name == HOST_FIELD else None
+    return found if span is None else found | {value[slice(*span)]}
+
+
 def _named_secret(key: Any) -> bool:
     return is_secret_key(key) and str(key).lower() not in IDENTITY_KEYS
 
@@ -412,7 +450,10 @@ def secret_values(
     list would never guess (``site_code``, ``pin``). A field only named like
     a credential (:func:`is_secret_key`) is collected when it holds text:
     the name is the outbound net, and a ``secret_port`` of 2000 must not mask
-    every "2000". A nested mapping is read by the name rule alone.
+    every "2000". A nested mapping is read by the name rule alone. A login
+    typed into an address (``admin:secret@10.0.0.5`` as the host,
+    ``http://admin:secret@10.0.0.5/`` in any field) holds one too: its
+    password.
 
     The registry takes the values of at least :data:`MIN_SECRET_LEN`
     characters, usernames aside (:func:`collect_identity_values`); a report,
@@ -427,9 +468,8 @@ def secret_values(
         if isinstance(value, dict):
             values |= secret_values(value, floor=floor, usernames=usernames)
             continue
-        text = _collected(str(key), value, declared, usernames)
-        if text is not None and len(text) >= max(floor, 1):
-            values.add(text)
+        found = {_collected(str(key), value, declared, usernames), *_passwords_in_address(str(key), value)}
+        values |= {text for text in found if text is not None and len(text) >= max(floor, 1)}
     return values
 
 

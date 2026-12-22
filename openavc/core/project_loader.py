@@ -51,9 +51,13 @@ class _ForwardCompatModel(BaseModel):
 
     Each model refuses a number that is not finite in any field or unknown
     key (``core/finite_numbers.py``): the file cannot hold one as JSON.
+
+    A refusal's own text names the field and the problem, never the value it
+    was given: a project's value can be a login, and that text is what a log
+    line or a traceback writes.
     """
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="allow", hide_input_in_errors=True)
 
     @model_validator(mode="after")
     def _holds_finite_numbers(self):

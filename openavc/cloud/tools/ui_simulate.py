@@ -17,7 +17,8 @@ explained, against the element the runtime reached
 The capture hears everything the state store hears while the interaction runs,
 so it keeps only what the action could have caused (not system metrics,
 another tool, a cloud push, an ISC peer or discovery) and only what the cloud
-may be sent (``state_relay``: the excluded keys, an address's password). Device
+may be sent (``state_relay``: the excluded keys, an address's password), as the
+dispatched actions are (:func:`_shown_record`). Device
 polling shares a device's source with a command's real effect, so it cannot be
 told apart here.
 """
@@ -34,6 +35,8 @@ from openavc.core.ui_events import PRESS_HELD_ACTIONS, action_slots, find_elemen
 from openavc.ui.action_devices import WAKE_DEVICES_KEY
 from openavc.ui.missing_pages import PageNames, wrong_move
 from openavc.utils.logger import get_logger
+from openavc.utils.secret_audience import Exit
+from openavc.utils.secret_exits import message_as
 
 log = get_logger(__name__)
 
@@ -99,10 +102,20 @@ async def simulate_ui_action(engine: Any, state: Any, input: dict) -> dict:
         # push -- so an empty capture is the expected result for a command
         # that fired, and the dispatched records are what tell it from a
         # control with nothing behind it.
-        "dispatched": dispatched or [],
+        "dispatched": [_shown_record(record) for record in dispatched or []],
         "state_changes": capture.changes,
         **_nothing_ran_note(engine, element_id, effective, dispatched),
     }
+
+
+def _shown_record(record: dict[str, Any]) -> dict[str, Any]:
+    """One action the interaction dispatched, as the cloud may carry it: what
+    it wrote to a state key as the state tools send that key's value, every
+    other text in it with the secrets this system holds masked."""
+    shown = message_as(Exit.CLOUD, record)
+    if "key" in record and "value" in record:
+        shown["value"] = message_as(Exit.CLOUD, cloud_state_value(record["key"], record["value"]))
+    return shown
 
 
 async def _navigate(engine: Any, page_id: Any, dry_run: bool) -> dict:

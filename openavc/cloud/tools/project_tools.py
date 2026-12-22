@@ -5,6 +5,8 @@ from typing import Any
 from openavc.cloud.state_relay import cloud_state_value, is_cloud_excluded_key
 from openavc.cloud.tools import ToolEditError, apply_tool_edit
 from openavc.core.device_config import connection_of
+from openavc.utils.secret_audience import Exit
+from openavc.utils.secret_exits import message_as
 
 
 def _device_summary(device: Any, devices: Any) -> dict[str, Any]:
@@ -22,7 +24,7 @@ def _device_summary(device: Any, devices: Any) -> dict[str, Any]:
     if record is not None:
         entry["status"] = record.status
         if record.resolved:
-            entry["connection"] = connection_of(record.config).address()
+            entry["connection"] = message_as(Exit.CLOUD, connection_of(record.config).address())
     return entry
 
 

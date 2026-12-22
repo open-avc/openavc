@@ -11,6 +11,8 @@ from openavc.cloud.tools.key_reads import condition_reads, plugin_settings_readi
 from openavc.core.value_resolver import embedded_refs
 from openavc.ui.overrides import with_override_warning
 from openavc.utils.logger import get_logger
+from openavc.utils.secret_audience import Exit
+from openavc.utils.secret_exits import text_as
 
 log = get_logger(__name__)
 
@@ -542,7 +544,7 @@ class MacroToolsMixin:
             # what the macro was handed as $trigger.*, as the IDE's toast does.
             return {
                 **_run_answer(fired.end, trigger_id=trigger_id),
-                "fired_with": fired.fired_with,
+                "fired_with": text_as(Exit.CLOUD, fired.fired_with),
             }
         return {"error": "Trigger engine not available"}
 

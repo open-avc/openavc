@@ -37,16 +37,18 @@ from openavc.utils.log_redaction import (
     is_secret_key,
     mask_secrets_by_name,
     mask_url_password,
+    secret_text,
 )
 from openavc.utils.secret_audience import may_carry_secret
 
 
 def named_secret_state(key: Any, value: Any, *, usernames: bool = False) -> bool:
-    """Whether ``value`` is text a driver wrote to state under a credential's
-    name (``auth_token``, ``password``: ``is_secret_key`` on the key's last
-    part). A username names an account, so it counts only for an exit about
-    its one device (``usernames``, a report)."""
-    if not isinstance(value, str) or not value:
+    """Whether ``value`` is text or a number a driver wrote to state under a
+    credential's name (``auth_token``, ``password``, a ``pin`` read as a
+    number: ``is_secret_key`` on the key's last part). A username names an
+    account, so it counts only for an exit about its one device
+    (``usernames``, a report)."""
+    if not secret_text(value):
         return False
     name = str(key).rsplit(".", 1)[-1]
     return is_secret_key(name) and (usernames or name.lower() not in IDENTITY_KEYS)
@@ -55,12 +57,16 @@ def named_secret_state(key: Any, value: Any, *, usernames: bool = False) -> bool
 def state_value_as(where: Any, key: Any, value: Any) -> Any:
     """The state value under ``key`` as the exit ``where`` may carry it:
     as it is where it may carry a secret; else ``***`` under a credential's
-    name, and its text as :func:`text_as` gives it. Anything but text is
-    returned as it is: a flag, a number, nothing."""
+    name, and its text as :func:`text_as` gives it. A number is given as it
+    is unless it is a registered secret itself (a PIN the driver read as
+    one); a flag and nothing always are."""
     if may_carry_secret(where):
         return value
     if named_secret_state(key, value):
         return REDACTED
+    text = secret_text(value)
+    if text is not None and not isinstance(value, str):
+        return REDACTED if text_as(where, text) == REDACTED else value
     return text_as(where, value)
 
 

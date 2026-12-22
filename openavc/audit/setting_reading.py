@@ -27,8 +27,9 @@ A variable a setting the driver marks secret reads through
 (:func:`secret_status_values`) is shown as ``***`` wherever the audit shows
 it as a status value (:func:`shown_status_value`: the connect step's status
 table, what changed), as the settings step shows the setting itself. So is
-text a driver wrote under a credential's name (``session_token``,
-``password``, a ``username`` too, as a report about one device masks it),
+text or a number a driver wrote under a credential's name
+(``session_token``, ``password``, a ``username`` too, as a report about one
+device masks it),
 by the rule the cloud, the assistant and a problem report mask state by
 (``utils/secret_exits.named_secret_state``); nothing registered it, so the
 traffic keeps it as the device sent it, which is what a driver is graded on.
@@ -88,7 +89,7 @@ def secret_status_values(info: Mapping[str, Any]) -> frozenset[str]:
 def shown_status_value(secret: frozenset[str], key: str, value: Any) -> Any:
     """The status value ``key`` as the audit shows it: ``***`` when it is one
     of ``secret`` (:func:`secret_status_values`) and holds anything, or when
-    it is text under a credential's name (``named_secret_state``)."""
+    it is under a credential's name (``named_secret_state``)."""
     if key in secret and value not in (None, ""):
         return REDACTED
     return REDACTED if named_secret_state(key, value, usernames=True) else value

@@ -25,7 +25,7 @@ from openavc.api.plugin_ext import (
     PLUGIN_TOKEN_QUERY,
     _AccessLogRedactionFilter,
     _redact_query_secrets,
-    install_access_log_redaction,
+    install_server_log_redaction,
     mint_plugin_token,
     mount_plugin_router,
     unmount_plugin_router,
@@ -187,8 +187,8 @@ class TestAccessLogRedaction:
         access_logger = logging.getLogger("uvicorn.access")
         for f in [f for f in access_logger.filters if isinstance(f, _AccessLogRedactionFilter)]:
             access_logger.removeFilter(f)
-        install_access_log_redaction()
-        install_access_log_redaction()
+        install_server_log_redaction()
+        install_server_log_redaction()
         count = sum(
             isinstance(f, _AccessLogRedactionFilter) for f in access_logger.filters
         )

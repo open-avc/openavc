@@ -413,6 +413,10 @@ class AIToolHandler(
     ) -> None:
         if not request_id:
             return
+        if not success:
+            # A refusal is words about what went wrong, which can quote what a
+            # device, another system or a driver said; no edit reads it back.
+            result, error = message_as(Exit.CLOUD, result), message_as(Exit.CLOUD, error)
         if result is not None:
             try:
                 json.dumps(result)

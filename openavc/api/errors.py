@@ -112,7 +112,9 @@ def validation_failed(
     the driver-definition refusal in ``routes/drivers.py``.
     """
     lines = validation_error_lines(exc.errors())
-    log.error(f"API error ({status_code}): {heading} — {type(exc).__name__}: {exc}")
+    # The fields, never the exception's own text: that quotes the values sent,
+    # and a project's can be a login.
+    log.error(f"API error ({status_code}): {heading} — {'; '.join(lines)}")
     detail = f"{heading}:\n" + "\n".join(lines) if lines else heading
     return StructuredApiError(status_code, detail, errors=lines)
 

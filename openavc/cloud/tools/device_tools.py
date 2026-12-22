@@ -45,7 +45,7 @@ from openavc.drivers.secret_params import is_secret_device_setting
 from openavc.utils.log_redaction import keep_masked_secrets
 from openavc.utils.logger import get_logger
 from openavc.utils.secret_audience import Exit
-from openavc.utils.secret_exits import text_as
+from openavc.utils.secret_exits import message_as, text_as
 
 
 def _refuse_missing_required(driver_id: str, merged: dict, before: dict | None = None) -> None:
@@ -420,13 +420,23 @@ def _refuse_unknown_members(project: Any, device_ids: list) -> None:
         raise ToolEditError({"error": f"Device(s) not found in project: {', '.join(unknown)}"})
 
 
+def _address_as_the_cloud_may_have_it(info: dict) -> dict:
+    """A device's listing, details or connection test with where it connects,
+    and the links built from its address, as the cloud may carry them: a login
+    typed into the address keeps its username, its password masked."""
+    return {
+        **info,
+        **{key: message_as(Exit.CLOUD, info[key]) for key in ("connection", "actions") if key in info},
+    }
+
+
 class DeviceToolsMixin:
     """Devices, device groups, a device's settings, its connection test and commands."""
 
     # ===== DEVICE TOOLS =====
 
     async def _list_devices(self, input: dict) -> Any:
-        return self._devices.list_devices()
+        return [_address_as_the_cloud_may_have_it(d) for d in self._devices.list_devices()]
 
     async def _get_device_info(self, input: dict) -> Any:
         device_id = input.get("device_id", "")
@@ -442,7 +452,7 @@ class DeviceToolsMixin:
         # The device's state goes as the state read tools send it.
         if isinstance(info.get("state"), dict):
             info = {**info, "state": {k: cloud_state_value(k, v) for k, v in info["state"].items()}}
-        return info
+        return _address_as_the_cloud_may_have_it(info)
 
     async def _update_device(self, input: dict) -> Any:
         engine = self._get_engine()
@@ -602,7 +612,7 @@ class DeviceToolsMixin:
         policy = getattr(engine, "installed_equipment", None)
         if policy is not None and policy.owns(device_id):
             return await policy.test_connection()
-        return await run_connection_test(device, engine)
+        return _address_as_the_cloud_may_have_it(await run_connection_test(device, engine))
 
     async def _get_device_settings(self, input: dict) -> Any:
         engine = self._get_engine()

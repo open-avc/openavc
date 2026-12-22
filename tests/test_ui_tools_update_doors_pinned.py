@@ -238,7 +238,7 @@ async def test_master_an_update_merges_boxes_and_a_box_not_an_object_reaches_the
 @pytest.mark.asyncio
 async def test_master_a_new_box_not_an_object_is_handed_to_the_model_as_sent():
     engine = _engine()
-    with pytest.raises(ValueError, match="input_value='junk'"):
+    with pytest.raises(ValueError, match="placements.portrait"):
         await _call(engine, "add_master_element", {
             "id": "logo", "type": "image", "placements": {"landscape": dict(BOX), "portrait": "junk"},
         })

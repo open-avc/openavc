@@ -182,7 +182,6 @@ class Session:
             and self._pending_token is not None
             and self._pending_signing_key is not None
         ):
-            old_token_prefix = self.session_token[:8] if self.session_token else "?"
             self.session_token = self._pending_token
             self.signing_key = self._pending_signing_key
             if self._pending_expires:
@@ -194,10 +193,7 @@ class Session:
             self._pending_expires = None
             self._rotate_at_downstream_seq = None
 
-            log.info(
-                f"Session rotated — token {old_token_prefix}... → "
-                f"{self.session_token[:8]}..."
-            )
+            log.info("Session rotated: a new token and signing key are in use")
 
     def handle_session_invalid(self, msg: dict[str, Any]) -> None:
         """

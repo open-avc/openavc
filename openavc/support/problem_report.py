@@ -240,7 +240,10 @@ class Snapshot:
         for row in self.history:
             short = str(row.get("key", ""))[len(prefix):]
             pairs += [(short, row.get("old_value")), (short, row.get("new_value"))]
-        named = {value for key, value in pairs if named_secret_state(key, value, usernames=True)}
+        named = {
+            text for key, value in pairs
+            if named_secret_state(key, value, usernames=True) and (text := secret_text(value))
+        }
         return named | reported_secret_values(self.device_settings, pairs, floor=1)
 
     def window_start(self) -> float | None:

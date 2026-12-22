@@ -12,8 +12,9 @@ from openavc.core.themes import (
     settings_set_over_theme, theme_mode,
 )
 from openavc.utils.log_redaction import get_secret_registry
-from openavc.utils.secret_audience import Exit
 from openavc.utils.logger import get_logger
+from openavc.utils.secret_audience import Exit
+from openavc.utils.secret_exits import message_as
 
 log = get_logger(__name__)
 
@@ -411,7 +412,7 @@ class SystemToolsMixin:
 
         try:
             result = await engine.isc.send_command(instance_id, device_id, command, params)
-            return {"success": True, "result": result}
+            return {"success": True, "result": message_as(Exit.CLOUD, result)}
         except ConnectionError:
             return {"error": f"ISC peer '{instance_id}' is not connected"}
         except TimeoutError:

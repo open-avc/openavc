@@ -37,7 +37,7 @@ no password, and a password change would only drop wall-panel media.
 
 Nothing sensitive lands on disk: the secret is never persisted, and because
 the token can also ride the ``_plugin_token`` query param (for iframe contexts
-that can't set a request header), :func:`install_access_log_redaction` strips
+that can't set a request header), :func:`install_server_log_redaction` strips
 that value from uvicorn's access-log records so it never reaches the service
 log file or journald.
 """
@@ -66,7 +66,10 @@ from openavc.core.host_policy import HostCategory, HostPolicyDenied
 from openavc.core.panel_transfer import TRANSFER_QUERY
 from openavc.core.plugin_config import plugin_name
 from openavc.middleware import rate_limit as _rate_limit
+from openavc.utils.log_redaction import SecretRedactionFilter
 from openavc.utils.logger import get_logger
+from openavc.utils.secret_audience import Exit
+from openavc.utils.secret_exits import text_as
 
 if TYPE_CHECKING:
     from starlette.requests import HTTPConnection
@@ -115,7 +118,8 @@ def _redact_query_secrets(path: str) -> str:
 
 
 class _AccessLogRedactionFilter(logging.Filter):
-    """Redact sensitive query-param values from uvicorn access-log records.
+    """Redact sensitive query-param values, and every secret this system
+    holds, from uvicorn access-log records.
 
     uvicorn emits each access line with ``record.args`` of
     ``(client_addr, method, full_path, http_version, status_code)``, where
@@ -127,22 +131,33 @@ class _AccessLogRedactionFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
         if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
-            redacted = _redact_query_secrets(args[2])
+            redacted = text_as(Exit.LOG, _redact_query_secrets(args[2]))
             if redacted != args[2]:
                 record.args = (*args[:2], redacted, *args[3:])
         return True
 
 
-def install_access_log_redaction() -> None:
-    """Attach the query-secret redaction filter to uvicorn's access logger.
+# uvicorn writes these through handlers of its own, which the filter on the
+# server's handlers (utils/logger) never sees. Each logger writes its own
+# records: a request's line, and an error with its traceback.
+_SERVER_LOG_FILTERS: tuple[tuple[str, type[logging.Filter]], ...] = (
+    ("uvicorn.access", _AccessLogRedactionFilter),
+    ("uvicorn.error", SecretRedactionFilter),
+)
+
+
+def install_server_log_redaction() -> None:
+    """Attach the masking to the loggers uvicorn writes through.
 
     Idempotent — safe to call on every startup. Call it from the app lifespan
-    (after uvicorn has configured its logging) so the filter lands on the live
-    ``uvicorn.access`` logger and survives.
+    (after uvicorn has configured its logging) so each filter lands on the
+    live logger; a second listener's configuration replaces the handlers and
+    leaves a logger's filters.
     """
-    access_logger = logging.getLogger("uvicorn.access")
-    if not any(isinstance(f, _AccessLogRedactionFilter) for f in access_logger.filters):
-        access_logger.addFilter(_AccessLogRedactionFilter())
+    for name, kind in _SERVER_LOG_FILTERS:
+        logger = logging.getLogger(name)
+        if not any(isinstance(f, kind) for f in logger.filters):
+            logger.addFilter(kind())
 
 
 def _b64(raw: bytes) -> str:

@@ -37,6 +37,7 @@ from typing import Any
 from openavc.drivers.spec import (
     CHILD_NOT_FITTED, CHILD_NOT_RESPONDING, CHILD_PARENT_OFFLINE, CHILD_SERVICE_FAULT,
 )
+from openavc.utils.log_redaction import mask_typed_login
 
 # --- Stable offline_reason codes -------------------------------------------
 # These strings are a contract: triggers, scripts, and panels match on them,
@@ -729,34 +730,12 @@ def _is_client_missing(hay: str, chain: list[BaseException]) -> bool:
     return _has_any(hay, _CLIENT_MISSING_SIGS)
 
 
-# The scheme typed in front of an address (``http://``), when there is one.
-_SCHEME = re.compile(r"\s*[a-z][a-z0-9+.\-]*://", re.IGNORECASE)
-
-
-def _login_masked(host: str) -> str:
-    """``host`` with the password of a login typed into it shown as ``***``.
-
-    ``admin:secret@10.0.0.5`` and ``http://admin:secret@cam.local`` keep the
-    username and the address; an HTTP device dials such a host with that
-    login. Everything between the first colon after the scheme and the last
-    ``@`` is the password, so one holding an ``@`` or a ``/`` is masked whole.
-    A host with no ``@`` after its first colon (a port, an IPv6 address,
-    ``user@host``) is returned as it is.
-    """
-    scheme = _SCHEME.match(host)
-    colon = host.find(":", scheme.end() if scheme else 0)
-    at = host.rfind("@")
-    if colon < 0 or at <= colon + 1:
-        return host
-    return f"{host[:colon + 1]}***{host[at:]}"
-
-
 def _shown_host(host: str) -> str:
     """The host as a message shows it: blank when it is only spaces, quoted
     when a space is around it, a typed login's password masked."""
     if not host.strip():
         return ""
-    shown = _login_masked(host)
+    shown = mask_typed_login(host)
     return f'"{shown}"' if host != host.strip() else shown
 
 
@@ -768,7 +747,7 @@ def _endpoint(host: str, port: object) -> str:
     space typed into a device's settings is trimmed before it is dialed
     (``core.typed_fields``); an address that still carries one came from
     somewhere that rule does not reach. The one change is a login typed into
-    the host, whose password is masked (:func:`_login_masked`): the sentence
+    the host, whose password is masked (``log_redaction.mask_typed_login``): the sentence
     is published to everything that reads the device's state.
     """
     host = _shown_host(host or "")

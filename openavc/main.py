@@ -420,11 +420,12 @@ async def lifespan(app: FastAPI):
     # tray and the menu bar read too (middleware/startup_splash.py).
     app.state.run_state = RunState(status_folder.write_run_state, stopping=listen_sockets.stop_heard())
 
-    # Keep plugin tokens presented via the _plugin_token query param out of
-    # uvicorn's access log. Done here (not at import) so uvicorn has already
-    # configured its access logger and the filter lands on the live one.
-    from openavc.api.plugin_ext import install_access_log_redaction
-    install_access_log_redaction()
+    # Keep plugin tokens presented via the _plugin_token query param, and
+    # every secret this system holds, out of uvicorn's own log. Done here (not
+    # at import) so uvicorn has already configured its loggers and the filters
+    # land on the live ones.
+    from openavc.api.plugin_ext import install_server_log_redaction
+    install_server_log_redaction()
 
     log.info("=" * 60)
     log.info("  OpenAVC starting")
