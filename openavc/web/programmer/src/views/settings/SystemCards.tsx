@@ -48,7 +48,12 @@ export function LoggingCard({ draft, hold }: { draft: SettingsDraft; hold: EnvHo
   const log = draft.merged("logging");
   return (
     <div style={cardStyle}>
-      <FieldRow label="Log level" htmlFor="cfg-log-level" held={heldSetting(hold, "logging", "level")}>
+      <FieldRow
+        label="Log level"
+        htmlFor="cfg-log-level"
+        held={heldSetting(hold, "logging", "level")}
+        help="The detail in the service's console output. The log file is always at Info. At Debug, the console output includes each device's traffic and is saved to disk."
+      >
         <select
           id="cfg-log-level"
           style={selectStyle}
@@ -63,7 +68,7 @@ export function LoggingCard({ draft, hold }: { draft: SettingsDraft; hold: EnvHo
       </FieldRow>
       <SwitchRow
         title="File logging"
-        help="Write logs to disk in the data directory."
+        help="Keep a log file, rotated at the size and count below."
         checked={log.file_enabled}
         onChange={(v) => update("logging", "file_enabled", v)}
       />
@@ -71,7 +76,7 @@ export function LoggingCard({ draft, hold }: { draft: SettingsDraft; hold: EnvHo
         <NumberBox value={log.max_size_mb} fallback={50} onChange={(n) => update("logging", "max_size_mb", n)} />
       </FieldRow>
       <FieldRow label="Max log files">
-        <NumberBox value={log.max_files} fallback={5} onChange={(n) => update("logging", "max_files", n)} />
+        <NumberBox value={log.max_files} fallback={5} min={1} onChange={(n) => update("logging", "max_files", n)} />
       </FieldRow>
     </div>
   );

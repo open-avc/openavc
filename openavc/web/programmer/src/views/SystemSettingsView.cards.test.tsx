@@ -122,6 +122,18 @@ describe("Each plain field writes its setting", () => {
   });
 });
 
+describe("Logging", () => {
+  it("says what each setting changes, and keeps at least one log file", async () => {
+    await renderLoaded(<SystemSettingsView />);
+    const level = screen.getByText("Log level", { selector: "label" }).parentElement!;
+    expect(level).toHaveTextContent("The log file is always at Info.");
+    expect(level).toHaveTextContent("At Debug, the console output includes each device's traffic and is saved to disk.");
+    expect(screen.getByText("Keep a log file, rotated at the size and count below.")).toBeInTheDocument();
+    expect(screen.queryByText(/in the data directory/)).toBeNull();
+    expect(fieldBeside("Max log files")).toHaveAttribute("min", "1");
+  });
+});
+
 describe("Kiosk", () => {
   it("is not shown where the server cannot run a kiosk", async () => {
     await renderLoaded(<SystemSettingsView />);
