@@ -8,7 +8,8 @@ const cloud = vi.hoisted(() => ({ streamChatMessage: vi.fn(), listConversations:
 vi.mock("../api/cloudClient", () => cloud);
 vi.mock("../api/restClient", () => ({ getProject: vi.fn(), saveProject: vi.fn(), reloadProject: vi.fn() }));
 
-const { STOPPED, useAIChatStore } = await import("./aiChatStore");
+const { useAIChatStore } = await import("./aiChatStore");
+const { STOPPED } = await import("./interruptedReply");
 const store = () => useAIChatStore.getState();
 
 /** Send a message and hand back its stream's callbacks. */

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Wrench, Check, X, Loader2, Square } from "lucide-react";
 import type { LiveToolCall } from "../../store/aiChatStore";
 
@@ -8,33 +8,26 @@ interface ToolCallBlockProps {
     | LiveToolCall;
 }
 
+/** How each status draws in the row. */
+const STATUS_LOOK: Record<LiveToolCall["status"], { icon: ReactNode; color: string }> = {
+  running: {
+    icon: <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} />,
+    color: "var(--text-secondary)",
+  },
+  stopped: { icon: <Square size={10} />, color: "var(--text-secondary)" },
+  error: { icon: <X size={12} />, color: "var(--status-error, #f44336)" },
+  success: { icon: <Check size={12} />, color: "var(--status-success, #4caf50)" },
+};
+
 export function ToolCallBlock({ toolCall }: ToolCallBlockProps) {
   const [expanded, setExpanded] = useState(false);
 
   // Determine if this is a live (streaming) tool call or a static one
   const isLive = "status" in toolCall;
-  const status = isLive ? toolCall.status : "success";
+  const look = STATUS_LOOK[isLive ? toolCall.status : "success"];
   const summary = isLive && "summary" in toolCall ? toolCall.summary : undefined;
   const durationMs = isLive && "durationMs" in toolCall ? toolCall.durationMs : undefined;
   const input = toolCall.input;
-
-  const statusIcon =
-    status === "running" ? (
-      <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} />
-    ) : status === "error" ? (
-      <X size={12} />
-    ) : status === "stopped" ? (
-      <Square size={10} />
-    ) : (
-      <Check size={12} />
-    );
-
-  const statusColor =
-    status === "running" || status === "stopped"
-      ? "var(--text-secondary)"
-      : status === "error"
-        ? "var(--status-error, #f44336)"
-        : "var(--status-success, #4caf50)";
 
   return (
     <div
@@ -64,8 +57,8 @@ export function ToolCallBlock({ toolCall }: ToolCallBlockProps) {
         }}
       >
         {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-        <span style={{ color: statusColor, display: "flex", alignItems: "center" }}>
-          {statusIcon}
+        <span style={{ color: look.color, display: "flex", alignItems: "center" }}>
+          {look.icon}
         </span>
         <Wrench size={12} />
         <span style={{ fontWeight: 500 }}>{toolCall.name}</span>

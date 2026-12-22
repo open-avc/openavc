@@ -132,6 +132,43 @@ function InterruptedNote({ message }: { message: Message }) {
   );
 }
 
+/** Under a finished reply: its token counts, and Undo. */
+function ReplyFooter({ message, canUndo, onUndo }: Pick<ChatMessageProps, "message" | "canUndo" | "onUndo">) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "flex-end",
+        gap: "var(--space-sm)",
+      }}
+    >
+      {Boolean(message.inputTokens || message.outputTokens) && (
+        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>
+          {message.inputTokens?.toLocaleString()} in / {message.outputTokens?.toLocaleString()} out
+        </span>
+      )}
+      {message.undoUnavailable && (
+        <span
+          style={{ fontSize: 10, color: "var(--text-muted)", fontStyle: "italic" }}
+          title="A project snapshot couldn't be captured before this response, so its changes can't be rolled back here."
+        >
+          Undo unavailable
+        </span>
+      )}
+      {canUndo && onUndo && (
+        <button
+          onClick={onUndo}
+          style={smallButton}
+          title="Undo changes from this response"
+        >
+          <Undo2 size={10} /> Undo
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function ChatMessage({ message, canUndo, onUndo, onRetry }: ChatMessageProps) {
   const isUser = message.role === "user";
   const blocks = message.contentBlocks;
@@ -195,37 +232,7 @@ export function ChatMessage({ message, canUndo, onUndo, onRetry }: ChatMessagePr
 
         {/* Token count + undo (after streaming completes) */}
         {!isUser && !message.streaming && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "flex-end",
-              gap: "var(--space-sm)",
-            }}
-          >
-            {Boolean(message.inputTokens || message.outputTokens) && (
-              <span style={{ fontSize: 10, color: "var(--text-muted)" }}>
-                {message.inputTokens?.toLocaleString()} in / {message.outputTokens?.toLocaleString()} out
-              </span>
-            )}
-            {message.undoUnavailable && (
-              <span
-                style={{ fontSize: 10, color: "var(--text-muted)", fontStyle: "italic" }}
-                title="A project snapshot couldn't be captured before this response, so its changes can't be rolled back here."
-              >
-                Undo unavailable
-              </span>
-            )}
-            {canUndo && onUndo && (
-              <button
-                onClick={onUndo}
-                style={smallButton}
-                title="Undo changes from this response"
-              >
-                <Undo2 size={10} /> Undo
-              </button>
-            )}
-          </div>
+          <ReplyFooter message={message} canUndo={canUndo} onUndo={onUndo} />
         )}
 
         <style>{`@keyframes blink { 50% { opacity: 0; } }`}</style>

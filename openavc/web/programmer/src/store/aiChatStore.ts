@@ -7,6 +7,7 @@ import * as cloud from "../api/cloudClient";
 import { friendlyAIError } from "../api/aiErrors";
 import { parseApiError } from "../api/errors";
 import { messagesFromConversation } from "./aiChatHistory";
+import { STOPPED, afterFailure, endedEarly } from "./interruptedReply";
 
 // Optimistic message ids. Date.now() alone collides when two sends land in
 // the same millisecond (the pre-send project snapshot await leaves a window
@@ -55,52 +56,7 @@ export interface Message {
   interrupted?: string;
 }
 
-/** What a reply ended by the Stop button says. */
-export const STOPPED = "Stopped.";
-
-/** Whether a reply had said or done anything. */
-const hasBegun = (m: Message) => (m.contentBlocks?.length ?? 0) > 0;
-
-/** A reply that ended part way, for ``why``, with what it had said and done. */
-function endedEarly(m: Message, why: string): Message {
-  return {
-    ...m,
-    streaming: false,
-    interrupted: why,
-    liveToolCalls: undefined,
-    contentBlocks: m.contentBlocks?.map((b) =>
-      b.type === "tool" && b.toolCall.status === "running"
-        ? { type: "tool" as const, toolCall: { ...b.toolCall, status: "stopped" as const } }
-        : b
-    ),
-  };
-}
-
-/** The transcript and undo entries after a send failed with ``message``.
- *
- *  A reply that had begun is kept, marked with why it ended, and its undo
- *  entry with it. One that had not goes, with its undo entry (a phantom one
- *  inflates "Revert all"), and the prompt stays, marked as not sent: the
- *  textarea cleared on send, so it is the only copy left to retry from. */
-function afterFailure(
-  s: Pick<AIChatStore, "messages" | "undoStack">, userId: string, assistantId: string, message: string,
-): Pick<AIChatStore, "messages" | "undoStack"> {
-  const reply = s.messages.find((m) => m.id === assistantId);
-  if (reply && hasBegun(reply)) {
-    return {
-      messages: s.messages.map((m) => (m.id === assistantId ? endedEarly(m, message) : m)),
-      undoStack: s.undoStack,
-    };
-  }
-  return {
-    messages: s.messages
-      .filter((m) => m.id !== assistantId)
-      .map((m) => (m.id === userId ? { ...m, failed: message } : m)),
-    undoStack: s.undoStack.filter((e) => e.messageId !== assistantId),
-  };
-}
-
-interface AIChatStore {
+export interface AIChatStore {
   // Whether the assistant can actually answer, which is not the same question
   // as whether the cloud connection is up: the assistant can be paused on an
   // account, or past a free account's allowance, over a healthy connection.
@@ -394,7 +350,7 @@ export const useAIChatStore = create<AIChatStore>((set, get) => ({
 
         onError: (message, needsRelease) => {
           set((s) => ({
-            ...afterFailure(s, userMsg.id, assistantId, message),
+            ...afterFailure(s, { userId: userMsg.id, assistantId, why: message }),
             sending: false,
             streamingAbort: null,
             streamingPhase: null,
