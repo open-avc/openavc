@@ -420,3 +420,19 @@ def close_all() -> None:
     """Close every script's lane (a whole-project unload)."""
     for script in list(_lanes):
         close_script(script)
+
+
+async def timer_wait(seconds: float) -> None:
+    """A script timer's wait. What runs after a real one is a chain of its
+    own: the events, state changes and macro it was started from are over, and
+    counted against them a timer that starts the next one stops after a few
+    rounds."""
+    from openavc.core.event_bus import detach_emit_chain
+    from openavc.core.macro_engine import leave_call_chain
+    from openavc.core.script_engine import leave_state_cascade
+
+    await asyncio.sleep(seconds)
+    if seconds > 0:
+        detach_emit_chain()
+        leave_call_chain()
+        leave_state_cascade()

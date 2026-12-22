@@ -59,6 +59,12 @@ _EVENT_ARITY_PROBE = object()
 _state_handler_depth: ContextVar[int] = ContextVar("openavc_state_handler_depth", default=0)
 
 
+def leave_state_cascade() -> None:
+    """For work that waited on a timer: the state changes that led to it are
+    long over, so what it writes begins a cascade of its own."""
+    _state_handler_depth.set(0)
+
+
 def describe_parameters(fn: Callable) -> dict[str, Any]:
     """What a script function takes, in the shape the Builder draws.
 

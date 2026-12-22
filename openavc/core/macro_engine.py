@@ -30,6 +30,7 @@ from typing import Any, Awaitable, Callable, NamedTuple, TYPE_CHECKING
 
 from openavc.core.event_bus import EventBus
 from openavc.core.group_command import DeviceGroups, GroupCommand
+from openavc.core.macro_queue import QueuedStarts
 from openavc.core.macro_steps import MacroSteps, MovePanels
 from openavc.core.panel_reach import PanelOrigin
 from openavc.core.macro_text import StepWording, skip_reason, stopped_message
@@ -90,6 +91,12 @@ _active_call_chain: ContextVar[frozenset[str]] = ContextVar(
 def active_call_chain() -> frozenset[str]:
     """Return the macro call chain active in the current task context."""
     return _active_call_chain.get()
+
+
+def leave_call_chain() -> None:
+    """For work that waited on a timer: the macro it was started inside has
+    gone on without it, so a macro it starts is not inside that one."""
+    _active_call_chain.set(frozenset())
 
 
 # A detached macro task's failure, logged, not lost. ``execute`` handles a
@@ -204,6 +211,7 @@ class MacroEngine(MacroSteps):
         # Strong references to the tasks start() runs, so a macro nobody is
         # awaiting any more is not collected out from under itself.
         self._detached: set[asyncio.Task] = set()
+        self._queued = QueuedStarts(self)
         # Per task: the callback its next start calls as it takes its slot,
         # and the reason a refused start gave (_report_skipped), which
         # execute_detached answers its door with.
@@ -266,8 +274,10 @@ class MacroEngine(MacroSteps):
         """Cancel every running invocation of a macro.
 
         Returns True if at least one invocation was cancelled, False if
-        none were running.
+        none were running. A start waiting its turn (overlap=queue) is dropped
+        with them, so what was cancelled does not begin again.
         """
+        self._queued.drop(macro_id)
         tasks = list(self._running.get(macro_id, set()))
         if not tasks:
             return False
@@ -294,7 +304,9 @@ class MacroEngine(MacroSteps):
 
     async def cancel_all(self) -> None:
         """Cancel all running macros (the shutdown, and a project change that
-        changed macro or group definitions)."""
+        changed macro or group definitions), and drop every start waiting its
+        turn, which would otherwise begin after this."""
+        self._queued.drop()
         all_tasks = [t for tasks in self._running.values() for t in tasks]
         if not all_tasks:
             return
@@ -487,29 +499,11 @@ class MacroEngine(MacroSteps):
             _active_call_chain.reset(_chain_token)
             self._release(macro_id, task)
 
-    async def _wait_for_slot(self, macro_id: str, name: str) -> dict[str, str] | None:
-        """overlap=queue: hold this start until any in-flight invocation of the
-        same macro finishes, then let it go on to claim the slot.
-
-        The recursion guard already stops a macro queueing behind itself; this
-        waits on independent concurrent invocations. Bounded so a wedged run
-        can't make a queued call wait forever: past the ceiling it returns the
-        reason this start is skipped. Starting it beside the run it waited for
-        would send both to the equipment, which is what the setting exists to
-        prevent.
-        """
-        waited = 0.0
-        while self.is_macro_running(macro_id):
-            if waited >= _QUEUE_MAX_WAIT_SECONDS:
-                log.warning(
-                    f"Macro '{name}' overlap=queue: gave up after "
-                    f"{_QUEUE_MAX_WAIT_SECONDS:g}s waiting for the running "
-                    f"invocation to finish; skipping this start"
-                )
-                return skip_reason("macro_queue_timeout", seconds=_QUEUE_MAX_WAIT_SECONDS)
-            await asyncio.sleep(_QUEUE_POLL_SECONDS)
-            waited += _QUEUE_POLL_SECONDS
-        return None
+    def _wait_for_slot(self, macro_id: str, name: str) -> Awaitable[dict[str, str] | None]:
+        """overlap=queue: hold this start until its turn (core/macro_queue.py)."""
+        return self._queued.wait(
+            macro_id, name, poll=_QUEUE_POLL_SECONDS, longest=_QUEUE_MAX_WAIT_SECONDS,
+        )
 
     async def _claim_start(
         self, macro_id: str, name: str, task: asyncio.Task | None, guards: _StartGuards,
@@ -555,6 +549,7 @@ class MacroEngine(MacroSteps):
             self._running.setdefault(macro_id, set()).add(task)
         if guards.cooldown > 0:
             self._last_started_monotonic[macro_id] = time.monotonic()
+        self._queued.drop_rivals(macro_id, guards.cancel_group)
         call_start_hook(on_start)
         return None, self._preempt(guards.cancel_group, task)
 
@@ -690,6 +685,21 @@ class MacroEngine(MacroSteps):
         task.add_done_callback(self._detached.discard)
         task.add_done_callback(_log_detached_failure)
         return task
+
+    async def execute_within(self, macro_id: str) -> str:
+        """``execute`` for a script, which may be answering an event of a
+        running macro: its call chain carries on, so a script that re-enters
+        the same macro is caught by the circular and depth guards instead of
+        resetting them. A run that stops that macro (they share a Cancel
+        Group) goes in a task of its own: the macro is waiting for this
+        script, and awaited here it would be stopped along with it."""
+        chain = active_call_chain()
+        group = self._macros.get(macro_id, {}).get("cancel_group")
+        if group and not chain.isdisjoint(
+            running for running, _task in self._collect_group_targets(group, None)
+        ):
+            return await asyncio.shield(self.start(macro_id, _call_chain=chain))
+        return await self.execute(macro_id, _call_chain=chain)
 
     async def execute_detached(
         self,

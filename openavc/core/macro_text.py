@@ -146,6 +146,10 @@ SKIP_REASONS: dict[str, str] = {
     "macro_queue_timeout": (
         "The macro was still running after {seconds}, so this queued run was dropped."
     ),
+    "macro_queue_cancelled": (
+        "The macro was cancelled or changed while this run waited for its turn, so this "
+        "queued run was dropped."
+    ),
     "stopping": "The system is stopping.",
     # A step that did not do its work, in a run that went on.
     "help_cooldown": (

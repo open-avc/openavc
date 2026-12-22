@@ -399,13 +399,7 @@ class _MacroProxy:
     async def execute(self, macro_id: str) -> str:
         if self._engine is None:
             raise RuntimeError("Script API not configured — macro proxy not bound")
-        # Carry the macro call chain across the script boundary: a handler
-        # task spawned by a running macro's steps inherits that macro's
-        # chain via context, so a script that re-enters the same macro is
-        # caught by the engine's circular/depth guards instead of resetting
-        # them. Outside any macro this is an empty chain (normal behavior).
-        from openavc.core.macro_engine import active_call_chain
-        return await self._engine.execute(macro_id, _call_chain=active_call_chain())
+        return await self._engine.execute_within(macro_id)
 
     @_leashed
     def start(self, macro_id: str) -> None:
@@ -786,7 +780,7 @@ def after(seconds: float, callback: Callable, *args: Any) -> str:
 
     async def _run():
         try:
-            await asyncio.sleep(seconds)
+            await script_runs.timer_wait(seconds)
             await _run_timer_callback(timer_id, "after", callback, args)
         except asyncio.CancelledError:
             pass
@@ -805,7 +799,7 @@ def every(seconds: float, callback: Callable, *args: Any) -> str:
     async def _run():
         try:
             while True:
-                await asyncio.sleep(seconds)
+                await script_runs.timer_wait(seconds)
                 # _run_timer_callback isolates callback errors, so one bad
                 # tick never stops the interval loop.
                 await _run_timer_callback(timer_id, "every", callback, args)

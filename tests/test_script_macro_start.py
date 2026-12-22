@@ -234,3 +234,47 @@ async def test_a_body_that_swallows_the_limits_cancel_is_still_timed_out():
 
     with pytest.raises(HandlerTimedOut):
         await run_within_handler_limit(swallows(), LIMIT)
+
+
+async def test_a_timer_that_starts_the_next_one_goes_round_for_good(room):
+    """Each round was charged to the event before it, so the fifth was dropped."""
+    state, _macros, scripts, project_dir, errors = room
+    _load(scripts, project_dir, """
+        from openavc import after, events, on_event, state
+
+        @on_event("custom.tick")
+        async def tick(event):
+            state.set("var.ticks", (state.get("var.ticks") or 0) + 1)
+            after(0.01, events.emit, "custom.tick")
+
+        after(0.01, events.emit, "custom.tick")
+    """)
+
+    assert await _wait_for(lambda: (state.get("var.ticks") or 0) > 10)
+    assert errors == []
+
+
+async def test_a_macro_an_event_handler_runs_survives_stopping_the_macro_it_answers(room):
+    """Both in one Cancel Group: the second stops the first, whose event the
+    handler is answering, and was stopped along with it."""
+    state, macros, scripts, project_dir, _errors = room
+    macros.load_macros([
+        {"id": "on", "name": "On", "cancel_group": "power", "steps": [
+            {"action": "event.emit", "event": "custom.trouble"},
+            {"action": "state.set", "key": "var.on_finished", "value": True}]},
+        {"id": "off", "name": "Off", "cancel_group": "power", "steps": [
+            {"action": "state.set", "key": "var.off_finished", "value": True}]},
+    ])
+    _load(scripts, project_dir, """
+        from openavc import after, macros, on_event
+
+        @on_event("custom.trouble")
+        async def shut_down(event):
+            await macros.execute("off")
+
+        after(60, print)
+    """)
+
+    assert await macros.execute("on") == "cancelled"
+    assert await _wait_for(lambda: state.get("var.off_finished"))
+    assert state.get("var.on_finished") is None

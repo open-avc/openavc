@@ -243,3 +243,51 @@ async def test_a_macro_started_again_when_it_ends_is_not_turned_away(engine, eve
     assert await engine.execute("acme_cycle") == "completed"
     assert again == ["completed"]
     assert starts["n"] == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("end, code", [
+    (lambda e: e.cancel("on"), "macro_queue_cancelled"),
+    (lambda e: e.cancel_all(), "macro_queue_cancelled"),
+    (lambda e: (e.close(), e.cancel_all())[1], "stopping"),
+])
+async def test_a_run_waiting_its_turn_is_dropped_with_the_run_it_waits_for(engine, events, monkeypatch, end, code):
+    """It began as soon as the one ahead of it was cancelled: at a shutdown,
+    or after the macro was edited, with the steps from before the edit."""
+    monkeypatch.setattr(macro_engine, "_QUEUE_POLL_SECONDS", 0.01)
+    starts, skipped = _count_starts(events, "on"), []
+    events.on("macro.skipped.on", lambda _e, p: skipped.append(p["code"]))
+    engine.load_macros([{"id": "on", "name": "On", "overlap": "queue",
+                         "steps": [{"action": "delay", "seconds": 30}]}])
+    first = asyncio.create_task(engine.execute("on"))
+    await asyncio.sleep(0.01)
+    second = asyncio.create_task(engine.execute("on"))
+    await asyncio.sleep(0.02)
+
+    await end(engine)
+
+    assert await asyncio.wait_for(asyncio.gather(first, second), 2) == ["cancelled", "skipped"]
+    assert (starts["n"], skipped) == (1, [code])
+
+
+@pytest.mark.asyncio
+async def test_a_macro_that_stops_another_drops_its_waiting_run_too(engine, events, monkeypatch):
+    """On, On again, then Off, in one Cancel Group: the second On began once
+    the first was stopped, and stopped Off."""
+    monkeypatch.setattr(macro_engine, "_QUEUE_POLL_SECONDS", 0.01)
+    starts = _count_starts(events, "on")
+    engine.load_macros([
+        {"id": "on", "name": "On", "overlap": "queue", "cancel_group": "power",
+         "steps": [{"action": "delay", "seconds": 30}]},
+        {"id": "off", "name": "Off", "cancel_group": "power",
+         "steps": [{"action": "delay", "seconds": 0.1}]},
+    ])
+    first = asyncio.create_task(engine.execute("on"))
+    await asyncio.sleep(0.01)
+    second = asyncio.create_task(engine.execute("on"))
+    await asyncio.sleep(0.02)
+
+    assert await engine.execute("off") == "completed"
+
+    assert await asyncio.wait_for(asyncio.gather(first, second), 2) == ["cancelled", "skipped"]
+    assert starts["n"] == 1

@@ -20,6 +20,7 @@ import pytest
 
 import openavc.core.help_requests as hr
 import openavc.core.macro_engine as me
+import openavc.core.macro_queue as macro_queue
 import openavc.core.trigger_engine as te
 from openavc.core.condition_eval import GroupedCondition, UnknownOperator
 from openavc.core.device_manager import DeviceManager
@@ -415,7 +416,7 @@ def test_every_code_an_engine_names_is_in_the_table_and_every_row_is_used() -> N
     service's rule, so the code is named there and the step announces it."""
     named = (
         _codes_named(te, "_skipped", "_guards_hold") | _codes_named(me, "_report_skipped")
-        | _codes_named(hr, "raise_request")
+        | _codes_named(macro_queue, "wait", "_dropped") | _codes_named(hr, "raise_request")
     )
     assert named - set(SKIP_REASONS) == set()
     assert set(SKIP_REASONS) - named == set()
