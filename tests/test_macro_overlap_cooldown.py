@@ -291,3 +291,32 @@ async def test_a_macro_that_stops_another_drops_its_waiting_run_too(engine, even
 
     assert await asyncio.wait_for(asyncio.gather(first, second), 2) == ["cancelled", "skipped"]
     assert starts["n"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_wait_cancelled_as_it_begins_stops_watching_the_state(engine, monkeypatch):
+    watching = set()
+    subscribe, unsubscribe = engine.state.subscribe, engine.state.unsubscribe
+
+    def noted(*args):
+        watching.add(sub_id := subscribe(*args))
+        return sub_id
+
+    monkeypatch.setattr(engine.state, "subscribe", noted)
+    monkeypatch.setattr(engine.state, "unsubscribe", lambda one: (watching.discard(one), unsubscribe(one)))
+    reporting = asyncio.Event()
+
+    async def slow_report(_run, _frame):
+        reporting.set()
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(engine, "_report_wait", slow_report)
+    engine.load_macros([{"id": "on", "name": "On", "steps": [
+        {"action": "wait_until", "condition": {"key": "var.warm", "operator": "eq", "value": True}}]}])
+    run = asyncio.create_task(engine.execute("on"))
+    await reporting.wait()
+    assert watching
+    await engine.cancel("on")
+    await run
+
+    assert watching == set()

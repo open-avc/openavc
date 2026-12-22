@@ -562,7 +562,8 @@ class PluginLoader:
         log.warning(f"Plugin '{plugin_id}' is not installed — marked as missing")
 
     def _get_lock(self, plugin_id: str) -> asyncio.Lock:
-        """Return the per-plugin lifecycle lock, creating it on first use."""
+        """Return the per-plugin lifecycle lock, creating it on first use. Kept
+        once made: a second one would let a start run beside whoever waits."""
         lock = self._locks.get(plugin_id)
         if lock is None:
             lock = asyncio.Lock()
@@ -1015,7 +1016,6 @@ class PluginLoader:
         missing flag isn't broadcast to every connecting panel forever.
         """
         self._forget_run(plugin_id)
-        self._locks.pop(plugin_id, None)
         self._clear_missing_state(plugin_id)
 
     def _forget_run(self, plugin_id: str) -> None:

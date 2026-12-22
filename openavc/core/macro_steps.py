@@ -627,14 +627,14 @@ class MacroSteps:
 
         sub_ids = [self.state.subscribe(read, _on_change) for read in condition_keys(condition)]
         started = time.monotonic()
-        await self._report_wait(run, {
-            "condition_key": key,
-            "condition_operator": condition.get("operator", "eq"),
-            "condition_value": condition.get("value"),
-            "timeout": timeout,
-            "status": "waiting",
-        })
         try:
+            await self._report_wait(run, {
+                "condition_key": key,
+                "condition_operator": condition.get("operator", "eq"),
+                "condition_value": condition.get("value"),
+                "timeout": timeout,
+                "status": "waiting",
+            })
             # The value may have turned between the first check and the
             # subscription, when no change notification could reach it.
             if self._evaluate_condition(condition, WAIT_UNTIL):

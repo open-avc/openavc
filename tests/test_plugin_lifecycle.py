@@ -1706,6 +1706,14 @@ class TestStateKeyHygiene:
         assert "ghost" not in loader._status
 
     @pytest.mark.asyncio
+    async def test_a_removed_plugin_keeps_one_lock_for_whoever_waits_on_it(self, loader):
+        """A start already waiting held the old lock while the next start made
+        a new one, and the two ran together."""
+        lock = loader._get_lock("ghost")
+        loader.remove_plugin_tracking("ghost")
+        assert loader._get_lock("ghost") is lock
+
+    @pytest.mark.asyncio
     async def test_incompatible_start_reports_incompatible_not_error(self, loader):
         """Enabling an incompatible plugin surfaces as 'incompatible'
         (its own banner), not a generic 'error' / 'Invalid manifest'."""
