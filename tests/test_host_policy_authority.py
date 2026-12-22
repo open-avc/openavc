@@ -303,9 +303,9 @@ async def test_settings_replace_failure_does_not_authorize_a_success_response(ri
             raise OSError('injected settings replacement failure')
         return replace(source, destination)
     monkeypatch.setattr(system_config.os, 'replace', fail_replace)
-    with pytest.raises(OSError, match='injected settings replacement'):
-        await http(rig, '/api/system/config', method='PATCH', body={
-            'auth': {'programmer_password': 'replacement-password'}})
+    status, answer = await http(rig, '/api/system/config', method='PATCH', body={
+        'auth': {'programmer_password': 'replacement-password'}})
+    assert status == 500 and 'nothing was changed' in answer['detail']
     assert rig.cfg.file_path.read_bytes() == previous
     assert admissions and all(not lease.response_only for lease in admissions)
     assert not rig.host._commits and not rig.host._admissions
