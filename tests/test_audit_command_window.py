@@ -163,6 +163,16 @@ async def _done(trial, timeout: float = 5.0):
     return trial
 
 
+# A window no stalled machine can outlast, for a test that acts inside it: the
+# test ends it itself (``_ended``) once everything it should hear is in.
+HELD_OPEN = 30.0
+
+
+async def _ended(commands, trial):
+    commands.end_now()
+    return await _done(trial)
+
+
 # -- the driver's call ---------------------------------------------------------
 
 
@@ -245,7 +255,7 @@ async def test_a_send_just_after_the_call_counts_and_a_later_poll_does_not():
     command's; a poll that goes out once that moment has passed never makes
     a command that sent nothing read as sent."""
     conn = _Connection()
-    commands = _pass(conn, window_seconds=1.0)
+    commands = _pass(conn, window_seconds=HELD_OPEN)
 
     async def queued(command, params):
         return None
@@ -253,12 +263,12 @@ async def test_a_send_just_after_the_call_counts_and_a_later_poll_does_not():
     conn.call = queued
     trial = await commands.send("power_on")
     conn.sent("PWR 1\r", t=trial.returned_at + 0.1)
-    await _done(trial)
+    await _ended(commands, trial)
     assert trial.sent_nothing is False
 
     silent = await commands.send("power_on")
     conn.sent("POLL?\r", t=silent.returned_at + 0.6)
-    await _done(silent)
+    await _ended(commands, silent)
     assert silent.sent_nothing is True
 
 
@@ -278,6 +288,8 @@ async def test_wait_longer_keeps_a_window_that_waits_for_a_read_back():
     conn.call = takes_it
     usual = await _done(await commands.send("power_on"))
     assert usual.finished_at - usual.returned_at < 1.0
+    # Room for a stalled machine to reach "Wait longer" before the usual end.
+    commands.window_seconds = 1.5
     held = await commands.send("power_on")
     commands.extend(0.2)
     await _done(held)
@@ -418,7 +430,7 @@ async def test_the_commands_own_message_is_the_last_sent_before_it_returned():
     """A poll already on the way goes out first: a refusal after the command's
     own message, before the driver's next request, is the command's."""
     conn = _Connection()
-    commands = _pass(conn)
+    commands = _pass(conn, window_seconds=HELD_OPEN)
 
     async def behind_a_poll(command, params):
         conn.sent("POLL?\r")
@@ -428,7 +440,7 @@ async def test_the_commands_own_message_is_the_last_sent_before_it_returned():
     conn.call = behind_a_poll
     trial = await commands.send("power_on")
     conn.sent("NEXT?\r")
-    await _done(trial)
+    await _ended(commands, trial)
     assert trial.refusals["last_error"] == "refused"
     assert trial.refusals["last_error_writes"] == 1
     assert trial.refusals["later"] == []
@@ -438,8 +450,7 @@ async def test_a_command_sent_after_its_call_returned_still_owns_its_refusal():
     """Nothing went out before the call returned: the first message after it
     is the command's own, and a refusal after that is still the command's."""
     conn = _Connection()
-    # A window no stalled loop can outlast, closed here once both writes are in.
-    commands = _pass(conn, window_seconds=30.0)
+    commands = _pass(conn, window_seconds=HELD_OPEN)
 
     async def queued(command, params):
         return None
@@ -448,8 +459,7 @@ async def test_a_command_sent_after_its_call_returned_still_owns_its_refusal():
     trial = await commands.send("power_on")
     conn.sent("PWR 1\r")
     conn.report("last_error", "refused")
-    trial.ends_at = time.time()
-    await _done(trial)
+    await _ended(commands, trial)
     assert trial.refusals["last_error"] == "refused"
     assert trial.refusals["later"] == []
 
@@ -527,7 +537,7 @@ def test_with_no_last_error_the_refusal_is_the_last_error_published_with_words()
 
 async def test_what_the_window_hears_while_it_is_open():
     conn = _Connection()
-    commands = _pass(conn, window_seconds=0.5)
+    commands = _pass(conn, window_seconds=HELD_OPEN)
 
     async def busy(command, params):
         conn.sent("PWR 1\r")
@@ -543,12 +553,13 @@ async def test_what_the_window_hears_while_it_is_open():
     first_drop = trial.went_away_at
     await conn.emit("device.disconnected")  # still away: the same drop
     await conn.emit("device.connected")
-    # Twice the 50 ms the stamps are checked against: Windows before Python
-    # 3.13 stamps time.time() to 15.6 ms, so a 50 ms sleep can read as 45.
+    first_back, first_drop_back = trial.back_at, trial.gone_and_back[0][1]
+    # Longer than a clock tick, so a stamp taken again would differ: Windows
+    # before Python 3.13 stamps time.time() to 15.6 ms.
     await asyncio.sleep(0.1)
     await conn.emit("device.connected")  # back with no drop between: nothing new
     await conn.emit("device.disconnected")
-    await _done(trial)
+    await _ended(commands, trial)
     assert len(trial.changes) == 500
     assert {k: trial.changes[0][k] for k in ("key", "old", "new")} == {"key": "meter", "old": None, "new": 0}
     assert [(e["error"], e["position"]) for e in trial.device_errors] == [
@@ -556,8 +567,8 @@ async def test_what_the_window_hears_while_it_is_open():
     ]
     assert trial.went_away_at == first_drop
     [(went, back), (again, still_away)] = trial.gone_and_back
-    assert went == first_drop and back is not None and again > back and still_away is None
-    assert back <= trial.back_at < back + 0.05 < again
+    assert went == first_drop and back == first_drop_back and still_away is None
+    assert back <= trial.back_at == first_back < again
     assert trial.drops[1]["back_after"] is None
 
 
@@ -846,7 +857,7 @@ async def test_a_response_rule_failing_on_the_reply_is_not_the_device_refusing()
     """The driver's own rule failing on the reply is the run's contract event,
     never a refusal on the command's record."""
     conn = _Connection()
-    commands = _pass(conn, window_seconds=0.5)
+    commands = _pass(conn, window_seconds=HELD_OPEN)
     trial = await commands.send("power_on")
     await conn.emit("device.error", {
         "error": 'Response rule "match: PWR(\\w+)" failed on a reply and was skipped: '
@@ -854,7 +865,7 @@ async def test_a_response_rule_failing_on_the_reply_is_not_the_device_refusing()
         "source": "response_rule",
     })
     await conn.emit("device.error", {"error": "lamp out", "source": "pending_settings"})
-    await _done(trial)
+    await _ended(commands, trial)
     assert [e["error"] for e in trial.device_errors] == ["lamp out"]
 
 
@@ -862,14 +873,14 @@ async def test_a_reply_word_that_is_neither_true_nor_false_is_not_the_device_ref
     """A boolean variable given a word on neither true/false list is the
     driver's reading, said on device.error, never a refusal on the record."""
     conn = _Connection()
-    commands = _pass(conn, window_seconds=0.5)
+    commands = _pass(conn, window_seconds=HELD_OPEN)
     trial = await commands.send("power_on")
     await conn.emit("device.error", {
         "error": 'The device sent "standby" for power, which is neither true nor false, '
                  'so power has no value. Map "standby" in the driver\'s response rule.',
         "source": "response_value",
     })
-    await _done(trial)
+    await _ended(commands, trial)
     assert trial.device_errors == []
 
 
@@ -936,7 +947,7 @@ async def test_past_the_traffic_cap_a_window_still_waits_for_its_read_back():
 async def test_past_the_traffic_cap_a_refusal_of_the_drivers_next_request_stays_later():
     conn = _Connection(cap_bytes=8)
     _past_the_traffic_cap(conn)
-    commands = _pass(conn)
+    commands = _pass(conn, window_seconds=HELD_OPEN)
 
     async def sends(command, params):
         conn.sent("PWR 1\r")
@@ -945,7 +956,7 @@ async def test_past_the_traffic_cap_a_refusal_of_the_drivers_next_request_stays_
     trial = await commands.send("power_on")
     conn.sent("NEXT?\r")
     conn.report("last_error", "busy")
-    await _done(trial)
+    await _ended(commands, trial)
     assert trial.refusals["last_error"] is None
     assert [(r["error"], r["count"]) for r in trial.refusals["later"]] == [("busy", 1)]
 
