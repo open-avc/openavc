@@ -7,7 +7,8 @@ and asking the process to restart. The neighbouring modules own the rest —
 ``updates.py``, ``simulation.py``.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from openavc.api.host_policy import EndpointPolicy, endpoint_policy, ProgrammerRoute, PublicProgrammerRoute
@@ -17,7 +18,7 @@ from fastapi.security import HTTPBasicCredentials
 from openavc import restart, start_retry
 from openavc.api import security_log
 from openavc.api._engine import _get_engine
-from openavc.api.errors import json_object
+from openavc.api.errors import failed_write_answered, json_object
 from openavc.api.system_plugins import refuse_list_change
 from openavc.core.device_records import DISABLED, ORPHANED
 from openavc.core.host_policy import HostCategory
@@ -53,6 +54,8 @@ REACH_KEY = "_reach_devices"
 # restarts, and every setting that waits for one (system_config.APPLIES), so
 # Settings can say a change it has not saved yet will need one too.
 RESTART_KEY = "_restart"
+
+SETTINGS_NOT_SAVED = "The settings could not be saved, so nothing was changed."
 
 @open_router.get("/startup-status")
 @endpoint_policy(EndpointPolicy(HostCategory.RUNTIME))
@@ -779,42 +782,19 @@ async def update_system_config(request: Request) -> dict[str, Any]:
     from openavc.api.host_policy import synchronous_response_commit
 
     before = cfg.to_dict()
-    with synchronous_response_commit(request):
-        updated_sections = []
-        for section_name, section_data in body.items():
-            if not isinstance(section_data, dict):
-                continue
-            current = cfg.section(section_name)
-            if not current:
-                continue
-            for key, value in section_data.items():
-                if key in current:
-                    cfg.set(section_name, key, value)
-            updated_sections.append(section_name)
+    safety_net = None
+    with synchronous_response_commit(request), failed_write_answered(SETTINGS_NOT_SAVED):
+        with _safety_net_put_back_on_failure(cfg), cfg.saved_or_put_back():
+            updated_sections = _set_settings(cfg, body, new_password, new_api_key)
+            if listen_choice is not None:
+                listen.refresh_mirror(cfg)
+                safety_net = _arm_or_disarm(cfg, request, listen_choice, listen_adapters)
+            if reach_choice is not None:
+                reach_devices.refresh_mirror(cfg, listen_adapters)
 
-        if new_password is not None:
-            from openavc.api.auth import store_admin_password
-            store_admin_password(new_password)
-            if "auth" not in updated_sections:
-                updated_sections.append("auth")
-
-        if new_api_key is not None:
-            from openavc.api.auth import store_api_key
-            store_api_key(new_api_key)
-            if "auth" not in updated_sections:
-                updated_sections.append("auth")
-
-        safety_net = None
-        if listen_choice is not None:
-            listen.refresh_mirror(cfg)
-            safety_net = _arm_or_disarm(cfg, request, listen_choice, listen_adapters)
-        if reach_choice is not None:
-            # Applies to the next connection or scan, with no restart.
-            reach_devices.refresh_mirror(cfg, listen_adapters)
-            reach_devices.refresh(cfg, listen_adapters)
-
-        cfg.save(raise_errors=True)
-
+    if reach_choice is not None:
+        # Applies to the next connection or scan, with no restart.
+        reach_devices.refresh(cfg, listen_adapters)
     security_log.settings_saved(request, before, cfg.to_dict())
     _sync_os_password(new_password)
     await _apply_live(cfg, body)
@@ -830,6 +810,45 @@ async def update_system_config(request: Request) -> dict[str, Any]:
     if listen_choice is not None:
         result["safety_net"] = safety_net
     return result
+
+
+def _set_settings(
+    cfg: Any, body: dict[str, Any], new_password: str | None, new_api_key: str | None,
+) -> list[str]:
+    """Each setting ``body`` names that this server has, set, and the two
+    credentials in their stored form. The sections touched."""
+    from openavc.api.auth import store_admin_password, store_api_key
+
+    touched = []
+    for section_name, section_data in body.items():
+        current = cfg.section(section_name) if isinstance(section_data, dict) else None
+        if not current:
+            continue
+        for key, value in section_data.items():
+            if key in current:
+                cfg.set(section_name, key, value)
+        touched.append(section_name)
+    for store, value in ((store_admin_password, new_password), (store_api_key, new_api_key)):
+        if value is None:
+            continue
+        store(value)
+        if "auth" not in touched:
+            touched.append("auth")
+    return touched
+
+
+@contextmanager
+def _safety_net_put_back_on_failure(cfg: Any) -> Iterator[None]:
+    """The way back from a change of who can connect, armed before the save
+    so there is never one without the other, as it was when that save fails."""
+    from openavc import listen_safety_net
+
+    armed = listen_safety_net.read(cfg.data_dir)
+    try:
+        yield
+    except BaseException:
+        listen_safety_net.put_back(cfg.data_dir, armed)
+        raise
 
 
 def _sent(body: dict[str, Any], section: str, keys: tuple[str, ...]) -> bool:

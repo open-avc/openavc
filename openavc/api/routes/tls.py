@@ -23,7 +23,7 @@ from openavc.api import security_log
 from openavc.api.host_policy import ProgrammerRoute, PublicProgrammerRoute
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 
-from openavc.api.errors import api_error as _api_error
+from openavc.api.errors import api_error as _api_error, failed_write_answered
 
 router = APIRouter(route_class=ProgrammerRoute)
 open_router = APIRouter(route_class=PublicProgrammerRoute)
@@ -198,7 +198,8 @@ async def enable_cloud_cert(request: Request) -> dict[str, Any]:
         )
 
     before = sys_cfg.to_dict()
-    started, reason = await manager.enable()
+    with failed_write_answered(_NOT_SWITCHED):
+        started, reason = await manager.enable()
     security_log.settings_saved(request, before, sys_cfg.to_dict())
     result: dict[str, Any] = {"status": "enabled", "enabled": True, "started": started}
     if not started:
@@ -227,18 +228,21 @@ async def disable_cloud_cert(request: Request) -> dict[str, Any]:
     manager = agent.cert_manager if agent else None
     sys_cfg = get_system_config()
     before = sys_cfg.to_dict()
-    if manager is not None:
-        await manager.disable()
-    else:
-        # Not paired (anymore) — still clean up locally.
-        from openavc import tls as tls_module
+    with failed_write_answered(_NOT_SWITCHED):
+        if manager is not None:
+            await manager.disable()
+        else:
+            # Not paired (anymore) — still clean up locally.
+            from openavc import tls as tls_module
 
-        sys_cfg.set("tls", "cloud_cert", False)
-        sys_cfg.save()
-        tls_module.remove_cloud_cert(sys_cfg.data_dir)
+            with sys_cfg.saved_or_put_back():
+                sys_cfg.set("tls", "cloud_cert", False)
+            tls_module.remove_cloud_cert(sys_cfg.data_dir)
     security_log.settings_saved(request, before, sys_cfg.to_dict())
     return {"enabled": False}
 
+
+_NOT_SWITCHED = "The setting could not be saved, so the trusted certificate was not changed."
 
 _UPLOAD_MAX_BYTES = 100_000  # 100 KB — real cert+key combos are 5-20 KB even with chains
 
@@ -263,9 +267,8 @@ async def upload_tls_cert(
       * Key parses as a passphrase-free PEM private key.
       * Cert and key public-key DER bytes match.
 
-    Files are written atomically (``.tmp`` + ``os.replace``) so a torn write
-    can never leave half-rotated artifacts on disk. POSIX hosts get
-    ``0600`` on the key file.
+    Written through ``tls.install_user_cert``: each file whole, and the key
+    ``0600`` from the start on POSIX hosts.
     """
     from cryptography import x509
     from cryptography.hazmat.primitives import serialization
@@ -292,7 +295,7 @@ async def upload_tls_cert(
         ) from exc
 
     try:
-        parsed_key = serialization.load_pem_private_key(key_bytes, password=None)
+        serialization.load_pem_private_key(key_bytes, password=None)
     except TypeError as exc:
         # cryptography raises TypeError when a password is required but None was supplied.
         raise HTTPException(
@@ -308,69 +311,34 @@ async def upload_tls_cert(
             detail=f"Key is not a valid PEM-encoded private key: {exc}",
         ) from exc
 
-    # Match check via SubjectPublicKeyInfo DER bytes — works uniformly for RSA, EC, Ed25519, etc.
+    from openavc import tls as tls_module
+
     try:
-        cert_pub_der = parsed_cert.public_key().public_bytes(
-            encoding=serialization.Encoding.DER,
-            format=serialization.PublicFormat.SubjectPublicKeyInfo,
-        )
-        key_pub_der = parsed_key.public_key().public_bytes(
-            encoding=serialization.Encoding.DER,
-            format=serialization.PublicFormat.SubjectPublicKeyInfo,
-        )
+        matches = tls_module.key_matches(cert_bytes, key_bytes)
     except (ValueError, TypeError) as exc:
         raise HTTPException(
             status_code=400,
             detail=f"Could not compare cert and key public keys: {exc}",
         ) from exc
 
-    if cert_pub_der != key_pub_der:
+    if not matches:
         raise HTTPException(status_code=400, detail="Certificate and key do not match.")
 
-    # Atomic write to data_dir/tls/, each file on disk before it is in place
-    import os
     from openavc.system_config import get_system_config
-    from openavc.utils.fileio import replace_durably
 
-    data_dir = get_system_config().data_dir
-    tls_dir = data_dir / "tls"
+    sys_cfg = get_system_config()
     try:
-        tls_dir.mkdir(parents=True, exist_ok=True)
+        cert_path, key_path = tls_module.install_user_cert(sys_cfg.data_dir, cert_bytes, key_bytes)
     except OSError as exc:
-        raise _api_error(500, "The TLS data directory is not writable.", exc) from None
-
-    cert_path = tls_dir / "user-cert.pem"
-    key_path = tls_dir / "user-key.pem"
-    cert_tmp = cert_path.with_name(cert_path.name + ".tmp")
-    key_tmp = key_path.with_name(key_path.name + ".tmp")
-
-    try:
-        cert_tmp.write_bytes(cert_bytes)
-        key_tmp.write_bytes(key_bytes)
-        replace_durably(cert_tmp, cert_path)
-        replace_durably(key_tmp, key_path)
-    except OSError as exc:
-        # Best-effort cleanup of any partial temps.
-        cert_tmp.unlink(missing_ok=True)
-        key_tmp.unlink(missing_ok=True)
         raise _api_error(500, "Could not write the certificate files.", exc) from None
 
     # Written over the files of the last upload: a server serving those
     # still serves the old certificate until it restarts.
-    sys_cfg = get_system_config()
     sys_cfg.replaced_in_place("tls", "cert_file", str(cert_path))
     sys_cfg.replaced_in_place("tls", "key_file", str(key_path))
     security_log.certificate_uploaded(request)
 
-    if os.name == "posix":
-        try:
-            os.chmod(key_path, 0o600)
-        except OSError:
-            pass  # non-fatal — fall through; tls.read_cert_info still works
-
     # Surface metadata so the UI can render the success card without a refetch.
-    from openavc import tls as tls_module
-
     info = tls_module.read_cert_info(cert_path)
 
     # Heuristic warning when the user uploaded a CA cert instead of a server cert.

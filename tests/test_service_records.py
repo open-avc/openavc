@@ -11,6 +11,7 @@ No network: every connection is a fake that answers on cue.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import sys
 import types
@@ -428,8 +429,9 @@ class _CertSettings:
     def set(self, section, key, value):
         self._values[(section, key)] = value
 
-    def save(self):
-        return None
+    @contextlib.contextmanager
+    def saved_or_put_back(self):
+        yield
 
 
 @pytest.fixture

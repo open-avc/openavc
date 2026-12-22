@@ -30,7 +30,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from openavc.utils.fileio import atomic_write_bytes
+from openavc.utils.fileio import atomic_write_bytes, replace_durably
 
 log = logging.getLogger(__name__)
 
@@ -370,6 +370,23 @@ def _extract_sans(cert: x509.Certificate) -> list[str]:
     return sans
 
 
+def key_matches(cert_pem: bytes, key_pem: bytes) -> bool:
+    """Whether the private key in ``key_pem`` is the one ``cert_pem``'s first
+    certificate was made for. A pair is written one file at a time, so a power
+    cut between them leaves two that do not belong together, and a server
+    given those cannot start. Raises ValueError or TypeError when either does
+    not parse."""
+    ours = serialization.load_pem_private_key(key_pem, password=None).public_key()
+    return _public_der(ours) == _public_der(x509.load_pem_x509_certificate(cert_pem).public_key())
+
+
+def _public_der(key: Any) -> bytes:
+    return key.public_bytes(
+        encoding=serialization.Encoding.DER,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+
+
 def read_cert_info(cert_path: Path) -> CertInfo:
     """Inspect a PEM cert and return UI-friendly facts.
 
@@ -483,11 +500,16 @@ def _load_provided(cert_path: Path, key_path: Path) -> tuple[Path, Path]:
             f"User-provided cert at {cert_path} is unreadable: {exc}",
         ) from exc
     try:
-        serialization.load_pem_private_key(key_path.read_bytes(), password=None)
-    except (ValueError, OSError) as exc:
+        matches = key_matches(cert_path.read_bytes(), key_path.read_bytes())
+    except (ValueError, TypeError, OSError) as exc:
         raise TLSConfigError(
             f"User-provided key at {key_path} is unreadable: {exc}",
         ) from exc
+    if not matches:
+        raise TLSConfigError(
+            f"The key at {key_path} does not belong to the certificate at {cert_path}. "
+            "Put a matching certificate and key there.",
+        )
 
     now = _dt.datetime.now(_dt.timezone.utc)
     if cert.not_valid_after_utc < now:
@@ -528,6 +550,22 @@ def _ensure_chain_includes_ca(cert_path: Path, ca_path: Path) -> None:
     log.info("Added the CA to the served certificate chain at %s", cert_path)
 
 
+def _why_regenerate(cert_path: Path, key_path: Path, ips: list[str]) -> str | None:
+    """Why the self-signed pair on disk cannot be served, or None when it can."""
+    try:
+        cert = _read_cert(cert_path)
+        matches = key_matches(cert_path.read_bytes(), key_path.read_bytes())
+    except (ValueError, TypeError, OSError) as exc:
+        return f"Self-signed cert is unreadable ({exc})"
+    if not matches:
+        return "Self-signed cert has another one's key"
+    if cert.not_valid_after_utc < _dt.datetime.now(_dt.timezone.utc):
+        return "Self-signed cert expired"
+    if not _cert_covers_current_host(cert_path, ips):
+        return "Host IP changed"
+    return None
+
+
 def _load_or_generate_auto(
     data_dir: Path, addresses: Sequence[str] | None
 ) -> tuple[Path, Path]:
@@ -537,19 +575,11 @@ def _load_or_generate_auto(
     key_path = tls_dir / "server.key"
 
     if cert_path.exists() and key_path.exists():
-        try:
-            cert = _read_cert(cert_path)
-        except (ValueError, OSError) as exc:
-            log.info("Self-signed cert is unreadable (%s), regenerating", exc)
-        else:
-            now = _dt.datetime.now(_dt.timezone.utc)
-            if cert.not_valid_after_utc < now:
-                log.info("Self-signed cert expired, regenerating")
-            elif not _cert_covers_current_host(cert_path, ips):
-                log.info("Host IP changed, regenerating self-signed cert")
-            else:
-                _ensure_chain_includes_ca(cert_path, tls_dir / "ca.crt")
-                return cert_path, key_path
+        why = _why_regenerate(cert_path, key_path, ips)
+        if why is None:
+            _ensure_chain_includes_ca(cert_path, tls_dir / "ca.crt")
+            return cert_path, key_path
+        log.info("%s, regenerating", why)
 
     paths = generate_self_signed(data_dir, hostnames=hostnames, ips=ips)
     return paths.cert_path, paths.key_path
@@ -749,6 +779,26 @@ def _write_atomic(path: Path, data: bytes, *, private: bool = False) -> None:
     """Write bytes to ``path`` whole (utils/fileio). 0600 from birth on POSIX
     when ``private`` (Windows inherits the directory ACL)."""
     atomic_write_bytes(path, data, 0o600 if private else _PUBLIC)
+
+
+def install_user_cert(data_dir: Path, cert_pem: bytes, key_pem: bytes) -> tuple[Path, Path]:
+    """An uploaded certificate and its key in ``data_dir/tls/``, each written
+    whole beside its place before either is moved into it, and the key readable
+    by this account only from the start. Raises OSError with the pair that was
+    there untouched when they cannot be written."""
+    tls_dir = data_dir / "tls"
+    tls_dir.mkdir(parents=True, exist_ok=True)
+    cert_path, key_path = tls_dir / "user-cert.pem", tls_dir / "user-key.pem"
+    cert_new, key_new = tls_dir / "user-cert.pem.tmp", tls_dir / "user-key.pem.tmp"
+    try:
+        _write_atomic(cert_new, cert_pem)
+        _write_atomic(key_new, key_pem, private=True)
+        replace_durably(cert_new, cert_path)
+        replace_durably(key_new, key_path)
+    finally:
+        cert_new.unlink(missing_ok=True)
+        key_new.unlink(missing_ok=True)
+    return cert_path, key_path
 
 
 def install_cloud_cert(

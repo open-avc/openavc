@@ -234,9 +234,10 @@ class CertificateManager:
         return bool(self._syscfg.get("tls", "cloud_cert", False))
 
     async def enable(self) -> tuple[bool, str]:
-        """Turn the feature on and request a certificate (user-initiated)."""
-        self._syscfg.set("tls", "cloud_cert", True)
-        self._syscfg.save()
+        """Turn the feature on and request a certificate (user-initiated).
+        Raises OSError, still off, when the setting cannot be saved."""
+        with self._syscfg.saved_or_put_back():
+            self._syscfg.set("tls", "cloud_cert", True)
         return await self.request_certificate(manual=True)
 
     async def disable(self) -> None:
@@ -244,9 +245,10 @@ class CertificateManager:
 
         The cloud notification is best-effort — disable never blocks on cloud
         reachability. Certs are short-lived; the label simply stops renewing.
+        Raises OSError, still on, when the setting cannot be saved.
         """
-        self._syscfg.set("tls", "cloud_cert", False)
-        self._syscfg.save()
+        with self._syscfg.saved_or_put_back():
+            self._syscfg.set("tls", "cloud_cert", False)
         await self._put_away()
         self._set_state("disabled", "")
         log.info("Trusted certificate disabled — serving self-signed only")
@@ -470,6 +472,8 @@ class CertificateManager:
             return True, "no certificate installed"
         try:
             cert = x509.load_pem_x509_certificate(cert_path.read_bytes())
+            if not tls.key_matches(cert_path.read_bytes(), key_path.read_bytes()):
+                return True, "installed certificate has another one's key"
         except (ValueError, OSError) as exc:
             return True, f"installed certificate unreadable ({exc})"
         not_before = cert.not_valid_before_utc

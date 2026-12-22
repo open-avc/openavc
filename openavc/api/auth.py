@@ -464,18 +464,6 @@ def warn_if_api_key_is_sole_credential() -> bool:
     return True
 
 
-def _saved_or_put_back(cfg: Any, before: dict[str, Any]) -> None:
-    """system.json saved with the auth values just set; when it cannot be
-    written, each of ``before`` (the values those replaced) put back and the
-    OSError raised."""
-    try:
-        cfg.save(raise_errors=True)
-    except OSError:
-        for key, value in before.items():
-            cfg.set("auth", key, value)
-        raise
-
-
 def claim_instance(password: str, username: str = "") -> None:
     """Set the initial admin credential on an unclaimed instance, and persist it.
 
@@ -499,15 +487,10 @@ def claim_instance(password: str, username: str = "") -> None:
         if username != cfg.get("auth", "programmer_username"):
             raise ValueError("username_held")
         username = ""  # already what runs; not copied into system.json
-    # What this setup sets, as it was: put back when the save fails. A value
-    # the environment holds is never set here, so none of it is copied into
-    # what system.json is written from.
-    before = {"programmer_password": cfg.get("auth", "programmer_password")}
-    if username:
-        before["programmer_username"] = cfg.get("auth", "programmer_username")
-        cfg.set("auth", "programmer_username", username)
-    store_admin_password(password)
-    _saved_or_put_back(cfg, before)
+    with cfg.saved_or_put_back():
+        if username:
+            cfg.set("auth", "programmer_username", username)
+        store_admin_password(password)
     # On a Pi appliance, this same password is the OS login — sync it to the
     # 'openavc' account via the root helper (no-op everywhere else). C10.
     # Handed the plaintext, which is why the call is here and not inside
@@ -545,7 +528,8 @@ def apply_reset_request() -> bool:
     instance stays claimed and the sign-in screen has nothing that works.
     A value the environment supplies is left alone (it would come back at the
     next start anyway) and the log says which. The file is removed only once
-    the cleared config is saved, so a failed save is retried at the next start.
+    the cleared config is saved: a save that fails leaves the login as it was
+    and is retried at the next start.
     A system.json that cannot be read, with no copy of it that can, is replaced
     by the defaults here and kept beside them (settings_file.py).
     """
@@ -554,15 +538,13 @@ def apply_reset_request() -> bool:
     found = [p for p in requests if p.is_file()]
     if not found:
         return False
-    held = []
+    held = [env_var for key, env_var in _RESET_KEYS if cfg.env_override("auth", key)]
     cfg.start_over_from_defaults()
-    for key, env_var in _RESET_KEYS:
-        if cfg.env_override("auth", key):
-            held.append(env_var)
-            continue
-        cfg.set("auth", key, "")
     try:
-        cfg.save(raise_errors=True)
+        with cfg.saved_or_put_back():
+            for key, env_var in _RESET_KEYS:
+                if env_var not in held:
+                    cfg.set("auth", key, "")
     except Exception:  # noqa: BLE001 -- retried at the next start
         log.exception(
             "Could not save the Programmer login reset. It will be tried again "

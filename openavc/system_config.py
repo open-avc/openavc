@@ -21,7 +21,8 @@ import json
 import logging
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -1134,6 +1135,33 @@ class SystemConfig:
         """Somebody has read the notice of a file that was put right."""
         if not self.locked:
             self._file_problem = None
+
+    def layers(self) -> tuple[dict[str, Any], ...]:
+        """Every layer as it is now, for ``put_layers_back``. The settings in
+        force are copied shallowly: a value there is replaced, never changed,
+        and one of them is a marker known by identity (``_REPLACED``)."""
+        return (
+            copy.deepcopy(self._data), copy.deepcopy(self._file_data),
+            copy.deepcopy(self._raw_file), dict(self._in_force),
+        )
+
+    def put_layers_back(self, layers: tuple[dict[str, Any], ...]) -> None:
+        self._data, self._file_data, self._raw_file, self._in_force = layers
+
+    @contextmanager
+    def saved_or_put_back(self) -> Iterator[None]:
+        """THE way a door changes settings: what is set inside is saved when
+        the block ends, and when it cannot be, or the block raises, every
+        setting is as it was before and the error is raised. A change left in
+        memory would run until the next restart and then be gone. Nothing is
+        awaited inside, or another request's change would be put back too."""
+        before = self.layers()
+        try:
+            yield
+            self.save(raise_errors=True)
+        except BaseException:
+            self.put_layers_back(before)
+            raise
 
     def ensure_file(self) -> None:
         """Create system.json with defaults if it doesn't exist."""

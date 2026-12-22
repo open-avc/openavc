@@ -126,6 +126,15 @@ def disarm(data_dir: Path) -> None:
         log.warning("Could not remove %s", data_dir / MARKER_NAME, exc_info=True)
 
 
+def put_back(data_dir: Path, marker: dict[str, Any] | None) -> None:
+    """``marker``, what :func:`read` answered before a change whose save then
+    failed, as it was: the change is not coming, so neither is its deadline."""
+    if marker is None:
+        disarm(data_dir)
+    else:
+        _write(data_dir / MARKER_NAME, marker)
+
+
 def note_listening(data_dir: Path, running: Any, now: float | None = None) -> None:
     """Called once the sockets are bound: start the clock when this server
     runs the new choice. A marker for any other choice is stale (the
@@ -199,14 +208,15 @@ def due(data_dir: Path, now: float | None = None) -> dict[str, Any] | None:
 
 def revert(cfg: Any, marker: dict[str, Any]) -> str:
     """Write the previous choice back and leave the notice. The caller
-    restarts the server."""
+    restarts the server. Raises OSError, still armed, when the choice cannot
+    be saved: a restart would come back on the one nobody can reach."""
     from openavc import listen
 
     previous = marker["previous"]
-    cfg.set("network", listen.MODE_KEY, previous["mode"])
-    cfg.set("network", listen.ADAPTER_KEY, dict(previous.get("adapter") or {}))
-    listen.refresh_mirror(cfg)
-    cfg.save()
+    with cfg.saved_or_put_back():
+        cfg.set("network", listen.MODE_KEY, previous["mode"])
+        cfg.set("network", listen.ADAPTER_KEY, dict(previous.get("adapter") or {}))
+        listen.refresh_mirror(cfg)
     minutes = marker.get("deadline_seconds", DEADLINE_SECONDS) // 60
     message = (
         f"Went back to {previous['label']} because nobody opened the Programmer "
@@ -224,10 +234,14 @@ async def tick(
     *,
     now: float | None = None,
 ) -> bool:
-    """Revert and restart when the deadline has passed. True when it did."""
+    """Revert and restart when the deadline has passed. True when it did. A
+    choice that could not be saved is tried again at the next tick."""
     marker = due(cfg.data_dir, now)
     if marker is None:
         return False
-    revert(cfg, marker)
+    try:
+        revert(cfg, marker)
+    except OSError:
+        return False  # logged by the save
     await restart("the safety net went back to the previous choice")
     return True
