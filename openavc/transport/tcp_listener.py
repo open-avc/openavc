@@ -25,6 +25,15 @@ driver types — can share one inbound port, so listeners are shared:
   state is per-connection, so a fresh parser instance is created for every
   (connection, subscription) pairing. Without a factory, each read chunk is
   delivered as-is.
+- A device may dial once and **hold the connection**, so what arrives goes to
+  the subscriptions there are when it arrives, not those there were when the
+  device dialed: a driver that reconnects subscribes again, and the device
+  has no reason to dial again. That holds when the port's only subscriber
+  reconnects too, which closes the server and opens another: closing a server
+  leaves its connections up. Bytes that arrive with no subscription to take
+  them are dropped and the connection is kept. On port ``0`` a new
+  subscription has a port of its own, which the driver registers with the
+  device again.
 
 A port that can't be bound (in use by another process) is not fatal: the
 driver stays connected and polling covers the device; the warning names the
@@ -113,6 +122,10 @@ class TcpListenerSubscription:
         await _registry.unsubscribe(self)
 
 
+#: One connection's parsers, by the subscription each frames for.
+_Parsers = dict[TcpListenerSubscription, FrameParser | None]
+
+
 class _PortListener:
     """One shared TCP server for a port, refcounted by subscription."""
 
@@ -142,14 +155,7 @@ class _PortListener:
     ) -> None:
         peer = writer.get_extra_info("peername") or ("?", 0)
         src_ip = str(peer[0])
-        # Pair each matching subscription with its own parser instance —
-        # framing state is per-connection and per-driver.
-        matched = [
-            (sub, sub.new_parser())
-            for sub in list(self.subscriptions)
-            if sub.matches_source(src_ip)
-        ]
-        if not matched:
+        if not _registry.subscribers(self.port, src_ip):
             log.debug(
                 "TCP push connection from unmatched source %s on port %d "
                 "closed",
@@ -158,17 +164,13 @@ class _PortListener:
             )
             writer.close()
             return
+        parsers: _Parsers = {}
         try:
             while True:
                 data = await reader.read(_READ_CHUNK)
                 if not data:
                     break
-                for sub, parser in matched:
-                    if sub._closed:
-                        continue
-                    frames = parser.feed(data) if parser else [data]
-                    for frame in frames:
-                        self._dispatch(sub, frame, peer)
+                parsers = self._feed(data, peer, parsers)
         except (ConnectionError, OSError) as exc:
             log.debug(
                 "TCP push connection from %s on port %d dropped: %s",
@@ -178,6 +180,20 @@ class _PortListener:
             )
         finally:
             writer.close()
+
+    def _feed(self, data: bytes, peer: tuple[str, int], parsers: _Parsers) -> _Parsers:
+        """Hand what one connection sent to every subscription that takes it
+        now, each through its own parser: framing state is per-connection and
+        per-driver. Returns the parsers to read the connection's next bytes
+        with, a closed subscription's left out."""
+        current = {
+            sub: parsers[sub] if sub in parsers else sub.new_parser()
+            for sub in _registry.subscribers(self.port, str(peer[0]))
+        }
+        for sub, parser in current.items():
+            for frame in parser.feed(data) if parser else [data]:
+                self._dispatch(sub, frame, peer)
+        return current
 
     def _dispatch(
         self,
@@ -247,6 +263,17 @@ class _Registry:
                 if self._listeners.get(listener.port) is listener:
                     del self._listeners[listener.port]
                 listener.close_server()
+
+    def subscribers(self, port: int, src_ip: str) -> list[TcpListenerSubscription]:
+        """The subscriptions a connection from ``src_ip`` on ``port`` feeds
+        now, whichever listener accepted it."""
+        listener = self._listeners.get(port)
+        if listener is None:
+            return []
+        return [
+            sub for sub in listener.subscriptions
+            if not sub._closed and sub.matches_source(src_ip)
+        ]
 
     async def close_all(self) -> None:
         """Tear down every listener (tests / shutdown)."""
