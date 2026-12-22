@@ -10,6 +10,7 @@ import asyncio
 import json
 import zipfile
 from datetime import time as dt_time
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -632,3 +633,29 @@ def test_the_settings_this_system_stores_are_all_read():
             f"updates.{key} is stored, shipped and shown in Settings, and "
             "nothing reads it"
         )
+
+
+@pytest.mark.parametrize("name, write", [
+    ("update-history.json", lambda mgr: mgr._save_history()),
+    ("staged-update.json", lambda mgr: mgr.stage_update("9.9.9", "https://example.com/u.tar.gz")),
+    ("apply-update.json", lambda mgr: mgr._apply_linux(Path("/u.tar.gz"), "9.9.9")),
+])
+def test_a_record_the_disk_refuses_part_way_keeps_the_one_before(tmp_path, monkeypatch, name, write):
+    """Written straight over the old one, a record cut off is half a file."""
+    import contextlib
+    import os
+
+    mgr = _bare_manager(tmp_path)
+    mgr._run_record = MagicMock()
+    mgr._run_record.refusal.return_value = ""
+    record = mgr._data_dir / name
+    record.write_text("the one before", encoding="utf-8")
+
+    def refused(_fd):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(os, "fsync", refused)
+    with contextlib.suppress(OSError):
+        write(mgr)
+
+    assert record.read_text(encoding="utf-8") == "the one before"

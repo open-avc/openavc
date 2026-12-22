@@ -56,6 +56,7 @@ from openavc.updater.release_files import (
 )
 from openavc.version import __version__
 from openavc.utils.background import in_background
+from openavc.utils.fileio import atomic_write_text
 from openavc.utils.outbound import internet_client, internet_failure
 
 log = logging.getLogger(__name__)
@@ -250,10 +251,7 @@ class UpdateManager:
         history_path = self._data_dir / "update-history.json"
         try:
             self._data_dir.mkdir(parents=True, exist_ok=True)
-            history_path.write_text(
-                json.dumps(self._history, indent=2),
-                encoding="utf-8",
-            )
+            atomic_write_text(history_path, json.dumps(self._history, indent=2), 0o644)
         except OSError as e:
             log.warning("Failed to save update history: %s", e)
         self._publish_last_result()
@@ -867,9 +865,7 @@ class UpdateManager:
         }
         try:
             self._data_dir.mkdir(parents=True, exist_ok=True)
-            self._staged_path().write_text(
-                json.dumps(payload, indent=2), encoding="utf-8"
-            )
+            atomic_write_text(self._staged_path(), json.dumps(payload, indent=2), 0o644)
             self._set_state("system.update_staged_version", target_version)
             self._publish_install_version(payload)
             self.run_record.stage(update_run.UpdateRun(
@@ -1006,7 +1002,7 @@ class UpdateManager:
             "to_version": to_version,
         }
         instruction_path = self._data_dir / "apply-update.json"
-        instruction_path.write_text(json.dumps(instruction), encoding="utf-8")
+        atomic_write_text(instruction_path, json.dumps(instruction), 0o644)
         log.info("Wrote update instruction: %s -> v%s (%s)", __version__, to_version, instruction_path)
 
     def _clear_linux_apply_instruction(self) -> None:

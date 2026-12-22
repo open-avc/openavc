@@ -342,3 +342,23 @@ def test_a_backup_that_cannot_be_opened_goes_back_with_the_projects_as_they_are(
         "were not put back" in r.getMessage() and "could not be read" in r.getMessage()
         for r in caplog.records
     )
+
+
+def test_the_projects_put_back_are_on_disk_before_they_take_the_folder_s_name(tmp_path, monkeypatch):
+    """Files written into a new folder are empty after a power cut until
+    their contents are written out, so they are before the rename."""
+    from openavc.updater import backup as backup_module
+
+    data = tmp_path / "data"
+    _updated(_room(data / "projects" / "default"))
+    backup = create_backup(data, "0.7.0")
+    flushed = []
+
+    def flush(folder):
+        flushed.append((folder.name, (data / "projects.pre-rollback").exists()))
+
+    monkeypatch.setattr(backup_module, "flush_tree", flush)
+
+    restore_user_data(data, backup)
+
+    assert flushed == [("projects.restore-tmp", False)]

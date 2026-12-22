@@ -85,7 +85,9 @@ from openavc.core.project_unit import (
     BESIDE_PROJECT, FILE_TREES, SCRIPTS_DIR, SYSTEM_BESIDE_PROJECT, UPDATE_BACKUP_PROJECT,
 )
 from openavc.utils.backup_zip import keep_newest, write_zip
-from openavc.utils.fileio import atomic_write_text, make_private, private_dir, replace_durably
+from openavc.utils.fileio import (
+    atomic_write_text, flush_tree, make_private, private_dir, replace_durably,
+)
 from openavc.utils.paths import files_below, is_link
 
 log = logging.getLogger(__name__)
@@ -809,14 +811,17 @@ def _swapped_earlier(tree: _ProjectsTree) -> bool:
 
 def _swap(tree: _ProjectsTree) -> bool:
     """Stage the archived tree, set the live one aside and put the staged
-    one in its place. False, the projects put back as they were and the
-    error in the restore's failures, when any step fails."""
+    one in its place, flushed first: a file written into a new folder is
+    empty after a power cut until its contents are written out. False, the
+    projects put back as they were and the error in the restore's failures,
+    when any step fails."""
     live, aside = tree.live, tree.aside
     staging = tree.data_dir / "projects.restore-tmp"
     shutil.rmtree(staging, ignore_errors=True)
     try:
         _extract(tree.job.zf, tree.members, "projects/", staging)
         _take_live_system_files(tree, staging)
+        flush_tree(staging)
         _clear_aside_for(tree.data_dir, aside, tree.job.backup)
         if live.exists():
             os.replace(live, aside)
