@@ -44,7 +44,7 @@ from openavc.api.routes.drivers import (
     upload_driver_bundle,
 )
 from openavc.drivers.driver_change import declared_floor as _declared_min_platform_version
-from openavc.drivers.driver_loader import save_driver_definition
+from tests.helpers import save_driver_definition
 
 
 def test_a_yaml_floor_that_is_not_a_string_is_none():

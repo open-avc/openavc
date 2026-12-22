@@ -35,7 +35,7 @@ from openavc.drivers.registry import (
     unregister_driver,
 )
 from openavc.drivers.configurable import create_configurable_driver_class
-from openavc.drivers.driver_loader import save_driver_definition
+from tests.helpers import save_driver_definition
 
 
 BUILTIN_DEF = {

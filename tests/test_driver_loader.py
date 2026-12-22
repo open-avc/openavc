@@ -9,6 +9,7 @@ import yaml
 
 from openavc.drivers.driver_loader import (
     DRIVER_EXTENSION,
+    definition_file,
     delete_driver_definition,
     serving_file,
     is_builtin_driver,
@@ -20,9 +21,9 @@ from openavc.drivers.driver_loader import (
     load_python_drivers,
     reload_python_driver,
     restore_driver_registration,
-    save_driver_definition,
     validate_driver_definition,
 )
+from tests.helpers import save_driver_definition
 
 
 VALID_DEFINITION = {
@@ -292,27 +293,15 @@ def test_load_driver_file_missing_fields(tmp_path):
     assert result is None
 
 
-def test_save_and_load_roundtrip(tmp_path):
-    saved_path = save_driver_definition(VALID_DEFINITION, tmp_path)
-    assert saved_path.exists()
-    assert saved_path.suffix == DRIVER_EXTENSION
-    loaded = load_driver_file(saved_path)
-    assert loaded is not None
-    assert loaded["id"] == VALID_DEFINITION["id"]
+def test_a_definition_s_file_is_its_id_and_yaml_the_loader_reads_back(tmp_path):
+    name, data = definition_file(VALID_DEFINITION)
+    assert name == "test_loader_driver.avcdriver"
+    assert not data.startswith(b"{")  # YAML, not JSON
+    assert yaml.safe_load(data) == VALID_DEFINITION
 
-
-def test_save_uses_avcdriver_extension(tmp_path):
-    saved_path = save_driver_definition(VALID_DEFINITION, tmp_path)
-    assert saved_path.name == "test_loader_driver.avcdriver"
-
-
-def test_save_writes_yaml(tmp_path):
-    saved_path = save_driver_definition(VALID_DEFINITION, tmp_path)
-    text = saved_path.read_text(encoding="utf-8")
-    # YAML doesn't have braces/brackets at the start like JSON
-    assert not text.startswith("{")
-    data = yaml.safe_load(text)
-    assert data["id"] == "test_loader_driver"
+    (tmp_path / name).write_bytes(data)
+    loaded = load_driver_file(tmp_path / name)
+    assert loaded is not None and loaded["id"] == VALID_DEFINITION["id"]
 
 
 def test_list_driver_definitions(tmp_path):

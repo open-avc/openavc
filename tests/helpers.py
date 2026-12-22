@@ -8,6 +8,7 @@ with condition-based waiting, improving test reliability on slow systems.
 import asyncio
 import contextlib
 import socket
+from pathlib import Path
 from typing import Any, Callable, Iterator
 
 # Where a browser on the network finds this system: its address, which it
@@ -303,3 +304,17 @@ def multipart_upload(filename: str, content: bytes, fields: dict[str, str] | Non
         return messages.pop(0) if messages else {"type": "http.disconnect"}
 
     return Request(scope, receive)
+
+
+def save_driver_definition(driver_def: dict[str, Any], directory: Path | str) -> Path:
+    """Put a driver definition in ``directory`` as the file the Driver Builder
+    would save it as (``driver_loader.definition_file``), for a test that
+    starts with it there. No check is made: a door that saves one is
+    ``driver_change.admit``."""
+    from openavc.drivers.driver_loader import definition_file
+
+    name, data = definition_file(driver_def)
+    path = Path(directory) / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path

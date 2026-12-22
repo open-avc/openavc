@@ -25,8 +25,9 @@ from openavc.api.routes import driver_definitions as BUILDER_ROUTES
 from openavc.api.routes import drivers as INSTALL_ROUTES
 from openavc.api.routes import python_drivers as CODE_VIEW_ROUTES
 from openavc.drivers import driver_change
-from openavc.drivers.driver_loader import load_python_driver_file, save_driver_definition
+from openavc.drivers.driver_loader import load_python_driver_file
 from openavc.drivers.registry import register_driver, unregister_driver
+from tests.helpers import save_driver_definition
 
 DRIVER_ID = "acme_widget"
 WIDGET = {"id": DRIVER_ID, "name": "Acme Widget", "transport": "tcp",

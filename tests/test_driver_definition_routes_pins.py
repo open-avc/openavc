@@ -29,7 +29,7 @@ from openavc.api.models import DriverDefinitionRequest
 from openavc.api.routes import driver_definitions as ROUTES
 from openavc.api.routes import drivers as INSTALL_ROUTES
 from openavc.drivers import driver_change, refused_files
-from openavc.drivers.driver_loader import save_driver_definition
+from tests.helpers import save_driver_definition
 
 WIDGET = {"id": "acme_widget", "name": "Acme Widget", "transport": "tcp",
           "commands": {"power_on": {"send": "PWR ON\\r"}}}

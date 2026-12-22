@@ -29,7 +29,7 @@ from openavc.api.routes.driver_definitions import (
     patch_driver_definition,
     update_driver_definition,
 )
-from openavc.drivers.driver_loader import save_driver_definition
+from tests.helpers import save_driver_definition
 
 from fastapi import HTTPException
 

@@ -30,7 +30,7 @@ from fastapi import HTTPException
 from openavc.api.models import DriverDefinitionRequest
 from openavc.api.routes import driver_definitions as ROUTES
 from openavc.api.routes import python_drivers as PYTHON_ROUTES
-from openavc.drivers.driver_loader import save_driver_definition
+from tests.helpers import save_driver_definition
 from tests.test_driver_definition_routes_pins import (  # noqa: F401  (fixtures)
     WIDGET,
     Env,

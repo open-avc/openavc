@@ -18,7 +18,7 @@ import yaml
 from openavc.api.models import DriverDefinitionRequest
 from openavc.api.routes import driver_definitions as definition_routes
 from openavc.api.routes.driver_definitions import create_driver_definition, update_driver_definition
-from openavc.drivers.driver_loader import save_driver_definition
+from tests.helpers import save_driver_definition
 
 from fastapi import HTTPException
 

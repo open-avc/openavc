@@ -62,7 +62,6 @@ from openavc.drivers.registry import (
     unregister_driver,
 )
 from openavc.drivers.spec import REQUIRED_FIELDS as REQUIRED_FIELDS, without_null_sections
-from openavc.utils.fileio import atomic_write_text
 from openavc.utils.logger import get_logger
 from openavc.version import __version__
 
@@ -934,30 +933,6 @@ def definition_file(
         sort_keys=False,
     )
     return name, text.encode("utf-8")
-
-
-def save_driver_definition(
-    driver_def: dict[str, Any],
-    directory: Path | str,
-) -> Path:
-    """
-    Save a driver definition as a .avcdriver YAML file (``definition_file``).
-
-    Returns the path to the saved file. The Driver Builder's saves go through
-    ``driver_change.admit`` instead, which checks the file before it is in
-    place.
-    """
-    directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
-
-    from openavc.drivers.registry import require_mutable_driver
-    require_mutable_driver(driver_def.get("id", "unknown"))
-    name, data = definition_file(driver_def)
-    filepath = directory / name
-    atomic_write_text(filepath, data.decode("utf-8"))
-
-    log.info(f"Saved driver definition: {filepath}")
-    return filepath
 
 
 def _is_within(path: Path, root: Path) -> bool:
