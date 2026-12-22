@@ -23,7 +23,7 @@ Each row shows why its copy was stored:
 |-----|--------------------|
 | **Daily copy** | The daily check found a changed project. |
 | **Taken by hand** | Someone clicked **Back up now**. |
-| **Taken to make a template** | Someone made a template, or a new version of one, from this system. The template keeps its own copy of the files, so it does not change when this copy is deleted. |
+| **Taken to make a template** | Someone made a [template](cloud-templates.md), or a new version of one, from this system. The template keeps its own copy of the files, so it does not change when this copy is deleted. |
 | **Taken before a config push** | Before the cloud changed the project: a restore of a copy of the project file alone, a template deploy that brought the project file only, or a project sent under **Advanced**. The copy holds the project that was replaced. A restore of a whole copy, or a template deploy that brought its files, stores no copy here: the system keeps the project it replaced in its own Backups list. |
 | **Taken when Logins in Cloud Backups changed** | Someone turned **Logins in Cloud Backups** on or off on the system, or changed its passphrase ([Logins in a copy](#logins-in-a-copy)). |
 | **Taken when Project Files in Cloud Backups changed** | Someone turned **Include project files in cloud backups** on or off on the system ([Project files in a copy](#project-files-in-a-copy)). |
@@ -196,6 +196,8 @@ A client organization's switches are set on its permissions page
 
 - [Dashboard and Monitoring](cloud-monitoring.md): the Dashboard, the Systems list and a system's
   page
+- [Templates](cloud-templates.md): deploying one project to many systems, updating them, and undoing a
+  deploy
 - [Remote Access](cloud-remote-access.md): opening a system's panel or Programmer from the portal
 - [Organizations and Teams](cloud-organizations.md): clients, buildings, people and permissions
 - [Billing](cloud-billing.md): what Cloud costs, approving a paid space, support, payment and

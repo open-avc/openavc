@@ -176,7 +176,7 @@ organization's people, not to your team. Only **Panel UI (Remote)** is on for a 
 | **Show OpenAVC support coverage** | whether the space has OpenAVC support. Your prices stay private. |
 | **Password-Free Programming** | **Remote Programming** without the system's own password, once they turn it on too ([Remote Access](cloud-remote-access.md#password-free-programming)) |
 | **Update Systems** | **System Update** |
-| **Deploy Templates** | sending a stored project back to the system under **Project Backups**, and **Advanced** |
+| **Deploy Templates** | sending a stored project back to the system under **Project Backups**, and **Advanced**. [Templates](cloud-templates.md) are deployed by your account's owners and admins. |
 | **Send Commands** | **Restart the system**, and the commands on the **Devices** card |
 
 **Require Two-Step Verification** is a requirement rather than a tool: the organization's people

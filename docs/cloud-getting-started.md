@@ -113,5 +113,7 @@ choose it under **Space** in the **Add System** card. Its uptime, alerts and rep
   looking into a problem at a site from the portal
 - [AI Assistant](cloud-ai-assistant.md): building and troubleshooting a space from a description, and
   undoing what it changed
+- [Templates](cloud-templates.md): deploying one project to many systems, updating them, and undoing a
+  deploy
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long
 - [AI Assistant: What Is Sent and Kept](ai-assistant-data.md)

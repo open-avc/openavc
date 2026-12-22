@@ -24,13 +24,9 @@ scripts work the same without the cloud, and continue if the internet connection
   system ([Project Backups](cloud-backups.md)).
 - **System updates.** **Update Systems** updates one system or many: every outdated system, one
   organization, one building or a list you pick, now or at a scheduled time.
-- **Templates.** Save a running system's project as a template, then deploy it to other systems
-  to set up similar spaces. From OpenAVC 0.43.0, a template made from a running system holds its
-  files too (scripts, images and audio, custom controls, themes, drivers and plugins), and a
-  system on 0.43.0 or later takes them with the deploy. An earlier system takes the project file
-  only, and the deploy dialog names it. **Rollback** on such a deploy restores the backup the system
-  took just before it, files and all, for as long as the system still has that backup (it keeps the
-  newest 15 taken before another project replaced its own, apart from its automatic backups).
+- **Templates.** Save a finished space as a template and deploy it to other systems, each with its
+  own addresses and name. Add a new version and update every system that runs it
+  ([Templates](cloud-templates.md)).
 - **AI Assistant.** In the Programmer of a connected system, ask the assistant to configure
   devices, build touch panel pages or write scripts, or to look into a problem using the project
   and its logs. [AI Assistant](cloud-ai-assistant.md) covers what to ask and how to undo a change.
@@ -76,6 +72,8 @@ use, and adding a paid space lifts it ([How AI Usage Works](how-ai-usage-works.m
   replacement system
 - [AI Assistant](cloud-ai-assistant.md): building and troubleshooting a space from a description, and
   undoing what it changed
+- [Templates](cloud-templates.md): deploying one project to many systems, updating them, and undoing a
+  deploy
 - [Cloud Troubleshooting](cloud-troubleshooting.md): a system that will not connect or pair, and
   looking into a problem at a site from the portal
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long
