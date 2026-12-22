@@ -65,6 +65,7 @@ from openavc.drivers.http_credential import HttpCredential
 from openavc.drivers.inline_merge import InlineMerge
 from openavc.drivers.json_replies import JsonReplies
 from openavc.drivers.liveness_block import LivenessBlock
+from openavc.drivers.one_line_values import refuse_added_lines
 from openavc.drivers.osc_wire import OscWire
 from openavc.drivers.query_entries import QueryEntries
 from openavc.drivers.reply_gate import ReplyGate
@@ -453,7 +454,10 @@ class ConfigurableDriver(
         given = _normalize_and_validate_command_params(
             command, declared, params, label=cmd_def.get("label"),
         )
-        return given, self._apply_param_wire_maps(declared, given)
+        wire = self._apply_param_wire_maps(declared, given)
+        if command_form(cmd_def) == "raw":
+            refuse_added_lines(command, cmd_def, given, wire)
+        return given, wire
 
     def _declared_params(self, command: str, cmd_def: dict[str, Any]) -> Any:
         """The command's parameters as its ``DRIVER_INFO`` entry holds them;

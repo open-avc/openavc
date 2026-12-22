@@ -524,7 +524,27 @@ def _normalized_param(command: str, name: str, pdef: dict[str, Any], value: Any)
     ptype = pdef.get("type", "string")
     if ptype in NUMERIC_TYPES:
         return _normalized_number(refused, ptype, pdef, value)
-    return _normalized_text(refused, pdef, value)
+    text = _normalized_text(refused, pdef, value)
+    if ptype == "boolean":
+        _check_flag(refused, pdef, text)
+    return text
+
+
+def _check_flag(refused: _Refused, pdef: dict[str, Any], value: Any) -> None:
+    """Refuse a boolean param's value that means neither true nor false
+    (``drivers/truth_words``), unless it is a word the parameter itself
+    declares (a ``map:`` entry, a listed value). One that will do is sent as
+    it was given: the driver's template or ``map:`` says how it reads."""
+    if read_truth(value) is None and value not in declared_words(pdef):
+        raise CommandParamError(f"{refused.where} must be true or false{refused.got(repr(value))}")
+
+
+def declared_words(pdef: dict[str, Any]) -> list[str]:
+    """The words a param's ``map:`` and ``values`` hold, as text."""
+    words = pdef.get("map")
+    mapped = [str(word) for pair in words.items() for word in pair] if isinstance(words, dict) else []
+    options = pdef.get("values")
+    return mapped + (_enum_wire_values(options) if isinstance(options, list) else [])
 
 
 def _normalized_number(

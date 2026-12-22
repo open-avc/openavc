@@ -64,6 +64,8 @@
     {"name": "a choice off the list", "param": {"type": "enum", "values": ["a", "b"]}, "typed": "c", "posts": {"p": "c"}},
     {"name": "a format that does not compile refuses nothing", "param": {"pattern": "("}, "typed": "x", "posts": {"p": "x"}},
     {"name": "a format that compiles only once wrapped refuses nothing", "param": {"pattern": ")("}, "typed": "x", "posts": {"p": "x"}},
-    {"name": "a flag", "param": {"type": "boolean"}, "typed": "true", "posts": {"p": true}}
+    {"name": "a flag", "param": {"type": "boolean"}, "typed": "true", "posts": {"p": true}},
+    {"name": "a flag that is neither true nor false", "param": {"type": "boolean"}, "typed": "maybe", "refused": true},
+    {"name": "a flag that is neither, on a parameter with words of its own", "param": {"type": "boolean", "map": {"true": "ENA", "false": "DIS"}}, "typed": "maybe", "refused": true}
   ]
 }

@@ -276,3 +276,20 @@ def test_a_non_text_value_skips_the_pattern() -> None:
 def test_a_malformed_param_pattern_refuses_nothing() -> None:
     defs = {"m": {"pattern": "("}}
     assert normalize_and_validate_command_params("c", defs, {"m": "x"}) == {"m": "x"}
+
+
+FLAG = {"type": "boolean", "map": {"true": "ENA", "false": "DIS"}}
+
+
+@pytest.mark.parametrize("value", [True, False, "true", "Off", " yes ", "1", 0, 1, "ENA", "DIS"])
+def test_a_flag_is_sent_as_it_was_given(value) -> None:
+    """Checked, not rewritten: a word the driver sends (a ``$`` reference may
+    hold one) and every spelling of true and false go on as they are."""
+    sent = normalize_and_validate_command_params("mute", {"on": FLAG}, {"on": value})
+    assert sent == {"on": value.strip() if isinstance(value, str) else value}
+
+
+@pytest.mark.parametrize("value", ["maybe", "ena", 0.0 * float("inf"), ["true"], {"on": True}])
+def test_a_flag_that_is_neither_is_refused(value) -> None:
+    with pytest.raises(CommandParamError, match="'mute': 'on' must be true or false"):
+        normalize_and_validate_command_params("mute", {"on": FLAG}, {"on": value})

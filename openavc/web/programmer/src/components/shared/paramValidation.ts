@@ -1,3 +1,4 @@
+import { readTruth } from "../../api/conditionEval";
 import type { ActionParam, DriverParamDef } from "../../api/types";
 import { choiceNamed, matchesWhole } from "./declaredText";
 import { isSavedParam } from "./savedParams";
@@ -20,13 +21,18 @@ type ParamLike = Partial<DriverParamDef> & Partial<ActionParam>;
  *     whole for an integer, inside its `min` and `max`.
  *   - Anything else with a `pattern`: matched whole, after a label from its
  *     `values` list is read as its value.
+ *   - A boolean: a word or number that means true or false (`readTruth`), or
+ *     one its own `map` or `values` holds.
  *
  * Deliberately skipped (returns null):
  *   - a dynamic `$var/$state` reference — the runtime resolves it, so the
  *     literal text can't be checked at authoring time;
  *   - a value saved on this system, checked when it is sent;
  *   - a blank value — a missing *required* field is reported separately by
- *     `paramLeftBlank`, and an empty optional is fine.
+ *     `paramLeftBlank`, and an empty optional is fine;
+ *   - a line break in a value placed inside a longer line: only the driver's
+ *     `send` says whether the value is the whole line, so the server refuses
+ *     it when it is sent.
  *
  * This is an aid only — it never becomes the gate. The runtime re-validates
  * every value regardless of what the client sent; this just catches mistakes
@@ -43,7 +49,16 @@ export function validateParam(def: ParamLike, value: string): string | null {
   const text = checkedText(def, value);
   if (text === "") return null;
   if (isNumericType(def.type)) return numberRefusal(def, def.type === "integer", usableNumber(text));
-  return formatRefusal(def, text);
+  return formatRefusal(def, text) ?? flagRefusal(def, text);
+}
+
+/** What to enter instead of text that means neither true nor false, on a
+ *  boolean param; null for a word the param's own `map` or `values` holds. */
+function flagRefusal(def: ParamLike, text: string): string | null {
+  if (def.type !== "boolean" || readTruth(text) !== null) return null;
+  const mapped = Object.entries(def.map ?? {}).flat().map(String);
+  const values = Array.isArray(def.values) ? (def.values as unknown[]) : [];
+  return mapped.includes(text) || choiceNamed(values, text) !== undefined ? null : "Must be true or false.";
 }
 
 /** The text a param's check reads: trimmed, unless it declares `trim: false`.

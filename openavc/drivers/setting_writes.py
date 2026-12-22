@@ -41,6 +41,7 @@ from typing import Any, Callable
 from openavc.drivers import compiled_protocol
 from openavc.drivers.base import UnknownDeviceSettingError
 from openavc.drivers.command_form import command_form
+from openavc.drivers.one_line_values import refuse_added_setting_line
 from openavc.drivers.secret_params import is_secret_device_setting
 from openavc.drivers.setting_model import read_setting
 from openavc.utils.log_redaction import REDACTED
@@ -174,6 +175,8 @@ class SettingWrites:
         self, key: str, value: Any, write_def: dict[str, Any], params: dict[str, Any],
     ) -> bool:
         self._require_connected()
+        if params["value"] == value:  # a mapped word is the driver file's own
+            refuse_added_setting_line(key, str(write_def["send"]), value)
         formatted = self._substitute_for_wire(
             f"device_settings.{key}.write.send", write_def["send"], params,
         )
