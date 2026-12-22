@@ -33,7 +33,6 @@ files on disk belong to whether a page still shows the file.
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +63,7 @@ from openavc.ui.page_references import (
 )
 from openavc.utils.fileio import atomic_write_text
 from openavc.utils.logger import get_logger
+from openavc.utils.tree_removal import delete_whole
 
 log = get_logger(__name__)
 
@@ -475,10 +475,13 @@ class CustomUIToolsMixin:
                          f"then this file can go."
             }
 
-        if target.is_dir():
-            shutil.rmtree(target)
-        else:
-            target.unlink()
+        try:
+            delete_whole(target)
+        except OSError as refused:
+            from openavc.api.errors import failed_write_why
+
+            log.warning("Could not delete %s from the project's ui/ folder: %s", rel, refused)
+            return {"error": f"'{rel}' was not deleted. {failed_write_why(refused)}"}
         return {"status": "deleted", "path": rel}
 
     async def _set_project_stylesheet(self, input: dict) -> Any:

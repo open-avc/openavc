@@ -21,6 +21,7 @@ import pytest
 
 from openavc.core import project_swap
 from openavc.core.project_loader import load_project
+from openavc.utils import tree_removal
 
 from tests.test_project_replace import (
     _hall_as_it_was,
@@ -109,7 +110,7 @@ async def test_what_an_earlier_replace_left_that_cannot_be_removed_refuses_the_n
     left = project_swap.moved_aside(tmp_path) / "assets" / "held.png"
     left.parent.mkdir(parents=True)
     left.write_bytes(b"PNG")
-    monkeypatch.setattr(project_swap, "shutil", SimpleNamespace(rmtree=lambda *args, **kwargs: None))
+    monkeypatch.setattr(tree_removal, "shutil", SimpleNamespace(rmtree=lambda *args, **kwargs: None))
 
     resp = await _open_lobby(hall, library_id, monkeypatch)
 

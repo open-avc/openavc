@@ -89,6 +89,7 @@ from openavc.utils.fileio import (
     atomic_write_text, flush_tree, make_private, open_private, private_dir, replace_durably,
 )
 from openavc.utils.paths import files_below, is_link
+from openavc.utils.tree_removal import clear_tree, remove_tree
 
 log = logging.getLogger(__name__)
 
@@ -665,7 +666,7 @@ def _clear_aside_for(data_dir: Path, aside: Path, backup: str) -> None:
     at this same backup set aside is kept. Raises the ``OSError``."""
     if _aside_is_from(data_dir, backup):
         return
-    _clear(aside)
+    remove_tree(aside)
     atomic_write_text(data_dir / ASIDE_RECORD, backup)
 
 
@@ -860,7 +861,7 @@ def _swap(tree: _ProjectsTree) -> bool:
     when any step fails."""
     live, aside = tree.live, tree.aside
     staging = tree.data_dir / "projects.restore-tmp"
-    shutil.rmtree(staging, ignore_errors=True)
+    clear_tree(staging)
     try:
         _extract(tree.job.zf, tree.members, "projects/", staging)
         _take_live_system_files(tree, staging)
@@ -873,7 +874,7 @@ def _swap(tree: _ProjectsTree) -> bool:
         log.exception("Failed to restore projects/ from pre-update backup")
         tree.job.failed.append(e)
         _put_projects_back(live, aside)
-        shutil.rmtree(staging, ignore_errors=True)
+        clear_tree(staging)
         return False
     return True
 
@@ -933,17 +934,6 @@ def _carry_user_backups(live: Path, aside: Path, *, copy: bool) -> None:
                 shutil.move(str(backups_dir), str(target))
         except OSError as e:
             log.warning("Could not carry user backups %s over: %s", backups_dir, e)
-
-
-def _clear(path: Path) -> None:
-    """Remove ``path``: a link as itself, never what it leads to, or a folder tree."""
-    if is_link(path):
-        try:
-            os.unlink(path)
-        except OSError:
-            os.rmdir(path)  # a junction, or a folder symlink on Windows
-    elif path.exists():
-        shutil.rmtree(path)
 
 
 def _backups_dirs(root: Path) -> list[Path]:
@@ -1016,7 +1006,7 @@ def _move_link_back(link: Path, copy: Path, rel: str) -> bool:
                 log.exception("Could not put the restored copy of projects/%s back", rel)
         return False
     if held.is_dir():
-        shutil.rmtree(held, ignore_errors=True)
+        clear_tree(held)
     elif os.path.lexists(held):
         held.unlink()
     return True

@@ -60,6 +60,7 @@ from openavc.utils.fileio import atomic_write_text as _atomic_write_text
 from openavc.utils.fileio import flush_tree, private_dir
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import files_below, plain_file_in, sanitize_id
+from openavc.utils.tree_removal import clear_deleted, clear_tree, delete_whole
 from openavc.drivers.command_files import describe_size
 from openavc.drivers.registry import is_driver_registered
 
@@ -708,7 +709,7 @@ def _new_copy(project_dir: Path) -> Iterator[None]:
     try:
         yield
     except BaseException:
-        shutil.rmtree(project_dir, ignore_errors=True)
+        clear_tree(project_dir)
         raise
 
 
@@ -824,8 +825,8 @@ def replace_in_library(
     # sanitize_id can never produce a name starting with a dot.
     staging = _lib_dir() / f".{sid}.replacing"
     previous = _lib_dir() / f".{sid}.previous"
-    shutil.rmtree(staging, ignore_errors=True)
-    shutil.rmtree(previous, ignore_errors=True)
+    clear_tree(staging)
+    clear_tree(previous)
 
     with _new_copy(staging):
         _write_project_tree(
@@ -838,9 +839,9 @@ def replace_in_library(
         staging.rename(project_dir)
     except OSError:
         _put_back_replaced(previous, project_dir)
-        shutil.rmtree(staging, ignore_errors=True)
+        clear_tree(staging)
         raise
-    shutil.rmtree(previous, ignore_errors=True)
+    clear_tree(previous)
 
     log.info(f"Replaced project '{sid}' in library")
 
@@ -860,12 +861,14 @@ def _put_back_replaced(previous: Path, project_dir: Path) -> None:
 
 
 def delete_project(project_id: str) -> bool:
-    """Delete a project from the library. Returns True if deleted."""
+    """Delete a project from the library. Returns True if deleted, False
+    when there is none. One the system refuses to delete raises with the copy
+    whole (``utils/tree_removal.delete_whole``)."""
     sid = sanitize_id(project_id)
     project_dir = _lib_dir() / sid
     if not project_dir.exists():
         return False
-    shutil.rmtree(project_dir)
+    delete_whole(project_dir)
     login_bundle.release(sid)
     try:
         device_logins().drop_library(sid)
@@ -1704,16 +1707,18 @@ def _move_in(staging: Path, project_dir: Path, pid: str) -> None:
 def clear_passing_folders() -> None:
     """At a start, what a server that stopped part way left in the library:
     an upload being read, an export being sent, a copy being imported, and a
-    replace's new copy; a saved copy a replace moved aside is put back when
-    the new one never took its place (``_settle_replaced``)."""
-    shutil.rmtree(incoming_folder(), ignore_errors=True)
-    shutil.rmtree(outgoing_folder(), ignore_errors=True)
+    replace's new copy and a deleted copy not yet removed; a saved copy a
+    replace moved aside is put back when the new one never took its place
+    (``_settle_replaced``)."""
+    clear_tree(incoming_folder())
+    clear_tree(outgoing_folder())
     for staging in _lib_dir().glob(".*.importing"):
-        shutil.rmtree(staging, ignore_errors=True)
+        clear_tree(staging)
     for aside in _lib_dir().glob(".*.previous"):
         _settle_replaced(aside)
     for staging in _lib_dir().glob(".*.replacing"):
-        shutil.rmtree(staging, ignore_errors=True)
+        clear_tree(staging)
+    clear_deleted(_lib_dir())
 
 
 def _settle_replaced(aside: Path) -> None:
@@ -1723,7 +1728,7 @@ def _settle_replaced(aside: Path) -> None:
     the saved copy beside it."""
     home = aside.with_name(aside.name[1:-len(".previous")])
     if (home / "project.avc").exists():
-        shutil.rmtree(aside, ignore_errors=True)
+        clear_tree(aside)
         return
     if os.path.lexists(home):
         log.warning("A saved copy of '%s' was left aside by a replace and its place is taken: kept at %s", home.name, aside)

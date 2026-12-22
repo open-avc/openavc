@@ -49,6 +49,7 @@ from openavc.core.project_swap import RECOVERY_NOTICE
 from openavc.utils.fileio import flush_tree, private_dir, sync_folder
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import files_below, safe_path_within
+from openavc.utils.tree_removal import clear_tree
 
 log = get_logger(__name__)
 
@@ -111,7 +112,7 @@ def capture(project_file: Path) -> str:
         os.replace(building, folder / point)
         sync_folder(folder)
     except BaseException:
-        shutil.rmtree(building, ignore_errors=True)
+        clear_tree(building)
         raise
     _keep_newest(folder)
     return point
@@ -154,7 +155,7 @@ def _keep_newest(folder: Path) -> None:
     long_ago = time.time() - _LEFT_BEHIND_SECONDS
     left_behind = [path for path in made if path.name.startswith(".") and made[path] < long_ago]
     for old in (*finished[KEPT:], *left_behind):
-        shutil.rmtree(old, ignore_errors=True)
+        clear_tree(old)
 
 
 # --- Putting one back -----------------------------------------------------------

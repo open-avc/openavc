@@ -21,7 +21,6 @@ visitor on the LAN should not be able to leave on somebody's wall panel.
 
 import asyncio
 import io
-import shutil
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -32,7 +31,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from openavc.core.host_policy import HostCategory
 from openavc.api._engine import _get_engine
 from openavc.api.auth import authenticate_claimed_request, require_claimed_auth
-from openavc.api.errors import json_object
+from openavc.api.errors import failed_write_answered, json_object
 from openavc.api.static_files import serve_boxed_file
 from openavc.core import file_news
 from openavc.core.custom_ui import (
@@ -50,6 +49,7 @@ from openavc.core.custom_ui_review import review_saved_file
 from openavc.ui.page_references import custom_file_users
 from openavc.utils.fileio import atomic_write_bytes, atomic_write_text
 from openavc.utils.logger import get_logger
+from openavc.utils.tree_removal import delete_whole
 
 log = get_logger(__name__)
 
@@ -238,18 +238,16 @@ async def delete_ui_file(project_id: str, file_path: str) -> dict[str, str]:
 
 def _remove_unless_shown(engine, rel: str) -> None:
     """The file or folder ``rel`` in ``ui/`` removed, refused while a page
-    of the running project still shows it. The caller holds the project
-    files."""
+    of the running project still shows it, and whole when the system
+    refuses to delete it. The caller holds the project files."""
     target = _target(_ui_dir(), rel)
     if not (target.is_dir() or target.is_file()):
         raise HTTPException(status_code=404, detail="File not found")
     # Asked after the file is known to exist, so a page pointing at a name that
     # is already gone answers "not found" here and at the AI's door alike.
     _refuse_while_shown(engine.project, rel)
-    if target.is_dir():
-        shutil.rmtree(target)
-    else:
-        target.unlink()
+    with failed_write_answered(f"'{rel}' was not deleted."):
+        delete_whole(target)
 
 
 def _refuse_while_shown(project, rel: str) -> None:

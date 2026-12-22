@@ -686,7 +686,9 @@ async def replace_library_project(project_id: str, data: LibraryReplaceRequest) 
 async def delete_library_project(project_id: str) -> dict[str, Any]:
     """Delete a project from the library."""
     from openavc.core.project_library import delete_project
-    deleted = delete_project(project_id)
+
+    with failed_write_answered("The project was not deleted from the library."):
+        deleted = delete_project(project_id)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Project '{project_id}' not found in library")
     return {"status": "deleted", "project_id": project_id}

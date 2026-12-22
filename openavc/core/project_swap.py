@@ -37,8 +37,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
-import stat
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -46,6 +44,7 @@ from pathlib import Path
 from openavc.core import project_unit
 from openavc.utils.fileio import atomic_write_bytes, atomic_write_text, flush_file, flush_tree, sync_folder, TempName
 from openavc.utils.logger import get_logger
+from openavc.utils.tree_removal import OPEN_FILES_HOLD_A_FOLDER, clear_tree
 
 log = get_logger(__name__)
 
@@ -60,12 +59,6 @@ MARKER_NAME = "replace.json"
 #: (``core/project_recovery.MARKER_NAME``): not part of the project, so no
 #: backup holds it, and a replace moves it aside with the project it is about.
 RECOVERY_NOTICE = "recovery.json"
-
-
-#: Whether a file another program has open keeps the folder it is in from
-#: being moved: Windows' rule. Elsewhere a move the system refuses is a
-#: matter of permissions.
-OPEN_FILES_HOLD_A_FOLDER = os.name == "nt"
 
 
 class EntryRefused(PermissionError):
@@ -254,43 +247,12 @@ def replace_on_disk(project_file: Path, project_bytes: bytes, fill: Callable[[Pa
         staged.discard()
 
 
-def _owners_to_change(path: str, mode: int) -> None:
-    """``mode`` added to ``path``'s own, a link left alone. Never raises."""
-    try:
-        if not os.path.islink(path):
-            os.chmod(path, os.stat(path).st_mode | mode)
-    except OSError:
-        pass
-
-
-def _make_removable(root: Path) -> None:
-    """Every folder and file under ``root`` made its owner's to change. A
-    copy keeps a read-only mark, and Windows refuses to delete a file that
-    carries one; elsewhere a folder that is not writable keeps what is in
-    it. Each folder is changed before it is walked into. Never raises."""
-    _owners_to_change(str(root), stat.S_IRWXU)
-    for folder, folders, files in os.walk(root):
-        for name in folders:
-            _owners_to_change(os.path.join(folder, name), stat.S_IRWXU)
-        for name in files:
-            _owners_to_change(os.path.join(folder, name), stat.S_IWUSR)
-
-
 def clear_leftovers(project_dir: Path) -> None:
     """The working folder a swap that finished, or never started its
-    renames, left behind, removed: tried again with everything in it made
-    removable (``_make_removable``) when the first try leaves some of it.
-    What is still there after that is logged, and refuses the next swap
-    (``stage``). Never raises."""
-    work = project_dir / WORK_DIR
-    if not os.path.lexists(work):
-        return
-    shutil.rmtree(work, ignore_errors=True)
-    if os.path.lexists(work):
-        _make_removable(work)
-        shutil.rmtree(work, ignore_errors=True)
-    if os.path.lexists(work):
-        log.warning(f"The working folder of a project swap could not be removed: {work}")
+    renames, left behind, removed whatever in it is marked read-only
+    (``utils/tree_removal.clear_tree``). What is still there after that is
+    logged, and refuses the next swap (``stage``). Never raises."""
+    clear_tree(project_dir / WORK_DIR)
 
 
 # --- The marker ---------------------------------------------------------------
