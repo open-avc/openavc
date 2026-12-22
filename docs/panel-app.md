@@ -103,7 +103,7 @@ The system admits approved panels only and this tablet is not approved yet. Appr
 Someone denied this tablet from the Programmer. Ask the person who looks after the system; they can approve it from the Dashboard, or enter the admin password on the tablet.
 
 **"This system's certificate has changed" (Android), or "Can't reach" a system that is running (iPad or iPhone).**
-The system now presents a different certificate from the one the app trusted when it paired, usually because OpenAVC was reinstalled or moved to new hardware. On Android, tap **Re-pair**. On an iPad or iPhone, tap **Change server** and choose the system again. The app then trusts the new certificate.
+The system now presents a different certificate from the one the app trusted when it paired, usually because its address changed, or because OpenAVC was reinstalled or moved to new hardware. On Android, tap **Re-pair**. On an iPad or iPhone, tap **Change server** and choose the system again. The app then trusts the new certificate.
 
 ## Related
 

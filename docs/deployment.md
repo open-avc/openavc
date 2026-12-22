@@ -644,7 +644,7 @@ Auto-generated certs are signed by an internal CA that no client trusts out of t
 4. **Android:** open the file via **Settings > Security > Encryption & credentials > Install a certificate > CA certificate** (path varies by manufacturer).
 5. **Windows / macOS / Linux:** add the cert to the system trust store (or browser trust store, depending on the browser).
 
-Once the CA is trusted, future cert regenerations (e.g., the server gets a new LAN IP) keep working without re-installing trust.
+When the server moves to an address its certificate does not list, it makes a new certificate and a new CA at the next start, and each device needs the new CA installed. Give the server a fixed address, or a DHCP reservation, so this does not happen.
 
 ### Trusted certificates without any client setup
 
