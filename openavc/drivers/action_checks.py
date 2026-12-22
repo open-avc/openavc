@@ -233,24 +233,32 @@ class _Entries:
         self._seen.add(action_id)
         return [f"{where}: duplicate action id '{action_id}'"] if duplicate else []
 
+    def _promoted(self, where: str, entry: dict[str, Any]) -> tuple[Any, Any] | None:
+        """What names the command a ``kind: command`` action promotes: its
+        ``command`` and its id, or None for an action that promotes none or
+        whose names were not seen. An id built in code leaves only a
+        ``command`` to name it."""
+        if not self._read(where, entry, "kind") or _kind(entry) != "command":
+            return None
+        if not self._read(where, entry, "command"):
+            return None
+        command_id = entry.get("command")
+        action_id = entry.get("id") if self._read(where, entry, "id") else command_id
+        return command_id, action_id
+
     def _promoted_command_errors(self, where: str, entry: dict[str, Any]) -> list[str]:
         """The command a ``kind: command`` action promotes: its ``command``,
-        else its own id.
+        else its own id (``_promoted``).
 
-        An id that is not text ends it: nothing is promoted. One built in code
-        leaves only a ``command`` to name the target. An empty id, or a
+        An id that is not text ends it: nothing is promoted. An empty id, or a
         ``command`` that is not text, leaves the target unsettled, so whether
         it is declared is not judged; it is still refused if the name it falls
         back to is a file command.
         """
-        if not self._read(where, entry, "kind") or _kind(entry) != "command":
+        promoted = self._promoted(where, entry)
+        if promoted is None or not isinstance(promoted[1], str):
             return []
-        if not self._read(where, entry, "command"):
-            return []
-        command_id = entry.get("command")
-        action_id = entry.get("id") if self._read(where, entry, "id") else command_id
-        if not isinstance(action_id, str):
-            return []
+        command_id, action_id = promoted
         errors: list[str] = []
         judge_declared = bool(action_id)
         if judge_declared and _not_text(command_id):

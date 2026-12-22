@@ -135,13 +135,13 @@ def _name_problem(command: dict[str, Any] | None) -> str | None:
     """Why a placeholder is never filled in: its name is one no placeholder
     can carry, so the device is sent the braces."""
     misnamed = misnamed_placeholders(_templates(command))
-    if not misnamed:
+    if command is None or not misnamed:
         return None
     problem = (
         f"sends {' and '.join(misnamed)} as typed, so no value is filled in; "
         f"to name the value, {PLACEHOLDER_NAME_RULE}"
     )
-    if misnamed_placeholders(str((command or {}).get("send") or "")):
+    if misnamed_placeholders(str(command.get("send", ""))):
         problem += ". To send the braces themselves, type \\x7B for {"
     return problem
 

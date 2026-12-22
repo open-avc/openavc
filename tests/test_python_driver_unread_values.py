@@ -94,12 +94,9 @@ INFO: dict[str, Any] = {
 def _places(value: Any, path: tuple[Any, ...] = ()) -> Iterator[tuple[Any, ...]]:
     if path:
         yield path
-    if isinstance(value, dict):
-        for key in value:
-            yield from _places(value[key], (*path, key))
-    elif isinstance(value, list):
-        for index in range(len(value)):
-            yield from _places(value[index], (*path, index))
+    inside = value.items() if isinstance(value, dict) else enumerate(value if isinstance(value, list) else ())
+    for key, held in inside:
+        yield from _places(held, (*path, key))
 
 
 def _at(info: dict[str, Any], path: tuple[Any, ...]) -> Any:

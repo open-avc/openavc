@@ -34,7 +34,7 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from openavc.drivers.command_form import command_form
-from openavc.drivers.declared_names import UNEVALUATED_KEY, declared_enum_values
+from openavc.drivers.declared_names import UNEVALUATED_KEY, declared_enum_values, field_unit
 from openavc.drivers.send_shape import osc_args_errors
 from openavc.drivers.setting_model import read_setting
 from openavc.drivers.spec import CONNECTION_FIELDS, VALUE_TYPES, is_secret_setting
@@ -111,7 +111,7 @@ def device_setting_state_key_errors(
     """A device setting's ``state_key`` must name a declared state variable.
 
     One rule for both surfaces: the YAML entry check and the Python surface
-    (``python_info``) both ask it.
+    (``python_setting_state_key_errors``) both ask it.
 
     A typo'd ``state_key`` loads fine and shows "(not set)" forever while
     writes fire into nothing — a setting that appears to work and never reads
@@ -134,6 +134,22 @@ def device_setting_state_key_errors(
         f"{where}: state_key '{state_key}' is not a declared "
         f"state variable, so the setting would never read back"
     ]
+
+
+def python_setting_state_key_errors(
+    name: Any, setting_def: Any, declared_vars: Any, judged: Callable[[str, Any], bool],
+) -> list[str]:
+    """One entry of a Python driver's ``device_settings``: a mapping, whose
+    ``state_key`` is held to the shared rule. ``judged`` skips an entry, or a
+    ``state_key``, the source reader could not see."""
+    place = f"device_settings.{name}"
+    if not isinstance(setting_def, dict):
+        return [f"device_settings['{name}'] must be a mapping"] if judged(place, setting_def) else []
+    if not judged(*field_unit(place, setting_def, "state_key")):
+        return []
+    return device_setting_state_key_errors(
+        f"Device setting '{name}'", name, setting_def, declared_vars,
+    )
 
 
 def config_learned_from_errors(

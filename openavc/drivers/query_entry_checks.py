@@ -144,16 +144,16 @@ class ListReads:
     (``id``) or takes its start from the reply (``start: $N``). A rule
     counting from a fixed start writes every page onto the same first
     children. A rule whose ``child_list`` or its ``state`` is not a mapping
-    fills nothing (the response rule's own check reports it). ``first`` and
-    ``first_paged`` hold the place in ``responses`` of the first rule that
-    fills each, and of the first that can place a page of it.
+    fills nothing (the response rule's own check reports it).
+    ``ahead_of_its_pages`` says when a rule counting from a fixed start comes
+    before the first that can place a page.
     """
 
     def __init__(self, responses: list[Any]) -> None:
         self.filled: set[tuple[Any, Any]] = set()
         self.paged: set[tuple[Any, Any]] = set()
-        self.first: dict[tuple[Any, Any], int] = {}
-        self.first_paged: dict[tuple[Any, Any], int] = {}
+        self._first: dict[tuple[Any, Any], int] = {}
+        self._first_paged: dict[tuple[Any, Any], int] = {}
         self._type_paged: dict[Any, bool] = {}
         for index, rule in enumerate(responses):
             spec = rule.get("child_list") if isinstance(rule, dict) else None
@@ -169,10 +169,20 @@ class ListReads:
         )
         for prop in spec["state"]:
             self.filled.add((child_type, prop))
-            self.first.setdefault((child_type, prop), index)
+            self._first.setdefault((child_type, prop), index)
             if places_a_page:
                 self.paged.add((child_type, prop))
-                self.first_paged.setdefault((child_type, prop), index)
+                self._first_paged.setdefault((child_type, prop), index)
+
+    def ahead_of_its_pages(self, child_type: Any, prop: str) -> tuple[int, int] | None:
+        """The places in ``responses`` of the first rule that fills the
+        variable and of the first that can place a page of it, when the
+        first of all cannot; None when it can, or no rule can."""
+        paged = self._first_paged.get((child_type, prop))
+        if paged is None:
+            return None
+        first = self._first[(child_type, prop)]
+        return (first, paged) if first != paged else None
 
     def type_paged(self, child_type: Any) -> bool | None:
         """Whether some rule filling this type can place a page; None when
@@ -339,10 +349,10 @@ class QueryEntries:
         child_type, read = entry.get("each_child"), entry.get("query_for")
         if not isinstance(read, str) or not self._declares(child_type, read):
             return []
-        first = self._lists.first.get((child_type, read))
-        paged = self._lists.first_paged.get((child_type, read))
-        if first is None or paged is None or first == paged:
+        out_of_order = self._lists.ahead_of_its_pages(child_type, read)
+        if out_of_order is None:
             return []
+        first, paged = out_of_order
         return [
             f"{where}: every page of this paged query would land on the same "
             f"children of {child_type!r}: responses[{first}], the first child_list "

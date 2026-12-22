@@ -5,6 +5,48 @@ interface AuthEditorProps {
   onUpdate: (partial: Partial<DriverDefinition>) => void;
 }
 
+const labelStyle: React.CSSProperties = {
+  display: "block",
+  fontSize: "var(--font-size-sm)",
+  color: "var(--text-secondary)",
+  marginBottom: "var(--space-xs)",
+};
+
+const helpStyle: React.CSSProperties = {
+  fontSize: "11px",
+  color: "var(--text-muted)",
+  marginTop: "var(--space-xs)",
+};
+
+/** What the driver does when the first prompt never comes
+ *  (`prompt_optional`, left out for the default). */
+function MissingPromptField({ optional, onChange }: {
+  optional: boolean;
+  onChange: (optional: true | undefined) => void;
+}) {
+  return (
+    <div>
+      <label style={labelStyle} htmlFor="auth-prompt-optional">
+        If the Username Prompt Never Comes
+      </label>
+      <select
+        id="auth-prompt-optional"
+        value={optional ? "carry-on" : "fail"}
+        onChange={(e) => onChange(e.target.value === "carry-on" || undefined)}
+        style={{ width: "100%" }}
+      >
+        <option value="fail">Fail the connection</option>
+        <option value="carry-on">Connect without signing in</option>
+      </select>
+      <div style={helpStyle}>
+        Choose "Connect without signing in" for a device that asks for a
+        password over the network but not on its serial port, or that may
+        have no password set. The connection waits the full timeout first.
+      </div>
+    </div>
+  );
+}
+
 /**
  * Edits the `auth` block — declarative login handshake the runtime runs
  * after socket connect, before on_connect. Today only `type: telnet_login`
@@ -14,18 +56,6 @@ interface AuthEditorProps {
 export function AuthEditor({ draft, onUpdate }: AuthEditorProps) {
   const auth = draft.auth;
   const enabled = !!auth;
-
-  const labelStyle: React.CSSProperties = {
-    display: "block",
-    fontSize: "var(--font-size-sm)",
-    color: "var(--text-secondary)",
-    marginBottom: "var(--space-xs)",
-  };
-  const helpStyle: React.CSSProperties = {
-    fontSize: "11px",
-    color: "var(--text-muted)",
-    marginTop: "var(--space-xs)",
-  };
 
   const setEnabled = (next: boolean) => {
     if (next) {
@@ -231,27 +261,10 @@ export function AuthEditor({ draft, onUpdate }: AuthEditorProps) {
             the blank setting. "No" runs the handshake unconditionally.
           </div>
 
-          <div>
-            <label style={labelStyle} htmlFor="auth-prompt-optional">
-              If the Username Prompt Never Comes
-            </label>
-            <select
-              id="auth-prompt-optional"
-              value={auth?.prompt_optional ? "carry-on" : "fail"}
-              onChange={(e) =>
-                update({ prompt_optional: e.target.value === "carry-on" ? true : undefined })
-              }
-              style={{ width: "100%" }}
-            >
-              <option value="fail">Fail the connection</option>
-              <option value="carry-on">Connect without signing in</option>
-            </select>
-            <div style={helpStyle}>
-              Choose "Connect without signing in" for a device that asks for a
-              password over the network but not on its serial port, or that may
-              have no password set. The connection waits the full timeout first.
-            </div>
-          </div>
+          <MissingPromptField
+            optional={!!auth?.prompt_optional}
+            onChange={(prompt_optional) => update({ prompt_optional })}
+          />
         </div>
       )}
     </div>

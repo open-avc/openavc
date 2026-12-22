@@ -41,7 +41,6 @@ from openavc.drivers.avcdriver_semantic import (
     _TaggedErrors,
     child_param_reference_errors,
     config_learned_from_errors,
-    device_setting_state_key_errors,
     platform_version_errors,
     routing_block_authored_errors,
     routing_block_errors,
@@ -55,7 +54,7 @@ from openavc.drivers.child_type_checks import (
     followed_count_errors,
 )
 from openavc.drivers.command_checks import SharedCommandChecks, state_name_errors
-from openavc.drivers.declared_names import DeclaredSections, field_unit
+from openavc.drivers.declared_names import DeclaredSections
 from openavc.drivers.discovery_block import discovery_refusals
 from openavc.drivers.enum_options import repeated_option_errors
 from openavc.drivers.param_aid_checks import one_param_aid_errors, secret_type_errors, sibling_refs
@@ -64,6 +63,7 @@ from openavc.drivers.python_driver_class import driver_class_info
 from openavc.drivers.python_source import SourceDecodeError, python_source
 from openavc.drivers.restart_window import restart_problems
 from openavc.drivers.serial_line import SERIAL_LINE_SETTINGS, line_setting_errors
+from openavc.drivers.setting_checks import python_setting_state_key_errors
 from openavc.drivers.shape_checks import section_shape, transport_refusal
 from openavc.drivers.spec import CONFIG_FIELD_SOURCES
 from openavc.drivers.state_variable_checks import DEVICE_VARIABLE, state_variable_errors
@@ -437,23 +437,14 @@ class _PythonWalk:
             self.errors.append("device_settings must be a mapping")
             return
         for key, sdef in self.coverage.named(settings):
-            self.errors.extend(self._setting_errors(key, sdef))
+            self.errors.extend(python_setting_state_key_errors(
+                key, sdef, self.info.get("state_variables"), self.coverage.judged,
+            ))
         if settings and self.overrides_set_device_setting is False:
             self.errors.append(
                 "declares device_settings but does not override "
                 "set_device_setting, so every write will 501"
             )
-
-    def _setting_errors(self, key: Any, sdef: Any) -> list[str]:
-        place = f"device_settings.{key}"
-        if not isinstance(sdef, dict):
-            judged = self.coverage.judged(place, sdef)
-            return [f"device_settings['{key}'] must be a mapping"] if judged else []
-        if not self.coverage.judged(*field_unit(place, sdef, "state_key")):
-            return []
-        return device_setting_state_key_errors(
-            f"Device setting '{key}'", key, sdef, self.info.get("state_variables"),
-        )
 
     def commands(self) -> None:
         """A command's confirm, sleeps_device, read_back and file rules, from

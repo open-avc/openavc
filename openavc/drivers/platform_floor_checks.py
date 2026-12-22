@@ -109,11 +109,15 @@ def _spelling_need(driver_def: dict[str, Any]) -> _Need | None:
     )
 
 
+def _sends_request_lines(driver_def: dict[str, Any]) -> bool:
+    traits = transport_traits(declared_transport(driver_def))
+    return traits is not None and traits.line_form == "http"
+
+
 def _request_line_need(driver_def: dict[str, Any], tier: str) -> _Need | None:
     """The lines an HTTP driver sends on its own that name a method or carry a
     body. A line that is a command's name runs as that command, on any release."""
-    traits = transport_traits(declared_transport(driver_def))
-    if tier == "python" or traits is None or traits.line_form != "http":
+    if tier == "python" or not _sends_request_lines(driver_def):
         return None
     commands = driver_def.get("commands")
     places = [

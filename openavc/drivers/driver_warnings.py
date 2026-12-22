@@ -578,15 +578,18 @@ def high_byte_warnings(
     place, the warning), which spells the byte as the file does: YAML, or a
     ``DRIVER_INFO`` when ``python``."""
     in_the_file = _in_python if python else _in_yaml
+    for place, value in _byte_values(driver_def):
+        characters = high_characters(value)
+        if characters:
+            yield place, f"{place}: {_sent_as_two(characters)} ({in_the_file(escaped_bytes(value))})"
+
+
+def _byte_values(driver_def: dict[str, Any]) -> Iterator[tuple[str, str]]:
+    """Each byte field written as text, as (its place, the text)."""
     for section, keys in _BYTE_FIELDS:
         block = _mapping(driver_def.get(section)) if section else driver_def
-        for key in keys:
-            value = block.get(key)
-            characters = high_characters(value) if isinstance(value, str) else []
-            if characters:
-                place = f"{section}.{key}" if section else key
-                typed = in_the_file(escaped_bytes(value))
-                yield place, f"{place}: {_sent_as_two(characters)} ({typed})"
+        inside = f"{section}." if section else ""
+        yield from ((inside + key, block[key]) for key in keys if isinstance(block.get(key), str))
 
 
 def _sent_as_two(characters: list[str]) -> str:

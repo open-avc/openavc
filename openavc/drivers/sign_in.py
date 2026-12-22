@@ -96,6 +96,10 @@ _AUTH_MAX_BUFFER = DEFAULT_MAX_BUFFER
 _BLANK_SIGN_IN_WINDOW_S = 2.5
 _BLANK_SIGN_IN_QUIET_S = 0.5
 
+# The stage of a first prompt the block says may not come (prompt_optional).
+_OPTIONAL_PROMPT = "optional_prompt"
+
+
 def _bytes_after(buffer: bytes, chars: int) -> bytes:
     """The bytes after the first ``chars`` characters of ``buffer`` as the
     stages read it (UTF-8, errors replaced), so a byte the device sent is
@@ -388,8 +392,8 @@ class SignIn:
         log.info(f"[{self.device_id}] Starting auth handshake")
         self._auth_search_pos = 0
         asked = await self._auth_wait_for(
-            login.user_re, login.failure_re, login.timeout, stage="username_prompt",
-            optional=login.prompt_optional,
+            login.user_re, login.failure_re, login.timeout,
+            stage=_OPTIONAL_PROMPT if login.prompt_optional else "username_prompt",
         )
         if not asked:
             log.info(
@@ -433,11 +437,10 @@ class SignIn:
         failure: re.Pattern[str] | None,
         timeout: float,
         stage: str = "prompt",
-        optional: bool = False,
     ) -> bool:
         """Wait until `target` regex matches the auth bytes received since
-        the previous stage's match: True once it does, False when an
-        `optional` one never came.
+        the previous stage's match: True once it does, False when a prompt
+        that may not come (`_OPTIONAL_PROMPT`) did not.
 
         Patterns are string regexes matched against the buffer's UTF-8
         decoding (errors=replace). Raises a typed ConnectionFaultError so
@@ -465,7 +468,7 @@ class SignIn:
                 await asyncio.wait_for(self._auth_event.wait(), timeout=remaining)
             except asyncio.TimeoutError:
                 break
-        if optional:
+        if stage == _OPTIONAL_PROMPT:
             return False
         raise _stage_timed_out(target, self._quotable(text), creds_sent)
 
