@@ -162,6 +162,43 @@ def _other_unit(local, expected, found):
     return ConnectionFaultError(unit_mismatch(local, expected, found), code="no_response")
 
 
+def _sent_params(info, command, params):
+    """A command's values as the product takes them, each held to what the
+    model declares; an optional one left empty is not sent."""
+    definition = info["commands"][command]
+    rules = definition.get("params", {})
+    label = definition.get("label") or command
+    values = normalize_and_validate_command_params(command, rules, params, label=label)
+    return {
+        key: _sent_value(info, label, key, rules.get(key, {}), value)
+        for key, value in values.items()
+        if value is not None or rules.get(key, {}).get("required")
+    }
+
+
+def _sent_value(info, label, key, rule, value):
+    """One value, checked and of its declared type; refused in the command
+    gate's words."""
+    kind = rule.get("type")
+    if kind == "child_id":
+        child = info.get("child_entity_types", {}).get(rule.get("child_type"), {})
+        local_id = coerce_child_local_id(child, value)
+        if local_id is None:
+            raise param_refusal(label, key, rule, f"must be a child id number, got {value!r}")
+        return local_id
+    if kind not in _SETTING_CHECKED_KINDS:
+        return value
+    checked = validate_closed_param_value(label, key, rule, value)
+    return _declared_choice(rule, checked) if kind == "enum" else checked
+
+
+def _declared_choice(rule, text):
+    """The declared choice ``text`` names, as the model wrote it (a number
+    stays one)."""
+    choices = [item.get("value") if isinstance(item, dict) else item for item in rule.get("values", [])]
+    return next((item for item in choices if str(item) == text), text)
+
+
 def _listed(items, joiner=", "):
     """Up to _NAMED_AT_MOST items, then how many more."""
     items = list(items)
@@ -573,28 +610,7 @@ class EquipmentDriver(BaseDriver):
         return identifier
 
     async def send_command(self, command, params=None):
-        definition = self.DRIVER_INFO["commands"][command]
-        rules = definition.get("params", {})
-        label = definition.get("label") or command
-        values = normalize_and_validate_command_params(command, rules, params or {}, label=label)
-        normalized = {}
-        for key, value in values.items():
-            rule = rules.get(key, {})
-            if value is None and not rule.get("required"):
-                continue
-            kind = rule.get("type")
-            if kind == "child_id":
-                child = self.DRIVER_INFO.get("child_entity_types", {}).get(rule.get("child_type"), {})
-                value = coerce_child_local_id(child, value)
-                if value is None:
-                    raise param_refusal(label, key, rule, f"must be a child id number, got {values[key]!r}")
-            elif kind in _SETTING_CHECKED_KINDS:
-                value = validate_closed_param_value(label, key, rule, value)
-                if kind == "enum":
-                    choices = [item.get("value") if isinstance(item, dict) else item
-                               for item in rule.get("values", [])]
-                    value = next((item for item in choices if str(item) == value), value)
-            normalized[key] = value
+        normalized = _sent_params(self.DRIVER_INFO, command, params or {})
         async with self._sdk_command_lock:
             session = self._sdk_session
             identifier = await self._reserve_id(session)

@@ -499,9 +499,7 @@ def _worded_device_state(exc: Exception, device: str) -> str | None:
 def _restarting_sentence(device: str, restart_seconds: Any) -> str | None:
     from openavc.core.connection_fault import longest_wait_sentence
 
-    if not device:
-        return None
-    return f"{device} is restarting. {longest_wait_sentence(restart_seconds)}"
+    return f"{device} is restarting. {longest_wait_sentence(restart_seconds)}" if device else None
 
 
 # OS-level failures whose sentence needs nothing from the device.
@@ -538,8 +536,7 @@ def _worded_value_error(exc: Exception, device: str, _host: str, at_panel: bool)
     from openavc.drivers.base import CommandParamError, DeviceSettingValueError, WakeAddressError
 
     if isinstance(exc, DeviceNotFoundError):
-        target = device or "The requested equipment"
-        return f"{target} is unavailable. Contact support."
+        return f"{device or 'The requested equipment'} is unavailable. Contact support."
     # A refused value: the gate's own sentence, naming the command and the
     # parameter (or the setting) and what it takes.
     if isinstance(exc, (CommandParamError, DeviceSettingValueError)):

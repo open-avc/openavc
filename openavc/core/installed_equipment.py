@@ -98,6 +98,23 @@ def _with_completion_wait(config, *sources):
     return config
 
 
+def _check_command(commands, command, params):
+    """Refuse one programmed command the product hardware does not provide,
+    or whose values it would not take."""
+    from openavc.drivers.base import missing_required_params, normalize_and_validate_command_params
+
+    if command not in commands:
+        raise InstalledEquipmentError(f"The product hardware does not provide command '{command}'. Select compatible equipment or update that programming first.")
+    rules = commands[command].get("params", {})
+    # Dynamic state references resolve when the program runs.
+    # Required fields can still be checked without resolving them.
+    missing = missing_required_params(rules, params)
+    if missing:
+        raise InstalledEquipmentError(f"Command '{command}' needs parameters: {', '.join(missing)}. Update that programming before assigning this equipment.")
+    if not any(isinstance(item, str) and item.startswith("$") for item in params.values()):
+        normalize_and_validate_command_params(command, rules, params, label=commands[command].get("label"))
+
+
 class InstalledEquipment:
     def __init__(self, manifest=None):
         self.manifest = copy.deepcopy(manifest)
@@ -166,7 +183,7 @@ class InstalledEquipment:
         """
         from openavc.core.device_references import find_device_references, find_script_references
         from openavc.core.pending_settings import checked_setting_value
-        from openavc.drivers.base import UnknownDeviceSettingError, normalize_and_validate_command_params
+        from openavc.drivers.base import UnknownDeviceSettingError
 
         source = next((device for device in project.devices if device.id == source_id), None)
         target = next((device for device in project.devices if self.matches(device)), None)
@@ -198,20 +215,7 @@ class InstalledEquipment:
                 if value.get("device") == source_id or (isinstance(group, str) and group in groups):
                     command = value.get("command")
                     if isinstance(command, str) and command:
-                        if command not in commands:
-                            raise InstalledEquipmentError(f"The product hardware does not provide command '{command}'. Select compatible equipment or update that programming first.")
-                        rules = commands[command].get("params", {})
-                        params = value.get("params", {})
-                        # Dynamic state references resolve when the program runs.
-                        # Required fields can still be checked without resolving them.
-                        from openavc.drivers.base import missing_required_params
-                        missing = missing_required_params(rules, params)
-                        if missing:
-                            raise InstalledEquipmentError(f"Command '{command}' needs parameters: {', '.join(missing)}. Update that programming before assigning this equipment.")
-                        if not any(isinstance(item, str) and item.startswith("$") for item in params.values()):
-                            normalize_and_validate_command_params(
-                                command, rules, params, label=commands[command].get("label"),
-                            )
+                        _check_command(commands, command, value.get("params", {}))
                 for item in value.values():
                     check_commands(item)
 
