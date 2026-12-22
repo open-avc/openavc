@@ -24,8 +24,8 @@ from typing import Any, Iterable
 from openavc.cloud.protocol import (
     ANSWER_RESULT_MAX_BYTES,
     CONFIG_APPLIED,
-    MAX_EMBED_BYTES,
     build_command_result_payload,
+    payload_fits,
     vocabulary,
 )
 from openavc.utils.logger import get_logger
@@ -45,10 +45,6 @@ APPLIED_IN_PART = "applied_in_part"
 #: anything (``command_handler._RollbackCopy``), so the answer always fits.
 PUSH_ANSWER_ROOM = 4096
 
-#: What a message holds besides its payload (its type and time) and the
-#: sender's margin does not already cover.
-_ENVELOPE_BYTES = 256
-
 
 #: What a request answers when it raised something nothing worded. The cloud
 #: keeps the answer and shows it, so it is never the exception's own text,
@@ -62,6 +58,10 @@ STOPPED = (
     "This system stopped before the request finished, so it may have been done only in part. "
     "Check the system before sending it again."
 )
+
+#: What stands in for an answer larger than one message (``in_flight.sendable``).
+#: Whether the request did what it asked is in the answer that could not go.
+TOO_LARGE_TO_SEND = "The request finished, but its answer was too large to send."
 
 #: What a pushed project that replaced the running one says, every part of it running.
 APPLIED = "Applied. The new project is running."
@@ -173,13 +173,6 @@ def answer_value(value: Any) -> tuple[Any, bool]:
     return json.loads(text), True
 
 
-def _fits(request_id: str, answer: Answer) -> bool:
-    """Whether the answer goes out whole: within what one message embeds,
-    its envelope added (the check ``CloudAgent._send_signed`` makes)."""
-    payload = build_answer_payload(request_id, answer)
-    return len(json.dumps(payload)) + _ENVELOPE_BYTES <= MAX_EMBED_BYTES
-
-
 def applied_push_answer(
     request_id: str, previous: dict[str, Any] | None, failed: Iterable[Any],
     logins: dict[str, Any] | None = None,
@@ -272,6 +265,6 @@ def _applied_in_part(
             True, describe_applied(not_running, named=named),
             result=result or CONFIG_APPLIED, code=APPLIED_IN_PART,
         )
-        if _fits(request_id, answer):
+        if payload_fits(build_answer_payload(request_id, answer)):
             break
     return answer

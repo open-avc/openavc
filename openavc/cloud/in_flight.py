@@ -22,7 +22,8 @@ system update is the exception (``NOT_ANSWERED_AT_STOP``): the cloud settles
 it on the version the system next reports.
 
 A request whose handler raised past its own answer is answered with
-``NOT_FINISHED``.
+``NOT_FINISHED``, and one whose answer is larger than one message with
+``TOO_LARGE_TO_SEND`` in its place (``sendable``).
 """
 
 from __future__ import annotations
@@ -32,9 +33,12 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
-from openavc.cloud.answer import NOT_FINISHED, STOPPED, Answer, build_answer_payload
+from openavc.cloud.answer import (
+    NOT_FINISHED, STOPPED, TOO_LARGE_TO_SEND, Answer, build_answer_payload,
+)
 from openavc.cloud.protocol import (
-    COMMAND_RESULT, REQUEST_ANSWERS, SOFTWARE_UPDATE, UPSTREAM_PAYLOAD_BUILDERS, request_id_of,
+    COMMAND_RESULT, REQUEST_ANSWERS, SOFTWARE_UPDATE, UPSTREAM_PAYLOAD_BUILDERS, payload_fits,
+    request_id_of,
 )
 from openavc.utils.logger import get_logger
 
@@ -80,6 +84,24 @@ class _Request:
     @property
     def label(self) -> str:
         return f"{self.msg.get('type', '')} {self.request_id}"
+
+
+def _failure(answer_type: str, request_id: str, sentence: str) -> dict[str, Any]:
+    """A failed answer of this type saying ``sentence``: an answer record for
+    a ``command_result``, the type's own payload for the rest."""
+    if answer_type == COMMAND_RESULT:
+        return build_answer_payload(request_id, Answer(False, sentence))
+    return UPSTREAM_PAYLOAD_BUILDERS[answer_type](request_id=request_id, success=False, error=sentence)
+
+
+def sendable(answer_type: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """The answer to send: this one, or, when it is larger than one message,
+    one that says so. The cloud waits for an answer, so it is never dropped."""
+    if payload_fits(payload):
+        return payload
+    request_id = payload.get("request_id", "")
+    log.warning(f"The {answer_type} for cloud request {request_id} is too large to send")
+    return _failure(answer_type, request_id, TOO_LARGE_TO_SEND)
 
 
 def _cancelled_by_us() -> bool:
@@ -191,21 +213,14 @@ class InFlight:
 
     async def _answer(self, record: _Request, sentence: str) -> None:
         """Answer a request that did not answer itself, in its own result
-        type, with ``sentence``: an answer record for a ``command_result``.
-        One that answered, or that nothing could match an answer to, is
-        left alone."""
+        type, with ``sentence``. One that answered, or that nothing could
+        match an answer to, is left alone."""
         answer_type = REQUEST_ANSWERS.get(record.msg.get("type", ""))
         if record.answered or not (answer_type and record.request_id):
             return
         log.warning(f"Cloud request {record.label} ended without its answer: {sentence}")
-        if answer_type == COMMAND_RESULT:
-            payload = build_answer_payload(record.request_id, Answer(False, sentence))
-        else:
-            payload = UPSTREAM_PAYLOAD_BUILDERS[answer_type](
-                request_id=record.request_id, success=False, error=sentence,
-            )
         try:
-            await self._send(answer_type, payload)
+            await self._send(answer_type, _failure(answer_type, record.request_id, sentence))
         except Exception:
             # Best effort: the connection may already be gone.
             log.debug(f"Could not answer cloud request {record.label}", exc_info=True)

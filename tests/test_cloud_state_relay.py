@@ -870,3 +870,71 @@ class TestAddressLogins:
         entry = relay._batches["top"][0]
         assert entry["value"] is None
         assert entry.get("deleted") is True
+
+
+# ---------------------------------------------------------------------------
+# A batch larger than one message
+# ---------------------------------------------------------------------------
+
+
+class _SizedAgent(_RecordingAgent):
+    """A connected agent, which sends nothing larger than one message holds."""
+
+    async def send_message(self, msg_type: str, payload: dict[str, Any]) -> bool:
+        from openavc.cloud.agent import CloudAgent
+
+        if CloudAgent._envelope(msg_type, payload) is None:
+            return False
+        await super().send_message(msg_type, payload)
+        return True
+
+    def held_back(self, msg_type: str) -> bool:
+        return False
+
+
+async def _connected_with(values: dict[str, Any]) -> _SizedAgent:
+    state = StateStore()
+    state.set_event_bus(EventBus())
+    for key, value in values.items():
+        state.set(key, value, source="seed")
+    agent = _SizedAgent(config={
+        "state_batch_interval": 60, "state_batch_interval_child": 60, "state_batch_interval_low": 60,
+    })
+    relay = StateRelay(agent, state)
+    await relay.start()
+    await relay.stop()
+    return agent
+
+
+def _delivered(agent: _SizedAgent) -> list[str]:
+    return sorted(c["key"] for _t, payload, _ts in agent.sent for c in payload["changes"])
+
+
+@pytest.mark.asyncio
+async def test_a_batch_too_large_for_one_message_goes_out_in_smaller_ones():
+    """Refused whole, it lost every change in it, and the snapshot's flag with
+    them, so the cloud kept what the system had before."""
+    values = {f"var.k{i:03}": "x" * 9_000 for i in range(300)}  # 2.7 MB in one batch of 500
+
+    agent = await _connected_with(values)
+
+    assert _delivered(agent) == sorted(values)
+    assert [p.get("snapshot", False) for _t, p, _ts in agent.sent] == [True] + [False] * (len(agent.sent) - 1)
+
+
+@pytest.mark.asyncio
+async def test_a_value_too_large_for_any_message_costs_only_itself(caplog):
+    values = {"var.a": 1, "var.huge": "x" * 1_100_000, "var.z": 2}
+
+    agent = await _connected_with(values)
+
+    assert _delivered(agent) == ["var.a", "var.z"]
+    assert agent.sent[0][1]["snapshot"] is True
+    assert "var.huge" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_snapshot_of_one_value_too_large_still_clears_what_the_cloud_held():
+    agent = await _connected_with({"var.huge": "x" * 1_100_000})
+
+    assert [payload for _t, payload, _ts in agent.sent] == [{"changes": [], "snapshot": True}]

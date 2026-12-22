@@ -39,7 +39,7 @@ import time
 from collections import deque
 from typing import Any, TYPE_CHECKING
 
-from openavc.cloud.protocol import STATE_BATCH, build_state_batch_payload
+from openavc.cloud.protocol import STATE_BATCH, build_state_batch_payload, payload_fits
 from openavc.drivers.child_ids import coerce_child_local_id
 from openavc.utils.secret_audience import Exit
 from openavc.utils.secret_exits import state_value_as
@@ -540,7 +540,8 @@ class StateRelay:
         """Send ``changes`` over the agent in ``state_batch_max_size`` chunks.
 
         When ``snapshot=True``, the first chunk carries ``"snapshot": true``
-        so the cloud clears stale state from the previous session.
+        so the cloud clears stale state from the previous session. A chunk
+        larger than one message goes out in smaller ones (``_messages``).
 
         When the total exceeds ``state_batch_pace_threshold``, sleeps
         ``state_batch_pace_delay`` between chunks so a 40k-key burst does
@@ -559,9 +560,24 @@ class StateRelay:
         for i in range(0, len(changes) or 1, max_size):
             if i:
                 await self._pace(len(changes))
-            if not await self._send_chunk(changes[i:i + max_size], snapshot and i == 0):
-                return changes[i:]
+            for message in self._messages(changes[i:i + max_size]):
+                if not await self._send_chunk(message, snapshot):
+                    return changes[i:]
+                snapshot = False
         return None
+
+    @classmethod
+    def _messages(cls, chunk: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+        """The chunk as the messages that carry it: one, or its halves' when
+        it is larger than a message. A change no message can carry is left out,
+        its message going out empty, so a snapshot still says it is one."""
+        if payload_fits(build_state_batch_payload(chunk, snapshot=True)):
+            return [chunk]
+        if len(chunk) == 1:
+            log.error(f"State relay: the value of '{chunk[0]['key']}' is too large to send to the cloud")
+            return [[]]
+        half = len(chunk) // 2
+        return cls._messages(chunk[:half]) + cls._messages(chunk[half:])
 
     async def _pace(self, changes: int) -> None:
         """The wait between two batches of a large send; none for a small one."""

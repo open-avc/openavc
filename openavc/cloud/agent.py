@@ -44,7 +44,7 @@ from openavc.cloud.config import (
 from openavc.cloud.handshake import Handshake, HandshakeError
 from openavc.cloud.alert_monitor import read_alert_forget
 from openavc.cloud.answer import STOPPED
-from openavc.cloud.in_flight import ANSWER_TYPES, BUSY, InFlight
+from openavc.cloud.in_flight import ANSWER_TYPES, BUSY, InFlight, sendable
 from openavc.cloud.protocol import (
     STATE_BATCH,
     PING, ACK, SESSION_ROTATE, SESSION_INVALID,
@@ -903,8 +903,9 @@ class CloudAgent:
         when there is none, and while the cloud's throttle holds its type
         (sent when the throttle lifts, ``_unthrottle``), since the cloud waits
         for it and nothing asks again; True once sequenced, the send's own
-        close included."""
+        close included. One larger than a message says so instead."""
         self._in_flight.answered(payload)
+        payload = sendable(msg_type, payload)
         if not self._can_send() or self.held_back(msg_type):
             return self._in_flight.hold(msg_type, payload)
         try:

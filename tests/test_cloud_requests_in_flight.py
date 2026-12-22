@@ -645,3 +645,24 @@ async def test_a_ping_is_answered_while_a_help_acknowledgement_is_heard():
         await agent.stop()
         await socket.close()
         await loop
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer_type, produced", [
+    ("ai_tool_result", {"result": "x"}),
+    ("diagnostic_result", {"result": "x"}),
+    ("device_commands_data", {"devices": ["x"]}),
+])
+async def test_an_answer_too_large_to_send_says_so_in_its_place(answer_type, produced):
+    """Dropped, the cloud waited out its timeout and told the person asking
+    that the system had not answered."""
+    agent, socket, _devices = _agent(delay=0)
+    field, value = next(iter(produced.items()))
+    payload = {"request_id": "r1", "success": True, field: value * 1_100_000}
+
+    assert await agent.send_message(answer_type, payload) is True
+
+    [answer] = socket.of_type(answer_type)
+    assert answer["payload"]["request_id"] == "r1"
+    assert answer["payload"]["success"] is False
+    assert answer["payload"]["error"] == "The request finished, but its answer was too large to send."
