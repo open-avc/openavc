@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from openavc.core import project_unit
-from openavc.utils.fileio import atomic_write_text, flush_file, flush_tree, sync_folder, TempName
+from openavc.utils.fileio import atomic_write_bytes, atomic_write_text, flush_file, flush_tree, sync_folder, TempName
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -227,7 +227,9 @@ def stage(project_file: Path, project_bytes: bytes, fill: Callable[[Path], None]
     staged = Staged(project_dir, entries(project_file, beside=beside))
     try:
         staged.incoming.mkdir(parents=True)
-        (staged.incoming / project_file.name).write_bytes(project_bytes)
+        # Readable by this account only, as a save writes it: a project from
+        # an earlier version can hold a login.
+        atomic_write_bytes(staged.incoming / project_file.name, project_bytes)
         if beside:
             for name in (project_unit.SCRIPTS_DIR, *project_unit.FILE_TREES):
                 (staged.incoming / name).mkdir()

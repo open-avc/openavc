@@ -86,11 +86,14 @@ from openavc.core.project_unit import (
 )
 from openavc.utils.backup_zip import keep_newest, write_zip
 from openavc.utils.fileio import (
-    atomic_write_text, flush_tree, make_private, private_dir, replace_durably,
+    atomic_write_text, flush_tree, make_private, open_private, private_dir, replace_durably,
 )
 from openavc.utils.paths import files_below, is_link
 
 log = logging.getLogger(__name__)
+
+#: What a project file and its crash copy end in (``project_loader``).
+_PROJECT_FILE_ENDINGS = (".avc", ".bak")
 
 #: The archive member recording the links in each project tree, as
 #: ``{"projects": {"<path below the tree>": "<where it leads>"}, ...}``.
@@ -709,13 +712,22 @@ def _write_through(
     real.parent.mkdir(parents=True, exist_ok=True)
     tmp = real.parent / (real.name + ".restore-tmp")
     try:
-        with zf.open(info) as src, open(tmp, "wb") as dst:
-            shutil.copyfileobj(src, dst)
+        _unpack(zf, info, tmp, real.name)
         replace_durably(tmp, real)
     except OSError:
         tmp.unlink(missing_ok=True)
         raise
     return True
+
+
+def _unpack(zf: zipfile.ZipFile, member: zipfile.ZipInfo, out: Path, name: str) -> None:
+    """One archived file written to ``out``, which becomes ``name``. A project
+    file, its crash copy and the system's own files beside it are readable by
+    this account only from the start, as a save writes them: a project from
+    before the update can hold a login. Raises the ``OSError``."""
+    private = name in SYSTEM_BESIDE_PROJECT or PurePosixPath(name).suffix in _PROJECT_FILE_ENDINGS
+    with zf.open(member) as src, open_private(out) if private else open(out, "wb") as dst:
+        shutil.copyfileobj(src, dst)
 
 
 def _member_relpath(name: str, prefix: str) -> Path | None:
@@ -872,8 +884,7 @@ def _extract(zf: zipfile.ZipFile, members: list, prefix: str, dest: Path) -> Non
             continue
         target = dest / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        with zf.open(member) as src, open(target, "wb") as dst:
-            shutil.copyfileobj(src, dst)
+        _unpack(zf, member, target, target.name)
 
 
 def _carry_user_backups(live: Path, aside: Path, *, copy: bool) -> None:
@@ -1078,8 +1089,7 @@ def _write_in_place(zf: zipfile.ZipFile, member: zipfile.ZipInfo, target: Path) 
     tmp = target.parent / (target.name + ".restore-tmp")
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        with zf.open(member) as src, open(tmp, "wb") as dst:
-            shutil.copyfileobj(src, dst)
+        _unpack(zf, member, tmp, target.name)
         replace_durably(tmp, target)
     except OSError:
         tmp.unlink(missing_ok=True)

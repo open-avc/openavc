@@ -37,6 +37,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +58,14 @@ def make_private(path: Path) -> bool:
         log.warning("Could not make %s readable by this account only: %s", path, exc)
         return False
     return True
+
+
+def open_private(path: Path) -> BinaryIO:
+    """``path`` opened to be written from nothing, readable by its owner only
+    on POSIX from the moment it exists; a file already there is replaced, so
+    its mode is not kept. Raises OSError when it cannot be."""
+    path.unlink(missing_ok=True)
+    return open(path, "wb", opener=lambda name, flags: os.open(name, flags, _FILE))
 
 
 def private_dir(path: Path) -> Path:
