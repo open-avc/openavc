@@ -10,7 +10,7 @@ import os
 import re
 import stat
 import unicodedata
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from openavc.api.host_policy import ProgrammerRoute, RenderRoute
@@ -171,8 +171,9 @@ def _sanitize_filename(raw: str) -> str:
     (its screenshots hold a narrow space before PM) is the name every other
     system asks for. Refused when it holds what ``FILENAME_PATTERN`` leaves
     out."""
-    # Strip any path components (prevent directory traversal)
-    name = _one_spelling(Path(raw).name)
+    # Strip any path components (prevent directory traversal), read the same
+    # on every system: Windows would take the "a:" of "a:b.png" for a drive.
+    name = _one_spelling(PurePosixPath(raw.replace("\\", "/")).name)
     checked = checked_file_name(name) if name.isprintable() and FILENAME_PATTERN.fullmatch(name) else None
     if checked is None:
         raise HTTPException(

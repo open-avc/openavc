@@ -204,6 +204,13 @@ async def test_a_name_no_folder_or_address_takes_is_refused(client, name):
     assert "Rename the file" in refused.value.detail
 
 
+@pytest.mark.parametrize("sent", [r"C:\Pictures\logo.png", "/home/me/logo.png", "logo.png"])
+def test_the_folders_in_front_of_a_name_are_left_out(sent):
+    from openavc.api.assets import _sanitize_filename
+
+    assert _sanitize_filename(sent) == "logo.png"
+
+
 # --- Audio asset tests ---
 
 
