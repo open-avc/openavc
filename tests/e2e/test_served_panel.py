@@ -257,20 +257,20 @@ def test_the_crosspoint_lights_because_the_server_said_so(served_panel) -> None:
     broadcast does not arrive, or arrives under a key the destination is not
     watching, this cell stays dark. Asserted on the aria-label rather than the
     class, because that sentence is what a person using a screen reader is
-    told, and it names both ends of the route.
+    told, and it names both ends of the route as the headers beside it do.
     """
     cell = served_panel.crosspoint(2, DEST)
     expect(cell).to_have_attribute(
-        "aria-label", f"Inactive: 2 to {DEST}", timeout=EXPECT_TIMEOUT,
+        "aria-label", "Inactive: Camera to Display", timeout=EXPECT_TIMEOUT,
     )
 
     cell.click()
 
     expect(cell).to_have_attribute(
-        "aria-label", f"Active: 2 to {DEST}", timeout=EXPECT_TIMEOUT,
+        "aria-label", "Active: Camera to Display", timeout=EXPECT_TIMEOUT,
     )
     expect(served_panel.crosspoint(1, DEST)).to_have_attribute(
-        "aria-label", f"Inactive: 1 to {DEST}", timeout=EXPECT_TIMEOUT,
+        "aria-label", "Inactive: Laptop to Display", timeout=EXPECT_TIMEOUT,
     )
 
 

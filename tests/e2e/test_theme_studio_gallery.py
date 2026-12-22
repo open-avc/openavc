@@ -72,8 +72,7 @@ def test_the_gallery_matrix_lights_a_route_on_each_destination(studio):
     lit = _gallery(page).locator(".matrix-crosspoint.active")
     expect(lit).to_have_count(3, timeout=RAIL_TIMEOUT)
     labels = sorted(lit.nth(i).get_attribute("aria-label") or "" for i in range(3))
-    # Source and destination by number: Main (1) from Cam 1, Conf (2) from PC, Stream (3) from Doc.
-    assert labels == ["Active: 1 to 1", "Active: 2 to 2", "Active: 3 to 3"]
+    assert labels == ["Active: Cam 1 to Main", "Active: Doc to Stream", "Active: PC to Conf"]
     unlit = _gallery(page).locator(".matrix-crosspoint:not(.active)").first
     lit_colour = lit.first.evaluate("el => getComputedStyle(el).backgroundColor")
     assert lit_colour != unlit.evaluate("el => getComputedStyle(el).backgroundColor")

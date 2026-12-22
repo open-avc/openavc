@@ -983,16 +983,17 @@ class CrosspointMatrix extends MatrixControl {
         return '.matrix-output-header[data-output-idx]';
     }
 
-    /** What a screen reader calls one crosspoint: the two names drawn beside it. */
-    routeName(i, o) {
-        return `Route ${this.label(this.sources[i])} to ${this.label(this.destinations[o])}`;
+    /** One crosspoint's two ends, by the names drawn beside it. */
+    routeEnds(dot) {
+        const source = this.sources[parseInt(dot.dataset.sourceIdx)];
+        const destination = this.destinations[parseInt(dot.dataset.destIdx)];
+        return `${this.label(source)} to ${this.label(destination)}`;
     }
 
     /** Each crosspoint's accessible name, again, once the rows' names may have moved. */
     nameRoutes() {
         this.el.querySelectorAll('.matrix-crosspoint[data-source-idx]').forEach(dot => {
-            dot.parentElement.setAttribute('aria-label',
-                this.routeName(parseInt(dot.dataset.sourceIdx), parseInt(dot.dataset.destIdx)));
+            dot.parentElement.setAttribute('aria-label', `Route ${this.routeEnds(dot)}`);
         });
     }
 
@@ -1114,7 +1115,6 @@ class CrosspointMatrix extends MatrixControl {
         const src = this.sources[i];
         const dest = this.destinations[o];
         const cell = div('matrix-cell');
-        cell.setAttribute('aria-label', this.routeName(i, o));
         const dot = div('matrix-crosspoint');
         dot.style.backgroundColor = this.inactiveColor;
         // data-input / data-output carry the VALUES, which is what the route
@@ -1125,6 +1125,7 @@ class CrosspointMatrix extends MatrixControl {
         dot.dataset.output = String(dest.value);
         dot.dataset.sourceIdx = String(i);
         dot.dataset.destIdx = String(o);
+        cell.setAttribute('aria-label', `Route ${this.routeEnds(dot)}`);
         // What the device calls this source, which is what a report is matched
         // against. Usually identical to data-input (see sourceReports).
         dot.dataset.reports = String(sourceReports(src));
@@ -1187,9 +1188,7 @@ class CrosspointMatrix extends MatrixControl {
                 dot.dataset.reports, routes[parseInt(dot.dataset.destIdx)]);
             dot.style.backgroundColor = isActive ? this.activeColor : this.inactiveColor;
             dot.classList.toggle('active', isActive);
-            const what = `${dot.dataset.input} to ${dot.dataset.output}`;
-            dot.setAttribute('aria-label',
-                isActive ? `Active: ${what}` : `Inactive: ${what}`);
+            dot.setAttribute('aria-label', `${isActive ? 'Active' : 'Inactive'}: ${this.routeEnds(dot)}`);
         });
         // A row whose device reports a source this matrix does not list lights
         // no dot, which is what a row routed to NOTHING looks like too. Saying
