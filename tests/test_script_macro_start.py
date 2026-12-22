@@ -9,7 +9,6 @@ a macro that takes 300 ms, so the real 30 s case runs in under a second.
 
 import asyncio
 import textwrap
-import time
 
 import pytest
 
@@ -74,6 +73,20 @@ async def _wait_for(predicate, timeout: float = 2.0) -> bool:
             return True
         await asyncio.sleep(0.01)
     return predicate()
+
+
+def _record_waits(macros, monkeypatch) -> list[set]:
+    """What each wait for stopped runs gave up on: empty when every one ended."""
+    unfinished: list[set] = []
+    real = macros._cancels.wait
+
+    async def wait(tasks, timeout):
+        pending = await real(tasks, timeout)
+        unfinished.append(pending)
+        return pending
+
+    monkeypatch.setattr(macros._cancels, "wait", wait)
+    return unfinished
 
 
 async def test_a_macro_started_from_every_runs_past_the_handler_limit(room):
@@ -255,7 +268,9 @@ async def test_a_timer_that_starts_the_next_one_goes_round_for_good(room):
     assert errors == []
 
 
-async def test_a_macro_an_event_handler_runs_survives_stopping_the_macro_it_answers(room):
+async def test_a_macro_an_event_handler_runs_survives_stopping_the_macro_it_answers(
+    room, monkeypatch,
+):
     """Both in one Cancel Group: the second stops the first, whose event the
     handler is answering, and was stopped along with it."""
     state, macros, scripts, project_dir, _errors = room
@@ -278,14 +293,16 @@ async def test_a_macro_an_event_handler_runs_survives_stopping_the_macro_it_answ
 
     # This test's own task ran the first macro and carries on, as a script does:
     # the second waits for the run it stopped, not for whoever started it.
+    unfinished = _record_waits(macros, monkeypatch)
     assert await macros.execute("on") == "cancelled"
-    started = time.monotonic()
     assert await _wait_for(lambda: state.get("var.off_finished"), timeout=10.0)
-    assert time.monotonic() - started < 1.5
+    assert unfinished == [set(), set()]  # the first had nothing to stop
     assert state.get("var.on_finished") is None
 
 
-async def test_cancelling_a_macro_does_not_wait_for_the_script_that_ran_it(room):
+async def test_cancelling_a_macro_does_not_wait_for_the_script_that_ran_it(
+    room, monkeypatch,
+):
     _state, macros, _scripts, _project_dir, _errors = room
     macros.load_macros([{"id": "on", "name": "On", "steps": [
         {"action": "delay", "seconds": 60}]}])
@@ -298,9 +315,9 @@ async def test_cancelling_a_macro_does_not_wait_for_the_script_that_ran_it(room)
     task = asyncio.create_task(script())
     try:
         assert await _wait_for(lambda: macros.is_macro_running("on"))
-        started = time.monotonic()
+        unfinished = _record_waits(macros, monkeypatch)
         assert await macros.cancel("on")
-        assert time.monotonic() - started < 1.5
+        assert unfinished == [set()]
         assert outcomes == ["cancelled"]
         assert not task.done()
     finally:
