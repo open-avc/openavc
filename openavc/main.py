@@ -165,7 +165,7 @@ _OPEN_TO_ANYONE = (
     "  Set an admin password (open the Programmer), or choose",
     "  This computer only in Settings > Network > Accept connections from.",
 )
-_WAITING_FOR_A_PASSWORD = (
+_CLOSED_UNTIL_SET_UP = (
     "  WARNING: No admin password is set, and {where} can reach this system.",
     "  Nothing can be controlled until one is set, and whoever opens the",
     "  Programmer first chooses it. Open the Programmer and set it now.",
@@ -182,7 +182,7 @@ def _warn_if_open_without_password(plan) -> None:
         "any network" if plan.mode == "any"
         else f"the {plan.adapter_name or 'chosen'} network"
     )
-    lines = _OPEN_TO_ANYONE if anonymous_access_allowed() else _WAITING_FOR_A_PASSWORD
+    lines = _OPEN_TO_ANYONE if anonymous_access_allowed() else _CLOSED_UNTIL_SET_UP
     log.warning("=" * 60)
     for line in lines:
         log.warning(line.format(where=where))
