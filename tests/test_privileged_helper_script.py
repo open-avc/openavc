@@ -228,3 +228,15 @@ def test_the_stage_script_no_longer_writes_its_own_copy() -> None:
     assert "<< 'HELPER'" not in source
     assert "| chpasswd" not in source
     assert "set_password)" not in source
+
+
+def test_a_password_with_a_line_break_names_no_other_account(appliance):
+    """chpasswd reads one account a line, so the second line set root's."""
+    appliance.submit("req01", {
+        "action": "set_password", "password": "goodpass1\nroot:owned123", "want_result": True,
+    })
+    appliance.run()
+    assert not appliance.called("chpasswd")
+    assert json.loads((appliance.results / "req01.json").read_text()) == {
+        "ok": False, "error": "password has a line break",
+    }

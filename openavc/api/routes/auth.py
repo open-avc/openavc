@@ -73,7 +73,8 @@ async def auth_setup(request: Request) -> dict[str, Any]:
     another address is refused (403) for the same reason.
     """
     from openavc.api.auth import (
-        PASSWORD_TOO_SHORT, auth_state, claim_instance, refuse_another_pages_write, refuse_at_another_name,
+        PASSWORD_CANNOT_BE_TYPED, PASSWORD_TOO_SHORT, auth_state, claim_instance,
+        refuse_another_pages_write, refuse_at_another_name,
     )
     from openavc.api.errors import failed_write_answered
     refuse_at_another_name(request)
@@ -102,7 +103,10 @@ async def auth_setup(request: Request) -> dict[str, Any]:
                     "server's environment. Enter the username it holds."
                 ),
             )
-        raise HTTPException(status_code=400, detail=PASSWORD_TOO_SHORT)
+        raise HTTPException(
+            status_code=400,
+            detail=PASSWORD_CANNOT_BE_TYPED if reason == "untypable_password" else PASSWORD_TOO_SHORT,
+        )
     security_log.password_set_at_setup(request)
     return {"status": "claimed", "state": auth_state()}
 

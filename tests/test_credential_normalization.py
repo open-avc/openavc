@@ -296,6 +296,21 @@ class TestTheLengthFloor:
             "${PASSWORD_MIN_LENGTH}", str(auth.PASSWORD_MIN_LENGTH)
         ) == auth.PASSWORD_TOO_SHORT
 
+    @pytest.mark.parametrize("typed", ["good pass\nroot:other pass", "good\x00password", "good\tpassword"])
+    def test_a_password_no_sign_in_box_takes_is_refused_at_both_doors(self, client, typed):
+        """A line break also named a second account to the tool that gives a
+        Raspberry Pi's own account the same password."""
+        http, cfg = client
+        saved = http.patch("/api/system/config", json={"auth": {"programmer_password": typed}})
+        assert (saved.status_code, saved.json()["detail"]) == (400, auth.PASSWORD_CANNOT_BE_TYPED)
+        cfg.set("auth", "programmer_password", "")
+        set_up = http.post("/api/auth/setup", json={"password": typed})
+        assert (set_up.status_code, set_up.json()["detail"]) == (400, auth.PASSWORD_CANNOT_BE_TYPED)
+        assert cfg.get("auth", "programmer_password") == ""
+
+    def test_a_password_in_any_language_is_taken(self, client):
+        assert not auth.password_cannot_be_typed("contraseña ünïcode 会議室 \U0001f511")
+
     def test_a_short_password_already_stored_still_works(self, client):
         """The rule is about writing one, never about holding one. A box that
         took a short password before the floor reached Settings must still

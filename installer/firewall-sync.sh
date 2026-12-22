@@ -193,6 +193,22 @@ run_or_print() {
     fi
 }
 
+# Write TEXT to FILE in the data folder with the rights of the account that owns
+# the folder, the service's: root writing there would write through a link that
+# account had put in the file's place. Through a new file renamed over it, since
+# that account may not write to one root left there before.
+data_write() {
+    local account
+    account=$(stat -c %U "$DATA_DIR" 2>/dev/null || stat -f %Su "$DATA_DIR" 2>/dev/null)
+    # shellcheck disable=SC2016  # expanded by the shell it starts
+    set -- /bin/sh -c 'rm -f "$1.new" && printf "%s\n" "$2" > "$1.new" && mv -f "$1.new" "$1"' sh "$1" "$2"
+    case "$(id -u):$account" in
+        0:|0:root|0:UNKNOWN) "$@" ;;
+        0:*) runuser -u "$account" -- "$@" ;;
+        *) "$@" ;;
+    esac
+}
+
 main() {
     DESIRED="$(desired_ports)"
     if [ -z "$DESIRED" ]; then
@@ -203,7 +219,7 @@ main() {
     BACKEND="$(detect_backend)"
     [ "$DRY_RUN" = "1" ] && echo "BACKEND=$BACKEND" && echo "DESIRED=$DESIRED"
     if [ "$DRY_RUN" != "1" ]; then
-        echo "$BACKEND" > "$BACKEND_FILE" 2>/dev/null || true
+        data_write "$BACKEND_FILE" "$BACKEND" 2>/dev/null || true
     fi
     if [ "$BACKEND" = "none" ]; then
         return
@@ -259,7 +275,7 @@ main() {
     [ "$RELOAD" = "1" ] && run_or_print firewall-cmd --reload
 
     if [ "$DRY_RUN" != "1" ]; then
-        echo "$DESIRED" > "$STATE_FILE" 2>/dev/null || \
+        data_write "$STATE_FILE" "$DESIRED" 2>/dev/null || \
             log "could not write $STATE_FILE (ports stay open; next run may re-add)"
     fi
 }

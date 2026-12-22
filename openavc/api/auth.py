@@ -46,6 +46,7 @@ import base64
 import binascii
 import hashlib
 import secrets
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -372,6 +373,8 @@ PASSWORD_MIN_LENGTH = 8
 
 PASSWORD_TOO_SHORT = f"Password must be at least {PASSWORD_MIN_LENGTH} characters."
 
+PASSWORD_CANNOT_BE_TYPED = "A password can't contain a line break or another control character."
+
 
 def password_too_short(password: str) -> bool:
     """THE admin-password floor, asked by both doors that set one: first-run
@@ -389,6 +392,15 @@ def password_too_short(password: str) -> bool:
     would lock the room out rather than protect it.
     """
     return len(password) < PASSWORD_MIN_LENGTH
+
+
+def password_cannot_be_typed(password: str) -> bool:
+    """Whether a new password holds a character no sign-in box takes, a line
+    break first among them. The browser's box drops one, so the password would
+    open nothing, and on a Raspberry Pi the same password becomes the system
+    account's through a tool that reads one account a line. Asked by the two
+    doors ``password_too_short`` is, of a new password only."""
+    return any(unicodedata.category(character) == "Cc" for character in password)
 
 
 def normalize_credential(raw: Any) -> str | None:
@@ -501,7 +513,9 @@ def claim_instance(password: str, username: str = "") -> None:
 
     Raises ValueError("already_claimed") if a credential already exists,
     ValueError("weak_password") if the password is under the floor
-    (``password_too_short``), or ValueError("username_held") for a username
+    (``password_too_short``), ValueError("untypable_password") if it holds a
+    control character (``password_cannot_be_typed``), or
+    ValueError("username_held") for a username
     other than the one ``OPENAVC_PROGRAMMER_USERNAME`` holds: the environment
     wins at every start, so the typed one would stop signing in after the next
     restart. Raises OSError when system.json cannot be written, with the
@@ -513,6 +527,8 @@ def claim_instance(password: str, username: str = "") -> None:
     password = (password or "").strip()
     if password_too_short(password):
         raise ValueError("weak_password")
+    if password_cannot_be_typed(password):
+        raise ValueError("untypable_password")
     cfg = get_system_config()
     username = (username or "").strip()
     if username and cfg.env_override("auth", "programmer_username"):

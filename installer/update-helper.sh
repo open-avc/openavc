@@ -111,7 +111,26 @@ is_app_dir_valid() {
     local dir="$1"
     is_code_tree_valid "$dir" && \
     [ -f "$dir/venv/bin/python3" ] && \
-    "$dir/venv/bin/python3" -c 'import sys' >/dev/null 2>&1
+    venv_runs "$dir"
+}
+
+# Run COMMAND of the Python environment in the install at DIR, as the account
+# that owns it: the service's, which can change what is in it. Without the
+# apply library (a release that shipped without it) only a rollback is left,
+# and it runs the check as before.
+in_venv() {
+    local dir="$1" command="$2"
+    shift 2
+    if [ -n "$APPLY_LIB" ]; then
+        as_owner_of "$dir/venv" "$dir/venv/bin/$command" "$@"
+    else
+        "$dir/venv/bin/$command" "$@"
+    fi
+}
+
+# Whether the Python environment in the install at DIR starts.
+venv_runs() {
+    in_venv "$1" python3 -c 'import sys' >/dev/null 2>&1
 }
 
 # True if $1 is a mount point. Reads /proc/self/mountinfo (always present under
@@ -260,7 +279,41 @@ harden_privileged_paths() {
     chmod 644 "$keys_dir"/*.pem 2>/dev/null || true
 }
 
+# Copy ARTIFACT and its signature to a folder only root can change and name the
+# copy in $APPLY_FROM. The signature is checked on this copy and this copy is
+# what is unpacked: the file the server downloaded is the service account's,
+# which could replace it between the two.
+take_artifact() {
+    local folder="$APP_DIR.artifact" name="${1##*/}"
+    rm -rf "$folder"
+    mkdir -m 700 "$folder" && cp "$1" "$folder/$name" || return 1
+    if [ -f "$1.sig" ]; then
+        cp "$1.sig" "$folder/$name.sig" || return 1
+    fi
+    APPLY_FROM="$folder/$name"
+}
+
 handle_update() {
+    apply_staged_update
+    rm -rf "$APP_DIR.artifact"
+    # Re-exec the freshly-installed helper so any newer post-update
+    # logic it carries — notably sync_unit below — runs in THIS update cycle
+    # instead of one update later. UPDATE_FILE is already gone, so the re-exec'd
+    # helper skips handle_update and proceeds straight to sync_unit. The env
+    # guard prevents an exec loop. (A box still on a pre-this-change helper has
+    # no re-exec, so its unit sync lands on the next start after the update —
+    # the irreducible one-update bootstrap lag.)
+    if [ "$UPDATE_APPLIED" = 1 ] && [ -z "${OPENAVC_HELPER_REEXEC:-}" ] && [ -x "$APP_DIR/update-helper.sh" ]; then
+        export OPENAVC_HELPER_REEXEC=1
+        echo "$LOG_TAG: re-exec'ing updated helper to finish post-update steps"
+        exec "$APP_DIR/update-helper.sh" "$DATA_DIR" "$APP_DIR"
+    fi
+}
+
+# Set by apply_staged_update once the release is live and its steps are done.
+UPDATE_APPLIED=0
+
+apply_staged_update() {
     read_instruction
 
     # If python3 isn't available or JSON is malformed, skip the update
@@ -276,9 +329,15 @@ handle_update() {
         return
     fi
 
+    if ! take_artifact "$ARTIFACT"; then
+        echo "$LOG_TAG: could not copy $ARTIFACT beside the install; the update was not applied"
+        defer_update "could not copy the release beside the install"
+        return
+    fi
+
     # Integrity gate: verify the artifact's signature before doing ANY
     # work with it (extract/swap). Fail-closed once signing is armed.
-    if ! verify_artifact_signature "$ARTIFACT"; then
+    if ! verify_artifact_signature "$APPLY_FROM"; then
         echo "$LOG_TAG: artifact failed signature verification, skipping update"
         rm -f "$UPDATE_FILE"
         return
@@ -313,7 +372,7 @@ handle_update() {
     #    can't run, recreate the venv with the current system python3 (needs
     #    python3-venv, shipped by install.sh and the Pi image). A recreated venv
     #    is empty, so the pip sync below repopulates it.
-    if [ -d "$APP_DIR/venv" ] && ! "$APP_DIR/venv/bin/python3" -c 'import sys' >/dev/null 2>&1; then
+    if [ -d "$APP_DIR/venv" ] && ! venv_runs "$APP_DIR"; then
         echo "$LOG_TAG: venv interpreter is non-functional (likely an OS python minor bump) — recreating"
         rm -rf "$APP_DIR/venv"
         if ! "$PYTHON" -m venv "$APP_DIR/venv"; then
@@ -322,6 +381,7 @@ handle_update() {
             defer_update "could not rebuild the Python environment"
             return
         fi
+        chown -R openavc:openavc "$APP_DIR/venv" 2>/dev/null || true
     fi
 
     #    A failed dependency sync must NOT be reported as success: going live on
@@ -329,14 +389,13 @@ handle_update() {
     #    no rollback armed. Keep pip's stderr in the journal, check its real exit
     #    status, and on failure abort the update — rolling back in place to the
     #    snapshot so the service comes up on the previous working version.
-    #    --no-cache-dir: this runs as root with the service user's HOME, whose
-    #    pip cache root does not own, so pip turned the cache off anyway and
-    #    logged a warning that read like a fault. A cache would rarely help: an
-    #    update downloads only requirements whose version changed, and a venv
-    #    rebuilt for a new Python minor needs that minor's wheels.
+    #    --no-cache-dir: a cache would rarely help, since an update downloads
+    #    only requirements whose version changed and a venv rebuilt for a new
+    #    Python minor needs that minor's wheels, and the service account's home
+    #    is the install, which it cannot write.
     if [ -x "$APP_DIR/venv/bin/pip" ] && [ -f "$APP_DIR/requirements.txt" ]; then
         echo "$LOG_TAG: syncing venv dependencies"
-        if ! "$APP_DIR/venv/bin/pip" install -r "$APP_DIR/requirements.txt" --quiet --no-cache-dir; then
+        if ! in_venv "$APP_DIR" pip install -r "$APP_DIR/requirements.txt" --quiet --no-cache-dir; then
             echo "$LOG_TAG: venv dependency sync failed; aborting update and rolling back in place"
             recover_from_snapshot
             defer_update "could not download the release's dependencies"
@@ -351,19 +410,7 @@ handle_update() {
 
     apply_finished "$APP_DIR"
     echo "$LOG_TAG: update to v$TO_VER applied successfully"
-
-    # Re-exec the freshly-installed helper so any newer post-update
-    # logic it carries — notably sync_unit below — runs in THIS update cycle
-    # instead of one update later. UPDATE_FILE is already gone, so the re-exec'd
-    # helper skips handle_update and proceeds straight to sync_unit. The env
-    # guard prevents an exec loop. (A box still on a pre-this-change helper has
-    # no re-exec, so its unit sync lands on the next start after the update —
-    # the irreducible one-update bootstrap lag.)
-    if [ -z "${OPENAVC_HELPER_REEXEC:-}" ] && [ -x "$APP_DIR/update-helper.sh" ]; then
-        export OPENAVC_HELPER_REEXEC=1
-        echo "$LOG_TAG: re-exec'ing updated helper to finish post-update steps"
-        exec "$APP_DIR/update-helper.sh" "$DATA_DIR" "$APP_DIR"
-    fi
+    UPDATE_APPLIED=1
 }
 
 handle_rollback() {
@@ -520,7 +567,8 @@ take_boot_reset_request() {
         done
     done
     [ "${#found[@]}" -gt 0 ] || return 0
-    if [ -d "$DATA_DIR" ] && touch "$DATA_DIR/reset-programmer-password" 2>/dev/null; then
+    if [ -n "$APPLY_LIB" ] && [ -d "$DATA_DIR" ] &&
+        as_owner_of "$DATA_DIR" touch "$DATA_DIR/reset-programmer-password" 2>/dev/null; then
         rm -f "${found[@]}" 2>/dev/null || true
         echo "$LOG_TAG: ${found[0]} found; the Programmer login will be reset"
     else

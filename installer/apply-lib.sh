@@ -103,6 +103,38 @@ LINUX_KEPT_DIRS=(venv driver_repo plugin_repo scripts)
 # (tests/test_update_from_latest_release.py holds the two the same).
 CAP_NET_RAW_OFF='# AmbientCapabilities=CAP_NET_RAW  (disabled: CAP_NET_RAW unavailable here)'
 
+# Run a command as the account that owns FOLDER, when this runs as root and
+# another account does; as it is otherwise. The data folder and the install's
+# Python environment are the service account's on Linux, and a program running
+# as it can put a link in place of any name there, or its own code in place of
+# a program. Root therefore writes there and runs what is there only through
+# this, so neither reaches further than that account's own rights. A system
+# without runuser is macOS, where the server is root itself.
+as_owner_of() {
+    local account
+    account=$(stat -c %U "$1" 2>/dev/null || stat -f %Su "$1" 2>/dev/null)
+    shift
+    case "$(id -u):$account" in
+        0:|0:root|0:UNKNOWN) "$@" ;;
+        0:*)
+            if command -v runuser >/dev/null 2>&1; then
+                runuser -u "$account" -- "$@"
+            else
+                "$@"
+            fi
+            ;;
+        *) "$@" ;;
+    esac
+}
+
+# Write TEXT, as one line, to FILE in the data folder (as_owner_of). Through a
+# new file renamed over it, so nothing reads half of one and a file root wrote
+# there before is replaced: that account may not write to it, and may rename.
+data_write() {
+    # shellcheck disable=SC2016  # expanded by the shell it starts
+    as_owner_of "$DATA_DIR" /bin/sh -c 'rm -f "$1.new" && printf "%s\n" "$2" > "$1.new" && mv -f "$1.new" "$1"' sh "$1" "$2"
+}
+
 # Whether this host can grant CAP_NET_RAW, capability 13, the one the unit's
 # AmbientCapabilities line asks for: bit 13 of the bounding-set mask in
 # /proc/self/status (OPENAVC_PROC_STATUS, for the tests). Present when the mask
@@ -312,13 +344,15 @@ apply_release() {
 
 # Apply the release the update instruction names ($ARTIFACT, to v$TO_VER, both
 # read by read_instruction) to the install at LIVE; INSIDE and CHECK are
-# apply_release's. When it fails the instruction is dropped if the release is
+# apply_release's. A caller whose release file another account can change sets
+# APPLY_FROM to the copy it checked, which is what is unpacked (the Linux
+# helper). When it fails the instruction is dropped if the release is
 # at fault and set aside to try again if it is not. When it succeeds the
 # instruction is left for the caller to remove once its own steps are done
 # (apply_finished).
 apply_update() {
     local status=0
-    apply_release "$ARTIFACT" "$1" "$2" "$3" || status=$?
+    apply_release "${APPLY_FROM:-$ARTIFACT}" "$1" "$2" "$3" || status=$?
     case "$status" in
         0) return 0 ;;
         "$APPLY_NOT_NOW") defer_update "$APPLY_FAILURE" ;;
@@ -349,9 +383,10 @@ defer_update() {
     local final=false
     [ "$attempts" -ge "$MAX_UPDATE_ATTEMPTS" ] && final=true
 
-    if printf '{"artifact": "%s", "to_version": "%s", "attempts": %s, "reason": "%s", "final": %s}\n' \
-            "$ARTIFACT" "$TO_VER" "$attempts" "$reason" "$final" > "$RETRY_FILE.tmp" 2>/dev/null &&
-        mv "$RETRY_FILE.tmp" "$RETRY_FILE"; then
+    local record
+    printf -v record '{"artifact": "%s", "to_version": "%s", "attempts": %s, "reason": "%s", "final": %s}' \
+        "$ARTIFACT" "$TO_VER" "$attempts" "$reason" "$final"
+    if data_write "$RETRY_FILE" "$record" 2>/dev/null; then
         rm -f "$UPDATE_FILE"
         if [ "$attempts" -ge "$MAX_UPDATE_ATTEMPTS" ]; then
             echo "$LOG_TAG: update to v$TO_VER has now failed $attempts times ($reason); no further attempts"
@@ -363,7 +398,7 @@ defer_update() {
         # The record is what the server reads to say the box is not running the
         # release somebody installed on it, so losing it is worse than losing
         # the retry: say so plainly rather than failing quietly.
-        rm -f "$RETRY_FILE.tmp" "$UPDATE_FILE"
+        rm -f "$RETRY_FILE.new" "$UPDATE_FILE"
         echo "$LOG_TAG: could not write $RETRY_FILE, so update to v$TO_VER is abandoned with no record ($reason)"
     fi
 }
@@ -393,7 +428,7 @@ promote_deferred_update() {
         return 0
     fi
 
-    if mv "$RETRY_FILE" "$UPDATE_FILE"; then
+    if as_owner_of "$DATA_DIR" mv "$RETRY_FILE" "$UPDATE_FILE"; then
         echo "$LOG_TAG: retrying a deferred update (attempt $((RETRY_ATTEMPTS + 1)) of $MAX_UPDATE_ATTEMPTS)"
     else
         echo "$LOG_TAG: could not promote $RETRY_FILE; leaving it for the next start"

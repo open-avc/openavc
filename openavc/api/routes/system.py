@@ -740,10 +740,12 @@ async def update_system_config(request: Request) -> dict[str, Any]:
     from openavc.api.auth import (
         API_KEY_NEEDS_PASSWORD,
         API_KEY_ONLY_WHITESPACE,
+        PASSWORD_CANNOT_BE_TYPED,
         PASSWORD_ONLY_WHITESPACE,
         PASSWORD_TOO_SHORT,
         api_key_would_be_sole_credential,
         normalize_credential,
+        password_cannot_be_typed,
         password_too_short,
     )
 
@@ -754,6 +756,8 @@ async def update_system_config(request: Request) -> dict[str, Any]:
             raise HTTPException(status_code=400, detail=PASSWORD_ONLY_WHITESPACE)
         if new_password and password_too_short(new_password):
             raise HTTPException(status_code=400, detail=PASSWORD_TOO_SHORT)
+        if password_cannot_be_typed(new_password):
+            raise HTTPException(status_code=400, detail=PASSWORD_CANNOT_BE_TYPED)
 
     # Same for the API key, for the same reason: it is a digest now, so the
     # typed value's only destination is the hash.

@@ -28,22 +28,36 @@ OPENAVC_USER="openavc"
 PYTHON="${PYTHON:-/usr/bin/python3}"
 LOG_TAG="openavc-privileged"
 
-mkdir -p "$RES_DIR"
-chown "$OPENAVC_USER:$OPENAVC_USER" "$RES_DIR" 2>/dev/null || true
+# Everything in the data folder is read, written and removed as the account
+# that owns it. It can put a link in place of any name there, and root
+# following one would write, own or delete whatever the link names.
+as_openavc() {
+    if [ "$(id -u)" -eq 0 ]; then
+        runuser -u "$OPENAVC_USER" -- "$@"
+    else
+        "$@"
+    fi
+}
+
+as_openavc mkdir -p "$RES_DIR"
 
 reboot_after=0
 shopt -s nullglob
 for req in "$REQ_DIR"/*.json; do
     id="$(basename "$req" .json)"
-    action="$("$PYTHON" -c "import json,sys; print(json.load(open(sys.argv[1])).get('action',''))" "$req" 2>/dev/null)"
-    want_result="$("$PYTHON" -c "import json,sys; print(bool(json.load(open(sys.argv[1])).get('want_result', False)))" "$req" 2>/dev/null)"
+    action="$(as_openavc "$PYTHON" -c "import json,sys; print(json.load(open(sys.argv[1])).get('action',''))" "$req" 2>/dev/null)"
+    want_result="$(as_openavc "$PYTHON" -c "import json,sys; print(bool(json.load(open(sys.argv[1])).get('want_result', False)))" "$req" 2>/dev/null)"
     ok=false
     error=""
 
     case "$action" in
         set_password)
-            pw="$("$PYTHON" -c "import json,sys; sys.stdout.write(json.load(open(sys.argv[1])).get('password',''))" "$req" 2>/dev/null)"
-            if [ -n "$pw" ]; then
+            pw="$(as_openavc "$PYTHON" -c "import json,sys; sys.stdout.write(json.load(open(sys.argv[1])).get('password',''))" "$req" 2>/dev/null)"
+            # chpasswd takes one account per line, so a password holding a line
+            # break would name another account, root's included.
+            if [[ "$pw" == *$'\n'* ]]; then
+                error="password has a line break"
+            elif [ -n "$pw" ]; then
                 if printf '%s:%s\n' "$OPENAVC_USER" "$pw" | chpasswd; then
                     ok=true
                     echo "$LOG_TAG: synced OS password for $OPENAVC_USER"
@@ -62,7 +76,7 @@ for req in "$REQ_DIR"/*.json; do
             fi
             ;;
         set_ssh)
-            enabled="$("$PYTHON" -c "import json,sys; print(bool(json.load(open(sys.argv[1])).get('enabled', False)))" "$req" 2>/dev/null)"
+            enabled="$(as_openavc "$PYTHON" -c "import json,sys; print(bool(json.load(open(sys.argv[1])).get('enabled', False)))" "$req" 2>/dev/null)"
             if [ "$enabled" = "True" ]; then
                 if systemctl enable --now ssh >/dev/null 2>&1; then ok=true; else error="ssh enable failed"; fi
             else
@@ -83,14 +97,11 @@ for req in "$REQ_DIR"/*.json; do
     # Result file (only when the server is waiting on one). error strings are a
     # fixed ASCII set with no quotes/backslashes, so this raw JSON is safe.
     if [ "$want_result" = "True" ]; then
-        if [ "$ok" = "true" ]; then
-            printf '{"ok": true, "error": ""}\n' > "$RES_DIR/$id.json"
-        else
-            printf '{"ok": false, "error": "%s"}\n' "$error" > "$RES_DIR/$id.json"
-        fi
-        chown "$OPENAVC_USER:$OPENAVC_USER" "$RES_DIR/$id.json" 2>/dev/null || true
+        # shellcheck disable=SC2016  # expanded by the shell it starts
+        as_openavc /bin/sh -c 'printf "{\"ok\": %s, \"error\": \"%s\"}\n" "$2" "$3" > "$1"' \
+            sh "$RES_DIR/$id.json" "$ok" "$error"
     fi
-    rm -f "$req"
+    as_openavc rm -f "$req"
     [ -n "$error" ] && echo "$LOG_TAG: action=$action id=$id error=$error"
 done
 
