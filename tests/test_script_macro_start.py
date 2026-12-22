@@ -9,6 +9,7 @@ a macro that takes 300 ms, so the real 30 s case runs in under a second.
 
 import asyncio
 import textwrap
+import time
 
 import pytest
 
@@ -275,6 +276,33 @@ async def test_a_macro_an_event_handler_runs_survives_stopping_the_macro_it_answ
         after(60, print)
     """)
 
+    # This test's own task ran the first macro and carries on, as a script does:
+    # the second waits for the run it stopped, not for whoever started it.
     assert await macros.execute("on") == "cancelled"
-    assert await _wait_for(lambda: state.get("var.off_finished"))
+    started = time.monotonic()
+    assert await _wait_for(lambda: state.get("var.off_finished"), timeout=10.0)
+    assert time.monotonic() - started < 1.5
     assert state.get("var.on_finished") is None
+
+
+async def test_cancelling_a_macro_does_not_wait_for_the_script_that_ran_it(room):
+    _state, macros, _scripts, _project_dir, _errors = room
+    macros.load_macros([{"id": "on", "name": "On", "steps": [
+        {"action": "delay", "seconds": 60}]}])
+    outcomes = []
+
+    async def script():
+        outcomes.append(await macros.execute("on"))
+        await asyncio.sleep(60)
+
+    task = asyncio.create_task(script())
+    try:
+        assert await _wait_for(lambda: macros.is_macro_running("on"))
+        started = time.monotonic()
+        assert await macros.cancel("on")
+        assert time.monotonic() - started < 1.5
+        assert outcomes == ["cancelled"]
+        assert not task.done()
+    finally:
+        task.cancel()
+        await asyncio.wait([task])

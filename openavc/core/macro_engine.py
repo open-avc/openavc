@@ -283,9 +283,8 @@ class MacroEngine(MacroSteps):
             return False
         for task in tasks:
             self._cancels.stop(task)
-        pending: set[asyncio.Task] = set()
         try:
-            _done, pending = await asyncio.wait(tasks, timeout=_CANCEL_GRACE_SECONDS)
+            pending = await self._cancels.wait(tasks, _CANCEL_GRACE_SECONDS)
         except asyncio.CancelledError:
             pending = set()
         if pending:
@@ -312,9 +311,8 @@ class MacroEngine(MacroSteps):
             return
         for task in all_tasks:
             self._cancels.stop(task)
-        pending: set[asyncio.Task] = set()
         try:
-            _done, pending = await asyncio.wait(all_tasks, timeout=_CANCEL_GRACE_SECONDS)
+            pending = await self._cancels.wait(all_tasks, _CANCEL_GRACE_SECONDS)
         except asyncio.CancelledError:
             pending = set()
         if pending:
@@ -354,10 +352,7 @@ class MacroEngine(MacroSteps):
         flight — "System Off" preempting "System On" could still leave a
         partial ``power_on`` sequence on the device (A50).
         """
-        if not cancelled:
-            return
-        tasks = [t for _, t in cancelled]
-        await asyncio.wait(tasks, timeout=2.0)  # a cancel of THIS run ends it
+        await self._cancels.wait([t for _, t in cancelled], 2.0)  # a cancel of THIS run ends it
 
     def load_macros(self, macros: list[dict[str, Any]]) -> None:
         """Register macro definitions from the project config."""
@@ -498,6 +493,8 @@ class MacroEngine(MacroSteps):
         finally:
             _active_call_chain.reset(_chain_token)
             self._release(macro_id, task)
+            if not any(task in running for running in self._running.values()):
+                self._cancels.over(task)
 
     def _wait_for_slot(self, macro_id: str, name: str) -> Awaitable[dict[str, str] | None]:
         """overlap=queue: hold this start until its turn (core/macro_queue.py)."""
