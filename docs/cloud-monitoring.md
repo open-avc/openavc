@@ -82,7 +82,7 @@ Beside a system's name:
 
 When some systems are behind the newest release, **Update Available** has how many, **Version
 Health** has how many systems run each version, and **Update Systems** updates them
-([Cloud-Managed Updates](updates.md#cloud-managed-updates)).
+([Cloud Updates](cloud-updates.md)).
 
 ## A system's page
 
@@ -160,7 +160,8 @@ list.
 
 - **Remote Access**: **Remote Panel** opens the system's touch panel, and **Remote Programming**
   its Programmer ([Remote Access](cloud-remote-access.md)).
-- **System Update**: the update available for the system.
+- **System Update**: the update available for the system, and the button that installs it
+  ([Cloud Updates](cloud-updates.md)).
 - **Restart System**: restarts OpenAVC on the system.
 - **Network Diagnostics**: runs **Ping**, **TCP check**, **DNS lookup**, **Traceroute** or **Port
   scan** from the system's own network, such as to check that it can reach a device.

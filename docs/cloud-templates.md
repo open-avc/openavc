@@ -87,7 +87,7 @@ its saved variable values, and its own logins.
 
 A system on OpenAVC 0.43.0 or later takes the template's files too. A full deploy also installs the
 drivers and plugins it does not have. An earlier system takes the project file only, and is listed
-in the dialog: update it first ([System Updates](updates.md#installing-an-update)), or add the drivers,
+in the dialog: update it first ([Cloud Updates](cloud-updates.md)), or add the drivers,
 images and other files in its Programmer afterwards.
 
 Update a system first, too, when it runs an older version than the system the template came from:
@@ -183,5 +183,6 @@ Deleting a template does not change the systems that run it.
 - [Dashboard and Monitoring](cloud-monitoring.md): the Dashboard, the Systems list and a system's
   page
 - [Organizations and Teams](cloud-organizations.md): clients, buildings, people and permissions
+- [Cloud Updates](cloud-updates.md): updating the systems themselves
 - [Cloud Security and Data Handling](cloud-security-and-data.md): where the cloud runs, encryption,
   and how long each kind of data is kept

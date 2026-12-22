@@ -358,7 +358,9 @@ If your system is connected to OpenAVC Cloud, your integrator may manage updates
 - They can trigger updates from the portal without needing local access
 - They can stage an update without restarting: it appears in the Programmer IDE's Updates view as "staged from the cloud", ready to install whenever it suits the space. **Install** installs the staged version. On a system running a version later than v0.41.0-rc1, the maintenance window installs the newest release it finds instead, and once another update installs, the staged one is dropped
 - The portal counts an update as done once the system comes back on the new version. If it restarts on the version it left, or has not come back within half an hour, the portal says so, with the reason from this system's update history
-- They can set an update policy for your organization: manual (an update installs when someone starts one), or auto-update during a maintenance window, which installs whether or not anyone is using the space
+- They can set an update policy for your organization: manual (an update installs when someone starts one), or auto-update during a maintenance window, which installs whether or not anyone is using the space. A system on v0.42.1 or earlier waits until no touch panel or Programmer is connected to it
+
+[Cloud Updates](cloud-updates.md) covers updating systems from the portal.
 
 The cloud sends an update only to a system that can install it by itself. A Docker container or a development checkout is skipped, and the portal says how it updates instead. From OpenAVC 0.41.0, so is a copy started by hand rather than as its service, and a system whose product firmware carries its updates.
 

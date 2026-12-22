@@ -115,5 +115,7 @@ choose it under **Space** in the **Add System** card. Its uptime, alerts and rep
   undoing what it changed
 - [Templates](cloud-templates.md): deploying one project to many systems, updating them, and undoing a
   deploy
+- [Cloud Updates](cloud-updates.md): updating one system or many, trying an update on a few first, and
+  updating overnight
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long
 - [AI Assistant: What Is Sent and Kept](ai-assistant-data.md)

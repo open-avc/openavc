@@ -80,14 +80,15 @@ The Programmer's **Cloud Connection** page shows why after you click **Pair**:
 ## An update did not install
 
 An update sent from the portal is listed on **Activity**, with the system's answer on the
-operation's page: whether it installed, or why it did not. The system stays on its current
+operation's page: whether it installed, or why it did not
+([See how an update went](cloud-updates.md#see-how-an-update-went)). The system stays on its current
 version when an update is not installed, and goes back to the previous version by itself when the
 new one cannot start. The Programmer's **Updates** view has the system's **Update History**.
 
 [System Updates](updates.md) covers what stops an update and how to retry it: see
 [If an update cannot be installed right now](updates.md#if-an-update-cannot-be-installed-right-now),
 [Automatic Rollback](updates.md#automatic-rollback) and
-[Cloud-Managed Updates](updates.md#cloud-managed-updates). A Docker or development install does
+[Update automatically overnight](cloud-updates.md#update-automatically-overnight). A Docker or development install does
 not update from the portal; the **System Update** card has how to update it.
 
 ## Something is missing from the portal

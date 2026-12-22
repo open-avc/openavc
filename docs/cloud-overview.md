@@ -23,7 +23,8 @@ scripts work the same without the cloud, and continue if the internet connection
   changed, and when you click **Back up now**. A copy can be downloaded or sent back to the
   system ([Project Backups](cloud-backups.md)).
 - **System updates.** **Update Systems** updates one system or many: every outdated system, one
-  organization, one building or a list you pick, now or at a scheduled time.
+  organization, one building or a list you pick, now or at a scheduled time
+  ([Cloud Updates](cloud-updates.md)).
 - **Templates.** Save a finished space as a template and deploy it to other systems, each with its
   own addresses and name. Add a new version and update every system that runs it
   ([Templates](cloud-templates.md)).
@@ -74,6 +75,8 @@ use, and adding a paid space lifts it ([How AI Usage Works](how-ai-usage-works.m
   undoing what it changed
 - [Templates](cloud-templates.md): deploying one project to many systems, updating them, and undoing a
   deploy
+- [Cloud Updates](cloud-updates.md): updating one system or many, trying an update on a few first, and
+  updating overnight
 - [Cloud Troubleshooting](cloud-troubleshooting.md): a system that will not connect or pair, and
   looking into a problem at a site from the portal
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long

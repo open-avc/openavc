@@ -60,7 +60,7 @@ and its open alerts. Click the open alerts to see them. **Permissions** opens
 
 - **Systems**: its systems, with each one's status and version. When some run an older release
   than the newest, **Update This Org** updates every one that can take it, after showing how
-  many will, and opens the update's progress.
+  many will, and opens the update's progress ([Cloud Updates](cloud-updates.md)).
 - **Buildings**: [Buildings](#buildings).
 - **Users**: the people at the organization ([Invite people at a client](#invite-people-at-a-client)).
 - **Update Policy**: [Update policy](#update-policy).
@@ -89,10 +89,11 @@ How the organization's systems take a new release:
   the system's own Programmer.
 - **Auto (maintenance window)**: each system installs a new release on its own during the window,
   such as `02:00` to `04:00` in `America/New_York`, whether or not anyone is using the space.
-  Choose hours when the spaces are empty, since the system restarts to install. A system set to notify only in its own update settings does not install during the window, and
-  the tab lists any that are, so set a space that must never restart on its own to notify only.
-  A release that was rolled back on a system is not installed there again during the window; the next
-  newer release is. This holds on systems running a version later than v0.42.1.
+  Choose hours when the spaces are empty, since the system restarts to install. A system set to
+  notify only in its own update settings does not install during the window, and the tab lists any
+  that are, so set a space that must never restart on its own to notify only.
+  [Update automatically overnight](cloud-updates.md#update-automatically-overnight) covers what a
+  system on v0.42.1 or earlier does instead, and a release that was rolled back.
 
 Click **Save Policy**. Systems connected to the cloud get the change at once, and the others when
 they next connect.
