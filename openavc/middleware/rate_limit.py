@@ -28,6 +28,13 @@ that answers anyone feeds it too (`count_wrong_credential`), once per request. A
 WebSocket handshake feeds the same counter and is refused by it (`GuessMeter`),
 though no WebSocket passes through this middleware.
 
+The counter belongs to the credential check, not to the path: `api/auth.py`
+asks `may_check_credential` before it compares a password or a key and counts a
+wrong one before anything else runs, so a path this middleware passes over
+(`/simulator/api/`) is held to it, and guesses sent together cannot all be
+checked before the first is counted. A request spends its tier's window as it is
+let in, for the same reason.
+
 Disabled entirely with OPENAVC_RATE_LIMIT_ENABLED=false.
 """
 
@@ -342,6 +349,13 @@ class _SlidingWindow:
     def record(self, now: float) -> None:
         self._timestamps.append(now)
 
+    def take_back(self, recorded: float) -> None:
+        """Uncount the request recorded at ``recorded``, if it still counts."""
+        try:
+            self._timestamps.remove(recorded)
+        except ValueError:
+            pass  # already out of the window
+
     def time_until_open(self, now: float) -> float:
         self._prune(now)
         if len(self._timestamps) < self._max_count:
@@ -458,6 +472,12 @@ class GuessMeter:
         _log_limited(self._client, "auth_fail", self._path, now)
         return True
 
+    def wait_seconds(self) -> int:
+        """How long until this client may have a credential checked again."""
+        now = time.monotonic()
+        window = self._window(now)
+        return _whole_seconds(window.time_until_open(now) if window is not None else 0.0)
+
     def missed(self) -> None:
         """A password or key this client presented was checked and was wrong."""
         now = time.monotonic()
@@ -488,10 +508,43 @@ def count_wrong_credential(request: HTTPConnection) -> None:
     GuessMeter(request).missed()
 
 
+#: Set on a request whose password or API key was left unchecked because its
+#: client had spent the brute-force counter: the seconds until it may try again.
+GUESS_REFUSED = "openavc.rate_limit.guess_refused"
+
+TOO_MANY_REQUESTS = "Too many requests. Try again in a few seconds."
+
+
+def may_check_credential(request: HTTPConnection) -> bool:
+    """Whether the password or API key on this request may be checked now.
+
+    Asked by every HTTP door right before it compares one, with nothing
+    awaited between this, the check and ``count_wrong_credential``, so of any
+    number of guesses sent together only the strict rate is ever checked. A
+    refused one is left on the request (``unchecked_guess_wait``), so the door
+    can say to wait rather than that the password is wrong.
+    """
+    meter = GuessMeter(request)
+    if not meter.spent():
+        return True
+    request.scope[GUESS_REFUSED] = meter.wait_seconds()
+    return False
+
+
+def unchecked_guess_wait(request: HTTPConnection) -> int | None:
+    """The seconds to wait when this request's password or key was not checked
+    (``may_check_credential``), else None."""
+    return request.scope.get(GUESS_REFUSED)
+
+
+def _whole_seconds(wait: float) -> int:
+    return max(1, int(math.ceil(wait)))
+
+
 def _make_429(retry_after: float) -> Response:
-    seconds = max(1, int(math.ceil(retry_after)))
+    seconds = _whole_seconds(retry_after)
     return Response(
-        content=json.dumps({"detail": "Too many requests. Try again in a few seconds.", "retry_after": seconds}),
+        content=json.dumps({"detail": TOO_MANY_REQUESTS, "retry_after": seconds}),
         status_code=429,
         media_type="application/json",
         headers={"Retry-After": str(seconds)},
@@ -540,16 +593,15 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             _log_limited(client_ip, tier, request.url.path, now)
             return _make_429(retry)
 
-        # Process the request
+        # Counted as it is let in, so requests sent together share one budget.
+        window.record(now)
         response = await call_next(request)
 
-        # Record in the appropriate bucket
-        now_after = time.monotonic()
-        if response.status_code != 401:
-            window.record(now_after)
-        elif not request.scope.get(GUESS_COUNTED):
+        if response.status_code == 401:
             # Auth failure feeds the brute-force counter, not the tier window.
-            buckets.auth_fail.record(now_after)
+            window.take_back(now)
+            if not request.scope.get(GUESS_COUNTED):
+                buckets.auth_fail.record(time.monotonic())
 
         return response
 

@@ -29,6 +29,7 @@ class _HeaderDict(dict):
 def _make_request(headers: dict | None = None) -> MagicMock:
     """Build a mock Request with the given headers."""
     req = MagicMock()
+    req.scope = {}
     req.headers = _HeaderDict(headers or {})
     return req
 

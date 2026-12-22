@@ -86,6 +86,7 @@ from openavc.api.auth import (
     get_ws_auth_subprotocol,
     is_claimed,
     programmer_auth_satisfied,
+    too_many_guesses,
 )
 from openavc.api.models import (
     PanelClaimRequest,
@@ -434,7 +435,7 @@ async def panel_access_claim(
     if not programmer_auth_satisfied(request, credentials):
         if not is_claimed():
             raise HTTPException(status_code=409, detail=CLAIM_UNCLAIMED)
-        raise HTTPException(status_code=401, detail=CLAIM_WRONG_PASSWORD)
+        raise too_many_guesses(request) or HTTPException(status_code=401, detail=CLAIM_WRONG_PASSWORD)
     if open_to(request):
         return {"access": "open"}
 

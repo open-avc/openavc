@@ -56,7 +56,14 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from starlette.requests import HTTPConnection
 
 from openavc.api import security_log
-from openavc.middleware.rate_limit import UNMETERED, GuessMeter, count_wrong_credential
+from openavc.middleware.rate_limit import (
+    TOO_MANY_REQUESTS,
+    UNMETERED,
+    GuessMeter,
+    count_wrong_credential,
+    may_check_credential,
+    unchecked_guess_wait,
+)
 from openavc.system_config import get_system_config
 from openavc.utils.logger import get_logger
 from openavc.utils.password_hash import (
@@ -667,6 +674,10 @@ def programmer_authority(
     A revoked grant cannot inherit anonymous access or another credential later.
     Polling checks token expiry without extending it and compares already-verified
     password/key identities without repeatedly running the password hash.
+
+    A password or key is checked only while the caller's brute-force budget
+    lasts (``may_check_credential``); past it neither is, and a session token
+    still is.
     """
     secret = cloud_session_secret(request)
     if allow_cloud_session and _is_cloud_session(secret):
@@ -674,19 +685,20 @@ def programmer_authority(
     pw, api_key = _get_password(), _get_api_key()
     if not pw and not api_key:
         return _anonymous_grant(request)
-    provided_key = request.headers.get("x-api-key", "")
-    key_presented = bool(provided_key and api_key)
-    if key_presented and _check_api_key(provided_key):
+    provided_key = request.headers.get("x-api-key", "") if api_key else ""
+    basic = credentials if pw else None
+    if (provided_key or basic) and not may_check_credential(request):
+        provided_key, basic = "", None
+    if provided_key and _check_api_key(provided_key):
         security_log.signed_in(request, security_log.REST_API, security_log.API_KEY)
         return _key_authority()
     bearer = _extract_bearer(request.headers.get("authorization", ""))
     if bearer and _check_session_token(bearer, refresh=refresh_session):
         return lambda: _check_session_token(bearer, refresh=False)
-    password_presented = bool(credentials and pw)
-    if password_presented and _check_credentials(credentials.username, credentials.password):
+    if basic and _check_credentials(basic.username, basic.password):
         security_log.signed_in(request, security_log.REST_API, security_log.PASSWORD)
         return _password_authority()
-    wrong = _wrong_credentials(key=key_presented, password=password_presented)
+    wrong = _wrong_credentials(key=bool(provided_key), password=basic is not None)
     if wrong:
         count_wrong_credential(request)
     security_log.sign_in_failed(request, security_log.REST_API, wrong)
@@ -746,6 +758,29 @@ def _challenge_headers(request: Request) -> dict[str, str]:
     return {}
 
 
+def too_many_guesses(request: HTTPConnection) -> HTTPException | None:
+    """429 with how long to wait, for a caller whose password or key was not
+    checked because it had spent its guesses (``may_check_credential``): a 401
+    would call a password wrong that was never looked at. None for any other."""
+    wait = unchecked_guess_wait(request)
+    if wait is None:
+        return None
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=TOO_MANY_REQUESTS,
+        headers={"Retry-After": str(wait)},
+    )
+
+
+def _not_signed_in(request: Request) -> HTTPException:
+    """What a guard answers a caller it did not let in."""
+    return too_many_guesses(request) or HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authentication required",
+        headers=_challenge_headers(request),
+    )
+
+
 def refuse_at_another_name(conn: HTTPConnection) -> None:
     """403 with where to go, for a caller turned away only because of the
     name it used (``not_its_name``): a 401 would ask for a password the
@@ -776,11 +811,7 @@ async def require_programmer_auth(
         return
     _refuse_at_another_name(request)
 
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Authentication required",
-        headers=_challenge_headers(request),
-    )
+    raise _not_signed_in(request)
 
 
 async def require_local_or_programmer_auth(
@@ -842,11 +873,7 @@ async def require_local_or_programmer_auth(
         )
     _refuse_at_another_name(request)
 
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Authentication required",
-        headers=_challenge_headers(request),
-    )
+    raise _not_signed_in(request)
 
 
 async def require_claimed_auth(
@@ -873,11 +900,7 @@ async def require_claimed_auth(
         _bind_authority(request, authority)
         return
 
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Authentication required",
-        headers=_challenge_headers(request),
-    )
+    raise _not_signed_in(request)
 
 
 async def authenticate_programmer_request(request: Request) -> None:

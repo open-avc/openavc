@@ -576,3 +576,39 @@ def test_device_metadata_reads_use_bounded_control_budget():
         for _ in range(3):
             assert client.get("/api/devices/proj1").status_code == 200
         assert client.get("/api/devices/proj1").status_code == 429
+
+
+def test_requests_sent_together_share_one_budget(monkeypatch):
+    """A request spends its tier's budget as it is let in, so a burst gets no
+    more through than the same requests one after another."""
+    import asyncio
+
+    import httpx
+
+    app = FastAPI()
+
+    @app.post("/api/panel/unlock")
+    async def unlock():
+        await asyncio.sleep(0.01)
+        return {"ok": False}
+
+    app.add_middleware(RateLimitMiddleware)
+
+    async def burst():
+        transport = httpx.ASGITransport(app=app, client=("10.9.9.9", 5000))
+        async with httpx.AsyncClient(transport=transport, base_url="http://box") as client:
+            return await asyncio.gather(*[client.post("/api/panel/unlock") for _ in range(40)])
+
+    codes = [r.status_code for r in asyncio.run(burst())]
+    assert codes.count(200) == 10
+    assert codes.count(429) == 30
+
+
+def test_a_refused_sign_in_does_not_spend_the_tiers_budget():
+    """A 401 feeds the brute-force counter only, as before."""
+    app = _make_app(auth_status=401)
+    client = TestClient(app, client=("10.9.9.9", 5000))
+    client.get("/api/protected")
+    buckets = _ip_buckets["10.9.9.9"]
+    assert len(buckets.standard._timestamps) == 0
+    assert len(buckets.auth_fail._timestamps) == 1

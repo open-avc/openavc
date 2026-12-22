@@ -115,18 +115,23 @@ async def create_auth_session(request: Request) -> dict[str, Any]:
         _decode_basic_header,
         _get_password,
         credential_fingerprint,
+        too_many_guesses,
     )
     from openavc.api.session_tokens import store
+    from openavc.middleware.rate_limit import count_wrong_credential, may_check_credential
 
     decoded = _decode_basic_header(request.headers.get("authorization", ""))
-    if _get_password() and decoded is not None:
+    if _get_password() and decoded is not None and may_check_credential(request):
         user, password = decoded
         if _check_credentials(user, password):
             token, expires_in = store.issue(credential_fingerprint())
             security_log.signed_in(request, security_log.PROGRAMMER, security_log.PASSWORD)
             return {"token": token, "expires_in": expires_in}
+        count_wrong_credential(request)
         security_log.sign_in_failed(request, security_log.PROGRAMMER, [security_log.PASSWORD])
-    raise HTTPException(status_code=401, detail="Wrong username or password.")
+    raise too_many_guesses(request) or HTTPException(
+        status_code=401, detail="Wrong username or password.",
+    )
 
 
 @open_router.delete("/auth/session")
