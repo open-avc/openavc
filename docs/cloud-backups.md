@@ -88,6 +88,10 @@ system; a system that does not have it, such as a replacement, does not get it b
 A copy of the project file alone replaces the project file, and the system keeps its other files
 as they are.
 
+A copy made on a newer version of OpenAVC than the system runs, such as one restored to a replacement
+installed from an older download, can still be restored, but anything newer in it does nothing there.
+The confirmation says so and names the version to update the system to first.
+
 Before a restore, the system saves the project it was running in its own Backups list in the
 Programmer. To undo a restore, restore that backup there, or restore an earlier copy here. When a
 copy of the project file alone is restored, the project it replaced is also stored here, marked

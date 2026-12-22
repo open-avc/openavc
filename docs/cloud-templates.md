@@ -88,8 +88,11 @@ its saved variable values, and its own logins.
 A system on OpenAVC 0.43.0 or later takes the template's files too. A full deploy also installs the
 drivers and plugins it does not have. An earlier system takes the project file only, and is listed
 in the dialog: update it first ([System Updates](updates.md#installing-an-update)), or add the drivers,
-images and other files in its Programmer afterwards. Update a system first, too, when it runs an
-older version than the system the template came from.
+images and other files in its Programmer afterwards.
+
+Update a system first, too, when it runs an older version than the system the template came from:
+anything in the template that is newer than its version does nothing there. The dialog names those
+systems and the version they need. You can still deploy to them.
 
 ### Many systems at once
 
@@ -141,7 +144,7 @@ that is the newest. A change made on a system afterwards, in its Programmer, is 
    enter what changed, and click **Create Version**. The template's variables apply to the new
    version by their defaults, so take it from the system the template was made from.
 3. Click **Update to v2**, which shows how many systems are on an older version. The dialog lists
-   what changed and the systems.
+   what changed and the systems, and names any whose OpenAVC version is older than the template needs.
 4. Choose **Update template content only**, or **Full configuration** when the devices or plugins
    changed too. Click **Update**.
 
