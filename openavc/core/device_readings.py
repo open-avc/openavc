@@ -59,9 +59,7 @@ class DeviceReadingsMixin:
     def _clear_device_state(self, device_id: str, keep: frozenset[str] = frozenset()) -> None:
         """Delete every ``device.<id>.*`` key but the readings in ``keep``."""
         prefix = f"device.{device_id}."
-        for key in self.state.get_namespace(prefix):
-            if key not in keep:
-                self.state.delete(f"{prefix}{key}")
+        self.state.delete_batch(prefix + key for key in self.state.get_namespace(prefix) if key not in keep)
 
     def _drop_uncarried(
         self, device_id: str, carried: frozenset[str], driver: BaseDriver | None,
@@ -74,8 +72,7 @@ class DeviceReadingsMixin:
             return
         declared = driver.reading_names() if driver is not None else set()
         prefix = f"device.{device_id}."
-        for name in carried - declared:
-            self.state.delete(f"{prefix}{name}")
+        self.state.delete_batch(prefix + name for name in carried - declared)
 
 
 def _runs_on_the_same_unit(before: dict[str, Any], config: dict[str, Any]) -> bool:

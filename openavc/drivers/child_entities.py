@@ -46,7 +46,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterable, Iterator
 from typing import Any
 
 from openavc.core.connection_fault import (
@@ -749,16 +749,24 @@ class ChildEntities(ChildRegistration):
         if bucket is None or local_id not in bucket:
             return
 
-        prefix_dot =self._child_state_prefix(child_type, local_id) + "."
-        # Snapshot before mutating; iterating the live store while deleting
-        # would be unsafe. The snapshot is cheap (dict copy) at the scale
-        # we expect per child (~10-30 keys).
-        keys_to_delete = [
-            k for k in self.state.snapshot().keys() if k.startswith(prefix_dot)
-        ]
-        for k in keys_to_delete:
-            self.state.delete(k, source=f"device.{self.device_id}")
-        self._forget_child(child_type, local_id)
+        self._remove_children(child_type, [local_id])
+
+    def _remove_children(self, child_type: str, local_ids: Iterable[int | str]) -> None:
+        """Remove several registered children of one type, their keys found in
+        one pass over the store and deleted as one change: a roster that
+        shrinks removes hundreds at once."""
+        ids = list(local_ids)
+        if not ids:
+            return
+        padded = {self._format_child_id(child_type, local_id) for local_id in ids}
+        prefix = f"device.{self.device_id}.{child_type}."
+        # An id holds no dot, so the first one ends it.
+        self.state.delete_batch(
+            [prefix + name for name in self.state.get_namespace(prefix) if name.partition(".")[0] in padded],
+            source=f"device.{self.device_id}",
+        )
+        for local_id in ids:
+            self._forget_child(child_type, local_id)
 
     def _forget_child(self, child_type: str, local_id: int | str) -> None:
         """Take one child out of the registry: its id, its type once that is

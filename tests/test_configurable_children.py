@@ -197,6 +197,24 @@ def test_reconcile_deregisters_unwanted():
     assert driver.state.get("device.dev1.zone.4.volume") is None
 
 
+def test_a_roster_that_shrinks_leaves_the_store_as_one_change():
+    """Not one change a key, each finding its keys by reading the whole
+    store: a large roster's shrink held every device up."""
+    drv = _make_driver(config={"zone_ids": "1,2,4,6"})
+    drv._register_declared_children()
+    before = drv.state.get_namespace("device.dev1")
+    changes = []
+    drv.state.subscribe_bulk("*", lambda batch: changes.append(sorted(c[0] for c in batch)))
+
+    drv.config["zone_ids"] = "2"
+    drv._register_declared_children()
+
+    left = {k: v for k, v in before.items() if not k.startswith(("zone.1.", "zone.4.", "zone.6."))}
+    assert drv.state.get_namespace("device.dev1") == left
+    assert changes == [sorted(f"device.dev1.{k}" for k in before.keys() - left.keys())]
+    assert drv.list_children("zone") == [2]
+
+
 async def test_refresh_children_reconciles():
     driver = _make_driver()
     counts = await driver.refresh_children()

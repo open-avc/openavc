@@ -170,6 +170,26 @@ def test_delete_distinguishable_from_set_to_none(state):
     assert set_to_none_state["var.b"] is False  # delete removes the key
 
 
+def test_a_batch_of_deletes_is_one_change_seen_whole(state):
+    """Every key is gone before anything hears of one, a bulk listener hears
+    them together, and a key that is not there is no change."""
+    state.set_batch({"device.x.a": 1, "device.x.b": 2, "device.x.keep": 3})
+    heard, still_there = [], []
+    state.subscribe_bulk("device.x.*", lambda changes: heard.append([c[:3] for c in changes]))
+    state.subscribe("device.x.*", lambda *_: still_there.append(state.get_namespace("device.x")))
+
+    state.delete_batch(["device.x.a", "device.x.none", "device.x.b"], source="device.x")
+
+    assert heard == [[("device.x.a", 1, None), ("device.x.b", 2, None)]]
+    assert still_there == [{"keep": 3}, {"keep": 3}]
+    assert [(h["key"], h["source"]) for h in state.get_history(2)] == [
+        ("device.x.a", "device.x"), ("device.x.b", "device.x"),
+    ]
+
+    state.delete_batch(["device.x.none"])
+    assert len(heard) == 1
+
+
 def test_delete_appends_history(state):
     state.set("var.a", 42)
     state.delete("var.a", source="cleanup")

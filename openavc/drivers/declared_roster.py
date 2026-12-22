@@ -194,9 +194,7 @@ class DeclaredRoster:
         )
 
     def _deregister_unwanted(self, ctype: str, wanted: set[int | str]) -> None:
-        for local_id in list(self.list_children(ctype)):
-            if local_id not in wanted:
-                self.deregister_child(ctype, local_id)
+        self._remove_children(ctype, [i for i in self.list_children(ctype) if i not in wanted])
 
     def _template_label(
         self, ctype: str, local_id: int | str, label_template: Any,

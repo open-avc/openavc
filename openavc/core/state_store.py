@@ -21,7 +21,7 @@ is not matched against every pattern in turn.
 High-volume listeners that only need the aggregate delta can register
 via ``subscribe_bulk(pattern, callback)``; the callback receives a list
 of (key, old_value, new_value, source) tuples once per set/set_batch/
-delete transaction, instead of one call per key.
+delete/delete_batch transaction, instead of one call per key.
 
 A listener that returns a coroutine (an ``async def``) runs as a task after
 the write returns, and so do each transaction's ``state.changed`` events. The
@@ -37,6 +37,7 @@ import asyncio
 import json
 import uuid
 from collections import Counter, deque
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from time import time
@@ -496,21 +497,26 @@ class StateStore:
         notifications as set() so that downstream consumers (state relay,
         triggers, WebSocket broadcast) learn about the removal.
         """
-        if key not in self._store:
-            return  # Key doesn't exist — nothing to notify
+        self.delete_batch((key,), source)
 
-        old_value = self._store.pop(key)
-        self._history.append(HistoryEntry(key, old_value, None, source))
+    def delete_batch(self, keys: Iterable[str], source: str = "system") -> None:
+        """Remove several keys as one change, as ``set_batch`` writes several:
+        every key is gone before any listener hears of one. A key the store
+        does not hold is passed over."""
+        changes = [(key, self._store.pop(key), None, source) for key in keys if key in self._store]
+        if not changes:
+            return  # None of them exists — nothing to notify
 
+        self._history.extend(HistoryEntry(*change) for change in changes)
         if log.isEnabledFor(10):
-            log.debug(f"State: {key} deleted (was {_loggable(key, old_value)}, source={source})")
+            for key, old_value, _, _ in changes:
+                log.debug(f"State: {key} deleted (was {_loggable(key, old_value)}, source={source})")
 
-        # Notify listeners. The key is already removed from _store at this
-        # point, which lets consumers distinguish delete from set-to-None
-        # by probing whether the key still exists in the store.
-        change = (key, old_value, None, source)
-        self._notify([change])
-        self._emit_events([change])
+        # The keys are already removed from _store at this point, which lets
+        # consumers distinguish delete from set-to-None by probing whether a
+        # key still exists in the store.
+        self._notify(changes)
+        self._emit_events(changes)
 
     # ------------------------------------------------------------------
     # Subscriptions
@@ -544,7 +550,7 @@ class StateStore:
         Subscribe for delta-batched notifications.
 
         The callback is invoked at most once per ``set`` / ``set_batch`` /
-        ``delete`` transaction with a ``list[tuple[key, old, new, source]]``
+        ``delete`` / ``delete_batch`` transaction with a ``list[tuple[key, old, new, source]]``
         of every change in that transaction that matched the pattern.
 
         Prefer this over ``subscribe`` for high-volume wildcard listeners
