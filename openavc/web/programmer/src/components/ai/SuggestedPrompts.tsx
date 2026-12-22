@@ -22,7 +22,7 @@ function getPromptCards(): PromptCard[] {
     // Empty project
     return [
       { icon: <Search size={16} />, title: "Scan my network", prompt: "Scan my network for AV devices" },
-      { icon: <LayoutGrid size={16} />, title: "Set up a room", prompt: "Help me set up a conference room" },
+      { icon: <LayoutGrid size={16} />, title: "Set up a space", prompt: "Help me set up a conference room" },
       { icon: <HelpCircle size={16} />, title: "What can you do?", prompt: "What can you help me with?" },
     ];
   }
@@ -39,7 +39,7 @@ function getPromptCards(): PromptCard[] {
   // Mature project
   return [
     { icon: <Wrench size={16} />, title: "Troubleshoot", prompt: "Troubleshoot a device issue" },
-    { icon: <Plus size={16} />, title: "Add a room", prompt: "Add a new room or zone" },
+    { icon: <Plus size={16} />, title: "Add a space", prompt: "Add a new space or zone" },
     { icon: <Clock size={16} />, title: "Set up scheduling", prompt: "Set up scheduling for my macros" },
     { icon: <Sparkles size={16} />, title: "Review my setup", prompt: "Review and optimize my setup" },
   ];
