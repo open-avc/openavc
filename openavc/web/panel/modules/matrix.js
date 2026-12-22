@@ -20,8 +20,8 @@
  *
  * The panel lends a matrix what it needs as a host. Its functions read the
  * panel when called: `read(key)` the current state, `send(frame)`,
- * `sendOwn(frame)` for a frame that names no control (so the panel knows this
- * one sent it), `offline(key)`. Its values are fixed when the matrix is
+ * `sendOwn(frame)` for a frame that is not a touch of the control (a preset's
+ * macro, a lock), sent naming this one, `offline(key)`. Its values are fixed when the matrix is
  * drawn: `orientation` (of the arrangement being drawn) and `remPx`.
  */
 

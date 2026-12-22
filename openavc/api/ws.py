@@ -39,7 +39,8 @@ from openavc.api.ws_send import (
     send_ws as _send_ws,
 )
 from openavc.core.event_bus import check_event_emit, emit_page_move, event_visible
-from openavc.core.panel_reach import Interaction, answering_press
+from openavc.core.failed_press import tell_failed, used
+from openavc.core.panel_reach import Interaction
 from openavc.core.panel_devices import (
     CLOSE_CODE_ANOTHER_PAGE,
     CLOSE_CODE_NOT_APPROVED,
@@ -634,7 +635,7 @@ async def _ui_event(
     """
     # The panel it came from, for an action or a macro that moves the
     # panel that was pressed (core/panel_reach).
-    origin = engine.pressed_panel(ws)
+    origin = used(engine.pressed_panel(ws), element_id, event_type)
     try:
         dispatched = await engine.handle_ui_event(
             event_type, element_id, data, run=Interaction(origin=origin),
@@ -647,29 +648,14 @@ async def _ui_event(
         log.exception(f"{msg_type} on '{element_id}' failed")
         message = describe_press_failure(e).panel
         await _send_ws_error(ws, msg_type, message, element_id=element_id)
-        await _emit_failed(engine, origin, event_type, element_id, message)
+        await tell_failed(engine.events, origin, message)
         return
     for action in dispatched or []:
         error = action.get("error")
         if error:
             await _send_ws_error(ws, msg_type, str(error), element_id=element_id)
-            await _emit_failed(engine, origin, event_type, element_id, str(error), action.get("device"))
+            await tell_failed(engine.events, origin, str(error), action.get("device"))
             return
-
-
-async def _emit_failed(
-    engine: Any, origin: Any, interaction: str, element_id: str, message: str,
-    device_id: Any = None,
-) -> None:
-    """``ui.failed.<element_id>``: a control was used and it did not work, for
-    a project that answers it its own way. ``message`` is the sentence the
-    panel shows, ``device`` the device that did not take the command (None when
-    the failure names none)."""
-    with answering_press(origin):
-        await engine.events.emit(f"ui.failed.{element_id}", {
-            "element_id": element_id, "interaction": interaction,
-            "device": device_id, "message": message,
-        })
 
 
 # Message types that panel clients are allowed to send.
@@ -864,17 +850,21 @@ async def _handle_message(
         except Exception as e:
             # Catch-all: driver command handlers can raise arbitrary exceptions
             log.error(f"Command failed: {e}")
-            error_msg = describe_command_failure(
+            failure = describe_command_failure(
                 e, device_id, command, state=engine.state, project=engine.project,
                 driver=engine.devices.get_driver(device_id),
-            ).for_reader(at_panel=client_type == "panel")
+            )
             await _send_ws(ws, {
                 "type": "command.ack",
                 "device_id": device_id,
                 "command": command,
                 "success": False,
-                "error": error_msg,
+                "error": failure.for_reader(at_panel=client_type == "panel"),
             })
+            if client_type == "panel":
+                # A command a custom control or a plugin's panel asked for.
+                origin = used(engine.pressed_panel(ws), msg.get("element_id"), "command")
+                await tell_failed(engine.events, origin, failure.panel, device_id)
 
     elif msg_type == "state.set":
         key = msg.get("key", "")

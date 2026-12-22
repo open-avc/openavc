@@ -33,6 +33,7 @@ import { SoundPlayer } from './modules/sound.js';
 import { PanelTheme, ThemeStudioPicker } from './modules/theme.js';
 import { UiOverrides } from './modules/overrides.js';
 import { chosen, markControl, markPanel, markRefused, panelDoes } from './modules/automatic.js';
+import { Tryout, isTryout } from './modules/tryout.js';
 import { Availability, changeReaches, devicesFlipped } from './modules/availability.js';
 import { FailureBand, pressedCopy, watchLandings } from './modules/failure_band.js';
 import { MacroRuns } from './modules/macro_runs.js';
@@ -151,6 +152,8 @@ class PanelApp {
         // gets an ordinary panel, as a standalone tab does: the server's
         // definitions, the panel check-in, a panel connection.
         this.embedded = isBuilderFrame(params, this.editMode);
+        // Embedded to be tried out: live in every way, connected to nothing.
+        this.tryout = isTryout(params, this.embedded) ? new Tryout(this._tryoutHost()) : null;
         // An embedder pins the type scale by handing us the preset's vmin in px.
         applyVminOverride(params.get('vmin'));
         this.ws = null;
@@ -282,6 +285,18 @@ class PanelApp {
         };
     }
 
+    /** What a panel being tried out makes happen, each through the door a real one comes through. */
+    _tryoutHost() {
+        return {
+            runs: () => this.macroRuns,
+            set: (changes) => this._takeChanges({ changes }),
+            refuse: (elementId) => this._revertRefusedInteraction(elementId),
+            fail: (text) => this._failureBand.show(text),
+            connected: (is) => this.setConnectionStatus(is),
+            word: (connected) => this._showConnectionWord(connected),
+        };
+    }
+
     /** What the failure band reads from the panel, each at call time. */
     _failureBandHost() {
         return {
@@ -396,6 +411,11 @@ class PanelApp {
             this._postToParent({ type: 'openavc:editor-ready' });
             return;
         }
+        if (this.tryout) {
+            this._hideLoadingState();
+            this._postToParent({ type: 'openavc:editor-ready' });
+            return;
+        }
         // Whether this device may connect is settled before anything else is
         // fetched: a device that is not approved sees the waiting screen and
         // nothing more. The Programmer's Preview is parent-driven and carries
@@ -475,9 +495,10 @@ class PanelApp {
         this.uiSettings = ui.settings || {};
         this._takeEditorView(msg);
         this._takePanelChoices();
-        // Edit mode has no WS, so the parent supplies state (or none).
-        // Preview mode has a WS that manages state — don't clobber it.
-        if (this.editMode) this.state = demoStateOf(msg);
+        // Edit mode has no WS, nor has a panel being tried out, so the parent
+        // supplies state (or none). Preview mode has a WS that manages state —
+        // don't clobber it.
+        if (this.editMode || this.tryout) this.state = demoStateOf(msg);
         this.snapshotReceived = true;
         this._setupViewportListener();
         if (this.editMode) {
@@ -489,10 +510,20 @@ class PanelApp {
             // message names is not written first: a dialog opens over the
             // page on screen.
             this._showPageAsRuntimeWould(msg.pageId || this.currentPage, msg.shows);
-            this.lock.reconcile();
-            this.resetIdleTimer();
+            this._settlePreview(msg);
         }
         this._postToParent({ type: 'openavc:editor-ready' });
+    }
+
+    /** A Preview just drawn locks and idles as the panel does; one being tried out shows its case instead. */
+    _settlePreview(msg) {
+        if (this.tryout) {
+            this._updateSimulationTag();
+            this.tryout.show(msg.showAs);
+            return;
+        }
+        this.lock.reconcile();
+        this.resetIdleTimer();
     }
 
     /** What a definition message says about the view: the grid, the files, the type scale, the theme and its saved count. */
@@ -679,6 +710,10 @@ class PanelApp {
         // is used for is keeping the message off the control just pressed.
         if (msg && msg.element_id) this._lastTouchedElementId = msg.element_id;
         this.macroRuns.claimFrom(msg);
+        if (this.tryout) {
+            this.tryout.sent(msg);
+            return true;
+        }
         if (this.ws && this.ws.readyState === WebSocket.OPEN) {
             this.ws.send(JSON.stringify(msg));
             return true;
@@ -916,7 +951,7 @@ class PanelApp {
      * the IDE says it across the top of every view.
      */
     _updateSimulationTag() {
-        if (this.embedded) return;
+        if (this.embedded && !this.tryout) return;
         const simulated = this.state['system.simulation_active'] === true;
         document.body.classList.toggle('panel-simulated', simulated);
         let tag = document.getElementById('simulation-tag');
@@ -2114,10 +2149,7 @@ class PanelApp {
             // A lock's state.set and a preset's macro.execute name no element,
             // so this is the only place that knows which control a refusal of
             // either would be about -- same rule as the custom-control bridge.
-            sendOwn: (frame) => {
-                this._lastTouchedElementId = element.id;
-                this.send(frame);
-            },
+            sendOwn: (frame) => this.send({ ...frame, element_id: element.id }),
             offline: (key) => this.availability.keyOffline(key),
             orientation: this._drawnOrientation,
             remPx: REM_BASE_PX,

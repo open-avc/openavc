@@ -41,6 +41,7 @@ from openavc.core.event_bus import check_project_emit, emit_page_move, emit_subp
 from openavc.core.group_command import reached_nobody
 from openavc.core.macro_status import StepWindow
 from openavc.core.macro_text import StepFailed
+from openavc.core.failed_press import tell_failed
 from openavc.core.panel_reach import NAMED, PRESSED, PanelChoice, PanelOrigin
 from openavc.core.project_loader import MacroStep, reads_as
 from openavc.core.saved_params import saved_kwargs
@@ -293,10 +294,12 @@ class MacroSteps:
         ))
 
     async def _announce_step_error(self, run: StepRun, frame: dict[str, Any]) -> None:
-        """Send a failed step's ``macro.step_error`` to the room, and keep the
-        frame for whoever opened a report on this run (``RunStarts``)."""
+        """Send a failed step's ``macro.step_error`` to the room, keep the
+        frame for whoever opened a report on this run (``RunStarts``), and
+        tell of it for the control that started the run (``failed_press``)."""
         self.starts.step_failed(frame)
         await self.events.emit(f"macro.step_error.{run.macro_id}", frame)
+        await tell_failed(self.events, run.panel, frame["message"], frame["device"])
 
     async def _execute_step(
         self, step: dict[str, Any], run: StepRun, step_path: StepPath,

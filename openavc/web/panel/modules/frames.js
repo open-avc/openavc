@@ -496,7 +496,7 @@ class PanelFrame {
             console.warn(`[panel] ${this.who} ${request.refusal()}`);
             return;
         }
-        this.host.send(request.frame());
+        this.host.send({ ...request.frame(), element_id: this.node.dataset.elementId });
     }
 
     /** A page change the frame asks for, by the same server round trip as a

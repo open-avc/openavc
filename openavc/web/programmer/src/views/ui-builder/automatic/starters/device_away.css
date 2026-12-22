@@ -1,0 +1,10 @@
+/* Device away. data-presence says which: offline, asleep, restarting. */
+.device-offline,
+.action-offline {
+  opacity: 0.5;
+  outline: 2px dashed currentColor;
+  outline-offset: -2px;
+}
+[data-presence="asleep"] {
+  outline-style: dotted;
+}

@@ -1,0 +1,8 @@
+/* Command refused. The control shakes. */
+.command-refused {
+  animation: refused-shake 0.4s;
+}
+@keyframes refused-shake {
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}

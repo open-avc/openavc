@@ -335,6 +335,28 @@ function el(id, type, extra) {
     return Object.assign({ id, type, label: id }, extra || {});
 }
 
+/** A panel framed by the Programmer to be tried out: the app, and what it asked the server for. */
+function triedOut() {
+    const previousUrl = window.location.href;
+    const ownParent = Object.getOwnPropertyDescriptor(window, 'parent');
+    const realFetch = window.fetch;
+    const fetched = [];
+    Object.defineProperty(window, 'parent', { value: { postMessage() {} }, configurable: true });
+    window.history.replaceState({}, '', '/panel/?preview=1&tryout=1&page=main');
+    window.fetch = (url, ...rest) => { fetched.push(String(url)); return realFetch(url, ...rest); };
+    const app = mkApp();
+    return {
+        app,
+        fetched,
+        done() {
+            window.fetch = realFetch;
+            window.history.replaceState({}, '', previousUrl);
+            if (ownParent) Object.defineProperty(window, 'parent', ownParent);
+            else delete window.parent;
+        },
+    };
+}
+
 /** A minimal 0.8.0 project: one page, one primary landscape layout. */
 function project({ elements, placements, background, snap, extraLayouts }) {
     const layouts = [{
@@ -7391,6 +7413,71 @@ const tests = {
         assert(app.embedded, 'the harness built an embedded preview');
         app.handleMessage({ type: 'state.snapshot', state: { 'system.simulation_active': true } });
         assert(!document.getElementById('simulation-tag'), 'the IDE says it in its own bar');
+    },
+
+    // The panel being tried out in the Programmer (modules/tryout.js): each case
+    // comes through the door a real one does, so it follows the project's
+    // switches, and nothing is sent anywhere.
+    async tried_out_panel_shows_each_case_and_sends_nothing() {
+        const page = { elements: [
+            { id: 'go', type: 'button', label: 'On', bindings: { do: { press: [{ action: 'macro', macro: 'on' }] } } },
+            { id: 'vol', type: 'slider', label: 'Volume', min: 0, max: 100, bindings: {
+                show: { value: { key: 'device.amp.level' } }, do: { change: [{ action: 'device.command', device: 'amp', command: 'level' }] } } },
+        ] };
+        const tried = triedOut();
+        const node = (id) => document.querySelector(`[data-element-id="${id}"]`);
+        const show = (showAs, settings = {}, state = { 'device.amp.level': 40 }) => {
+            const proj = project(page);
+            proj.ui.settings = { ...proj.ui.settings, ...settings };
+            tried.app._takeEditorProject({ project: proj, pageId: 'main', demoState: state, showAs });
+        };
+        try {
+            assert(tried.app.tryout, 'the frame is being tried out');
+            tried.app._setupEditModeListener = () => {}; // it would outlive this scenario
+            await tried.app.start();
+            show('normal');
+            assert(!node('go').classList.contains('macro-busy'), 'nothing runs at first');
+            assert(!document.body.classList.contains('panel-offline'), 'and it is connected');
+
+            show('macro_running');
+            assert(node('go').classList.contains('macro-busy'), 'the button that runs a macro is busy');
+            assert(tried.app.state['system.macro.on.running'] === true, 'and the macro keys say so');
+            assert(!node('go').hasAttribute('data-macro-look'), 'with the look the project has: the pulse');
+            show('macro_running', { auto_macro_running: 'wheel' });
+            assert(node('go').getAttribute('data-macro-look') === 'wheel', 'a draft setting is what is shown');
+            show('normal');
+            assert(!node('go').classList.contains('macro-busy'), 'the next case ends it');
+
+            show('offline_cover');
+            assert(document.body.classList.contains('panel-offline'), 'the connection is lost');
+            assert(tried.app.state['system.panel_connected'] === false, 'and its key says so');
+            show('normal');
+            assert(!document.body.classList.contains('panel-offline'), 'and it is back');
+
+            show('error_messages');
+            assert(/projector/.test(document.getElementById('error-banner')?.textContent
+                || document.body.textContent), 'the failure message is up');
+
+            show('command_refused');
+            assert(tried.app.send({ type: 'ui.change', element_id: 'vol', value: 80 }) === true, 'a press is taken');
+            await new Promise((r) => setTimeout(r, 650));
+            assert(node('vol').classList.contains('command-refused'), 'and refused a moment later');
+            assert(!tried.app.ws, 'no socket was opened');
+            const asked = tried.fetched.filter((url) => !url.includes('/api/themes/'));
+            assert(asked.length === 0, `only the theme was asked for, got ${asked}`);
+            assert(tried.app.lock ? !document.querySelector('.lock-overlay.visible') : true, 'and it is not locked');
+        } finally {
+            show('normal');
+            tried.done();
+        }
+    },
+
+    only_a_builder_frame_can_be_tried_out() {
+        const { isTryout } = panelModule('tryout.js');
+        const asked = new URLSearchParams('preview=1&tryout=1');
+        assert(isTryout(asked, true), 'the Programmer frame that asks');
+        assert(!isTryout(asked, false), 'never a panel in a space');
+        assert(!isTryout(new URLSearchParams('preview=1'), true), 'nor the live Preview');
     },
 
     // --- what a style writes onto a node, branch by branch -----------------

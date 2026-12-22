@@ -540,6 +540,7 @@ log.info(f"Cancelled {count} timers")
 | `ui.mute_route.<element_id>` | Output mute changed via matrix (payload includes `output`, `mute`) |
 | `ui.audio_mute_route.<element_id>` | Audio-breakaway output mute changed (payload includes `output`, `mute`) |
 | `ui.submit.<element_id>` | Text input or keypad submitted (payload includes `value`) |
+| `ui.failed.<element_id>` | A control was used and it did not work (payload includes `interaction`, `device` and `message`, the sentence the panel shows). See [What the Panel Does on Its Own](panel-automatic-behavior.md#show-a-message-when-a-control-fails) |
 | `ui.page.<page_id>` | A panel went to this page (no payload). Going back or closing an overlay (`$back`, `$dismiss`) visits no page and sends nothing |
 | `ui.subpage.<element_id>` | A Sub-page Container was switched to a sub-page (payload includes `page_id`, the sub-page it now shows) |
 | `device.connected.<device_id>` | Device connected |

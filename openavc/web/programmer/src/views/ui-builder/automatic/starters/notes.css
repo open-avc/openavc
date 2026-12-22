@@ -1,0 +1,5 @@
+/* A picture or web page that did not load. */
+.content-missing {
+  outline: 2px dashed var(--panel-warning);
+  outline-offset: -2px;
+}

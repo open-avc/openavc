@@ -33,7 +33,8 @@ from openavc.core.group_command import DeviceGroups, GroupCommand
 from openavc.core.macro_queue import QueuedStarts
 from openavc.core.macro_status import MacroStatus
 from openavc.core.macro_steps import MacroSteps, MovePanels
-from openavc.core.panel_reach import PanelOrigin, answered_panel
+from openavc.core.failed_press import answered_panel
+from openavc.core.panel_reach import PanelOrigin
 from openavc.core.macro_text import StepWording, skip_reason, stopped_message
 from openavc.core.project_loader import MacroConfig, reads_as
 from openavc.core.run_cancels import RunCancels

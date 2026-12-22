@@ -333,6 +333,7 @@ Events fired by the system that scripts can listen for with `@on_event`.
 | `ui.mute_route.<element_id>` | `element_id`, `output`, `mute` | Output mute changed via matrix |
 | `ui.audio_mute_route.<element_id>` | `element_id`, `output`, `mute` | Audio-breakaway output mute changed |
 | `ui.submit.<element_id>` | `element_id`, `value` | Text input or keypad submitted |
+| `ui.failed.<element_id>` | `element_id`, `interaction`, `device`, `message` | A control was used and it did not work. `message` is the sentence the panel shows, `device` the ID of the device that did not take the command, or `None`. One use of a control sends it once, for its first failure. See [What the Panel Does on Its Own](panel-automatic-behavior.md#show-a-message-when-a-control-fails) |
 | `ui.page.<page_id>` | (none) | A panel went to this page. Going back or closing an overlay (`$back`, `$dismiss`) visits no page and sends nothing |
 | `ui.subpage.<element_id>` | `element_id`, `page_id` | A Sub-page Container was switched to a sub-page. `element_id` is the container and `page_id` the sub-page it now shows |
 | `device.connected.<device_id>` | (none) | Device connected |

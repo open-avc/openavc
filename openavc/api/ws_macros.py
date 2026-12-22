@@ -18,6 +18,7 @@ from typing import Any
 from fastapi import WebSocket
 
 from openavc.api.ws_send import error_frame, log, press_failure, send_ws
+from openavc.core.failed_press import tell_failed, used
 from openavc.core.macro_text import no_such_macro
 from openavc.core.ws_hub import PANEL
 from openavc.core.run_starts import RunReport
@@ -124,14 +125,19 @@ async def execute_macro(
     and that error frame: one socket may hold several asks of one macro (a
     Node-RED server's flows share one), and their endings come in any order.
     """
+    # A panel's preset button, or a custom control: the panel that was pressed,
+    # for a step that moves it alone (core/panel_reach), and the control, for a
+    # project that answers a failure (core/failed_press). Any other client is
+    # no panel.
+    panel = None
+    if client_type == PANEL:
+        panel = used(engine.pressed_panel(ws), msg.get("element_id"), "macro")
     macro_id = await _asked_macro(ws, engine, msg)
     if not macro_id:
+        await tell_failed(engine.events, panel, no_such_macro(msg.get("macro_id", "")))
         return
     asked = {"request_id": msg["request_id"]} if msg.get("request_id") else {}
     acked = asyncio.Event()
-    # A panel's preset button: the panel that was pressed, for a step that
-    # moves it alone (core/panel_reach). Any other client is no panel.
-    panel = engine.pressed_panel(ws) if client_type == PANEL else None
 
     async def _run_macro() -> None:
         try:
@@ -142,6 +148,7 @@ async def execute_macro(
             log.exception(f"macro.execute of '{macro_id}' failed")
             await acked.wait()
             await send_ws(ws, error_frame("macro.execute", press_failure(e, client_type), **asked))
+            await tell_failed(engine.events, panel, press_failure(e, client_type))
             return
         ending = _heard_by(engine, client_type, _run_ending(engine, macro_id, outcome, report))
         await acked.wait()

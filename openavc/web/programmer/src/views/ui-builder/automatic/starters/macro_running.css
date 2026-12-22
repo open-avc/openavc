@@ -1,0 +1,7 @@
+/* Macro running. The button fills as the steps go: --macro-progress is 0 to 1. */
+.macro-busy {
+  background-image: linear-gradient(var(--panel-accent), var(--panel-accent));
+  background-repeat: no-repeat;
+  background-size: calc(var(--macro-progress) * 100%) 100%;
+  pointer-events: none; /* take no press until it ends */
+}

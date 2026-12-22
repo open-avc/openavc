@@ -157,7 +157,8 @@
             "command": "mute",
             "params": {
               "ch": 1
-            }
+            },
+            "element_id": "cc"
           }
         ],
         "touched": "cc"
@@ -169,7 +170,8 @@
             "type": "command",
             "device_id": "dsp1",
             "command": "mute",
-            "params": {}
+            "params": {},
+            "element_id": "cc"
           }
         ],
         "touched": "cc"
@@ -181,7 +183,8 @@
             "type": "command",
             "device_id": 7,
             "command": "on",
-            "params": {}
+            "params": {},
+            "element_id": "cc"
           }
         ],
         "touched": "cc"
@@ -207,7 +210,8 @@
           {
             "type": "state.set",
             "key": "var.vol",
-            "value": 3
+            "value": 3,
+            "element_id": "cc"
           }
         ],
         "touched": "cc"
@@ -225,7 +229,8 @@
           {
             "type": "state.set",
             "key": "var.3",
-            "value": "x"
+            "value": "x",
+            "element_id": "cc"
           }
         ],
         "touched": "cc"
@@ -274,7 +279,8 @@
             "key": [
               "var.vol"
             ],
-            "value": 1
+            "value": 1,
+            "element_id": "cc"
           }
         ],
         "touched": "cc"
@@ -284,7 +290,8 @@
         "ws": [
           {
             "type": "macro.execute",
-            "macro_id": "system_on"
+            "macro_id": "system_on",
+            "element_id": "cc"
           }
         ],
         "touched": "cc"
@@ -294,7 +301,8 @@
         "ws": [
           {
             "type": "macro.execute",
-            "macro_id": "42"
+            "macro_id": "42",
+            "element_id": "cc"
           }
         ],
         "touched": "cc"
@@ -394,7 +402,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -970,7 +979,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -1450,7 +1460,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -2479,7 +2490,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -3181,7 +3193,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -3686,7 +3699,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -3981,7 +3995,8 @@
             "command": "mute",
             "params": {
               "ch": 1
-            }
+            },
+            "element_id": "pg"
           }
         ],
         "touched": "pg"
@@ -3993,7 +4008,8 @@
             "type": "command",
             "device_id": "dsp1",
             "command": "mute",
-            "params": {}
+            "params": {},
+            "element_id": "pg"
           }
         ],
         "touched": "pg"
@@ -4193,7 +4209,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "pg"
             }
           ],
           "warn": [
@@ -4537,7 +4554,8 @@
             "command": "mute",
             "params": {
               "ch": 1
-            }
+            },
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -4549,7 +4567,8 @@
             "type": "command",
             "device_id": "dsp1",
             "command": "mute",
-            "params": {}
+            "params": {},
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -4561,7 +4580,8 @@
             "type": "command",
             "device_id": 7,
             "command": "on",
-            "params": {}
+            "params": {},
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -4587,7 +4607,8 @@
           {
             "type": "state.set",
             "key": "var.vol",
-            "value": 3
+            "value": 3,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -4605,7 +4626,8 @@
           {
             "type": "state.set",
             "key": "var.3",
-            "value": "x"
+            "value": "x",
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -4616,7 +4638,8 @@
           {
             "type": "state.set",
             "key": "plugin.p1.x",
-            "value": 1
+            "value": 1,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -4658,7 +4681,8 @@
             "key": [
               "var.vol"
             ],
-            "value": 1
+            "value": 1,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -4668,7 +4692,8 @@
         "ws": [
           {
             "type": "macro.execute",
-            "macro_id": "system_on"
+            "macro_id": "system_on",
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -4678,7 +4703,8 @@
         "ws": [
           {
             "type": "macro.execute",
-            "macro_id": "42"
+            "macro_id": "42",
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -4778,7 +4804,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "pl"
             }
           ],
           "warn": [
@@ -5223,7 +5250,8 @@
           {
             "type": "state.set",
             "key": "plugin.p1.x",
-            "value": 1
+            "value": 1,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -5376,7 +5404,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "pl"
             }
           ],
           "warn": [
@@ -5699,7 +5728,8 @@
             "command": "mute",
             "params": {
               "ch": 1
-            }
+            },
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -5711,7 +5741,8 @@
             "type": "command",
             "device_id": "dsp1",
             "command": "mute",
-            "params": {}
+            "params": {},
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -5723,7 +5754,8 @@
             "type": "command",
             "device_id": 7,
             "command": "on",
-            "params": {}
+            "params": {},
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -5749,7 +5781,8 @@
           {
             "type": "state.set",
             "key": "var.vol",
-            "value": 3
+            "value": 3,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -5767,7 +5800,8 @@
           {
             "type": "state.set",
             "key": "var.3",
-            "value": "x"
+            "value": "x",
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -5778,7 +5812,8 @@
           {
             "type": "state.set",
             "key": "plugin.p1.x",
-            "value": 1
+            "value": 1,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -5820,7 +5855,8 @@
             "key": [
               "var.vol"
             ],
-            "value": 1
+            "value": 1,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -5830,7 +5866,8 @@
         "ws": [
           {
             "type": "macro.execute",
-            "macro_id": "system_on"
+            "macro_id": "system_on",
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -5840,7 +5877,8 @@
         "ws": [
           {
             "type": "macro.execute",
-            "macro_id": "42"
+            "macro_id": "42",
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -5940,7 +5978,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "pl"
             }
           ],
           "warn": [
@@ -6397,7 +6436,8 @@
           {
             "type": "state.set",
             "key": "plugin.p1.x",
-            "value": 1
+            "value": 1,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -6550,7 +6590,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "pl"
             }
           ],
           "warn": [
@@ -6908,7 +6949,8 @@
           {
             "type": "state.set",
             "key": "plugin.p1.x",
-            "value": 1
+            "value": 1,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -7061,7 +7103,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "pl"
             }
           ],
           "warn": [
@@ -7423,7 +7466,8 @@
           {
             "type": "state.set",
             "key": "plugin.p1.x",
-            "value": 1
+            "value": 1,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -7576,7 +7620,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "pl"
             }
           ],
           "warn": [
@@ -7949,7 +7994,8 @@
           {
             "type": "state.set",
             "key": "plugin.p1.x",
-            "value": 1
+            "value": 1,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -8102,7 +8148,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "pl"
             }
           ],
           "warn": [
@@ -8481,7 +8528,8 @@
           {
             "type": "state.set",
             "key": "plugin.p1.x",
-            "value": 1
+            "value": 1,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -8634,7 +8682,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "pl"
             }
           ],
           "warn": [
@@ -9248,7 +9297,8 @@
             "command": "mute",
             "params": {
               "ch": 1
-            }
+            },
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -9260,7 +9310,8 @@
             "type": "command",
             "device_id": "dsp1",
             "command": "mute",
-            "params": {}
+            "params": {},
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -9272,7 +9323,8 @@
             "type": "command",
             "device_id": 7,
             "command": "on",
-            "params": {}
+            "params": {},
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -9298,7 +9350,8 @@
           {
             "type": "state.set",
             "key": "var.vol",
-            "value": 3
+            "value": 3,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -9316,7 +9369,8 @@
           {
             "type": "state.set",
             "key": "var.3",
-            "value": "x"
+            "value": "x",
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -9327,7 +9381,8 @@
           {
             "type": "state.set",
             "key": "plugin.p1.x",
-            "value": 1
+            "value": 1,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -9369,7 +9424,8 @@
             "key": [
               "var.vol"
             ],
-            "value": 1
+            "value": 1,
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -9379,7 +9435,8 @@
         "ws": [
           {
             "type": "macro.execute",
-            "macro_id": "system_on"
+            "macro_id": "system_on",
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -9389,7 +9446,8 @@
         "ws": [
           {
             "type": "macro.execute",
-            "macro_id": "42"
+            "macro_id": "42",
+            "element_id": "pl"
           }
         ],
         "touched": "pl"
@@ -9489,7 +9547,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "pl"
             }
           ],
           "warn": [
@@ -10401,7 +10460,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -10883,7 +10943,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -11365,7 +11426,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -11855,7 +11917,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -12345,7 +12408,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -12835,7 +12899,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -13332,7 +13397,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -13832,7 +13898,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [
@@ -14313,7 +14380,8 @@
               "type": "command",
               "device_id": "dsp10",
               "command": "on",
-              "params": {}
+              "params": {},
+              "element_id": "cc"
             }
           ],
           "warn": [

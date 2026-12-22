@@ -1,0 +1,15 @@
+/* Connection lost. The page dims under a word at the top. */
+.panel-offline #panel-root {
+  opacity: 0.5;
+}
+.panel-offline::after {
+  content: "Reconnecting";
+  position: fixed;
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.5rem 1.5rem;
+  border-radius: 2rem;
+  background: var(--panel-danger);
+  color: #fff;
+}

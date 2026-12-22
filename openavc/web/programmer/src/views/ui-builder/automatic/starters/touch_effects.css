@@ -1,0 +1,4 @@
+/* Touch effects. A button sinks while a finger is on it. */
+[data-element-type="button"]:active {
+  transform: scale(0.96);
+}

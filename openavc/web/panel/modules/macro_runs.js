@@ -73,8 +73,12 @@ function macrosRun(elementDef, runs = () => true) {
 /** Whether a control's PRESS runs this macro: the busy state reads the press
  *  alone, with the Off action and Long Press action its mode sends. */
 function pressRuns(elementDef, macroId) {
-    if (!elementDef) return false;
-    return macrosRun(elementDef, (interaction) => PRESS_RUNS.has(interaction)).has(macroId);
+    return pressedMacros(elementDef).has(macroId);
+}
+
+/** The macros a control's press runs. */
+function pressedMacros(elementDef) {
+    return elementDef ? macrosRun(elementDef, (interaction) => PRESS_RUNS.has(interaction)) : new Set();
 }
 
 /**
@@ -310,6 +314,11 @@ export class MacroRuns {
             claims.push(claim);
         }
         return claims;
+    }
+
+    /** Every macro the press of a control on screen runs, for a panel being tried out (tryout.js). */
+    onScreen() {
+        return [...new Set(this._host.controls().flatMap(([, { elementDef }]) => [...pressedMacros(elementDef)]))];
     }
 
     /** State moved: a macro whose progress did is drawn again on its buttons. */

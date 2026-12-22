@@ -9,7 +9,7 @@ control or as a macro step, say which panels move (``PanelChoice``):
 * ``pressed``: the panel whose control was pressed. A macro the press starts
   carries it, through its Run Macro steps and a queued start too
   (``core/macro_steps``), and so does one that answers that control's
-  ``ui.failed`` event, by a trigger or a script (``answering_press``). A macro
+  ``ui.failed`` event, by a trigger or a script (``core/failed_press``). A macro
   started any other way (a schedule, any other trigger or script, the
   Programmer) has no panel that was pressed, so the step moves none.
 * ``named``: the panels named in ``panel_names``. A panel's name is the one it
@@ -29,10 +29,8 @@ Engine-free: the WebSocket hub and the panel records are handed in.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
-from contextvars import ContextVar
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from typing import Any
 
 ALL = "all"
@@ -98,6 +96,9 @@ class PanelOrigin:
     connection: Any
     device_id: str | None = None
     console: bool = False
+    #: The use of a control it is the origin of (``core/failed_press.ControlUse``),
+    #: None once a failure of it is only being answered.
+    press: Any = field(default=None, compare=False)
 
     def same_panel(self, admitted_by: str, device_id: str | None) -> bool:
         """Whether a connection let in this way is this panel."""
@@ -123,27 +124,6 @@ class Interaction:
 
 #: An interaction that runs, from no panel in particular.
 LIVE = Interaction()
-
-#: The panel whose failed press is being told, for whatever answers it. Tasks a
-#: handler makes copy it, so a trigger's own delay keeps it.
-_answering: ContextVar[PanelOrigin | None] = ContextVar("openavc_answering_press", default=None)
-
-
-@contextmanager
-def answering_press(origin: PanelOrigin | None) -> Iterator[None]:
-    """Tell of a press on ``origin``: a macro started by what hears it moves
-    that panel for ``pressed``."""
-    token = _answering.set(origin)
-    try:
-        yield
-    finally:
-        _answering.reset(token)
-
-
-def answered_panel() -> PanelOrigin | None:
-    """The panel whose failed press this is an answer to, if it is one."""
-    return _answering.get()
-
 
 class PanelReach:
     """The connections a page move reaches, over the hub's connections and the

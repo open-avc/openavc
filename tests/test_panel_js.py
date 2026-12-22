@@ -381,6 +381,8 @@ SCENARIOS = [
     # Simulation is marked on the panel while it runs, never in the IDE preview.
     "simulation_tag_shows_while_the_devices_are_simulated",
     "simulation_tag_is_never_drawn_in_the_ide_preview",
+    "tried_out_panel_shows_each_case_and_sends_nothing",
+    "only_a_builder_frame_can_be_tried_out",
     # What a style writes onto a node, and a button's face after its look or
     # toggle, pinned value for value (tests/fixtures/panel_paint_pins.json).
     "paint_writes_each_style_key_as_it_does_today",
