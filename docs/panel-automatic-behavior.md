@@ -85,6 +85,7 @@ To cover the whole control with a word instead, use `content`:
   content: "Not available";
   position: absolute;
   inset: 0;
+  z-index: 10; /* over the handle of a slider or fader */
   display: grid;
   place-items: center;
   background: var(--panel-surface);
