@@ -931,6 +931,27 @@ async def test_send_and_wait_clears_queue(echo_server):
     await transport.close()
 
 
+async def test_an_empty_frame_does_not_answer_send_and_wait(raw_echo_server):
+    """A zero-length frame ahead of the reply is not the reply: the waiter
+    gets the message that carries something, and on_data only that one."""
+    _server, port = raw_echo_server
+    received = []
+    transport = await TCPTransport.create(
+        "127.0.0.1", port,
+        on_data=received.append,
+        on_disconnect=lambda: None,
+        frame_parser=LengthPrefixFrameParser(header_size=2),
+    )
+
+    try:
+        reply = await transport.send_and_wait(b"\x00\x00\x00\x03ABC", timeout=2.0)
+    finally:
+        await transport.close()
+
+    assert reply == b"ABC"
+    assert received == [b"ABC"]
+
+
 # --- Multiple messages in one send_and_wait ---
 
 

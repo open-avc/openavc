@@ -61,6 +61,12 @@ class FrameParser(ABC):
         Returns a list of zero or more complete messages extracted from the
         internal buffer. Any incomplete trailing data is kept for the next
         feed() call.
+
+        A frame that carries nothing (two delimiters in a row, a length of
+        zero) is read past and is not a message: it reaches no driver and
+        answers no ``send_and_wait`` waiting for a reply. The one parser that
+        returns an empty message is ``CallableFrameParser``, when the driver's
+        own function reports one.
         """
 
     @abstractmethod
@@ -69,9 +75,9 @@ class FrameParser(ABC):
 
     def frame(self, payload: bytes) -> bytes:
         """The bytes a device sends for one ``payload``, framed so this parser
-        reads it back: ``feed(frame(payload)) == [payload]``. Raises
-        ValueError for a payload the frame cannot carry. A parser with no
-        writer raises NotImplementedError."""
+        reads it back: ``feed(frame(payload)) == [payload]``, or ``[]`` for an
+        empty payload. Raises ValueError for a payload the frame cannot carry.
+        A parser with no writer raises NotImplementedError."""
         raise NotImplementedError(f"{type(self).__name__} writes no frames")
 
 
@@ -143,7 +149,8 @@ class LengthPrefixFrameParser(FrameParser):
     side emits as literal bytes.
 
     ``include_header`` controls whether the returned message includes the fixed
-    header bytes or just the payload.
+    header bytes or just the payload. With them, a frame of length zero is a
+    message: its header.
 
     ``frame`` writes the constant bytes before and after the length field as
     zero bytes: the parser skips them unread.
@@ -208,10 +215,9 @@ class LengthPrefixFrameParser(FrameParser):
                 break
             if len(self._buffer) < total:
                 break
-            if self._include_header:
-                messages.append(self._buffer[:total])
-            else:
-                messages.append(self._buffer[self._frame_header : total])
+            start = 0 if self._include_header else self._frame_header
+            if total > start:  # Skip a frame of no payload
+                messages.append(self._buffer[start:total])
             self._buffer = self._buffer[total:]
         # Defensive symmetry with the other parsers: never retain more than
         # max_buffer. A stalled partial frame (header received, payload never
@@ -482,10 +488,10 @@ class SlipFrameParser(FrameParser):
                 idx = self._buffer.index(_SLIP_END)
             except ValueError:
                 break  # No complete frame terminator yet
-            segment = bytes(self._buffer[:idx])
+            message = _slip_unescape(bytes(self._buffer[:idx]))
             del self._buffer[: idx + 1]
-            if segment:  # Skip the empty run from double-END / leading END
-                messages.append(_slip_unescape(segment))
+            if message:  # Skip the empty run from double-END / leading END
+                messages.append(message)
 
         # Protect against unbounded growth (END never arriving). A SLIP
         # stream resyncs on the next END, so clearing (like the sibling
@@ -538,6 +544,10 @@ class CallableFrameParser(FrameParser):
     It receives the current buffer and must return:
         - ``(message, remaining)`` if a complete message was found
         - ``(None, remaining)`` if no complete message is available yet
+
+    An empty message is delivered: ``(b"", remaining)`` is the function saying
+    a message came with nothing in it, which is how a device that answers a
+    command with its prompt alone says it is done. ``None`` is no message.
 
     **The returned buffer is always authoritative, on both branches.** On the
     ``None`` branch, return the buffer unchanged to wait for more data, or a

@@ -4221,6 +4221,10 @@ Import from `openavc.transport.frame_parsers`:
 
 `CallableFrameParser` calls your function with the current buffer and expects `(message, remaining)` or `(None, remaining)`. **The buffer you return is always what the parser keeps.** Return it unchanged to wait for more data, or return less of it to discard bytes that can never form a frame — leading garbage, or a frame whose checksum failed. Dropping bytes with no message is how a binary protocol resyncs, so write that branch rather than holding the bad bytes.
 
+The first three never hand your driver an empty message. Two delimiters in a row, or a length of zero, are read past: `on_data_received()` is not called, and `send_and_wait()` keeps waiting for the reply. If a length of zero means something on your device, use `LengthPrefixFrameParser(header_size=2, include_header=True)`, which delivers the header.
+
+`CallableFrameParser` delivers what your function returns, an empty message included. Return `(b"", remaining)` only when the device really answered with nothing but its terminator (a bare prompt that means "done"), since it also answers a waiting `send_and_wait()`. To drop bytes, return `(None, remaining)`.
+
 All frame parsers accept an optional `max_buffer` parameter (default: 65536 bytes / 64 KB). If the internal buffer exceeds this limit (for example, when a device sends garbage data without proper delimiters), the buffer is automatically cleared to prevent unbounded memory growth and a warning naming the device is logged.
 
 ### Available Binary Helpers

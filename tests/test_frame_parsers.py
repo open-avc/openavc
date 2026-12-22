@@ -6,6 +6,7 @@ from openavc.transport.frame_parsers import (
     CallableFrameParser,
     DelimiterFrameParser,
     FixedLengthFrameParser,
+    FrameParser,
     LengthPrefixFrameParser,
     SlipFrameParser,
     StructFrameParser,
@@ -708,3 +709,60 @@ def test_build_frame_parser_struct_config():
         + bytes(24)
     )
     assert p.feed(frame) == [payload]
+
+
+# --- An empty frame is not a message, unless the driver's own function says so ---
+
+
+#: Each parser the platform frames with, and a stream holding an empty frame
+#: before and after "ABC".
+EMPTY_AROUND_ABC = {
+    "delimiter": (lambda: DelimiterFrameParser(b"\r"), b"\rABC\r\r"),
+    "length_prefix": (lambda: LengthPrefixFrameParser(2), b"\x00\x00\x00\x03ABC\x00\x00"),
+    "length_prefix below zero": (
+        lambda: LengthPrefixFrameParser(1, header_offset=-1), b"\x00\x04ABC\x01",
+    ),
+    "fixed_length": (lambda: FixedLengthFrameParser(3), b"ABC"),  # it cannot frame nothing
+    "struct_frame": (
+        lambda: StructFrameParser(length_size=1, trailer_reserve=1), b"\x00\x00\x03ABC\x00\x00\x00",
+    ),
+    "slip": (SlipFrameParser, b"\xc0\xc0ABC\xc0\xc0"),
+    "slip lone escape": (SlipFrameParser, b"\xdb\xc0ABC\xc0\xdb\xc0"),
+}
+
+
+@pytest.mark.parametrize(
+    ("make", "stream"), EMPTY_AROUND_ABC.values(), ids=list(EMPTY_AROUND_ABC)
+)
+def test_an_empty_frame_is_not_a_message(make, stream):
+    whole = make()
+    assert whole.feed(stream) == [b"ABC"]
+    # Read past, not left at the front of the buffer.
+    assert whole.feed(b"") == [] and not whole._buffer
+
+    parser = make()
+    assert [m for byte in stream for m in parser.feed(bytes([byte]))] == [b"ABC"]
+
+
+def test_every_parser_but_the_callable_one_is_held_to_it():
+    held = {type(make()) for make, _stream in EMPTY_AROUND_ABC.values()}
+    shipped = {
+        cls for cls in FrameParser.__subclasses__() if cls.__module__ == FrameParser.__module__
+    }
+    assert held == shipped - {CallableFrameParser}
+
+
+def test_a_length_prefix_frame_read_with_its_header_is_a_message_with_no_payload():
+    p = LengthPrefixFrameParser(1, include_header=True)
+    assert p.feed(b"\x00\x01A") == [b"\x00", b"\x01A"]
+
+
+def test_an_empty_message_the_driver_s_function_reports_is_delivered():
+    """A device that answers a command with its prompt alone: the reply is
+    empty and it is the reply, which only the driver's function knows."""
+    def parse(buf):
+        end = buf.find(b":")
+        return (None, buf) if end < 0 else (buf[:end], buf[end + 1 :])
+
+    p = CallableFrameParser(parse)
+    assert p.feed(b":PWR=01\r::") == [b"", b"PWR=01\r", b""]
