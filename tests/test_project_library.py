@@ -613,7 +613,7 @@ class TestZipBombGuard:
     def test_import_rejects_too_many_members(self, tmp_lib, monkeypatch):
         monkeypatch.setattr(plib, "_MAX_ZIP_MEMBERS", 2)
         files = {"project.avc": _valid_avc(), "a.txt": "x", "b.txt": "y", "c.txt": "z"}
-        with pytest.raises(ValueError, match="too many entries"):
+        with pytest.raises(ValueError, match="more files than a project can"):
             import_project(_zip_bytes(files), "x.zip")
 
     def test_import_rejects_oversize_decompressed(self, tmp_lib, monkeypatch):

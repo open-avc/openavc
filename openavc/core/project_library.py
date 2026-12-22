@@ -17,6 +17,7 @@ import secrets
 import shutil
 import tempfile
 import zipfile
+import zlib
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -77,6 +78,12 @@ _MAX_ZIP_MEMBERS = 10_000
 _FREE_SPACE_MARGIN = 64 * 1024 * 1024
 
 
+class UnusableImport(ValueError):
+    """A file that cannot be imported whatever project is in it: not an
+    archive, no project inside, more than a project can be. Its text says
+    which, for the person importing it."""
+
+
 class NoRoomForImport(ValueError):
     """The disk has no room for what a bundle unpacks to, said before any of
     it is written. Its own type: the file is fine, the disk is full."""
@@ -116,13 +123,13 @@ def _check_zip_safety(zf: zipfile.ZipFile) -> None:
     central-directory declared sizes, which bound what zipfile reads."""
     infos = zf.infolist()
     if len(infos) > _MAX_ZIP_MEMBERS:
-        raise ValueError(f"Archive has too many entries (max {_MAX_ZIP_MEMBERS}).")
+        raise UnusableImport(f"It holds more files than a project can (at most {_MAX_ZIP_MEMBERS}).")
     prefix = _assets_prefix(zf)
     total = sum(info.file_size for info in infos)
     media = sum(info.file_size for info in infos if info.filename.startswith(prefix))
     refusal = _size_refusal(total, media)
     if refusal:
-        raise ValueError(refusal)
+        raise UnusableImport(refusal)
 
 
 def _size_refusal(total: int, media: int) -> str | None:
@@ -1238,7 +1245,7 @@ def _project_file_bytes(source: Path | bytes) -> bytes:
     """A project file's bytes, refused past the size a project save takes."""
     size = source.stat().st_size if isinstance(source, Path) else len(source)
     if size > _MAX_IMPORT_SIZE:
-        raise ValueError("File too large (max 10 MB)")
+        raise UnusableImport("It is larger than a project file can be (10 MB).")
     return source.read_bytes() if isinstance(source, Path) else source
 
 
@@ -1410,7 +1417,7 @@ def _readable(bundle: Path | bytes) -> Path | io.BytesIO:
     is; one larger than a whole project can be is refused."""
     size = bundle.stat().st_size if isinstance(bundle, Path) else len(bundle)
     if size > _MAX_DECOMPRESSED_SIZE:
-        raise ValueError(_larger_than_a_project(size))
+        raise UnusableImport(_larger_than_a_project(size))
     return bundle if isinstance(bundle, Path) else io.BytesIO(bundle)
 
 
@@ -1609,19 +1616,44 @@ class _WrittenCopy:
     member: str
 
 
+_UNREADABLE_IMPORT = (
+    "It is not a .zip file OpenAVC can read. It may be damaged, cut short, or "
+    "locked with a password. Export the project again."
+)
+
+
+@contextmanager
+def _opened_import(source: Path | bytes) -> Iterator[zipfile.ZipFile]:
+    """An imported bundle, open to read. One that is not an archive, or whose
+    entries cannot be read (damaged, locked, packed in a way Python does not
+    unpack), is refused as a bad file rather than failing."""
+    try:
+        with zipfile.ZipFile(_readable(source), "r") as zf:
+            _refuse_locked(zf)
+            yield zf
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as unreadable:
+        raise UnusableImport(_UNREADABLE_IMPORT) from unreadable
+
+
+def _refuse_locked(zf: zipfile.ZipFile) -> None:
+    """Refuse an archive with an entry that needs a password."""
+    if any(info.flag_bits & 0x1 for info in zf.infolist()):
+        raise UnusableImport(_UNREADABLE_IMPORT)
+
+
 def _write_zip_copy(source: Path | bytes, override_id: str | None) -> _WrittenCopy:
     """A bundle's project file, scripts and file trees written into the
     library as one copy, checked first (the archive's size and entries, its
     drivers' ids, a project file in it, no copy of that id already, room on
     the disk) and removed whole if any write fails. Touches nothing outside
     the copy's own folder, so it may run off the event loop."""
-    with zipfile.ZipFile(_readable(source), "r") as zf:
+    with _opened_import(source) as zf:
         _check_zip_safety(zf)  # zip-bomb guard
         _check_bundled_driver_identity(zf)
 
         member = import_left_out.project_member(zf.namelist())
         if member is None:
-            raise ValueError("No .avc file found in zip")
+            raise UnusableImport("It holds no OpenAVC project file (.avc).")
 
         notes = MigrationNotes()
         data = migrated_sent_project(json.loads(zf.read(member).decode("utf-8")), notes)

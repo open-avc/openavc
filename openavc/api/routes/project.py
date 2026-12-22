@@ -874,13 +874,16 @@ async def _import_into_library(source: Path, filename: str, override_id: Any) ->
 def _import_refusal(filename: str, e: ValueError) -> Exception:
     """An import's refusal as this API answers it. Each kind here is a
     ``ValueError``, so the order is the rule: a protected driver as it was
-    raised, a file with no openavc_version saying so, a disk with no room for
+    raised, a file no project could be read from in the library's own words, a
+    file with no openavc_version saying so, a disk with no room for
     it as a 507, a project the library has already as a 409, a file that does
     not validate with the fields at fault, and any other as a bad file."""
     from openavc.core.installed_equipment import InstalledEquipmentError
-    from openavc.core.project_library import NoRoomForImport, ProjectExistsError
+    from openavc.core.project_library import NoRoomForImport, ProjectExistsError, UnusableImport
     from openavc.core.sent_project import ProjectVersionMissingError
 
+    if isinstance(e, UnusableImport):
+        return _api_error(422, f"'{filename}' was not imported. {e}", e)
     if isinstance(e, InstalledEquipmentError):
         return e
     if isinstance(e, ProjectVersionMissingError):
