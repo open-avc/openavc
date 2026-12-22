@@ -212,7 +212,7 @@ def test_the_wake_command_goes_out_and_opens_the_waking_window(book_path):
     assert state.get("device.widget.wake_command") is None
     assert state.get("device.widget.restarting") is True
     assert state.get("device.widget.offline_reason") is None
-    assert state.get("device.widget.offline_detail").startswith("Waking up. It should be back in about")
+    assert state.get("device.widget.offline_detail").startswith("Waking up. This can take up to ")
     # A failed reconnect inside the window still says waking.
     _drop(dm, driver, state)
     assert state.get("device.widget.offline_detail").startswith("Waking up.")

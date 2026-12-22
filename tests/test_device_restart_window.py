@@ -242,7 +242,7 @@ def test_a_press_during_the_window_is_refused_with_the_waiting_sentence():
     assert getattr(caught.value, "restart_seconds", None) == RESTART_SECONDS
     assert (
         friendly_error(caught.value, "Lobby Display")
-        == "Lobby Display is restarting. It should be back in about 45 seconds."
+        == "Lobby Display is restarting. This can take up to 45 seconds."
     )
 
 
@@ -266,10 +266,20 @@ def test_an_available_offline_command_still_runs_during_a_window():
     assert asyncio.run(dm.send_command("widget", "wake", {})) == "ok"
 
 
-def test_the_sentence_singularises_its_last_second():
-    assert restarting_message(1) == "Restarting. It should be back in about 1 second."
-    assert friendly_error(device_restarting("w", 1), "Lobby Display") == (
-        "Lobby Display is restarting. It should be back in about 1 second."
+@pytest.mark.parametrize(("seconds_left", "most"), [
+    (0, "1 second"), (1, "1 second"), (2, "2 seconds"), (59, "59 seconds"),
+    (60, "1 minute"), (61, "2 minutes"), (120, "2 minutes"), (150, "3 minutes"),
+    (180, "3 minutes"), (600, "10 minutes"),
+])
+def test_the_wait_is_worded_as_the_most_it_can_take(seconds_left, most):
+    # The declared time is a ceiling, so neither sentence promises when the
+    # device is back, and a part of a minute counts as a whole one.
+    assert restarting_message(seconds_left) == f"Restarting. This can take up to {most}."
+    assert restarting_message(seconds_left, waking=True) == (
+        f"Waking up. This can take up to {most}."
+    )
+    assert friendly_error(device_restarting("w", seconds_left), "Lobby Display") == (
+        f"Lobby Display is restarting. This can take up to {most}."
     )
 
 

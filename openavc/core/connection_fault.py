@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import errno
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -1157,15 +1158,27 @@ def held_connection_fault() -> ConnectionFault:
 # its own.
 
 
+def longest_wait_sentence(seconds_left: int) -> str:
+    """THE words for how long a commanded restart may still last: "This can
+    take up to 3 minutes."
+
+    A driver's declared window is a ceiling (a measurement rounded up, or a
+    generous guess), and most devices are back well before it, so it is said
+    as the most the wait can take and never as when the device will be back.
+    In whole minutes from a minute up, a part of one counting as one.
+    """
+    remaining = max(1, int(seconds_left))
+    count, unit = (remaining, "second") if remaining < 60 else (math.ceil(remaining / 60), "minute")
+    return f"This can take up to {count} {unit}{'' if count == 1 else 's'}."
+
+
 def restarting_message(seconds_left: int, waking: bool = False) -> str:
     """What ``offline_detail`` says while a commanded restart is in progress.
 
     ``seconds_left`` is what remains of the driver's declared window, not the
-    window it declared: a card opened twenty seconds in should not still be
-    promising the original figure. ``waking`` is the same window opened by a
+    window it declared: a card opened a minute in should not still be giving
+    the original figure. ``waking`` is the same window opened by a
     sleeping device's wake command (``sleeps_device``).
     """
-    remaining = max(1, int(seconds_left))
-    unit = "second" if remaining == 1 else "seconds"
     lead = "Waking up" if waking else "Restarting"
-    return f"{lead}. It should be back in about {remaining} {unit}."
+    return f"{lead}. {longest_wait_sentence(seconds_left)}"

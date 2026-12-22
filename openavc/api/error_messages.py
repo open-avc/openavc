@@ -497,10 +497,11 @@ def _worded_device_state(exc: Exception, device: str) -> str | None:
 
 
 def _restarting_sentence(device: str, restart_seconds: Any) -> str | None:
+    from openavc.core.connection_fault import longest_wait_sentence
+
     if not device:
         return None
-    unit = "second" if restart_seconds == 1 else "seconds"
-    return f"{device} is restarting. It should be back in about {restart_seconds} {unit}."
+    return f"{device} is restarting. {longest_wait_sentence(restart_seconds)}"
 
 
 # OS-level failures whose sentence needs nothing from the device.
