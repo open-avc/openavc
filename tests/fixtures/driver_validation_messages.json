@@ -41,7 +41,7 @@
   "actions[0]: 'params' must be a mapping"
  ],
  "action_setup_kind_in_yaml": [
-  "actions[0]: kind 'setup' requires a Python driver (a run_setup_action handler); YAML drivers support kind 'command' only"
+  "actions[0]: kind 'setup' requires a Python driver (a run_setup_action handler); YAML drivers support kind 'command' or 'link'"
  ],
  "action_unknown_kind": [
   "actions[0]: unknown kind 'wizardry' (expected one of ['command', 'setup', 'link'])"

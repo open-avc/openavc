@@ -36,9 +36,11 @@ from openavc.drivers.command_checks import file_command_errors
 from openavc.drivers.declared_names import UNEVALUATED_KEY
 from openavc.drivers.param_aid_checks import param_aid_errors
 from openavc.drivers.spec import (
+    ACTION_KIND_HANDLERS,
     ACTION_KINDS,
     AVAILABILITIES,
     PYTHON_ONLY_ACTION_KINDS,
+    YAML_ACTION_KINDS,
     is_file_command,
 )
 
@@ -278,9 +280,9 @@ def yaml_action_errors(where: str, entry: Any) -> list[str]:
     """What one ``actions`` entry of a YAML definition is held to on top of
     ``validate_actions``.
 
-    A YAML driver is interpreted by ``ConfigurableDriver``, which has no
-    ``run_setup_action`` handler, so a Python-only kind could never do
-    anything there. And an entry's ``params`` get the form aids a command's
+    A YAML driver is interpreted by ``ConfigurableDriver``, which has none of
+    the handlers a Python-only kind runs (``spec.ACTION_KIND_HANDLERS``), so
+    one could never do anything there. And an entry's ``params`` get the form aids a command's
     params get; a Python driver's are not checked for them at load.
     """
     if not isinstance(entry, dict):
@@ -288,12 +290,11 @@ def yaml_action_errors(where: str, entry: Any) -> list[str]:
     errors: list[str] = []
     kind = _kind(entry)
     if kind in PYTHON_ONLY_ACTION_KINDS:
-        # The sentence is setup's (its handler): a second Python-only kind
-        # needs its own.
+        supported = " or ".join(f"'{name}'" for name in YAML_ACTION_KINDS)
         errors.append(
             f"{where}: kind '{kind}' requires a Python driver "
-            f"(a run_setup_action handler); YAML drivers support "
-            f"kind 'command' only"
+            f"(a {ACTION_KIND_HANDLERS[kind]} handler); YAML drivers support "
+            f"kind {supported}"
         )
     params = entry.get("params")
     if isinstance(params, dict):

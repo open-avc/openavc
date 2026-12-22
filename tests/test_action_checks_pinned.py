@@ -589,7 +589,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'actions_a_float': [('commands.upl
                                  ('actions[0]',
                                   "actions[0]: kind 'setup' requires a Python driver (a "
                                   "run_setup_action handler); YAML drivers support kind 'command' "
-                                  'only'),
+                                  "or 'link'"),
                                  ('actions[0]',
                                   "actions[0] param 'level': min (9) must be <= max (1)")],
  'everything_wrong_with_no_id': [('commands.upload',
@@ -728,7 +728,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'actions_a_float': [('commands.upl
                      ('commands.fetch', "Command 'fetch': 'returns_file' requires a Python driver"),
                      ('actions[0]',
                       "actions[0]: kind 'setup' requires a Python driver (a run_setup_action "
-                      "handler); YAML drivers support kind 'command' only")],
+                      "handler); YAML drivers support kind 'command' or 'link'")],
  'file_returned_by_id': [('commands.upload',
                           "Command 'upload' param 'data': type 'file' requires a Python driver"),
                          ('commands.fetch',
@@ -834,14 +834,14 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'actions_a_float': [('commands.upl
                 ('commands.fetch', "Command 'fetch': 'returns_file' requires a Python driver"),
                 ('actions[0]',
                  "actions[0]: kind 'setup' requires a Python driver (a run_setup_action handler); "
-                 "YAML drivers support kind 'command' only")],
+                 "YAML drivers support kind 'command' or 'link'")],
  'kind_setup_with_params': [('commands.upload',
                              "Command 'upload' param 'data': type 'file' requires a Python driver"),
                             ('commands.fetch',
                              "Command 'fetch': 'returns_file' requires a Python driver"),
                             ('actions[0]',
                              "actions[0]: kind 'setup' requires a Python driver (a "
-                             "run_setup_action handler); YAML drivers support kind 'command' only"),
+                             "run_setup_action handler); YAML drivers support kind 'command' or 'link'"),
                             ('actions[0]', "actions[0] param 'level': min (9) must be <= max (1)")],
  'kind_unknown': [('commands.upload',
                    "Command 'upload' param 'data': type 'file' requires a Python driver"),
@@ -1066,7 +1066,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'actions_a_float': [('commands.upl
                         "Command 'fetch': 'returns_file' requires a Python driver"),
                        ('actions[0]',
                         "actions[0]: kind 'setup' requires a Python driver (a run_setup_action "
-                        "handler); YAML drivers support kind 'command' only")],
+                        "handler); YAML drivers support kind 'command' or 'link'")],
  'target_on_an_unknown_kind': [('commands.upload',
                                 "Command 'upload' param 'data': type 'file' requires a Python "
                                 'driver'),
@@ -1121,7 +1121,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'actions_a_float': [('commands.upl
                               ('actions[1]',
                                "actions[1]: kind 'setup' requires a Python driver (a "
                                "run_setup_action handler); YAML drivers support kind 'command' "
-                               'only'),
+                               "or 'link'"),
                               ('actions[1]', "actions[1] param 'a': min (2) must be <= max (1)"),
                               ('actions[3]',
                                "actions[3] param 'level': min (2) must be <= max (1)")],
@@ -1170,7 +1170,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'actions_a_float': [('commands.upl
                     ('actions', "actions[0]: 'url' is only valid on a kind:link action"),
                     ('actions[0]',
                      "actions[0]: kind 'setup' requires a Python driver (a run_setup_action "
-                     "handler); YAML drivers support kind 'command' only")],
+                     "handler); YAML drivers support kind 'command' or 'link'")],
  'url_on_an_unknown_kind': [('commands.upload',
                              "Command 'upload' param 'data': type 'file' requires a Python driver"),
                             ('commands.fetch',

@@ -382,7 +382,7 @@ def test_a_part_that_already_said_it_keeps_its_own_words() -> None:
     errors = check_driver_definition(definition, strict=True).errors
     assert list(errors) == [
         "actions[0]: kind 'setup' requires a Python driver (a run_setup_action handler); "
-        "YAML drivers support kind 'command' only"
+        "YAML drivers support kind 'command' or 'link'"
     ]
 
 

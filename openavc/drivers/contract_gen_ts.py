@@ -658,8 +658,7 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
     ("CLOUD_PRIORITIES", _LIST, lambda: spec.CLOUD_PRIORITIES,
      "cloud_priority forwarding tiers."),
     ("ACTION_KINDS_YAML", _LIST,
-     lambda: tuple(k for k in spec.ACTION_KINDS
-                   if k not in spec.PYTHON_ONLY_ACTION_KINDS),
+     lambda: spec.YAML_ACTION_KINDS,
      "Action kinds a YAML driver may declare (setup needs a Python driver)."),
     ("ACTION_AVAILABILITIES", _LIST, lambda: spec.AVAILABILITIES,
      "When an action button shows, relative to connection state."),

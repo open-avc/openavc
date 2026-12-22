@@ -966,9 +966,15 @@ ROUTING_INHERITED: tuple[str, ...] = (
 # URL (the device's web UI) in a new tab, purely client-side.
 ACTION_KINDS: tuple[str, ...] = ("command", "setup", "link")
 
-# Action kinds only a Python driver can declare: "setup" needs a
-# run_setup_action handler, which the declarative runtime doesn't have.
-PYTHON_ONLY_ACTION_KINDS: tuple[str, ...] = ("setup",)
+# The driver method each Python-only action kind runs. The declarative runtime
+# has none of them, so a YAML driver cannot declare these kinds.
+ACTION_KIND_HANDLERS: dict[str, str] = {"setup": "run_setup_action"}
+
+# Action kinds only a Python driver can declare, and the ones a YAML driver may.
+PYTHON_ONLY_ACTION_KINDS: tuple[str, ...] = tuple(ACTION_KIND_HANDLERS)
+YAML_ACTION_KINDS: tuple[str, ...] = tuple(
+    k for k in ACTION_KINDS if k not in PYTHON_ONLY_ACTION_KINDS
+)
 
 # How an action's visibility tracks the device's connection state.
 AVAILABILITIES: tuple[str, ...] = ("online", "offline", "always")
@@ -1144,12 +1150,6 @@ PARAM_CONVERSION_KEYS: tuple[str, ...] = ("scale", "offset")
 # Column types for a table config field: the scalar config types (a table
 # inside a table cell is not a thing).
 _COLUMN_TYPES: tuple[str, ...] = tuple(t for t in CONFIG_FIELD_TYPES if t != "table")
-
-# Action kinds a YAML driver may declare (the Python-only ones need driver
-# code the declarative runtime doesn't have).
-_YAML_ACTION_KINDS: tuple[str, ...] = tuple(
-    k for k in ACTION_KINDS if k not in PYTHON_ONLY_ACTION_KINDS
-)
 
 # --- simulator controls ------------------------------------------------------
 
@@ -2624,7 +2624,7 @@ DEFS = {
             },
             'kind': {
                 'type': 'string',
-                'enum': _YAML_ACTION_KINDS,
+                'enum': YAML_ACTION_KINDS,
                 'python_enum': ACTION_KINDS,
                 'since_values': {'link': '0.24.0'},
                 'doc': "'command' promotes a declared command (runs online via send_command). 'link' opens a URL (e.g. the device's web interface) in a new tab, client-side. Offline-capable 'setup' provisioning wizards require a Python driver with a run_setup_action() handler.",
