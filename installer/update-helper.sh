@@ -74,6 +74,20 @@ is_code_tree_valid() {
     [ -f "$1/pyproject.toml" ] && { [ -d "$1/openavc" ] || [ -d "$1/server" ]; }
 }
 
+# What the apply library asks of the staged release at $1: a code tree, given
+# this script and the firewall sync helper where the unit's ExecStartPre lines
+# run them, from the copies the release ships in installer/. Before the swap, so
+# a start after an update that was cut off always has the helper to put it right.
+place_helpers_and_check() {
+    local name
+    is_code_tree_valid "$1" || return 1
+    for name in update-helper.sh firewall-sync.sh; do
+        [ -f "$1/installer/$name" ] || continue
+        cp "$1/installer/$name" "$1/$name" && chmod 755 "$1/$name"
+    done
+    return 0
+}
+
 # Sanity-check that a candidate install directory has the minimum set of
 # files needed to actually start the service. Used before promoting
 # $APP_DIR.previous on rollback so a partial cp -a (interrupted, disk
@@ -151,8 +165,7 @@ recover_from_snapshot() {
         return 1
     fi
     echo "$LOG_TAG: restoring previous install from $prev (update aborted)"
-    rm -rf "$APP_DIR"
-    if mv "$prev" "$APP_DIR"; then
+    if apply_put_back "$APP_DIR"; then
         chown -R openavc:openavc "$APP_DIR" 2>/dev/null || true
         harden_privileged_paths
         echo "$LOG_TAG: in-place rollback complete; staying on the previous version"
@@ -248,9 +261,7 @@ harden_privileged_paths() {
 }
 
 handle_update() {
-    # Parse instruction file using system Python (not venv — venv may change during update)
-    ARTIFACT=$("$PYTHON" -c "import json,sys; print(json.load(open(sys.argv[1]))['artifact'])" "$UPDATE_FILE" 2>/dev/null)
-    TO_VER=$("$PYTHON" -c "import json,sys; print(json.load(open(sys.argv[1]))['to_version'])" "$UPDATE_FILE" 2>/dev/null)
+    read_instruction
 
     # If python3 isn't available or JSON is malformed, skip the update
     if [ -z "$ARTIFACT" ]; then
@@ -283,27 +294,16 @@ handle_update() {
     #    PRESERVE_DIRS into it, keep the running install as $APP_DIR.previous
     #    and swap (installer/apply-lib.sh has the order, what each failure
     #    leaves, and whether the instruction is dropped or set aside to retry).
-    apply_update "$APP_DIR" "" is_code_tree_valid || return
+    #    The release's own copy of this script and of the firewall sync helper
+    #    are placed in it before the swap (place_helpers_and_check).
+    apply_update "$APP_DIR" "" place_helpers_and_check || return
 
     # The swap moved $APP_DIR aside, so this shell's working directory (the
     # unit's WorkingDirectory=$APP_DIR) is now $APP_DIR.previous. Move to / so
     # nothing below runs inside the copy kept to roll back to.
     cd / 2>/dev/null || true
 
-    # 6. Self-update: replace this script with the version from the new release,
-    #    and place/refresh the firewall sync helper the same way (its
-    #    ExecStartPre line arrives via sync_unit, so an install that predates
-    #    it picks up both the file and the unit line from one normal update).
-    if [ -f "$APP_DIR/installer/update-helper.sh" ]; then
-        cp "$APP_DIR/installer/update-helper.sh" "$APP_DIR/update-helper.sh"
-        chmod 755 "$APP_DIR/update-helper.sh"
-    fi
-    if [ -f "$APP_DIR/installer/firewall-sync.sh" ]; then
-        cp "$APP_DIR/installer/firewall-sync.sh" "$APP_DIR/firewall-sync.sh"
-        chmod 755 "$APP_DIR/firewall-sync.sh"
-    fi
-
-    # 7. Make the venv functional, then sync dependencies against the new
+    # 6. Make the venv functional, then sync dependencies against the new
     #    release's requirements.txt.
     #
     #    The carried-across venv came from the old release. An OS Python minor bump
@@ -349,10 +349,10 @@ handle_update() {
     # Re-assert root ownership on the trust root + root-executed scripts.
     harden_privileged_paths
 
-    rm -f "$UPDATE_FILE"
+    apply_finished "$APP_DIR"
     echo "$LOG_TAG: update to v$TO_VER applied successfully"
 
-    # Re-exec the freshly-installed helper (step 6) so any newer post-update
+    # Re-exec the freshly-installed helper so any newer post-update
     # logic it carries — notably sync_unit below — runs in THIS update cycle
     # instead of one update later. UPDATE_FILE is already gone, so the re-exec'd
     # helper skips handle_update and proceeds straight to sync_unit. The env
@@ -447,14 +447,15 @@ sync_unit() {
         return 0  # already in sync — nothing to do
     fi
 
+    # On disk whole before it takes the name: a unit a power cut left empty
+    # would keep the service from starting at all, this helper with it.
     echo "$LOG_TAG: systemd unit changed — refreshing $dst"
-    if ! cp "$desired" "$dst" 2>/dev/null; then
+    if ! { cp "$desired" "$dst.new" && chmod 644 "$dst.new" && sync && mv -f "$dst.new" "$dst"; } 2>/dev/null; then
         echo "$LOG_TAG: failed to write $dst (service continues on the old unit)"
-        rm -f "$desired"
+        rm -f "$desired" "$dst.new"
         return 0
     fi
     rm -f "$desired"
-    chmod 644 "$dst" 2>/dev/null || true
     systemctl daemon-reload 2>/dev/null || true
 
     # Activate the new unit with a deferred restart (see above). If the
@@ -618,7 +619,7 @@ join_gpio_group() {
 # the library no update can be applied, but a rollback can, so a release that
 # shipped without it can still be left.
 if [ -n "$APPLY_LIB" ]; then
-    apply_instructions handle_update handle_rollback
+    apply_instructions handle_update handle_rollback "$APP_DIR"
 else
     [ -f "$UPDATE_FILE" ] &&
         echo "$LOG_TAG: $HELPER_DIR/installer/apply-lib.sh is missing, so no update can be applied; reinstall OpenAVC"

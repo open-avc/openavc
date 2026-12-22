@@ -221,8 +221,7 @@ restart_menu_bar_after_swap() {
 }
 
 handle_update() {
-    ARTIFACT=$("$PYTHON" -c "import json,sys; print(json.load(open(sys.argv[1]))['artifact'])" "$UPDATE_FILE" 2>/dev/null)
-    TO_VER=$("$PYTHON" -c "import json,sys; print(json.load(open(sys.argv[1]))['to_version'])" "$UPDATE_FILE" 2>/dev/null)
+    read_instruction
 
     if [ -z "$ARTIFACT" ] || [ ! -f "$ARTIFACT" ]; then
         echo "$LOG_TAG: update artifact missing or unparseable, skipping"
@@ -246,7 +245,7 @@ handle_update() {
     # The tarball carries OpenAVC.app at its root.
     apply_update "$APP" OpenAVC.app root_and_check_bundle || return
 
-    rm -f "$UPDATE_FILE"
+    apply_finished "$APP"
     echo "$LOG_TAG: update to v$TO_VER applied"
     restart_menu_bar_after_swap
 }
@@ -351,7 +350,7 @@ if [ "${OPENAVC_FIRMWARE_HOST+x}" != x ] && [ ! -e "$FIRMWARE_HOST" ] && [ ! -L 
     # Which instruction is acted on, and what becomes of the others, is the
     # apply library's (apply_instructions).
     if [ -n "$APPLY_LIB" ]; then
-        apply_instructions handle_update handle_rollback
+        apply_instructions handle_update handle_rollback "$APP"
     else
         [ -f "$UPDATE_FILE" ] &&
             echo "$LOG_TAG: $WRAPPER_DIR/apply-lib.sh is missing, so no update can be applied; reinstall OpenAVC"

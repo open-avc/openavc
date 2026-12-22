@@ -18,6 +18,13 @@ ExecStartPre=-+/opt/openavc/update-helper.sh /var/lib/openavc
 # ExecStartPre). No active firewall -> it does nothing.
 ExecStartPre=-+/opt/openavc/firewall-sync.sh /var/lib/openavc
 ExecStart=/opt/openavc/venv/bin/python -m openavc.main
+# An update is applied in the first ExecStartPre line above: the release
+# unpacked, the Python environment copied and its packages downloaded, which
+# takes minutes on a slow card or a slow connection. systemd's own limit is 90
+# seconds for each of those lines, and it ends an update that reaches it. The
+# server itself counts as started as soon as it runs (Type=exec), so this
+# limits nothing else.
+TimeoutStartSec=30min
 Restart=always
 RestartSec=5
 # A stop signals the server alone, and whatever is left of the service is

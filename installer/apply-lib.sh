@@ -19,11 +19,22 @@
 #      here leaves the install running, without the older copy.
 #   3. The swap is two renames: the install that was running becomes
 #      <install>.previous, whole, and the staged release takes its place. If
-#      the second rename fails the first is undone.
+#      the second rename fails the first is undone. Everything unpacked and
+#      copied is written out to the disk before the first of them, so a power
+#      cut after the swap cannot leave the new release's files empty.
 #
 # After a swap the install that was running is the copy kept to roll back to.
 # Steps the caller runs after it (the Linux helper's Python environment sync)
-# move that copy back into place themselves when they fail.
+# move that copy back into place themselves when they fail (apply_put_back),
+# and say when they are done (apply_finished).
+#
+# An update cut off between the swap and that (a power cut, a start the service
+# manager ended for taking too long) leaves the mark <install>.unfinished, made
+# before the swap and removed by apply_finished. The next start puts the copy
+# kept back in place, counts the attempt as one that failed and starts what was
+# running (apply_take_back). Applied again as it stands, the update would
+# replace that copy with the new release, whose own steps never finished, and
+# leave nothing to go back to.
 #
 # It also decides what happens to the instructions the server leaves for the
 # start (apply_instructions): a rollback asked for wins over an update, and an
@@ -158,7 +169,9 @@ apply_carry_across() {
 
 # Make the staged release at STAGED the install at LIVE, and the install that
 # was running LIVE.previous (steps 2 and 3 above). On failure LIVE is the
-# install that was running.
+# install that was running. The mark that the update is not finished is made
+# before anything moves, and is on disk with the release: an update cut off
+# after the swap is always found by the next start.
 apply_swap() {
     local live="$1" staged="$2" previous="$1.previous"
     rm -rf "$previous"
@@ -170,7 +183,14 @@ apply_swap() {
         return 1
     fi
     apply_carry_across "$live" "$staged" || return 1
+    if ! : > "$live.unfinished"; then
+        echo "$LOG_TAG: could not write $live.unfinished; the update was not applied"
+        APPLY_FAILURE="could not write beside the install"
+        return 1
+    fi
+    sync
     if ! mv "$live" "$previous"; then
+        rm -f "$live.unfinished"
         echo "$LOG_TAG: could not move $live aside; the update was not applied"
         APPLY_FAILURE="could not move the running install aside"
         return 1
@@ -179,9 +199,92 @@ apply_swap() {
         echo "$LOG_TAG: could not put the new release at $live; putting the running install back"
         mv "$previous" "$live" ||
             echo "$LOG_TAG: could not put $previous back at $live; manual intervention required"
+        rm -f "$live.unfinished"
         APPLY_FAILURE="could not move the new release into place"
         return 1
     fi
+}
+
+# Put LIVE.previous, the install the swap kept, back at LIVE in place of the
+# new release. The release is moved aside before it is removed: removing a
+# whole install takes seconds, and a power cut part way through would leave
+# neither. On failure LIVE is the new release and the kept copy stays.
+apply_put_back() {
+    local live="$1" previous="$1.previous" aside="$1.failed"
+    # The service's working directory is the install being moved.
+    cd / 2>/dev/null || true
+    rm -rf "$aside"
+    if [ ! -d "$previous" ] || [ -e "$aside" ] || ! mv "$live" "$aside"; then
+        return 1
+    fi
+    if ! mv "$previous" "$live"; then
+        mv "$aside" "$live"
+        return 1
+    fi
+    rm -f "$live.unfinished"
+    rm -rf "$aside"
+}
+
+# The update to the install at LIVE is done, the caller's own steps included:
+# what they wrote reaches the disk, then the instruction goes, then the mark.
+# In that order, so a power cut between any two is read right by the next start:
+# a mark with no instruction beside it is an update that finished.
+apply_finished() {
+    sync
+    rm -f "$UPDATE_FILE"
+    sync
+    rm -f "$1.unfinished"
+}
+
+# An update to the install at LIVE that was cut off after its swap: put the
+# copy kept back and set the update aside as an attempt that failed, for a
+# later start to try again. Succeeds when it did, so nothing is applied this
+# start: a box the update takes too long on would otherwise try it at every
+# start and never run anything.
+apply_take_back() {
+    local live="$1"
+    [ -e "$live.unfinished" ] || return 1
+    # Finished, or cut off before the swap, which leaves no kept copy.
+    if [ ! -f "$UPDATE_FILE" ] || [ ! -d "$live.previous" ]; then
+        rm -f "$live.unfinished"
+        return 1
+    fi
+    echo "$LOG_TAG: an update was cut off before it finished; putting back the version it replaced"
+    read_instruction
+    RETRY_ATTEMPTS=$(instruction_attempts "$UPDATE_FILE")
+    if ! apply_put_back "$live"; then
+        # The kept copy stays, and so does the mark, for the next start.
+        echo "$LOG_TAG: could not put $live.previous back at $live; staying on the new version"
+        return 0
+    fi
+    if [ -n "$ARTIFACT" ]; then
+        defer_update "it was cut off before it finished"
+    else
+        rm -f "$UPDATE_FILE"
+    fi
+    return 0
+}
+
+# Read the update instruction in $UPDATE_FILE: $ARTIFACT, the release's file,
+# and $TO_VER, its version. Both are empty when it cannot be read. The system
+# Python, not the install's, which an update may be replacing.
+read_instruction() {
+    ARTIFACT=$("$PYTHON" -c "import json,sys; print(json.load(open(sys.argv[1]))['artifact'])" "$UPDATE_FILE" 2>/dev/null)
+    TO_VER=$("$PYTHON" -c "import json,sys; print(json.load(open(sys.argv[1]))['to_version'])" "$UPDATE_FILE" 2>/dev/null)
+}
+
+# How many attempts the instruction in FILE has already cost. One that cannot
+# be read must not count as "no attempts yet" and loop forever: it is one short
+# of the ceiling, so the attempt after it is the last.
+instruction_attempts() {
+    local attempts
+    attempts=$("$PYTHON" -c \
+        "import json,sys; print(int(json.load(open(sys.argv[1])).get('attempts', 0)))" \
+        "$1" 2>/dev/null)
+    case "$attempts" in
+        ''|*[!0-9]*) attempts=$((MAX_UPDATE_ATTEMPTS - 1)) ;;
+    esac
+    echo "$attempts"
 }
 
 # Apply the release in ARTIFACT to the install at LIVE (steps 1 to 3 above).
@@ -208,10 +311,11 @@ apply_release() {
 }
 
 # Apply the release the update instruction names ($ARTIFACT, to v$TO_VER, both
-# read by the caller) to the install at LIVE; INSIDE and CHECK are
+# read by read_instruction) to the install at LIVE; INSIDE and CHECK are
 # apply_release's. When it fails the instruction is dropped if the release is
 # at fault and set aside to try again if it is not. When it succeeds the
-# instruction is left for the caller to remove once its own steps are done.
+# instruction is left for the caller to remove once its own steps are done
+# (apply_finished).
 apply_update() {
     local status=0
     apply_release "$ARTIFACT" "$1" "$2" "$3" || status=$?
@@ -279,14 +383,7 @@ promote_deferred_update() {
         return 0
     fi
 
-    RETRY_ATTEMPTS=$("$PYTHON" -c \
-        "import json,sys; print(int(json.load(open(sys.argv[1])).get('attempts', 0)))" \
-        "$RETRY_FILE" 2>/dev/null)
-    # An unreadable count must not read as "no attempts yet" and loop forever;
-    # treat it as one short of the ceiling so this start is the last try.
-    case "$RETRY_ATTEMPTS" in
-        ''|*[!0-9]*) RETRY_ATTEMPTS=$((MAX_UPDATE_ATTEMPTS - 1)) ;;
-    esac
+    RETRY_ATTEMPTS=$(instruction_attempts "$RETRY_FILE")
 
     # Out of attempts. The record STAYS: it is the only thing that tells anyone
     # this box is still on the version it was trying to leave, and it clears
@@ -303,20 +400,26 @@ promote_deferred_update() {
     fi
 }
 
-# Act on what the server left for this start. ON_UPDATE and ON_ROLLBACK name
-# the caller's functions that apply an update and a rollback.
+# Act on what the server left for this start, for the install at LIVE.
+# ON_UPDATE and ON_ROLLBACK name the caller's functions that apply an update
+# and a rollback.
 #
 # A rollback asked for wins over any update, staged or set aside: applied
 # first, the update would make the install that was running the copy kept to
 # roll back to, and the rollback would put that back instead of the copy it
 # was asked for. Both update records are dropped so neither resurfaces at a
-# later start and re-applies the release the rollback exists to escape. Otherwise an update set aside earlier comes back into play
-# (promote_deferred_update) and the update, if any, is applied.
+# later start and re-applies the release the rollback exists to escape.
+# Otherwise an update cut off part way is taken back, and that is all this
+# start does (apply_take_back). Otherwise an update set aside earlier comes
+# back into play (promote_deferred_update) and the update, if any, is applied.
 apply_instructions() {
-    local on_update="$1" on_rollback="$2"
+    local on_update="$1" on_rollback="$2" live="$3"
     if [ -f "$ROLLBACK_FILE" ]; then
-        rm -f "$UPDATE_FILE" "$RETRY_FILE"
+        rm -f "$UPDATE_FILE" "$RETRY_FILE" "$live.unfinished"
         "$on_rollback"
+        return 0
+    fi
+    if apply_take_back "$live"; then
         return 0
     fi
     promote_deferred_update
