@@ -44,9 +44,10 @@ newer copy of their driver with a mistake in it keeps the copy that worked.
 ``admit`` runs these steps in order, with no ``await`` anywhere in it, so no
 other request ever sees a file half admitted:
 
-1. **Check.** Every file's protected identity, and the platform floor the
-   driver file declares, read from its bytes for both kinds of driver and never
-   by running it (``declared_floor``), against this release by the version
+1. **Check.** Every file's protected identity, the driver file's name (one the
+   loader reads as a driver's, ``driver_name_refusal``), and the platform floor
+   the driver file declares, read from its bytes for both kinds of driver and
+   never by running it (``declared_floor``), against this release by the version
    rule (``floor_refusal``).
 2. **Write beside.** Every file into a staging folder inside the driver folder,
    under the name it will have. The folder goes when ``admit`` returns,
@@ -117,6 +118,7 @@ from openavc.drivers.driver_loader import (
     DRIVER_EXTENSION,
     companion_relpath_from_yaml,
     declared_driver_info,
+    driver_name_refusal,
     load_python_driver_file,
     read_driver_file,
     require_mutable_driver_file,
@@ -375,12 +377,13 @@ def declared_floor(filename: str, content: bytes) -> str | None:
 
 def check_driver_file(filename: str, content: bytes) -> None:
     """What a driver file is held to before anything about it is written or
-    fetched: its protected identity, then the floor it declares. ``admit``
-    asks it again; a door that downloads more asks it first, so a driver this
-    platform cannot run is refused before its companions are asked for."""
+    fetched: its protected identity, then a name the loader reads as a
+    driver's, then the floor it declares. ``admit`` asks it again; a door that
+    downloads more asks it first, so a driver this platform cannot run is
+    refused before its companions are asked for."""
     require_mutable_driver_file(filename, content)
     declared = declared_floor(filename, content)
-    refusal = floor_refusal(declared) if declared else None
+    refusal = driver_name_refusal(filename) or (floor_refusal(declared) if declared else None)
     if refusal:
         raise DriverRefused(422, refusal)
 

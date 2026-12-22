@@ -24,7 +24,9 @@ from openavc.api.routes.drivers import (
     upload_driver,
     upload_driver_bundle,
 )
+from openavc.api.models import PythonDriverCreateRequest
 from openavc.api.routes.python_drivers import (
+    create_python_driver,
     delete_python_driver,
     export_python_driver_bundle,
     get_python_driver_source,
@@ -337,6 +339,30 @@ async def test_a_companion_s_name_opens_nothing_in_the_code_view(driver_repo, do
     assert (refused.value.status_code, refused.value.detail) == (
         404, f"Python driver '{name}' not found"
     )
+    assert (driver_repo / f"{name}.py").read_text(encoding="utf-8") == "# as it was\n"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["acme_widget_discovery", "acme_widget_sim", "_acme_shared"])
+@pytest.mark.parametrize("door", ["upload", "bundle", "create"])
+async def test_a_python_driver_the_loader_would_pass_over_is_refused(driver_repo, door, name):
+    """Saved under such an id, the driver would run until the next start, when
+    the loader passes over its file, and take the place of the file that has
+    the name."""
+    (driver_repo / f"{name}.py").write_text("# as it was\n", encoding="utf-8")
+    source = _source("new", name)
+
+    with pytest.raises(HTTPException) as refused:
+        if door == "upload":
+            await upload_driver(_request("mine.py", source.encode()))
+        elif door == "bundle":
+            await upload_driver_bundle(_request("mine.zip", _zip({"mine.py": source})))
+        else:
+            await create_python_driver(PythonDriverCreateRequest(id=name, source=source))
+
+    assert refused.value.status_code == (400 if door == "create" else 422)
+    assert refused.value.detail.startswith(f"A Python driver cannot be saved as {name}.py: ")
+    assert _py_files(driver_repo) == [f"{name}.py"]
     assert (driver_repo / f"{name}.py").read_text(encoding="utf-8") == "# as it was\n"
 
 

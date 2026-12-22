@@ -213,6 +213,20 @@ def is_driver_file(filepath: Path) -> bool:
     return not name.startswith("_") and not name.endswith(COMPANION_SUFFIXES)
 
 
+def driver_name_refusal(filename: str) -> str | None:
+    """Why no driver may be saved as ``filename``: the loader would pass the
+    file over at the next start (``is_driver_file``), and the name may be
+    another driver's companion. None when the name is a driver's."""
+    if is_driver_file(Path(filename)):
+        return None
+    return (
+        f"A Python driver cannot be saved as {filename}: names ending in "
+        "_discovery or _sim belong to a driver's companion files, and names "
+        "starting with an underscore are skipped. Change the driver's ID. To add "
+        "a companion file, import it in a .zip with its driver."
+    )
+
+
 def validate_driver_definition(
     driver_def: dict[str, Any], *, strict: bool = False, keeps_id: bool = False
 ) -> list[str]:

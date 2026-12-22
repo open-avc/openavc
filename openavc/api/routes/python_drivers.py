@@ -57,6 +57,7 @@ from openavc.drivers.driver_loader import (
     declared_driver_info,
     driver_companions,
     driver_files_for,
+    driver_name_refusal,
     is_driver_file,
     python_driver_file,
     require_mutable_driver_file,
@@ -336,6 +337,9 @@ async def _create_python_driver(body: PythonDriverCreateRequest) -> dict:
 
     data = _source_bytes(body.source)
     _refuse_a_new_id(body.id, declared_driver_info(f"{body.id}.py", data).get("id"))
+    unsavable = driver_name_refusal(f"{body.id}.py")
+    if unsavable:
+        raise HTTPException(status_code=400, detail=unsavable)
     require_mutable_driver(body.id)
     filepath = _safe_driver_path(body.id)
     require_mutable_driver_file(filepath.name, data)
