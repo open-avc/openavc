@@ -366,7 +366,7 @@ def control_bind_address(host: Any) -> str | None:
     """
     from openavc import reach_devices
 
-    if _is_loopback(host):
+    if is_loopback(host):
         return None
     if is_ipv6(host):
         chosen = reach_devices.chosen_for_ipv6()
@@ -398,7 +398,9 @@ def _is_broadcast_or_multicast(host: Any) -> bool:
     return ip.version == 4 and (ip.is_multicast or ip == ipaddress.IPv4Address("255.255.255.255"))
 
 
-def _is_loopback(host: Any) -> bool:
+def is_loopback(host: Any) -> bool:
+    """Whether a connection to ``host`` stays on this computer: ``localhost``
+    or a loopback address, written alone, in brackets or in a URL."""
     name = _dialed(host)
     try:
         return name == "localhost" or ipaddress.ip_address(name).is_loopback
@@ -424,7 +426,7 @@ def local_address_for(
     pinned adapter's own, and refused without one. Separate so the plugin test
     harness answers by the same rule from addresses a test sets.
     """
-    if not control_ip or _is_loopback(host):
+    if not control_ip or is_loopback(host):
         return None
     if is_ipv6(host):
         from openavc.reach_devices import Resolved

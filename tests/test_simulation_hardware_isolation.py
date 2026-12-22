@@ -302,6 +302,40 @@ async def test_no_web_page_probe_while_simulation_holds_a_device(rig, monkeypatc
     }
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("host", ["127.0.0.1", "127.0.1.1", "localhost", "::1", "[::1]", "http://localhost:3000"])
+async def test_no_web_page_probe_for_a_device_on_this_computer(rig, monkeypatch, host):
+    # A program controlled on this computer: the probe would find whatever this
+    # computer serves, OpenAVC itself on 8080, and offer it as the program's.
+    manager, _ = rig
+    manager.simulation_gap = None
+    probed = []
+
+    async def probe(address):
+        probed.append(address)
+        return f"http://{address}:8080"
+
+    monkeypatch.setattr("openavc.core.web_ui_probe.probe_web_ui", probe)
+    manager._devices["ordinary"].config["host"] = host
+    for ident in ("ordinary", "outside"):
+        manager._schedule_web_ui_probe(ident)
+    await asyncio.gather(*list(manager._web_ui_probe_tasks.values()))
+
+    assert probed == ["192.0.2.1"], "only the device at an address of its own"
+    assert manager.state.get("device.ordinary.web_ui_url") is None
+    assert manager.state.get("device.outside.web_ui_url") == "http://192.0.2.1:8080"
+
+    def links():
+        info = manager.get_device_info("ordinary")
+        return [action["url"] for action in info["actions"] if action["kind"] == "link"]
+
+    assert links() == []
+    # A driver that knows the program's page still names it.
+    manager._devices["ordinary"] = TemplatedWebPage(manager.state, "ordinary")
+    manager._devices["ordinary"].config["host"] = "127.0.0.1"
+    assert links() == ["http://127.0.0.1:8080/admin"]
+
+
 class WebControlled(Hardware):
     DRIVER_INFO = {**Hardware.DRIVER_INFO, "transport": "http"}
 

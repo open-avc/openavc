@@ -6,9 +6,10 @@ A driver that leaves ``web_ui`` unset gets auto-detection; how a page is found
 before changing this side: a device is probed once, at add time and again on a
 connect until a page is found, and never when there is nothing honest to find.
 That means a driver that set ``web_ui`` itself, a device with no host, an
-HTTP-transport device (its page is its own configured address), and a device a
-running simulation holds (its host is then this computer, which serves
-OpenAVC's own page). Between the probe and a Discovery scan's seed, the first
+HTTP-transport device (its page is its own configured address), a device on
+this computer (``127.0.0.1``, ``localhost``: the page found would be whatever
+this computer serves, usually OpenAVC's own), and a device a running
+simulation holds (its host is then this computer too). Between the probe and a Discovery scan's seed, the first
 URL found wins. A found URL lives in memory only, and is published as
 ``device.<id>.web_ui_url`` so a page already showing the device sees it arrive.
 
@@ -24,6 +25,7 @@ from typing import Any, TYPE_CHECKING
 
 from openavc.core.device_reconnect import _log_task_exception
 from openavc.drivers.transport_choice import effective_transport
+from openavc.transport.endpoint import is_loopback
 
 if TYPE_CHECKING:
     from openavc.core.state_store import StateStore
@@ -37,12 +39,13 @@ def _auto_detects_web_ui(driver: Any) -> bool:
 
 
 def _probe_host(driver: Any) -> str | None:
-    """The host to probe for the device's page, or None: it has no host, or
+    """The host to probe for the device's page, or None: it has no host, its
+    host is this computer (what answers there is not the device's page), or
     it is an HTTP device, whose page comes straight from its configured
     address in the action resolver."""
     config = getattr(driver, "config", None) or {}
     host = config.get("host")
-    if not host:
+    if not host or is_loopback(host):
         return None
     if effective_transport(config, getattr(driver, "DRIVER_INFO", None)) == "http":
         return None
@@ -87,8 +90,8 @@ class DeviceWebUiMixin:
 
         Idempotent and cheap to call at add time and on every (re)connect. Skips
         when the driver forced ``web_ui`` on or off, when a URL was already
-        detected, when the device has no host to reach, or when it's an
-        HTTP-transport device (its URL comes straight from config in the action
+        detected, when the device has no host to reach or is on this
+        computer, or when it's an HTTP-transport device (its URL comes straight from config in the action
         resolver — no probe needed). The detected URL is stashed on
         ``_detected_web_ui_urls`` and surfaced by ``get_device_info``.
 
