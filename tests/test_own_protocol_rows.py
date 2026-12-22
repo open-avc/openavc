@@ -32,8 +32,10 @@ from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.inline_merge import own_rows
 from openavc.drivers.inline_protocol import normalize_config_responses
 from openavc.drivers.own_protocol_rows import rows_by_section
+from openavc.drivers.pattern_fill import safe_substitute
 from openavc.drivers.registry import register_driver, unregister_driver
 from openavc.main import app
+from openavc.transport.binary_helpers import encode_escape_sequences
 
 
 def test_a_reply_rows_group_that_is_not_a_number_skips_that_row_and_never_raises(caplog):
@@ -163,6 +165,65 @@ async def test_the_ais_device_tool_is_refused_in_the_same_words(engine):
         "Device 'New' cannot use this row of its own protocol: Command 'x' is neither text to send "
         "nor a command's settings. Correct or remove it, then save again."
     )}
+
+
+def _command_problems(command: Any, transport: str = "tcp") -> tuple[str, ...]:
+    definition = _generic(transport)
+    settings = {**definition["default_config"], "commands": {"vol": command}}
+    (row,) = own_rows(definition, settings)
+    return row.problems
+
+
+@pytest.mark.parametrize("typed", ["{1}", "{2nd}", "{1:02d}", "{\u00e9t\u00e9}"])
+def test_a_placeholder_no_name_can_carry_is_named_where_the_command_is_typed(typed):
+    """It is sent as typed, braces included, so the device ignores the command."""
+    said = (
+        f"Command 'vol' sends {typed} as typed, so no value is filled in; to name the value, use only "
+        "letters, digits and underscores, starting with a letter or underscore."
+    )
+    braces = "To send the braces themselves, type \\x7B for {."
+    assert _command_problems({"label": "Volume", "send": f"VOL {typed}"}) == (f"{said} {braces}",)
+    assert _command_problems(f"VOL {typed}") == (f"{said} {braces}",)
+    assert _command_problems({"method": "GET", "path": f"/vol/{typed}"}, "http") == (said,)
+    assert _command_problems({"method": "POST", "path": "/v", "body": f'{{"v": {typed}}}'}, "http") == (said,)
+
+
+def test_every_misnamed_placeholder_is_listed_once():
+    (problem,) = _command_problems({"send": "XPT {1},{2},{1}"})
+    assert problem.startswith("Command 'vol' sends {1} and {2} as typed, so no value is filled in;")
+
+
+@pytest.mark.parametrize("send", [
+    "VOL {level}", "VOL {level:02d}", "VOL {_1}", "PWR ON", "X {} Y", "X \\x7B1}",
+    "SET 1 NAME {Lead Vox}", "SET 1 NAME {Mic-1}", "GET {550e8400-e29b-41d4-a716-446655440000}",
+])
+def test_a_named_placeholder_and_a_protocols_own_braces_draw_nothing(send):
+    """A protocol may put a name or an id in braces of its own, so only what a
+    release before 0.41.0 would have asked a value for is named."""
+    assert _command_problems({"send": send}) == ()
+
+
+def test_a_json_body_draws_nothing():
+    for body in ('{"level": 1}', '{"a": {"b": [1, 2]}}', '{"level": {level}}', '{1: 2}'):
+        assert _command_problems({"method": "POST", "path": "/v", "body": body}, "http") == ()
+
+
+def test_the_braces_can_be_sent_the_way_the_message_says():
+    assert encode_escape_sequences(safe_substitute("X \\x7B1}", {"1": "no"})) == b"X {1}"
+
+
+async def test_a_save_is_refused_it_and_a_project_that_holds_it_is_told(engine):
+    def mutate(project):
+        project.devices[1].config["commands"] = {"vol": {"send": "VOL {1}"}}
+
+    with pytest.raises(OwnProtocolRowError, match=r"Command 'vol' sends \{1\} as typed"):
+        await engine.apply_project_edit(mutate)
+
+    project = _seed_project()
+    mutate(project)
+    await engine.apply_project(project, origin=ProjectOrigin.LOAD)
+    (problem,) = engine.devices.get_device_info("gen")["own_protocol_problems"]
+    assert problem.startswith("Command 'vol' sends {1} as typed")
 
 
 async def test_every_edit_door_asks_it(engine):

@@ -96,7 +96,7 @@ from openavc.drivers.query_entry import OSC_MESSAGE, QueryEntry, read_query_entr
 from openavc.drivers.reply_rule import REGEX, ReplyRule, read_reply_rule, rule_form
 from openavc.drivers.ir_code import BRIDGE_ROUTED, IR_CODE_SHAPE, bridge_problems, ir_code_problems
 from openavc.drivers.restart_window import RESTART_RANGE, restart_problems
-from openavc.drivers.spec import is_placeholder_name
+from openavc.drivers.spec import PLACEHOLDER_NAME_RULE, is_placeholder_name
 from openavc.drivers.yaml_text import reply_map_problems, text_field_problems
 
 YAML = "yaml"
@@ -117,8 +117,7 @@ FRAME_FIELD = "frame_field"
 # can carry (spec.PLACEHOLDER), and the words said there.
 PLACEHOLDER_NAME = "placeholder_name"
 _PLACEHOLDER_NAME_WORDS = (
-    "a {placeholder} cannot name it, so it is never filled in; use only letters, "
-    "digits and underscores, starting with a letter or underscore"
+    f"a {{placeholder}} cannot name it, so it is never filled in; {PLACEHOLDER_NAME_RULE}"
 )
 
 # The code of a reply map's key, or a value it writes where its variable holds

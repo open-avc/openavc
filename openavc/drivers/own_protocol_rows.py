@@ -22,7 +22,8 @@ Three readers ask it:
 
 A row the device cannot use is one the readers cannot read (a reply with no
 variable to set, a command that is neither text nor settings), a command
-with nothing to send, a polled command that needs a value a poll cannot
+with nothing to send, one with a placeholder no name can carry (``VOL {1}``,
+which is sent as typed: ``spec.misnamed_placeholders``), a polled command that needs a value a poll cannot
 give, or one the driver checker refuses once the row is merged over its
 driver (an invalid pattern, a capture its pattern does not have): the
 checker judges the merged definition (``inline_merge.own_protocol``), and
@@ -53,7 +54,7 @@ from openavc.drivers.inline_protocol import (
     read_response,
     read_state_variable,
 )
-from openavc.drivers.spec import placeholder_names
+from openavc.drivers.spec import PLACEHOLDER_NAME_RULE, misnamed_placeholders, placeholder_names
 
 #: The sections of a device's own protocol read row by row, in the order the
 #: rows are listed.
@@ -113,7 +114,12 @@ def read_rows(config: Mapping[str, Any]) -> tuple[OwnRow, ...]:
 def _command_row(name: Any, value: Any, config: Mapping[str, Any]) -> OwnRow:
     reading = read_command(value)
     row = OwnRow("commands", str(name), value, "command" if reading.command else None, reading.fields, reading.kept)
-    problem = reading.problem or _send_problem(reading.command) or _poll_problem(reading.command, config)
+    problem = (
+        reading.problem
+        or _send_problem(reading.command)
+        or _name_problem(reading.command)
+        or _poll_problem(reading.command, config)
+    )
     return _with(row, [f"{row.name} {problem}."] if problem else [])
 
 
@@ -125,13 +131,32 @@ def _send_problem(command: dict[str, Any] | None) -> str | None:
     return "has nothing to send; fill in what it sends or remove it"
 
 
+def _name_problem(command: dict[str, Any] | None) -> str | None:
+    """Why a placeholder is never filled in: its name is one no placeholder
+    can carry, so the device is sent the braces."""
+    misnamed = misnamed_placeholders(_templates(command))
+    if not misnamed:
+        return None
+    problem = (
+        f"sends {' and '.join(misnamed)} as typed, so no value is filled in; "
+        f"to name the value, {PLACEHOLDER_NAME_RULE}"
+    )
+    if misnamed_placeholders(str((command or {}).get("send") or "")):
+        problem += ". To send the braces themselves, type \\x7B for {"
+    return problem
+
+
+def _templates(command: dict[str, Any] | None) -> str:
+    """The text of a command a placeholder can sit in, as one string."""
+    return " ".join(str(command[f]) for f in _TEMPLATED if isinstance(command.get(f), str)) if command else ""
+
+
 def _poll_problem(command: dict[str, Any] | None, config: Mapping[str, Any]) -> str | None:
     """Why a polled command cannot be polled: a ``{placeholder}`` no setting
     fills, which a poll has no value for."""
     if not command or not command.get("poll"):
         return None
-    source = " ".join(str(command[f]) for f in _TEMPLATED if isinstance(command.get(f), str))
-    unfilled = list(dict.fromkeys(n for n in placeholder_names(source) if n not in config))
+    unfilled = list(dict.fromkeys(n for n in placeholder_names(_templates(command)) if n not in config))
     if not unfilled:
         return None
     values = " and ".join(f"{{{n}}}" for n in unfilled)

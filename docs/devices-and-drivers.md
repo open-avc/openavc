@@ -84,7 +84,7 @@ Each command is a button you can fire from the device, use in a macro, or call f
 
 Set the **Line ending** once (CR, LF, or CRLF). It is added to every command, so you don't type it on each row, and it is used to split incoming replies.
 
-To enter a value when you fire a command, put a placeholder in curly braces. `VOL {level}` creates a command that asks for a level and sends `VOL 42`.
+To enter a value when you fire a command, put a placeholder in curly braces. `VOL {level}` creates a command that asks for a level and sends `VOL 42`. Use only letters, digits and underscores in the name, starting with a letter or underscore: `{level1}` works, `{1}` is marked in red. To send the braces themselves, type `\x7B` for `{`.
 
 Commands are sent as text, but you can include raw bytes with `\xHH` escapes: `\x1B` sends the ESC byte (0x1B), `\xFF` sends 0xFF, and `\r` `\n` `\t` send carriage return, line feed, and tab. This covers text protocols and fixed binary commands. Protocols that need a value computed from the message (a checksum, CRC, or length prefix) aren't a fit for a Generic device. Build a driver for those.
 

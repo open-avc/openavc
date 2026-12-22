@@ -663,6 +663,27 @@ def placeholder_names(template: str) -> list[str]:
     return [match.group(1) for match in PLACEHOLDER.finditer(template)]
 
 
+#: What a placeholder's name may be, as every message that asks for one says it.
+PLACEHOLDER_NAME_RULE = (
+    "use only letters, digits and underscores, starting with a letter or underscore"
+)
+
+# Braces round one word, with a format spec or none. A word no token carries
+# ({1}, {2nd}) is a placeholder somebody meant: platforms before 0.41.0 asked
+# for its value. A name with a space or a hyphen never was one, and a protocol
+# may put such a name, or an id, in braces of its own.
+_BRACED_WORD = re.compile(r"\{(\w+)(?::[^{}\s\"',]*)?\}")
+
+
+def misnamed_placeholders(template: str) -> list[str]:
+    """Each placeholder of ``template`` as typed whose name no
+    :data:`PLACEHOLDER` can carry, once, in order: it is sent as it stands."""
+    return list(dict.fromkeys(
+        found.group(0) for found in _BRACED_WORD.finditer(template)
+        if not is_placeholder_name(found.group(1))
+    ))
+
+
 def is_placeholder_name(name: object) -> bool:
     """Whether a :data:`PLACEHOLDER` can name ``name``: a parameter or config
     field named otherwise is never filled into a template."""
