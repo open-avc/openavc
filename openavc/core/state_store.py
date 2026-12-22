@@ -15,14 +15,8 @@ Keys follow a namespace convention:
 All values are Python primitives: str, int, float, bool, None.
 No nested objects — flat key-value only.
 
-Subscription dispatch uses a prefix-index so wildcard listeners (cloud
-relay, ISC, alert monitor) do not pay an fnmatch cost per key. Patterns
-are bucketed at subscribe time:
-
-    "*"                  -> universal bucket
-    "device.proj1.*"     -> prefix bucket keyed by "device.proj1."
-    "var.room_active"    -> exact bucket
-    "device.*.power"     -> glob fallback (fnmatch)
+Subscriptions are found through ``core/pattern_index.py``, so a changed key
+is not matched against every pattern in turn.
 
 High-volume listeners that only need the aggregate delta can register
 via ``subscribe_bulk(pattern, callback)``; the callback receives a list
@@ -43,12 +37,12 @@ import asyncio
 import json
 import uuid
 from collections import Counter, deque
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from time import time
 from typing import TYPE_CHECKING, Any, Callable
 
+from openavc.core.pattern_index import GLOB_CHARS as GLOB_CHARS, PatternIndex
 from openavc.utils.log_redaction import REDACTED
 from openavc.utils.secret_audience import Exit
 from openavc.utils.secret_exits import named_secret_state, state_value_as
@@ -99,13 +93,6 @@ def _listener_name(sub: _Sub) -> str:
     off logs: whose code it is and the pattern it was subscribed to."""
     whose = getattr(sub.callback, "__qualname__", None) or repr(sub.callback)
     return f"{whose} on {sub.pattern!r}"
-
-
-# The characters that make a subscription pattern a glob (fnmatch) rather than
-# one key or a "prefix.*" namespace. Anything that has to be one concrete key
-# (a variable's source_key, a config id that becomes part of a key) is checked
-# against this set.
-GLOB_CHARS = "*?["
 
 
 def is_flat_primitive(value: Any) -> bool:
@@ -318,11 +305,7 @@ class StateStore:
 
     def __init__(self):
         self._store: dict[str, Any] = {}
-        # Subscription indices — populated at subscribe() time.
-        self._universal_subs: list[_Sub] = []                 # pattern == "*"
-        self._exact_subs: dict[str, list[_Sub]] = {}          # no glob chars
-        self._prefix_subs: dict[str, list[_Sub]] = {}         # "<prefix>." -> subs (pattern ends in ".*")
-        self._glob_subs: list[_Sub] = []                      # other glob patterns
+        self._subs: PatternIndex[_Sub] = PatternIndex()
         self._all_subs: dict[str, _Sub] = {}                  # sub_id -> sub (for unsubscribe)
         self._history: deque[HistoryEntry] = deque(maxlen=1000)
         self._event_bus: EventBus | None = None
@@ -595,7 +578,7 @@ class StateStore:
         sub = self._all_subs.pop(sub_id, None)
         if sub is None:
             return
-        self._remove_sub_from_index(sub)
+        self._subs.remove(sub.pattern, sub)
 
     @property
     def _listeners(self) -> dict[str, list[tuple[str, Callable]]]:
@@ -668,94 +651,9 @@ class StateStore:
     # Internals
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _classify_pattern(pattern: str) -> tuple[str, str]:
-        """Bucket a subscription pattern.
-
-        Returns ``(bucket, key)`` where ``bucket`` is one of:
-
-        - ``"universal"`` — pattern is literally ``"*"``; key is ``""``.
-        - ``"exact"``     — pattern has no glob chars; key is the pattern.
-        - ``"prefix"``    — pattern is ``"<literal>.*"`` with no other glob
-                            chars; key is ``"<literal>."`` (trailing dot
-                            retained so candidate-prefix lookup matches it
-                            exactly).
-        - ``"glob"``      — anything else; falls back to fnmatch.
-        """
-        if pattern == "*":
-            return ("universal", "")
-        has_glob = any(c in pattern for c in GLOB_CHARS)
-        if not has_glob:
-            return ("exact", pattern)
-        if pattern.endswith(".*") and not any(c in pattern[:-2] for c in GLOB_CHARS):
-            return ("prefix", pattern[:-1])  # keep the trailing dot
-        return ("glob", pattern)
-
     def _add_sub(self, sub: _Sub) -> None:
-        bucket, key = self._classify_pattern(sub.pattern)
-        if bucket == "universal":
-            self._universal_subs.append(sub)
-        elif bucket == "exact":
-            self._exact_subs.setdefault(key, []).append(sub)
-        elif bucket == "prefix":
-            self._prefix_subs.setdefault(key, []).append(sub)
-        else:
-            self._glob_subs.append(sub)
+        self._subs.add(sub.pattern, sub)
         self._all_subs[sub.sub_id] = sub
-
-    def _remove_sub_from_index(self, sub: _Sub) -> None:
-        bucket, key = self._classify_pattern(sub.pattern)
-        if bucket == "universal":
-            self._universal_subs = [s for s in self._universal_subs if s.sub_id != sub.sub_id]
-        elif bucket == "exact":
-            lst = self._exact_subs.get(key)
-            if lst is not None:
-                remaining = [s for s in lst if s.sub_id != sub.sub_id]
-                if remaining:
-                    self._exact_subs[key] = remaining
-                else:
-                    del self._exact_subs[key]
-        elif bucket == "prefix":
-            lst = self._prefix_subs.get(key)
-            if lst is not None:
-                remaining = [s for s in lst if s.sub_id != sub.sub_id]
-                if remaining:
-                    self._prefix_subs[key] = remaining
-                else:
-                    del self._prefix_subs[key]
-        else:
-            self._glob_subs = [s for s in self._glob_subs if s.sub_id != sub.sub_id]
-
-    def _matching_non_universal_subs(self, key: str) -> Iterator[_Sub]:
-        """Yield subs whose pattern matches ``key``, excluding universal subs.
-
-        Universal subs ('*') are dispatched once per transaction outside the
-        per-key loop, so they're omitted here.
-        """
-        # Exact subs are an O(1) dict lookup.
-        exact = self._exact_subs.get(key)
-        if exact:
-            yield from exact
-
-        # Prefix subs: walk every "."-bounded prefix of the key. A pattern
-        # "p.*" was registered under "p." so we look up each "p." substring
-        # of the key. Cost is O(D) where D is the number of dots in the
-        # key (≤ ~6 for OpenAVC keys), not O(P) where P is the number of
-        # prefix subscriptions.
-        if self._prefix_subs:
-            prefix_subs = self._prefix_subs
-            for i, ch in enumerate(key):
-                if ch == ".":
-                    bucket = prefix_subs.get(key[: i + 1])
-                    if bucket:
-                        yield from bucket
-
-        # Glob fallback: arbitrary-position wildcards still pay fnmatch.
-        # Expected to be rare in practice.
-        if self._glob_subs:
-            for sub in self._glob_subs:
-                if fnmatch(key, sub.pattern):
-                    yield sub
 
     def _notify(self, changes: list[tuple[str, Any, Any, str]]) -> None:
         """Deliver a transaction's worth of changes to subscribers.
@@ -771,7 +669,7 @@ class StateStore:
 
         # 1) Universal subs match every change unconditionally. Fire them in
         #    their natural mode and skip them in the per-change loop below.
-        for sub in self._universal_subs:
+        for sub in self._subs.everything:
             if sub.bulk:
                 self._invoke_bulk(sub, changes)
             else:
@@ -786,7 +684,7 @@ class StateStore:
 
         for change in changes:
             key, old, new, source = change
-            for sub in self._matching_non_universal_subs(key):
+            for sub in self._subs.matching(key):
                 if sub.bulk:
                     if bulk_buckets is None:
                         bulk_buckets = {}

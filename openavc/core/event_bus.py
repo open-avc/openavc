@@ -40,10 +40,12 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import os
 import uuid
-from fnmatch import fnmatch, fnmatchcase
+from fnmatch import fnmatchcase
 from typing import Any, Callable, NamedTuple
 
+from openavc.core.pattern_index import PatternIndex
 from openavc.core.ws_hub import PANEL, PROGRAMMER, event_reach
 from openavc.ui.page_rules import is_navigation_word, subpage_ids
 from openavc.utils.logger import get_logger
@@ -365,6 +367,11 @@ class EventBus:
     def __init__(self):
         # pattern -> list of (handler_id, handler_fn, once_flag)
         self._handlers: dict[str, list[tuple[str, Callable, bool]]] = {}
+        # Each pattern above, found by an event it matches as ``fnmatch``
+        # matches one, with its place in the order they were first registered.
+        self._patterns: PatternIndex[tuple[int, str]] = PatternIndex(os.path.normcase)
+        self._places: dict[str, int] = {}
+        self._next_place = 0
 
     async def emit(self, event: str, payload: dict[str, Any] | None = None) -> bool:
         """
@@ -442,19 +449,22 @@ class EventBus:
         Returns:
             Handler ID (use to unregister with off()).
         """
-        handler_id = str(uuid.uuid4())
-        if event_pattern not in self._handlers:
-            self._handlers[event_pattern] = []
-        self._handlers[event_pattern].append((handler_id, handler, False))
+        handler_id = self._register(event_pattern, handler, once=False)
         log.debug(f"Handler {handler_id[:8]}... registered for '{event_pattern}'")
         return handler_id
 
     def once(self, event_pattern: str, handler: Callable) -> str:
         """Register a handler that fires only once, then auto-removes."""
+        return self._register(event_pattern, handler, once=True)
+
+    def _register(self, event_pattern: str, handler: Callable, *, once: bool) -> str:
         handler_id = str(uuid.uuid4())
         if event_pattern not in self._handlers:
+            self._patterns.add(event_pattern, (self._next_place, event_pattern))
+            self._places[event_pattern] = self._next_place
+            self._next_place += 1
             self._handlers[event_pattern] = []
-        self._handlers[event_pattern].append((handler_id, handler, True))
+        self._handlers[event_pattern].append((handler_id, handler, once))
         return handler_id
 
     def off(self, handler_id: str) -> None:
@@ -470,18 +480,17 @@ class EventBus:
                 empty_patterns.append(pattern)
         for pattern in empty_patterns:
             del self._handlers[pattern]
+            self._patterns.remove(pattern, (self._places.pop(pattern), pattern))
 
     def handler_count(self) -> int:
         """Total number of registered handlers (for debugging)."""
         return sum(len(handlers) for handlers in self._handlers.values())
 
     def _find_handlers(self, event: str) -> list[tuple[str, Callable, bool]]:
-        """Find all handlers whose pattern matches the event name."""
-        matching = []
-        for pattern, handlers in self._handlers.items():
-            if fnmatch(event, pattern):
-                matching.extend(handlers)
-        return matching
+        """Find all handlers whose pattern matches the event name, pattern by
+        pattern in the order each was first registered."""
+        found = sorted([*self._patterns.everything, *self._patterns.matching(event)])
+        return [handler for _place, pattern in found for handler in self._handlers[pattern]]
 
     @staticmethod
     async def _call_handler(
