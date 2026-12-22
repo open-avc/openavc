@@ -779,7 +779,12 @@ class SimulationManager:
         # A project save answers before its devices are on the wire. Let that
         # bring-up finish before redirecting anything: the two would otherwise
         # be opening and closing the same transports at the same time.
-        return await self._launch(device_ids, after_bringup=True)
+        result = await self._launch(device_ids, after_bringup=True)
+        # A save made while it started brought its devices up at their own
+        # addresses, the simulation not being on yet: this round's sync takes
+        # in whatever changed since the start chose its devices.
+        self.engine._schedule_device_bringup()
+        return result
 
     def _claim_start(self) -> None:
         """Claim the run for a start, before the start's first wait: that is
@@ -1318,6 +1323,7 @@ class SimulationManager:
         # socket means what it usually means again.
         self.engine.devices.simulation_gap = None
         await self._stop_monitor()
+        await self._let_a_late_round_finish(reason, was_running)
         if ending.hands_back and run.redirected:
             await self._restore_connections()
         # Kill the simulator process (or forget it, when it already exited).
@@ -1339,6 +1345,13 @@ class SimulationManager:
         if was_running or reason is EndReason.STOP:
             self.engine.state.set("system.simulation_active", False, source="simulation")
             self.engine.state.set("system.simulation_ui_url", None, source="simulation")
+
+    async def _let_a_late_round_finish(self, reason: EndReason, was_running: bool) -> None:
+        """A bring-up round a save asked for since ``end`` waited began before
+        the phase said ENDING, and may still be pointing devices at the
+        simulator. One begun after it does not (``_syncs``)."""
+        if reason is EndReason.STOP and was_running:
+            await self.engine.wait_for_device_bringup()
 
     async def _stop_monitor(self) -> None:
         """Stop watching the simulator, ending its own end if one is under
@@ -1627,6 +1640,14 @@ class SimulationManager:
         finally:
             self._handing_back.clear()
 
+    def _syncs(self) -> bool:
+        """Whether a run is on with its simulator up. Not once it is ending:
+        the devices are going back to their real equipment, and pointed at the
+        simulator again they would stay on it once it is gone."""
+        if not self.active or self._run.phase is RunPhase.ENDING:
+            return False
+        return self._process is not None and self._process.returncode is None
+
     async def sync(self) -> None:
         """Sync simulated devices with the current project.
 
@@ -1641,7 +1662,7 @@ class SimulationManager:
         they cost about a second each, which is what made adding 102 devices
         to a simulated project a 113-second save.
         """
-        if not self.active or not self._process or self._process.returncode is not None:
+        if not self._syncs():
             return
 
         dm = self.engine.devices
