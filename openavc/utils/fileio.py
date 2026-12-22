@@ -12,14 +12,18 @@ the rename before the call returns. ``tests/test_durable_writes.py`` holds
 every module that renames a file itself to a list of renames that move what
 is already on disk. A file written new into a folder made for it (an
 install, an import, a staged swap) is the folder owner's to flush, as
-core/project_swap does for what it stages. A write that runs on the event
+core/project_swap does for what it stages, core/plugin_installer for a
+plugin's folder and core/project_library for a copy;
+``tests/test_new_folders_reach_the_disk.py`` holds every plain write to a
+list that names its owner. A write that runs on the event
 loop and can be large (an upload, a download) goes through
 ``asyncio.to_thread``: the flush takes as long as the disk needs. A rename alone is not enough: appliance
 hardware mounts its storage so that nothing writes a renamed file's contents
 out first, and there a power cut a few seconds after a save could bring the
-file back empty. ``sync_folder`` and ``flush_file`` are the two flushes, and
-``flush_tree`` both over a folder written whole before it is renamed into
-place (core/project_swap.py's staged swap, a Library copy).
+file back empty. ``sync_folder`` and ``flush_file`` are the two flushes,
+``flush_tree`` both over a folder written whole (an install, a Library copy,
+core/project_swap.py's staged swap) and ``flush_written`` over the files
+added to a folder that holds others.
 
 A folder or file that holds a login is readable by the server's account only
 on POSIX (``private_dir``, ``make_private``): 0700 for a folder, 0600 for a
@@ -34,7 +38,7 @@ import logging
 import os
 import stat
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
@@ -115,12 +119,12 @@ def flush_file(path: Path) -> None:
 
 def flush_tree(root: Path) -> None:
     """Everything under ``root`` on disk: each file's contents, then each
-    folder's list of names, the deepest first and ``root`` last. A file
-    renamed into a name nothing held is kept empty through a power cut
-    until its contents are written out (ext4's delayed allocation), so a
-    folder written whole and then renamed into place (a staged project
-    swap, a Library copy) is flushed first. A link is neither followed nor
-    flushed."""
+    folder's list of names, the deepest first, then ``root``'s own name in
+    the folder above it. A file under a name nothing held is kept empty
+    through a power cut until its contents are written out (ext4's delayed
+    allocation), so a folder written whole (an install, a Library copy, a
+    staged project swap) is flushed before anything counts on it. A link is
+    neither followed nor flushed."""
     for folder, _folders, files in os.walk(root, topdown=False):
         here = Path(folder)
         for name in files:
@@ -128,6 +132,19 @@ def flush_tree(root: Path) -> None:
             if not path.is_symlink() and path.is_file():
                 flush_file(path)
         sync_folder(here)
+    sync_folder(root.parent)
+
+
+def flush_written(root: Path, files: Iterable[Path]) -> None:
+    """``files``, written new below ``root`` beside others that were there
+    already, on disk: each one's contents, then the list of names of each
+    folder from it up to ``root``."""
+    folders = {root}
+    for path in files:
+        flush_file(path)
+        folders.update(above for above in path.parents if above.is_relative_to(root))
+    for folder in sorted(folders, key=lambda folder: len(folder.parts), reverse=True):
+        sync_folder(folder)
 
 
 def replace_durably(tmp: str | Path, path: str | Path) -> None:

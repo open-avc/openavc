@@ -42,6 +42,7 @@ from openavc.core.supervision import (
     GIVEN_UP, NEEDS_A_RESTART, RETRYING, RUNNING, Fault, Listener, Schedule, Supervisor,
 )
 from openavc.utils.background import in_background
+from openavc.utils.fileio import atomic_write_text
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import is_local_destination
 from openavc.version import __version__ as _platform_version
@@ -245,7 +246,7 @@ def get_or_create_instance_id(project_path: Path) -> str:
             return instance_id
     instance_id = str(uuid.uuid4())
     try:
-        id_file.write_text(instance_id, encoding="utf-8")
+        atomic_write_text(id_file, instance_id)
     except OSError:
         pass  # Non-fatal — use ephemeral ID
     return instance_id

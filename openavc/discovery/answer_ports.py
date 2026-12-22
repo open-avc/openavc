@@ -42,6 +42,7 @@ import socket
 from pathlib import Path
 from typing import Any, Iterable
 
+from openavc.utils.fileio import atomic_write_text
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -142,7 +143,7 @@ def record(data_dir: Path, hints: Iterable[Any]) -> None:
     except (OSError, ValueError, AttributeError):
         pass
     try:
-        path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        atomic_write_text(path, json.dumps(payload, indent=2) + "\n")
     except OSError as exc:
         log.warning("Could not write %s: %s", path, exc)
 

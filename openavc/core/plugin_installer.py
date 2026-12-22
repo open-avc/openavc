@@ -93,6 +93,7 @@ from openavc.utils.community_integrity import (
     CatalogCheck,
     catalog_relpath,
 )
+from openavc.utils.fileio import flush_tree
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import safe_path_within
 from openavc.utils.outbound import internet_client
@@ -315,12 +316,14 @@ PutFiles = Callable[[Path], Awaitable[None]]
 async def _install_into(plugin_id: str, plugin_dir: Path, put_files: PutFiles) -> dict[str, Any]:
     """The install's stages once ``plugin_dir`` is free: the files put in
     place, what the plugin declares (the systems it runs on and its minimum
-    OpenAVC version, then its dependencies), and its code loaded, answered as
+    OpenAVC version, then its dependencies), the folder on disk, so a power
+    cut after the install leaves it whole, and its code loaded, answered as
     ``_registered`` answers.
     A failure on the way removes the folder and its drivers, and is raised."""
     try:
         await put_files(plugin_dir)
         await _install_declared(plugin_id, plugin_dir)
+        await asyncio.to_thread(flush_tree, plugin_dir)
         return _registered(plugin_id, plugin_dir)
 
     except Exception:  # Catch-all: ensures cleanup of partial install before re-raising

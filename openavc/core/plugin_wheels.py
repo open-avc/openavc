@@ -62,6 +62,7 @@ from packaging.utils import canonicalize_name
 from openavc.core import plugin_requirements
 from openavc.core.plugin_artifacts import _check_zip_bomb, _download_capped
 from openavc.core.plugin_outcome import Unmet
+from openavc.utils.fileio import flush_tree, flush_written
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import safe_path_within
 from openavc.utils.spawn import CREATE_NO_WINDOW
@@ -141,7 +142,10 @@ async def _install_with_pip(requirements: list[str], deps_dir: Path, plugin_id: 
             asked.append(req)
         elif here.kept is not None:
             unmet.append(here.kept)
-    failure = await _run_pip(asked, deps_dir, plugin_id) if asked else None
+    failure = None
+    if asked:
+        failure = await _run_pip(asked, deps_dir, plugin_id)
+        await asyncio.to_thread(flush_tree, deps_dir)
     if failure is not None:
         unmet += [left for left in (_left_out_by_pip(req, deps_dir, failure) for req in asked) if left is not None]
     return unmet
@@ -419,8 +423,9 @@ def _kept(plugin_id: str, requirement: Requirement, name: str, copy: "_Copy") ->
 
 
 def _extract_wheel(wheel_bytes: bytes, deps_dir: Path) -> Message | None:
-    """Extract a wheel into .deps/ and return its METADATA (sync; run via
-    to_thread)."""
+    """Extract a wheel into .deps/, what it wrote on disk before it
+    answers, and return its METADATA (sync; run via to_thread)."""
+    written = []
     with zipfile.ZipFile(BytesIO(wheel_bytes)) as whl:
         _check_zip_bomb(whl, label="Wheel")
         for name in whl.namelist():
@@ -434,7 +439,9 @@ def _extract_wheel(wheel_bytes: bytes, deps_dir: Path) -> Message | None:
             else:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(whl.read(name))
+                written.append(target)
 
+        flush_written(deps_dir, written)
         return _wheel_metadata(whl)
 
 

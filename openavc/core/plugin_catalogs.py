@@ -41,6 +41,7 @@ from openavc.utils.community_integrity import (
     catalog_repo_of,
     validate_catalog_url,
 )
+from openavc.utils.fileio import atomic_write_text
 
 
 @dataclass(frozen=True)
@@ -124,7 +125,7 @@ def require_within(catalog: PluginCatalog, url: str) -> None:
 
 def record(plugin_dir: Path, catalog: PluginCatalog) -> None:
     """Write that the plugin in ``plugin_dir`` was installed from ``catalog``."""
-    (plugin_dir / RECORD).write_text(f"{catalog.id}\n", encoding="utf-8")
+    atomic_write_text(plugin_dir / RECORD, f"{catalog.id}\n")
 
 
 def export_files(plugin_dir: Path) -> list[Path]:

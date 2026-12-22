@@ -60,6 +60,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from openavc.core.plugin_declarations import network_ports_problem
+from openavc.utils.fileio import atomic_write_text
 from openavc.utils.logger import get_logger
 
 # The loader's logger, which the plugin page's log filters on.
@@ -292,7 +293,7 @@ def write(data_dir: Path, entries: list[dict]) -> Path | None:
         "ports": entries,
     }
     try:
-        path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        atomic_write_text(path, json.dumps(payload, indent=2) + "\n")
         return path
     except OSError as exc:
         # Never fatal. A plugin that cannot get its port opened still runs, and

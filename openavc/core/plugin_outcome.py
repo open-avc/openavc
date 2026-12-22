@@ -43,6 +43,7 @@ from openavc.core.plugin_declarations import UNREAD, info_value, is_plugin_id, p
 from openavc.core.plugin_import import load_plugin_class, plugin_folders, purge_plugin_modules
 from openavc.core.plugin_source import read_folder
 from openavc.core.system_plugins import is_part_of_system
+from openavc.utils.fileio import atomic_write_text
 from openavc.utils.logger import get_logger
 
 # The loader's logger: the Programmer's plugin page shows its lines.
@@ -158,7 +159,7 @@ def _save(plugin_dir: Path, error: str | None, unmet: tuple[Unmet, ...]) -> None
 
 def _write(plugin_dir: Path, outcome: Outcome) -> None:
     text = json.dumps({"status": outcome.status, "reason": outcome.reason, "unmet": [asdict(u) for u in outcome.unmet]})
-    (plugin_dir / RECORD).write_text(text, encoding="utf-8")
+    atomic_write_text(plugin_dir / RECORD, text)
 
 
 def attention(plugin_dir: Path) -> dict[str, Any]:

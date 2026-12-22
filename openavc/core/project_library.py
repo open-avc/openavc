@@ -527,19 +527,19 @@ def _seed_zip_to_library(zip_path: Path, project_id: str, lib: Path) -> None:
             raise ValueError(f"No .avc file found in {zip_path.name}")
 
         data = migrated_sent_project(json.loads(zf.read(member).decode("utf-8")))
-        # Atomic: the .seeded marker + exists checks mean a truncated seed
-        # project.avc would never be repaired on a later start.
-        _atomic_write_text(
-            project_dir / "project.avc",
-            json.dumps(data, indent=4, ensure_ascii=False),
-        )
         # A starter template may ship scripts, images, a control or a theme.
         _extract_beside(zf, member, project_dir)
 
     # Copy the original .zip alongside the project so bundled drivers
     # can be installed when the user opens it
     shutil.copy2(zip_path, project_dir / "bundle.zip")
-
+    flush_tree(project_dir)
+    # Last, once the rest is on disk: a starter with a project.avc is never
+    # seeded again, so a start cut short before this seeds it whole next time.
+    _atomic_write_text(
+        project_dir / "project.avc",
+        json.dumps(data, indent=4, ensure_ascii=False),
+    )
 
 
 def _refresh_starter_bundles(lib: Path) -> None:
@@ -639,6 +639,7 @@ def ensure_starter_projects() -> None:
             dest_scripts.mkdir(exist_ok=True)
             for py_file in scripts_seed.glob("*.py"):
                 shutil.copy2(py_file, dest_scripts / py_file.name)
+        flush_tree(project_dir)
         log.info("Seeded starter project: %s", avc_file.stem)
 
     marker.touch()
@@ -774,6 +775,7 @@ def save_to_library(
             project_dir, sid, project, scripts_dir, name, description,
             assets_dir, ui_dir, themes_dir, created=datetime.now().isoformat(),
         )
+        flush_tree(project_dir)
     log.info(f"Saved project '{sid}' to library")
 
 
@@ -901,6 +903,7 @@ def duplicate_project(source_id: str, new_id: str, new_name: str) -> None:
 
     with _new_copy(_lib_dir() / new_sid):
         _write_duplicate(sanitize_id(source_id), new_sid, data, scripts)
+        flush_tree(_lib_dir() / new_sid)
 
     log.info(f"Duplicated project '{source_id}' -> '{new_sid}'")
 
