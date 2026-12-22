@@ -1267,7 +1267,8 @@ class TestEdgeCases:
 
 def test_0_18_to_0_19_is_a_stamp_that_moves_nothing():
     """A condition's value naming a key ($var.wanted) is read as one from
-    0.19.0; the stamp says so and changes nothing in the file."""
+    0.19.0; the stamp says so and changes nothing in the file. What the step
+    notes is tests/test_condition_value_migration.py's."""
     data = {
         "openavc_version": "0.18.0",
         "project": {"id": "acme_room", "name": "Acme Room"},

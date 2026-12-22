@@ -28,7 +28,7 @@ The 0.8.0 grid-to-percent layout conversion is ``core/layout_migration.py``,
 the 0.17.0 step's repair of saved boxes ``core/box_migration.py``, and its
 repair of the other numbers it bounds ``core/bound_migration.py``, and the
 0.18.0 step's rename of a project's own events ``core/event_migration.py``,
-and the 0.19.0 stamp for a condition's value naming a key
+and the 0.19.0 step's notes on a condition's value that now names a key
 ``core/reference_migration.py``.
 """
 

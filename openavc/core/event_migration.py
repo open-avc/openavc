@@ -51,7 +51,7 @@ _NESTED_ACTIONS_0_18 = ("off_action", "hold_action")
 _OUTSIDE_0_18 = "A Node-RED flow or another system listening for the old name needs the new one."
 
 
-class _Place0_18(NamedTuple):
+class Place0_18(NamedTuple):
     """Where a note is said: its location, and the page and control it is on."""
 
     location: str
@@ -67,10 +67,10 @@ class _Renames0_18:
         self.notes = notes
         self.moved: dict[str, str] = {}
 
-    def changed(self, message: str, place: _Place0_18) -> None:
+    def changed(self, message: str, place: Place0_18) -> None:
         self.notes.changed(message, place.location, page_id=place.page_id, element_id=place.element_id)
 
-    def found(self, message: str, place: _Place0_18) -> None:
+    def found(self, message: str, place: Place0_18) -> None:
         self.notes.found(message, place.location, page_id=place.page_id, element_id=place.element_id)
 
 
@@ -80,7 +80,7 @@ def migrate_0_17_to_0_18(data: dict, notes: MigrationNotes | None = None) -> dic
     where), each rename a note. What is sent is renamed first, so a trigger
     left as written can say which of them it no longer hears."""
     renames = _Renames0_18(MigrationNotes() if notes is None else notes)
-    macros = _dicts_0_18(data.get("macros"))
+    macros = dicts_0_18(data.get("macros"))
     _rename_steps_0_18(macros, renames)
     _rename_controls_0_18(data.get("ui"), renames)
     _rename_triggers_0_18(macros, renames)
@@ -90,39 +90,39 @@ def migrate_0_17_to_0_18(data: dict, notes: MigrationNotes | None = None) -> dic
 
 def _rename_steps_0_18(macros: list[dict], renames: _Renames0_18) -> None:
     for macro in macros:
-        place = _Place0_18(_macro_place_0_18(macro))
-        for label, step in _steps_0_18(macro.get("steps"), "Step"):
+        place = Place0_18(macro_place_0_18(macro))
+        for label, step in steps_0_18(macro.get("steps"), "Step"):
             _rename_emit_0_18(step, f"{label} (Emit Event)", renames, place)
 
 
 def _rename_controls_0_18(ui, renames: _Renames0_18) -> None:
     places = element_places_0_17(ui)
-    for el in _elements_0_18(ui):
+    for el in elements_0_18(ui):
         page, page_id = places.get(id(el), ("", ""))
         element_id = str(el.get("id", ""))
-        place = _Place0_18(f"{page} > {element_id}", page_id, element_id)
+        place = Place0_18(f"{page} > {element_id}", page_id, element_id)
         for action in _element_actions_0_18(el):
             _rename_emit_0_18(action, "Emit Event action", renames, place)
 
 
 def _rename_triggers_0_18(macros: list[dict], renames: _Renames0_18) -> None:
     for macro in macros:
-        for trigger in _dicts_0_18(macro.get("triggers")):
-            place = _Place0_18(f"{_macro_place_0_18(macro)} > {trigger.get('id', '')}")
+        for trigger in dicts_0_18(macro.get("triggers")):
+            place = Place0_18(f"{macro_place_0_18(macro)} > {trigger.get('id', '')}")
             _rename_trigger_0_18(trigger, place, renames)
 
 
-def _macro_place_0_18(macro: dict) -> str:
+def macro_place_0_18(macro: dict) -> str:
     return f"Macros > {macro.get('name') or macro.get('id', '')}"
 
 
-def _elements_0_18(ui) -> list[dict]:
+def elements_0_18(ui) -> list[dict]:
     """Every page element, then every master element; anything that is not a
     dict, and a missing or null list, reads as nothing."""
     if not isinstance(ui, dict):
         return []
-    elements = [el for page in _dicts_0_18(ui.get("pages")) for el in _dicts_0_18(page.get("elements"))]
-    return elements + _dicts_0_18(ui.get("master_elements"))
+    elements = [el for page in dicts_0_18(ui.get("pages")) for el in dicts_0_18(page.get("elements"))]
+    return elements + dicts_0_18(ui.get("master_elements"))
 
 
 def _in_namespace_0_18(name) -> bool:
@@ -133,7 +133,7 @@ def _own_name_0_18(name: str) -> str:
     return OWN_PREFIX_0_18 + name.strip()[len(PREFIX_0_18):]
 
 
-def _rename_emit_0_18(holder: dict, what: str, renames: _Renames0_18, place: _Place0_18) -> None:
+def _rename_emit_0_18(holder: dict, what: str, renames: _Renames0_18, place: Place0_18) -> None:
     """Rename ``holder``'s event when it is a project's own under ``system.``,
     and say so at ``place``; a platform event it sends is said and left."""
     old = holder.get("event") if holder.get("action") == "event.emit" else None
@@ -154,7 +154,7 @@ def _rename_emit_0_18(holder: dict, what: str, renames: _Renames0_18, place: _Pl
     )
 
 
-def _rename_trigger_0_18(trigger: dict, place: _Place0_18, renames: _Renames0_18) -> None:
+def _rename_trigger_0_18(trigger: dict, place: Place0_18, renames: _Renames0_18) -> None:
     pattern = trigger.get("event_pattern")
     if trigger.get("type") != "event" or not _in_namespace_0_18(pattern):
         return
@@ -185,7 +185,7 @@ def _only_a_project_hears_0_18(pattern) -> bool:
     return not any(fnmatchcase(event, folded) for event in PLATFORM_EVENTS_0_18)
 
 
-def _steps_0_18(steps, label: str) -> Iterator[tuple[str, dict]]:
+def steps_0_18(steps, label: str) -> Iterator[tuple[str, dict]]:
     """Every step, a conditional's branches included, with the label the
     Macro editor numbers it by ("Step 2, Then step 1")."""
     for i, step in enumerate(steps if isinstance(steps, list) else []):
@@ -194,7 +194,7 @@ def _steps_0_18(steps, label: str) -> Iterator[tuple[str, dict]]:
         here = f"{label} {i + 1}"
         yield here, step
         for branch, word in (("then_steps", "Then step"), ("else_steps", "Else step")):
-            yield from _steps_0_18(step.get(branch), f"{here}, {word}")
+            yield from steps_0_18(step.get(branch), f"{here}, {word}")
 
 
 def _element_actions_0_18(el: dict) -> Iterator[dict]:
@@ -206,8 +206,8 @@ def _element_actions_0_18(el: dict) -> Iterator[dict]:
         yield from _action_list_0_18(binding)
     config = el.get("matrix_config")
     destinations = config.get("destinations") if isinstance(config, dict) else None
-    for entry in _dicts_0_18(destinations):
-        yield from _action_list_0_18(_dicts_0_18(entry.get("route")))
+    for entry in dicts_0_18(destinations):
+        yield from _action_list_0_18(dicts_0_18(entry.get("route")))
 
 
 def _action_list_0_18(binding) -> Iterator[dict]:
@@ -228,5 +228,5 @@ def _action_tree_0_18(action) -> Iterator[dict]:
         yield from _action_tree_0_18(value)
 
 
-def _dicts_0_18(items) -> list[dict]:
+def dicts_0_18(items) -> list[dict]:
     return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
