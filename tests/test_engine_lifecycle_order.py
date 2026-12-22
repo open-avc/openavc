@@ -645,6 +645,12 @@ class _Socket:
     async def send_text(self, text: str) -> None:
         self.received.append(json.loads(text))
 
+    @property
+    def events(self) -> list[dict]:
+        """What was received, without the state pushes: the start's own go out
+        on a timer, before or after a client joins."""
+        return [m for m in self.received if m["type"] not in ("state.update", "state.delete")]
+
 
 _PROGRAMMERS = "step 1/1, acme.flash: Traceback (most recent call last): /home/acme/secret.py"
 _ROOM = "Lobby Widget is not connected."
@@ -683,9 +689,9 @@ async def test_start_carries_engine_events_to_the_websocket(tmp_path, no_update_
         def pushed(event: str, payload: dict) -> dict:
             return {"type": event.removesuffix(".m"), **payload}
 
-        assert programmer.received == [pushed(e, p) for e, p in events.items()]
+        assert programmer.events == [pushed(e, p) for e, p in events.items()]
         room = {**failure, "error": _ROOM}
-        assert panel.received == [
+        assert panel.events == [
             pushed(e, room if e in ("macro.error.m", "macro.step_error.m") else p)
             for e, p in events.items() if e.startswith("macro.")
         ]
