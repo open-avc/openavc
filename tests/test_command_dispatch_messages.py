@@ -11,10 +11,10 @@ a misleading one on the path an author's typo actually takes:
     success. Meanwhile an undeclared *action id* said exactly the right thing.
   * a ``child_type`` naming a type the driver never defined fell through to
     integer coercion and blamed the value the user typed
-    (``'component' must be a child id number, got 'Pgm_Gain'``).
+    (``Component must be a child id number, got 'Pgm_Gain'.``).
   * a missing ``required`` param produced the generic
     ``Failed to send command 'route'`` wrapper, while the min/max check on the
-    same command answered ``'route': 'output' must be at most 8, got 99``.
+    same command answered ``Route: Output must be at most 8, got 99.``
 
 Uses an invented device (Acme) and synthetic params throughout — this is the
 platform's dispatch behaviour, not any product's.
@@ -190,9 +190,10 @@ async def test_undeclared_child_type_names_the_declaration():
     with pytest.raises(CommandParamError) as exc:
         await dm.send_command("widget_1", "set_block_gain", {"block": "Pgm_Gain"})
     assert str(exc.value) == (
-        "'set_block_gain': 'block': child_type 'blck' is not a declared "
-        "child_entity_type (declared: block, zone)"
+        "Set Block Gain: Block cannot be sent: child_type 'blck' is not a declared "
+        "child_entity_type (declared: block, zone)."
     )
+    assert exc.value.param == "block"
     assert "must be a child id number" not in str(exc.value)
     assert driver.seen == []
 
@@ -232,10 +233,23 @@ async def test_declared_child_type_still_coerces_and_range_checks():
     await dm.send_command("widget_1", "set_zone_level", {"zone": "04", "level": -12})
     assert driver.seen[-1] == ("set_zone_level", {"zone": 4, "level": -12})
 
-    with pytest.raises(CommandParamError, match="must be between 1 and 32, got 99"):
-        await dm.send_command("widget_1", "set_zone_level", {"zone": 99})
-    with pytest.raises(CommandParamError, match="must be a child id number"):
-        await dm.send_command("widget_1", "set_zone_level", {"zone": "not_a_number"})
+    for zone, said in (
+        (99, "Set Zone Level: Zone must be between 1 and 32, got 99."),
+        ("not_a_number", "Set Zone Level: Zone must be a child id number, got 'not_a_number'."),
+    ):
+        with pytest.raises(CommandParamError) as exc:
+            await dm.send_command("widget_1", "set_zone_level", {"zone": zone})
+        assert str(exc.value) == said
+        assert exc.value.param == "zone"
+
+
+async def test_a_value_out_of_range_is_refused_in_the_programmer_s_names():
+    dm, driver = await _device()
+    with pytest.raises(CommandParamError) as exc:
+        await dm.send_command("widget_1", "route", {"input": 1, "output": 99})
+    assert str(exc.value) == "Route: Output must be at most 8, got 99."
+    assert exc.value.param == "output"
+    assert driver.seen == []
 
 
 # ── A missing required param says which param ───────────────────────────────

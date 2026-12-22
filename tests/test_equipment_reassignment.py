@@ -78,10 +78,11 @@ async def test_use_builtin_keeps_programming_and_protects_reassigned_id(equipmen
         await routes.delete_device("local")
 
 
-# What a queued setting the product hardware cannot take says.
+# What a step's value or a queued setting the product hardware cannot take says.
 _SAYS = {
+    "parameter": r"^Mute Output: Mute must be a whole number, got True\.$",
     "setting": "^The product hardware does not provide saved setting 'output_level'. Review the saved settings before assigning it.$",
-    "setting_value": "^'output_level' must be at least 0, got -12$",
+    "setting_value": r"^Output Level must be at least 0, got -12$",
 }
 
 
@@ -96,7 +97,9 @@ async def test_incompatible_or_used_equipment_preserves_everything(equipment, fa
     elif failure == "setting":
         information["driver_info"]["device_settings"] = {}
     elif failure == "parameter":
-        information["driver_info"]["commands"]["set_mute"]["params"]["mute"] = {"type": "integer", "min": 5, "required": True}
+        information["driver_info"]["commands"]["set_mute"] = {
+            "label": "Mute Output", "params": {"mute": {"type": "integer", "min": 5, "required": True}},
+        }
     elif failure == "setting_value":
         information["driver_info"]["device_settings"]["output_level"]["min"] = 0
     elif failure == "channel":

@@ -209,7 +209,9 @@ class InstalledEquipment:
                         if missing:
                             raise InstalledEquipmentError(f"Command '{command}' needs parameters: {', '.join(missing)}. Update that programming before assigning this equipment.")
                         if not any(isinstance(item, str) and item.startswith("$") for item in params.values()):
-                            normalize_and_validate_command_params(command, rules, params)
+                            normalize_and_validate_command_params(
+                                command, rules, params, label=commands[command].get("label"),
+                            )
                 for item in value.values():
                     check_commands(item)
 

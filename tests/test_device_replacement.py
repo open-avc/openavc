@@ -379,6 +379,6 @@ async def test_a_queued_value_its_driver_refuses_is_not_retried_at_every_connect
     assert _Widget.written == []
     assert dm.get_device_config("w").get("pending_settings") is None
     assert errors == [
-        "Pending setting 'level' was not sent: 'level' must be at most 100, got 250. "
+        "Pending setting 'level' was not sent: Level must be at most 100, got 250. "
         "It is no longer queued.",
     ]

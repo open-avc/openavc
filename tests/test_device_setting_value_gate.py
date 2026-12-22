@@ -89,7 +89,7 @@ def test_a_number_setting_refuses_nan_and_infinity(stype, value, bounds):
     kind = "whole number" if stype == "integer" else "number"
     with pytest.raises(DeviceSettingValueError) as caught:
         validate_device_setting_value("level", {"type": stype, **bounds}, value)
-    assert str(caught.value) == f"'level' must be a {kind}, got {value!r}"
+    assert str(caught.value) == f"Level must be a {kind}, got {value!r}"
 
 
 def test_none_value_rejected_and_unknown_schema_passthrough():

@@ -96,7 +96,7 @@ LINE_BREAKS = ["a\nset mute off", "a\rset mute off", "a\\nset mute off", "a\\rse
 
 @pytest.mark.parametrize("name", LINE_BREAKS)
 async def test_a_name_cannot_carry_a_second_command(mixer, name) -> None:
-    with pytest.raises(CommandParamError, match=r"^'set_name': 'name' must be on one line"):
+    with pytest.raises(CommandParamError, match=r"^Set Name: Name must be on one line\. Take out .* counts as one\)\.$"):
         await mixer.send_command("set_name", {"name": name})
     assert mixer.transport.sent == []
 
@@ -114,7 +114,7 @@ async def test_a_line_break_at_the_end_is_trimmed_as_before(mixer) -> None:
 
 
 async def test_a_choice_outside_the_list_cannot_carry_one_either(mixer) -> None:
-    with pytest.raises(CommandParamError, match="'source' must be on one line"):
+    with pytest.raises(CommandParamError, match="^Set Source: Source must be on one line"):
         await mixer.send_command("set_source", {"source": "hdmi\nset mute off"})
     assert mixer.transport.sent == []
 
@@ -136,7 +136,7 @@ async def test_a_raw_command_is_the_whole_line(mixer) -> None:
 
 
 async def test_a_value_the_command_does_not_declare_is_held_to_it_too(mixer) -> None:
-    with pytest.raises(CommandParamError, match="'anything' must be on one line"):
+    with pytest.raises(CommandParamError, match="^Extra: Anything must be on one line"):
         await mixer.send_command("extra", {"anything": "x\ny"})
 
 
@@ -148,7 +148,7 @@ async def test_a_refused_password_is_not_quoted(mixer) -> None:
 
 @pytest.mark.parametrize("name", LINE_BREAKS)
 async def test_a_device_setting_is_held_to_it(mixer, name) -> None:
-    with pytest.raises(DeviceSettingValueError, match=r"^'unit_name' must be on one line"):
+    with pytest.raises(DeviceSettingValueError, match=r"^Unit Name must be on one line"):
         await mixer.set_device_setting("unit_name", name)
     assert mixer.transport.sent == []
 

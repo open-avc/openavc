@@ -162,7 +162,7 @@ def test_a_blank_free_text_value_is_kept() -> None:
 
 def test_a_default_is_checked_like_a_supplied_value() -> None:
     defs = {"step": {"type": "integer", "max": 10, "default": 99}}
-    with pytest.raises(CommandParamError, match="'step' must be at most 10, got 99"):
+    with pytest.raises(CommandParamError, match=r"^volume_up: Step must be at most 10, got 99\.$"):
         normalize_and_validate_command_params("volume_up", defs, None)
 
 

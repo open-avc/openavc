@@ -176,7 +176,7 @@ def test_dispatch_rejects_a_bool_id():
         coerce_child_id_params(
             _driver(INT_TYPE), "set_level", {"outlet": True},
         )
-    assert "outlet" in str(exc.value)
+    assert "Outlet" in str(exc.value)
 
 
 # --- command dispatch: the declared range is enforced, not just the kind -----
@@ -203,7 +203,7 @@ def test_dispatch_rejects_ids_outside_the_declared_range(raw, expected):
             _driver(RANGED_TYPE), "set_level", {"outlet": raw},
         )
     message = str(exc.value)
-    assert "outlet" in message
+    assert "Outlet" in message
     assert "between 1 and 32" in message
     assert str(expected) in message
 
@@ -343,7 +343,7 @@ def test_a_child_type_named_by_a_number_is_refused_in_a_sentence_at_command_time
     with pytest.raises(CommandParamError) as refused:
         coerce_child_id_params(driver, "go", {"z": "1"})
     assert str(refused.value) == (
-        "'go': 'z': child_type 'zone' is not a declared child_entity_type (declared: 1, bus)"
+        "go: Z cannot be sent: child_type 'zone' is not a declared child_entity_type (declared: 1, bus)."
     )
 
 

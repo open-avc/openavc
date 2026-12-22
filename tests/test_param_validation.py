@@ -30,7 +30,7 @@ def test_a_setting_without_a_schema_passes_its_value_through() -> None:
 
 
 def test_a_setting_refuses_no_value() -> None:
-    with pytest.raises(DeviceSettingValueError, match=r"^'k': a value is required$"):
+    with pytest.raises(DeviceSettingValueError, match=r"^K is required$"):
         validate_device_setting_value("k", {"type": "string"}, None)
 
 
@@ -51,7 +51,7 @@ def test_a_boolean_setting_takes_the_usual_spellings(value, expected) -> None:
 def test_a_boolean_setting_refuses_anything_else(value) -> None:
     with pytest.raises(DeviceSettingValueError) as caught:
         validate_device_setting_value("k", {"type": "boolean"}, value)
-    assert str(caught.value) == f"'k' must be true or false, got {value!r}"
+    assert str(caught.value) == f"K must be true or false, got {value!r}"
 
 
 @pytest.mark.parametrize(
@@ -89,18 +89,18 @@ def test_a_numeric_setting_is_written_as_its_type(stype, value, expected, kind) 
 def test_a_numeric_setting_refuses_what_is_not_a_number(stype, value, kind) -> None:
     with pytest.raises(DeviceSettingValueError) as caught:
         validate_device_setting_value("k", {"type": stype}, value)
-    assert str(caught.value) == f"'k' must be a {kind}, got {value!r}"
+    assert str(caught.value) == f"K must be a {kind}, got {value!r}"
 
 
 def test_a_numeric_setting_honours_its_range_inclusively() -> None:
     sdef = {"type": "integer", "min": 1, "max": 10}
     assert validate_device_setting_value("k", sdef, 1) == 1
     assert validate_device_setting_value("k", sdef, 10) == 10
-    with pytest.raises(DeviceSettingValueError, match=r"^'k' must be at least 1, got 0$"):
+    with pytest.raises(DeviceSettingValueError, match=r"^K must be at least 1, got 0$"):
         validate_device_setting_value("k", sdef, 0)
-    with pytest.raises(DeviceSettingValueError, match=r"^'k' must be at most 10, got 11$"):
+    with pytest.raises(DeviceSettingValueError, match=r"^K must be at most 10, got 11$"):
         validate_device_setting_value("k", sdef, "11")
-    with pytest.raises(DeviceSettingValueError, match=r"^'k' must be at most 1.5, got 1.75$"):
+    with pytest.raises(DeviceSettingValueError, match=r"^K must be at most 1\.5, got 1\.75$"):
         validate_device_setting_value("k", {"type": "number", "max": 1.5}, 1.75)
 
 
@@ -121,7 +121,7 @@ def test_a_setting_list_takes_a_label_and_writes_the_wire_value() -> None:
     assert validate_device_setting_value("k", sdef, "mono") == "mono"
     with pytest.raises(DeviceSettingValueError) as caught:
         validate_device_setting_value("k", sdef, "surround")
-    assert str(caught.value) == "'k' must be one of: 0f, mono — got 'surround'"
+    assert str(caught.value) == "K must be one of: 0f, mono (got 'surround')"
 
 
 def test_a_setting_list_wins_over_a_declared_format() -> None:
@@ -136,8 +136,16 @@ def test_a_text_setting_must_match_its_format(key) -> None:
     with pytest.raises(DeviceSettingValueError) as caught:
         validate_device_setting_value("k", sdef, "12a")
     assert str(caught.value) == (
-        "'k' value '12a' does not match the required format ([0-9]{3})"
+        "K value '12a' does not match the required format ([0-9]{3})"
     )
+
+
+def test_a_setting_refusal_names_the_setting_as_the_programmer_shows_it() -> None:
+    """Its label, or its key made readable when it has none."""
+    with pytest.raises(DeviceSettingValueError, match=r"^Lamp Power must be at most 100, got 101$"):
+        validate_device_setting_value("pwr", {"type": "integer", "max": 100, "label": "Lamp Power"}, 101)
+    with pytest.raises(DeviceSettingValueError, match=r"^Fade \(ms\) must be a whole number, got 'slow'$"):
+        validate_device_setting_value("fade_ms", {"type": "integer"}, "slow")
 
 
 def test_a_blank_text_setting_skips_its_format() -> None:
@@ -240,17 +248,36 @@ def test_a_number_is_sent_as_its_declared_type(pdef, value, expected) -> None:
 def test_a_number_param_refuses_what_is_not_one(ptype, value, kind) -> None:
     with pytest.raises(CommandParamError) as caught:
         normalize_and_validate_command_params("c", {"p": {"type": ptype}}, {"p": value})
-    assert str(caught.value) == f"'c': 'p' must be a {kind}, got {value!r}"
+    assert str(caught.value) == f"c: P must be a {kind}, got {value!r}."
+    assert caught.value.param == "p"
 
 
 def test_a_number_param_honours_its_range_inclusively() -> None:
     defs = {"p": {"type": "integer", "min": 1, "max": 8}}
     assert normalize_and_validate_command_params("c", defs, {"p": 1}) == {"p": 1}
     assert normalize_and_validate_command_params("c", defs, {"p": 8}) == {"p": 8}
-    with pytest.raises(CommandParamError, match=r"^'c': 'p' must be at least 1, got 0$"):
+    with pytest.raises(CommandParamError, match=r"^c: P must be at least 1, got 0\.$"):
         normalize_and_validate_command_params("c", defs, {"p": 0})
-    with pytest.raises(CommandParamError, match=r"^'c': 'p' must be at most 8, got 99$"):
+    with pytest.raises(CommandParamError, match=r"^c: P must be at most 8, got 99\.$"):
         normalize_and_validate_command_params("c", defs, {"p": "99"})
+
+
+@pytest.mark.parametrize(("pdef", "value", "said"), [
+    ({"type": "integer", "max": 8}, 99, "must be at most 8, got 99."),
+    ({"type": "integer"}, "left", "must be a whole number, got 'left'."),
+    ({"type": "boolean"}, "maybe", "must be true or false, got 'maybe'."),
+    ({"type": "string", "pattern": "[A-D]"}, "Z", "value 'Z' does not match the required format ([A-D])."),
+])
+def test_a_refusal_names_the_command_and_the_param_as_the_programmer_shows_them(pdef, value, said) -> None:
+    """By their labels, as a missing parameter's refusal does; the key goes
+    beside the sentence for a caller that has to correct the call."""
+    for declared, shown in (({**pdef, "label": "Destination"}, "Destination"), (pdef, "Output ID")):
+        with pytest.raises(CommandParamError) as caught:
+            normalize_and_validate_command_params(
+                "route_av", {"output_id": declared}, {"output_id": value}, label="Route",
+            )
+        assert str(caught.value) == f"Route: {shown} {said}"
+        assert caught.value.param == "output_id"
 
 
 def test_a_label_is_sent_as_its_wire_value() -> None:
@@ -265,7 +292,7 @@ def test_a_param_must_match_its_pattern_after_its_label_is_mapped() -> None:
     assert normalize_and_validate_command_params("c", defs, {"m": "Twelve"}) == {"m": "12"}
     with pytest.raises(CommandParamError) as caught:
         normalize_and_validate_command_params("c", defs, {"m": "x1"})
-    assert str(caught.value) == "'c': 'm' value 'x1' does not match the required format ([0-9]+)"
+    assert str(caught.value) == "c: M value 'x1' does not match the required format ([0-9]+)."
 
 
 def test_a_non_text_value_skips_the_pattern() -> None:
@@ -291,5 +318,5 @@ def test_a_flag_is_sent_as_it_was_given(value) -> None:
 
 @pytest.mark.parametrize("value", ["maybe", "ena", 0.0 * float("inf"), ["true"], {"on": True}])
 def test_a_flag_that_is_neither_is_refused(value) -> None:
-    with pytest.raises(CommandParamError, match="'mute': 'on' must be true or false"):
+    with pytest.raises(CommandParamError, match="^mute: On must be true or false, got "):
         normalize_and_validate_command_params("mute", {"on": FLAG}, {"on": value})

@@ -16,7 +16,7 @@ def driver():
             "output": {"id_format": {"type": "string"}},
             "input": {"id_format": {"type": "integer"}},
         },
-        "commands": {"route": {"params": {
+        "commands": {"route": {"label": "Route", "params": {
             "output": {"type": "child_id", "child_type": "output", "required": True},
             "input": {"type": "child_id", "child_type": "input", "required": True},
             "label": {"type": "string", "trim": False},
@@ -61,6 +61,22 @@ async def test_an_unset_optional_value_with_no_default_is_left_out():
 @pytest.mark.asyncio
 async def test_required_is_not_satisfied_by_an_optional_default():
     equipment = driver()
-    with pytest.raises(CommandParamError, match=r"^route: Input is required\.$"):
+    with pytest.raises(CommandParamError, match=r"^Route: Input is required\.$"):
         await equipment.send_command("route", {"output": "Main-L"})
+    equipment._request.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("key", "value", "said"), [
+    ("mode", "HDMI", "Route: Mode must be one of: 3, analog (got 'HDMI')."),
+    ("input", "left", "Route: Input must be a child id number, got 'left'."),
+])
+async def test_a_value_the_product_does_not_take_is_refused_as_any_other_command_s(key, value, said):
+    """Named by its labels, with the key beside it, so every door shows the
+    reason instead of a failure it has no words for."""
+    equipment = driver()
+    with pytest.raises(CommandParamError) as refused:
+        await equipment.send_command("route", {"output": "Main-L", "input": 2, key: value})
+    assert str(refused.value) == said
+    assert refused.value.param == key
     equipment._request.assert_not_called()

@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from openavc.core import saved_markers, saved_params
@@ -62,6 +63,7 @@ from openavc.drivers.command_files import (
 )
 from openavc.drivers.command_model import offline_capable
 from openavc.drivers.param_labels import param_label
+from openavc.drivers.param_validation import param_refusal
 from openavc.drivers.spec import file_param_names, is_file_command
 from openavc.utils.log_redaction import REDACTED, get_secret_registry, secret_text
 
@@ -351,13 +353,16 @@ def coerce_child_id_params(
     if pdefs is None:
         return params
     child_types = _driver_info(driver).get("child_entity_types") or {}
+    label = command_label(command_definition(driver, command), command)
     out = dict(params)
     for name, pdef in pdefs.items():
         if not _is_child_id_param(pdef):
             continue
         value = out.get(name)
         if value is not None:
-            out[name] = _coerced_child_id(f"'{command}': '{name}'", pdef, value, child_types)
+            out[name] = _coerced_child_id(
+                partial(param_refusal, label, name, pdef), pdef, value, child_types,
+            )
     return out
 
 
@@ -366,7 +371,7 @@ def _is_child_id_param(pdef: Any) -> bool:
 
 
 def _declared_child_type(
-    where: str, pdef: dict[str, Any], child_types: dict[str, Any],
+    refusal: Callable[[str], CommandParamError], pdef: dict[str, Any], child_types: dict[str, Any],
 ) -> Any:
     """The definition of the child type a ``child_id`` param names.
 
@@ -377,28 +382,30 @@ def _declared_child_type(
     """
     declared_type = pdef.get("child_type")
     if isinstance(declared_type, str) and declared_type not in child_types:
-        raise CommandParamError(
-            f"{where}: " + undeclared_child_type_reason(declared_type, child_types)
+        raise refusal(
+            "cannot be sent: " + undeclared_child_type_reason(declared_type, child_types)
         )
     return child_types.get(declared_type)
 
 
 def _coerced_child_id(
-    where: str, pdef: dict[str, Any], value: Any, child_types: dict[str, Any],
+    refusal: Callable[[str], CommandParamError],
+    pdef: dict[str, Any], value: Any, child_types: dict[str, Any],
 ) -> Any:
-    """One ``child_id`` param's value as the driver gets it; ``where`` opens
-    each refusal (the command and the param)."""
-    type_def = _declared_child_type(where, pdef, child_types)
+    """One ``child_id`` param's value as the driver gets it; ``refusal`` makes
+    each refusal from its reason (``param_refusal`` for this command and
+    param)."""
+    type_def = _declared_child_type(refusal, pdef, child_types)
     if child_id_kind(type_def) != "integer":
         return value
     coerced = coerce_child_local_id(type_def, value)
     if coerced is None:
-        raise CommandParamError(f"{where} must be a child id number, got {value!r}")
+        raise refusal(f"must be a child id number, got {value!r}")
     # Coercion proves the id is the right KIND; the declared range is a
     # separate fact, checked here beside the min/max checks the same gate runs
     # for ordinary numeric params. Unchecked, an out-of-range id reached the
     # wire and the command reported success.
     range_error = child_id_range_error(type_def, coerced)
     if range_error is not None:
-        raise CommandParamError(f"{where} {range_error}, got {coerced}")
+        raise refusal(f"{range_error}, got {coerced}")
     return coerced

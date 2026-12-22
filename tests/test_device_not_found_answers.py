@@ -429,7 +429,7 @@ def test_a_bad_setting_value_is_still_a_400(client):
     """The branch above it must not have swallowed this one."""
     c, engine = client
     engine.devices.write_setting = AsyncMock(
-        side_effect=DeviceSettingValueError("'brightness' must be at most 100, got 999")
+        side_effect=DeviceSettingValueError("Brightness must be at most 100, got 999")
     )
     resp = c.put("/api/devices/dev1/settings/brightness", json={"value": 999})
     assert resp.status_code == 400
@@ -539,10 +539,10 @@ async def test_the_ai_setting_tool_says_what_was_actually_wrong():
     base = {"device_id": "dev1", "setting_key": "brightness"}
 
     engine.devices.write_setting = AsyncMock(
-        side_effect=DeviceSettingValueError("'brightness' must be at most 100, got 999")
+        side_effect=DeviceSettingValueError("Brightness must be at most 100, got 999")
     )
     result = await handler._set_device_setting({**base, "value": 999})
-    assert result["error"] == "'brightness' must be at most 100, got 999"
+    assert result["error"] == "Brightness must be at most 100, got 999"
 
     engine.devices.write_setting = AsyncMock(
         side_effect=UnknownDeviceSettingError(

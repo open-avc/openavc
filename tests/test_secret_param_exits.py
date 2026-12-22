@@ -164,11 +164,11 @@ def _assert_kept_out(value: Any, *texts: Any) -> None:
 
 @pytest.mark.parametrize("command,params,sentence", [
     ("set_stream_key", {"stream_key": SHORT},
-     "'set_stream_key': 'stream_key' does not match the required format ([A-Z0-9-]{8,16})"),
-    ("set_pin", {"pin": PIN}, "'set_pin': 'pin' must be at most 9999"),
-    ("set_pin", {"pin": SHORT}, "'set_pin': 'pin' must be a whole number"),
+     "Set Stream Key: Stream Key does not match the required format ([A-Z0-9-]{8,16})."),
+    ("set_pin", {"pin": PIN}, "Set PIN: Pin must be at most 9999."),
+    ("set_pin", {"pin": SHORT}, "Set PIN: Pin must be a whole number."),
     ("sign_in", {"password": SHORT},
-     "'sign_in': 'password' does not match the required format ([a-z]{6})"),
+     "Sign In: Password does not match the required format ([a-z]{6})."),
 ])
 def test_a_refused_secret_parameter_is_named_without_its_value(command, params, sentence):
     with pytest.raises(CommandParamError) as refused:
@@ -183,16 +183,16 @@ def test_any_other_refusal_still_quotes_the_value():
         normalize_and_validate_command_params(
             "set_level", _COMMANDS["set_level"]["params"], {"level": 2500}, label="Set Level",
         )
-    assert str(refused.value) == "'set_level': 'level' must be at most 2000, got 2500"
+    assert str(refused.value) == "Set Level: Level must be at most 2000, got 2500."
 
 
 @pytest.mark.parametrize("key,definition,value,sentence", [
-    ("pin", {"type": "integer", "secret": True, "max": 9999}, PIN, "'pin' must be at most 9999"),
-    ("pin", {"type": "integer", "secret": True}, SHORT, "'pin' must be a whole number"),
+    ("pin", {"type": "integer", "secret": True, "max": 9999}, PIN, "Pin must be at most 9999"),
+    ("pin", {"type": "integer", "secret": True}, SHORT, "Pin must be a whole number"),
     ("code", {"type": "string", "secret": True, "regex": "[0-9]{4}"}, SHORT,
-     "'code' does not match the required format ([0-9]{4})"),
+     "Code does not match the required format ([0-9]{4})"),
     ("code", {"type": "string", "secret": True, "values": ["1111", "2222"]}, SHORT,
-     "'code' must be one of: 1111, 2222"),
+     "Code must be one of: 1111, 2222"),
 ])
 def test_a_refused_secret_setting_is_named_without_its_value(key, definition, value, sentence):
     with pytest.raises(DeviceSettingValueError) as refused:
@@ -203,7 +203,7 @@ def test_a_refused_secret_setting_is_named_without_its_value(key, definition, va
 def test_any_other_setting_refusal_still_quotes_the_value():
     with pytest.raises(DeviceSettingValueError) as refused:
         validate_device_setting_value("volume", {"type": "integer", "max": 100}, 150)
-    assert str(refused.value) == "'volume' must be at most 100, got 150"
+    assert str(refused.value) == "Volume must be at most 100, got 150"
 
 
 # --- Every door's answer -------------------------------------------------------
@@ -221,15 +221,16 @@ async def test_a_panel_press_s_failure_holds_no_value(engine, monkeypatch):
                              client_type="panel")
     frames = [call.args[1] for call in sent.await_args_list]
     assert frames[-1]["type"] == "error"
-    assert "'stream_key' does not match the required format" in frames[-1]["message"]
+    # The sentence as it is, with nothing in front of it.
+    assert frames[-1]["message"].startswith("Set Stream Key: Stream Key does not match the required format")
     _assert_kept_out(SHORT, frames)
 
 
 async def test_a_macro_step_s_failure_holds_no_value(engine):
     errors = _collect(engine, "macro.step_error.*")
     assert await engine.macros.execute("short_key") == "failed"
-    assert "'stream_key' does not match the required format" in errors[0]["message"]
-    assert "'stream_key' does not match the required format" in errors[0]["error"]
+    assert "Set Stream Key: Stream Key does not match the required format" in errors[0]["message"]
+    assert "Set Stream Key: Stream Key does not match the required format" in errors[0]["error"]
     _assert_kept_out(SHORT, errors)
 
 

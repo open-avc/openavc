@@ -22,13 +22,20 @@ declared list is refused, while a command parameter's unrecognized value
 passes through (a ``$var`` may resolve to a wire value outside the authored
 set).
 
-A command left without a parameter it requires is refused in one sentence,
-:func:`required_param_sentence`, in the names the Programmer shows ("Set
-Level: Level Value is required."). The runtime raises it here; the macro lint,
-the Builder's Validate and the UI binding review say it through
-``core/command_params.required_refusal``. The key goes beside it, on
-:class:`CommandParamError`'s ``param``, for a caller that has to correct the
-call (the AI assistant).
+Every refusal is one sentence in the names the Programmer shows: the command
+and the parameter by their labels ("Route: Output must be at most 8, got
+99."), a device setting by its own ("Brightness must be at most 100, got
+150"), each by its key made readable when the driver gives it no label.
+:func:`param_refusal` and :func:`setting_value_refusal` build them, for the
+checks here and for the ones made elsewhere (a child id in
+``core/command_gates``, a line break in ``one_line_values``). The parameter's
+key goes beside the sentence, on :class:`CommandParamError`'s ``param``, for a
+caller that has to correct the call (the AI assistant).
+
+A command left without a parameter it requires is refused by
+:func:`required_param_sentence` ("Set Level: Level Value is required."). The
+runtime raises it here; the macro lint, the Builder's Validate and the UI
+binding review say it through ``core/command_params.required_refusal``.
 
 ``openavc.drivers.base`` re-exports the public names, and that is the path
 drivers and the rest of the platform import them from. Pure: no driver, no
@@ -38,7 +45,9 @@ transport, no I/O.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from openavc.drivers.param_labels import param_label
@@ -55,9 +64,9 @@ class CommandParamError(ValueError):
     Subclasses ValueError so existing ``except ValueError`` handlers still
     catch it. The message is user-facing and actionable — surface it verbatim.
 
-    ``param`` is the key of the parameter a required-parameter refusal names
-    by its label, for a caller that has to correct the call rather than read
-    the sentence; None on every other refusal.
+    ``param`` is the key of the parameter the sentence names by its label, for
+    a caller that has to correct the call rather than read the sentence; None
+    on a refusal that is not about one value the call gave or left out.
     """
 
     def __init__(self, message: str = "", *, param: str | None = None) -> None:
@@ -70,6 +79,14 @@ def required_param_sentence(command: str, param: str) -> str:
     in the names a person sees: the command's label (else its id) and the
     parameter's label (else its key made readable)."""
     return f"{command}: {param} is required."
+
+
+def param_refusal(command: str, name: str, pdef: Any, reason: str) -> CommandParamError:
+    """THE refusal of a command over the value of one parameter, ``reason``
+    read after its name: "Route: Output must be at most 8, got 99."
+    ``command`` is the command's label (its id when it has none); ``pdef`` is
+    the parameter's definition, or None for one the command does not declare."""
+    return CommandParamError(f"{command}: {param_label(name, pdef)} {reason}.", param=name)
 
 
 class DeviceSettingValueError(ValueError):
@@ -101,22 +118,31 @@ class UnknownDeviceSettingError(DeviceSettingValueError):
     """
 
 
+def setting_value_refusal(key: str, sdef: Any, reason: str) -> DeviceSettingValueError:
+    """THE refusal of a device setting's value, ``reason`` read after the
+    setting's name: "Brightness must be at most 100, got 150". With no full
+    stop, as every setting refusal: the queue (``core/pending_settings``) and
+    the audit (``audit/settings``) say one inside a sentence of their own."""
+    return DeviceSettingValueError(f"{param_label(key, sdef)} {reason}")
+
+
 # --- The checks both doors share ---
 
 
 @dataclass(frozen=True)
 class _Refused:
-    """The value a refusal is about: ``where`` names it at the front of the
-    sentence, and ``secret`` says it is a secret, whose value no refusal
-    quotes (the module docstring has why)."""
+    """The value a refusal is about: ``because`` makes the refusal from its
+    reason, naming the value for the door it came through, and ``secret`` says
+    it is a secret, whose value no refusal quotes (the module docstring has
+    why)."""
 
-    where: str
+    because: Callable[[str], ValueError]
     secret: bool = False
 
-    def got(self, shown: str, lead: str = ", got ") -> str:
-        """``lead`` and the refused value as the sentence quotes it, or
-        nothing for a secret."""
-        return "" if self.secret else f"{lead}{shown}"
+    def got(self, shown: str, lead: str = ", got ", tail: str = "") -> str:
+        """The refused value as the sentence quotes it, between ``lead`` and
+        ``tail``, or nothing for a secret."""
+        return "" if self.secret else f"{lead}{shown}{tail}"
 
 
 def _number_kind(ptype: str) -> str:
@@ -124,21 +150,17 @@ def _number_kind(ptype: str) -> str:
     return "whole number" if ptype == "integer" else "number"
 
 
-def _check_range(
-    num: float | int, decl: dict[str, Any], refused: _Refused, error: type[ValueError],
-) -> None:
+def _check_range(num: float | int, decl: dict[str, Any], refused: _Refused) -> None:
     """Refuse a number outside the declared ``min``/``max``. Either bound may
     be absent; one that is not a number is ignored."""
     mn, mx = decl.get("min"), decl.get("max")
     if isinstance(mn, (int, float)) and num < mn:
-        raise error(f"{refused.where} must be at least {mn}{refused.got(f'{num:g}')}")
+        raise refused.because(f"must be at least {mn}{refused.got(f'{num:g}')}")
     if isinstance(mx, (int, float)) and num > mx:
-        raise error(f"{refused.where} must be at most {mx}{refused.got(f'{num:g}')}")
+        raise refused.because(f"must be at most {mx}{refused.got(f'{num:g}')}")
 
 
-def _check_format(
-    pattern: Any, text: str, refused: _Refused, error: type[ValueError],
-) -> None:
+def _check_format(pattern: Any, text: str, refused: _Refused) -> None:
     """Refuse text that does not fully match the declared pattern.
 
     A malformed pattern refuses nothing: rejecting it is load-time
@@ -150,9 +172,8 @@ def _check_format(
     except re.error:
         return
     if not matched:
-        raise error(
-            f"{refused.where}{refused.got(repr(text), ' value ')} does not match "
-            f"the required format ({pattern})"
+        raise refused.because(
+            f"{refused.got(repr(text), 'value ', ' ')}does not match the required format ({pattern})"
         )
 
 
@@ -220,14 +241,28 @@ def validate_device_setting_value(key: str, sdef: Any, value: Any) -> Any:
     if not isinstance(sdef, dict):
         return value
     if value is None:
-        raise DeviceSettingValueError(f"'{key}': a value is required")
-    refused = _Refused(f"'{key}'", is_secret_setting(key, sdef))
-    stype = sdef.get("type", "string")
+        raise setting_value_refusal(key, sdef, "is required")
+    refused = _Refused(partial(setting_value_refusal, key, sdef), is_secret_setting(key, sdef))
+    return _checked_declared(refused, sdef, value)
+
+
+def validate_closed_param_value(command: str, name: str, pdef: dict[str, Any], value: Any) -> Any:
+    """One command parameter's value held to its declaration as strictly as a
+    device setting's, for equipment that takes nothing else: a value outside
+    a declared list is refused, where the command gate passes it on. Refused
+    as that gate refuses, naming ``command`` and the parameter."""
+    refused = _Refused(partial(param_refusal, command, name, pdef), is_secret_setting(name, pdef))
+    return _checked_declared(refused, pdef, value)
+
+
+def _checked_declared(refused: _Refused, decl: dict[str, Any], value: Any) -> Any:
+    """``value`` checked against its declaration and coerced to its type."""
+    stype = decl.get("type", "string")
     if stype == "boolean":
         return _setting_boolean(refused, value)
     if stype in NUMERIC_TYPES:
-        return _setting_number(refused, stype, sdef, value)
-    return _setting_text(refused, sdef, value)
+        return _setting_number(refused, stype, decl, value)
+    return _setting_text(refused, decl, value)
 
 
 def _setting_boolean(refused: _Refused, value: Any) -> bool:
@@ -235,9 +270,7 @@ def _setting_boolean(refused: _Refused, value: Any) -> bool:
     true and false (``drivers/truth_words``); anything else is refused."""
     flag = read_truth(value)
     if flag is None:
-        raise DeviceSettingValueError(
-            f"{refused.where} must be true or false{refused.got(repr(value))}"
-        )
+        raise refused.because(f"must be true or false{refused.got(repr(value))}")
     return flag
 
 
@@ -247,10 +280,8 @@ def _setting_number(
     """A numeric setting's value, of its declared type and inside its range."""
     num = _setting_numeric_value(value, stype)
     if num is None:
-        raise DeviceSettingValueError(
-            f"{refused.where} must be a {_number_kind(stype)}{refused.got(repr(value))}"
-        )
-    _check_range(num, sdef, refused, DeviceSettingValueError)
+        raise refused.because(f"must be a {_number_kind(stype)}{refused.got(repr(value))}")
+    _check_range(num, sdef, refused)
     return num
 
 
@@ -286,7 +317,7 @@ def _setting_text(refused: _Refused, sdef: dict[str, Any], value: Any) -> str:
         return _setting_choice(refused, values, sval, value)
     regex = sdef.get("regex") or sdef.get("pattern")
     if regex and sval != "":
-        _check_format(regex, sval, refused, DeviceSettingValueError)
+        _check_format(regex, sval, refused)
     return sval
 
 
@@ -302,9 +333,8 @@ def _setting_choice(refused: _Refused, values: list[Any], sval: str, value: Any)
     wire = _enum_wire_values(values)
     resolved = _resolve_enum_param_value(sval, values)
     if resolved not in wire:
-        raise DeviceSettingValueError(
-            f"{refused.where} must be one of: {', '.join(wire)}"
-            f"{refused.got(repr(value), ' — got ')}"
+        raise refused.because(
+            f"must be one of: {', '.join(wire)}{refused.got(repr(value), ' (got ', ')')}"
         )
     return resolved
 
@@ -461,14 +491,12 @@ def normalize_and_validate_command_params(
     YAML ``send:`` template or a Python handler, surfacing to the caller as the
     generic ``Failed to send command 'route' to device 'switcher_1'`` while the
     *value* checks on the very same command answered with
-    ``'route': 'output' must be at most 8, got 99``. The declaration is the
+    ``Route: Output must be at most 8, got 99.`` The declaration is the
     driver author's, so the runtime enforces it here, at the one gate every
     caller passes through. Absent, ``None`` and -- on everything but a string
     param -- a blank all count as not supplied. Which ones are missing is
     :func:`missing_required_params` above, because the authoring gates have to
-    ask the same question before anything is sent. The refusal is
-    :func:`required_param_sentence`, naming the command by ``label`` (its id
-    when the caller has none) and carrying the parameter's key as ``param``.
+    ask the same question before anything is sent.
 
     An optional param the call leaves unsupplied gets its declared
     ``default`` here, and is then checked like a supplied value. The
@@ -478,11 +506,14 @@ def normalize_and_validate_command_params(
     template used to go out with ``{step}`` in it. A caller that passed None
     gets a dict back when there is a default to fill.
 
-    Raises ``CommandParamError`` (a ValueError) with a user-facing message.
+    Raises ``CommandParamError`` (a ValueError) with a user-facing message,
+    naming the command by ``label`` (its id when the caller has none) and the
+    parameter by its label, with the parameter's key as ``param``.
     """
     if not isinstance(param_defs, dict):
         return params
-    _refuse_missing_required(label or command, param_defs, params)
+    named = label or command
+    _refuse_missing_required(named, param_defs, params)
     params = _with_declared_defaults(param_defs, params)
     if not params:
         # Returned unchanged, not normalized to {}: a caller that passed None
@@ -491,7 +522,7 @@ def normalize_and_validate_command_params(
     out = dict(params)
     for name, pdef in param_defs.items():
         if isinstance(pdef, dict) and name in out:
-            out[name] = _normalized_param(command, name, pdef, out[name])
+            out[name] = _normalized_param(named, name, pdef, out[name])
     return out
 
 
@@ -520,7 +551,7 @@ def _normalized_param(command: str, name: str, pdef: dict[str, Any], value: Any)
             value = value.strip()
         if value == "":
             return value
-    refused = _Refused(f"'{command}': '{name}'", is_secret_setting(name, pdef))
+    refused = _Refused(partial(param_refusal, command, name, pdef), is_secret_setting(name, pdef))
     ptype = pdef.get("type", "string")
     if ptype in NUMERIC_TYPES:
         return _normalized_number(refused, ptype, pdef, value)
@@ -536,7 +567,7 @@ def _check_flag(refused: _Refused, pdef: dict[str, Any], value: Any) -> None:
     declares (a ``map:`` entry, a listed value). One that will do is sent as
     it was given: the driver's template or ``map:`` says how it reads."""
     if read_truth(value) is None and value not in declared_words(pdef):
-        raise CommandParamError(f"{refused.where} must be true or false{refused.got(repr(value))}")
+        raise refused.because(f"must be true or false{refused.got(repr(value))}")
 
 
 def declared_words(pdef: dict[str, Any]) -> list[str]:
@@ -563,10 +594,8 @@ def _normalized_number(
     """
     num = _as_number(value, ptype)
     if num is None:
-        raise CommandParamError(
-            f"{refused.where} must be a {_number_kind(ptype)}{refused.got(repr(value))}"
-        )
-    _check_range(num, pdef, refused, CommandParamError)
+        raise refused.because(f"must be a {_number_kind(ptype)}{refused.got(repr(value))}")
+    _check_range(num, pdef, refused)
     if isinstance(value, str):
         return value
     if ptype == "integer":
@@ -592,5 +621,5 @@ def _normalized_text(refused: _Refused, pdef: dict[str, Any], value: Any) -> Any
         value = _resolve_enum_param_value(value, options)
     pattern = pdef.get("pattern")
     if pattern:
-        _check_format(pattern, value, refused, CommandParamError)
+        _check_format(pattern, value, refused)
     return value

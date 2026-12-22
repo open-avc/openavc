@@ -19,10 +19,10 @@ from openavc.drivers.base import (
     BaseDriver,
     ConnectionFaultError,
     normalize_and_validate_command_params,
-    validate_device_setting_value,
 )
 from openavc.drivers.command_outcome import CommandOutcomeError
 from openavc.drivers.child_ids import coerce_child_local_id
+from openavc.drivers.param_validation import param_refusal, validate_closed_param_value
 from openavc.drivers.python_info import check_python_driver_info
 from openavc.drivers.spec import (
     EQUIPMENT_BUILD_COMMAND_FIELDS,
@@ -575,9 +575,8 @@ class EquipmentDriver(BaseDriver):
     async def send_command(self, command, params=None):
         definition = self.DRIVER_INFO["commands"][command]
         rules = definition.get("params", {})
-        values = normalize_and_validate_command_params(
-            command, rules, params or {}, label=definition.get("label"),
-        )
+        label = definition.get("label") or command
+        values = normalize_and_validate_command_params(command, rules, params or {}, label=label)
         normalized = {}
         for key, value in values.items():
             rule = rules.get(key, {})
@@ -588,9 +587,9 @@ class EquipmentDriver(BaseDriver):
                 child = self.DRIVER_INFO.get("child_entity_types", {}).get(rule.get("child_type"), {})
                 value = coerce_child_local_id(child, value)
                 if value is None:
-                    raise ValueError(f"'{command}': '{key}' is not a valid channel ID")
+                    raise param_refusal(label, key, rule, f"must be a child id number, got {values[key]!r}")
             elif kind in _SETTING_CHECKED_KINDS:
-                value = validate_device_setting_value(key, rule, value)
+                value = validate_closed_param_value(label, key, rule, value)
                 if kind == "enum":
                     choices = [item.get("value") if isinstance(item, dict) else item
                                for item in rule.get("values", [])]

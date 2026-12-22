@@ -27,9 +27,9 @@ from __future__ import annotations
 from typing import Any
 
 from openavc.drivers.param_validation import (
-    CommandParamError,
-    DeviceSettingValueError,
     declared_words,
+    param_refusal,
+    setting_value_refusal,
 )
 from openavc.drivers.spec import PLACEHOLDER, placeholder_names
 from openavc.transport.binary_helpers import ESCAPE_SEQUENCE, encode_escape_sequences
@@ -53,14 +53,14 @@ def refuse_added_lines(
     for name in placeholder_names(send):
         value = given.get(name)
         if adds_a_line(send, name, value) and not _sent_as_given(declared.get(name), value, wire.get(name)):
-            raise CommandParamError(f"'{command}': '{name}' {_RULE}")
+            raise param_refusal(cmd_def.get("label") or command, name, declared.get(name), _RULE)
 
 
 def refuse_added_setting_line(key: str, send: str, value: Any) -> None:
     """Refuse a device setting's text that would start another line inside its
-    ``write`` line."""
+    ``write`` line, naming the setting by its key made readable."""
     if adds_a_line(send, "value", value):
-        raise DeviceSettingValueError(f"'{key}' {_RULE}")
+        raise setting_value_refusal(key, None, _RULE)
 
 
 def _sent_as_given(pdef: Any, value: Any, wire_value: Any) -> bool:

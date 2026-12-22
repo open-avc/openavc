@@ -240,8 +240,8 @@ describe("what a command did, in words", () => {
   });
 
   it("gives the refusal when the command was not accepted", () => {
-    expect(trialOutcome(trial({ error: "'set_volume': 'level' must be at most 100, got 150" })))
-      .toBe("Not accepted: 'set_volume': 'level' must be at most 100, got 150");
+    expect(trialOutcome(trial({ error: "Set Volume: Level must be at most 100, got 150." })))
+      .toBe("Not accepted: Set Volume: Level must be at most 100, got 150.");
   });
 });
 

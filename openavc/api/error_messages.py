@@ -535,11 +535,15 @@ def _worded_os_error(exc: Exception, _device: str, host: str, _at_panel: bool) -
 def _worded_value_error(exc: Exception, device: str, _host: str, at_panel: bool) -> str | None:
     from openavc.core.device_manager import DeviceNotFoundError
 
-    from openavc.drivers.base import WakeAddressError
+    from openavc.drivers.base import CommandParamError, DeviceSettingValueError, WakeAddressError
 
     if isinstance(exc, DeviceNotFoundError):
         target = device or "The requested equipment"
         return f"{target} is unavailable. Contact support."
+    # A refused value: the gate's own sentence, naming the command and the
+    # parameter (or the setting) and what it takes.
+    if isinstance(exc, (CommandParamError, DeviceSettingValueError)):
+        return str(exc)
     # A wake with no usable MAC address: the device's setup, which only
     # the Programmer can finish, so a panel says only that.
     if isinstance(exc, WakeAddressError):
