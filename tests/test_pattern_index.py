@@ -50,7 +50,8 @@ def test_it_finds_what_matching_every_pattern_finds(fold, matches):
 
 
 def test_a_pattern_taken_out_is_found_no_more_and_the_rest_still_are():
-    index: PatternIndex[str] = PatternIndex()
+    # Folded, so that every system matches a glob alike.
+    index: PatternIndex[str] = PatternIndex(_lower)
     for pattern in PATTERNS:
         index.add(pattern, f"{pattern} 1")
         index.add(pattern, f"{pattern} 2")
@@ -60,7 +61,9 @@ def test_a_pattern_taken_out_is_found_no_more_and_the_rest_still_are():
 
     for name in NAMES:
         found = [*index.everything, *index.matching(name)]
-        assert sorted(found) == sorted(f"{p} 2" for p in PATTERNS if fnmatchcase(name, p)), name
+        assert sorted(found) == sorted(
+            f"{p} 2" for p in PATTERNS if fnmatchcase(_lower(name), _lower(p))
+        ), name
 
     for pattern in PATTERNS:
         index.remove(pattern, f"{pattern} 2")

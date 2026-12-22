@@ -16,7 +16,8 @@ sorted by its shape when it is added:
 The answer is ``fnmatch``'s for every pattern. ``fold`` is how a name and a
 pattern are read before they are compared: the bus passes
 ``os.path.normcase``, which is what ``fnmatch`` itself does (it folds case on
-Windows); the store passes none, since a state key is its exact text.
+Windows); the store passes none, since a state key is its exact text, though
+``fnmatch`` still folds the case of a glob it is given on Windows.
 """
 
 from __future__ import annotations
