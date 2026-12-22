@@ -9,6 +9,7 @@ import asyncio
 import os
 import re
 import stat
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -54,7 +55,10 @@ AUDIO_MIME_TYPES = {
 }
 ALLOWED_MIME_TYPES = IMAGE_MIME_TYPES | AUDIO_MIME_TYPES
 
-FILENAME_PATTERN = re.compile(r"^[a-zA-Z0-9_\-][a-zA-Z0-9_\-. ]*\.[a-zA-Z0-9]+$")
+#: The name a picture or sound may have: any but one holding a mark a folder on
+#: Windows or an address cannot hold as it is, or starting with a dot, which
+#: hides the file, or a space.
+FILENAME_PATTERN = re.compile(r'(?![. ])[^<>:"/\\|?*#%]+\.[a-zA-Z0-9]+')
 
 
 def _asset_type(ext: str) -> str:
@@ -162,16 +166,30 @@ def asset_catalog(assets_dir: Path) -> list[dict[str, Any]]:
 
 
 def _sanitize_filename(raw: str) -> str:
-    """Sanitize filename: strip path components, validate characters."""
+    """The name an upload is kept under: its last path part, with one kind of
+    space and one spelling of each accented letter, so the name a Mac sends
+    (its screenshots hold a narrow space before PM) is the name every other
+    system asks for. Refused when it holds what ``FILENAME_PATTERN`` leaves
+    out."""
     # Strip any path components (prevent directory traversal)
-    name = Path(raw).name
-    checked = checked_file_name(name) if FILENAME_PATTERN.fullmatch(name) else None
+    name = _one_spelling(Path(raw).name)
+    checked = checked_file_name(name) if name.isprintable() and FILENAME_PATTERN.fullmatch(name) else None
     if checked is None:
         raise HTTPException(
             status_code=400,
-            detail=f"Invalid filename: {raw!r}. Use alphanumeric, hyphens, underscores, dots.",
+            detail=(
+                f"{raw!r} can't be used as a file name here. Rename the file without "
+                "< > : \" / \\ | ? * # % or a dot at the start, then upload it again."
+            ),
         )
     return checked
+
+
+def _one_spelling(name: str) -> str:
+    """``name`` with every kind of space as a plain one and each accented
+    letter as one character."""
+    composed = unicodedata.normalize("NFC", name)
+    return "".join(" " if unicodedata.category(c) == "Zs" else c for c in composed)
 
 
 def _validate_svg(content: bytes) -> None:

@@ -3,8 +3,10 @@
 import io
 import json
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from openavc.core.engine import Engine
@@ -162,6 +164,44 @@ async def test_filename_validation(client):
         files={"file": ("../../../etc/passwd", io.BytesIO(b"test"), "image/png")},
     )
     assert resp.status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("sent", "kept"),
+    [
+        # A Mac puts a narrow no-break space before AM or PM.
+        ("Screenshot 2026-12-22 at 2.21.03\u202fPM.png", "Screenshot 2026-12-22 at 2.21.03 PM.png"),
+        ("logo (1).png", "logo (1).png"),
+        ("Café Ñandú.png", "Café Ñandú.png"),
+        ("Cafe\u0301.png", "Café.png"),
+        ("会議室.png", "会議室.png"),
+        ("Tom & Sons [v2], final+1.png", "Tom & Sons [v2], final+1.png"),
+        ("lobby's sign.png", "lobby's sign.png"),
+        ("हिन्दी.png", "हिन्दी.png"),
+    ],
+)
+async def test_a_picture_keeps_the_name_it_had(client, sent, kept):
+    resp = client.post(
+        "/api/projects/default/assets",
+        files={"file": (sent, io.BytesIO(_make_png()), "image/png")},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["reference"] == f"assets://{kept}"
+    listed = [a["name"] for a in client.get("/api/projects/default/assets").json()["assets"]]
+    assert listed == [kept]
+    address = f"/api/projects/default/assets/{quote(kept, safe='')}"
+    assert client.get(address).content == _make_png()
+    assert client.delete(address).status_code == 200
+
+
+@pytest.mark.parametrize("name", [".hidden.png", " .png", "a:b.png", "a*b.png", 'a"b.png', "a<b>.png", "a\tb.png", "a?b.png", "100%.png", "a#b.png", "a\u202eb.png"])
+async def test_a_name_no_folder_or_address_takes_is_refused(client, name):
+    from openavc.api.assets import _sanitize_filename
+
+    with pytest.raises(HTTPException) as refused:
+        _sanitize_filename(name)
+    assert refused.value.status_code == 400
+    assert "Rename the file" in refused.value.detail
 
 
 # --- Audio asset tests ---
