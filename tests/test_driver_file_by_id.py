@@ -18,11 +18,17 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import HTTPException
 
-from openavc.api.routes.drivers import uninstall_driver, upload_driver, upload_driver_bundle
+from openavc.api.routes.drivers import (
+    installed_drivers,
+    uninstall_driver,
+    upload_driver,
+    upload_driver_bundle,
+)
 from openavc.api.routes.python_drivers import (
     delete_python_driver,
     export_python_driver_bundle,
     get_python_driver_source,
+    reload_python_driver_endpoint,
     save_python_driver_source,
 )
 from openavc.drivers.driver_loader import list_python_drivers, load_python_drivers
@@ -301,3 +307,47 @@ async def test_an_upload_drops_the_replaced_copy_s_module(driver_repo):
         )
     finally:
         sys.modules.pop("openavc_driver_acme-widget-starter", None)
+
+
+# --- a file the loader passes over is no driver ------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["acme_widget_discovery", "acme_widget_sim", "_acme_shared"])
+@pytest.mark.parametrize(
+    "door",
+    [
+        get_python_driver_source,
+        lambda name: save_python_driver_source(name, {"source": "# replaced\n"}),
+        reload_python_driver_endpoint,
+        export_python_driver_bundle,
+        delete_python_driver,
+    ],
+    ids=["read", "save", "reload", "export", "delete"],
+)
+async def test_a_companion_s_name_opens_nothing_in_the_code_view(driver_repo, door, name):
+    """A driver's simulator, its discovery file and a shared helper are never
+    drivers, so no Code view door reaches one by its name."""
+    (driver_repo / "acme_widget.py").write_text(_source("main"), encoding="utf-8")
+    (driver_repo / f"{name}.py").write_text("# as it was\n", encoding="utf-8")
+
+    with pytest.raises(HTTPException) as refused:
+        await door(name)
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        404, f"Python driver '{name}' not found"
+    )
+    assert (driver_repo / f"{name}.py").read_text(encoding="utf-8") == "# as it was\n"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["acme_widget_sim", "_acme_widget"])
+async def test_a_definition_may_have_a_name_a_python_driver_may_not(driver_repo, name):
+    """The loader reads every definition, so Uninstall finds each one."""
+    body = f"id: {name}\nname: Acme Widget\ntransport: tcp\n".encode()
+    (driver_repo / f"{name}.avcdriver").write_bytes(body)
+    assert [row["id"] for row in installed_drivers(driver_repo)] == [name]
+
+    await uninstall_driver(name)
+
+    assert list(driver_repo.iterdir()) == []

@@ -57,6 +57,7 @@ from openavc.drivers.driver_loader import (
     declared_driver_info,
     driver_companions,
     driver_files_for,
+    is_driver_file,
     python_driver_file,
     require_mutable_driver_file,
     restore_driver_registration,
@@ -95,7 +96,8 @@ def _check_driver_id(driver_id: str) -> str:
 
 
 def _safe_driver_path(driver_id: str) -> Path:
-    """Resolve a driver ID to a safe file path in driver_repo/."""
+    """Resolve a driver ID to a safe file path in driver_repo/. An id that
+    names a companion or a helper names no driver: 404."""
     from openavc.system_config import DRIVER_REPO_DIR
 
     driver_id = _check_driver_id(driver_id)
@@ -107,6 +109,8 @@ def _safe_driver_path(driver_id: str) -> Path:
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid driver ID")
 
+    if not is_driver_file(filepath):
+        raise HTTPException(status_code=404, detail=f"Python driver '{driver_id}' not found")
     return filepath
 
 

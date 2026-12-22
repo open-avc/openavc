@@ -38,7 +38,7 @@ from openavc.drivers import refused_files
 from openavc.drivers.driver_in_use import project_devices_on
 from openavc.drivers.driver_loader import (
     DRIVER_EXTENSION,
-    _is_driver_file,
+    is_driver_file,
     driver_id_from_file,
     read_library_definition,
     read_library_python_driver,
@@ -119,7 +119,7 @@ def _driver_files(folder: Path) -> list[Path]:
     """The driver files of a plugin's ``drivers`` folder: its definitions,
     then its Python drivers (never a companion or an underscore helper)."""
     definitions = sorted(folder.glob(f"*{DRIVER_EXTENSION}"))
-    python = [path for path in sorted(folder.glob("*.py")) if _is_driver_file(path)]
+    python = [path for path in sorted(folder.glob("*.py")) if is_driver_file(path)]
     return definitions + python
 
 

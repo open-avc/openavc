@@ -203,14 +203,14 @@ def _companion_name(relpath: str) -> str | None:
     return relative.name
 
 
-def _is_driver_file(filepath: Path) -> bool:
-    """Return False for companion / helper .py files that aren't drivers."""
+def is_driver_file(filepath: Path) -> bool:
+    """THE rule for which files in a driver folder are drivers, by name: every
+    definition, and every ``.py`` that is neither a companion (``_sim.py``,
+    ``_discovery.py``) nor a helper (a leading underscore)."""
     name = filepath.name
-    if name.startswith("_"):
-        return False
-    if any(name.endswith(suf) for suf in COMPANION_SUFFIXES):
-        return False
-    return True
+    if filepath.suffix != ".py":
+        return True
+    return not name.startswith("_") and not name.endswith(COMPANION_SUFFIXES)
 
 
 def validate_driver_definition(
@@ -573,7 +573,7 @@ def driver_files_for(
     found = [
         filepath
         for filepath in sorted(directory.glob(f"*{extension}"))
-        if _is_driver_file(filepath) and _is_driver(filepath, driver_id)
+        if is_driver_file(filepath) and _is_driver(filepath, driver_id)
     ]
     found.sort(key=lambda path: path.stem != driver_id)
     return found
@@ -611,9 +611,9 @@ def _python_driver_files(
     directories: Sequence[Path | str],
 ) -> Iterator[tuple[int, Path]]:
     """The ``.py`` files in the library that are drivers, in library order:
-    companions and underscore helpers are passed over (``_is_driver_file``)."""
+    companions and underscore helpers are passed over (``is_driver_file``)."""
     for dir_index, filepath in _library_files(directories, "*.py"):
-        if _is_driver_file(filepath):
+        if is_driver_file(filepath):
             yield dir_index, filepath
 
 
