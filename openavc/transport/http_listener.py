@@ -320,12 +320,16 @@ async def _push_endpoint(request: Any) -> Any:
 
 
 def push_routes() -> list[Any]:
-    """The two ``/api/push/`` routes, for a listener other than the main app."""
-    from starlette.routing import Route
+    """The two ``/api/push/`` routes, for a listener other than the main app,
+    with the main app's limit on what is read before anyone is known."""
+    from starlette.routing import Route, request_response
 
+    from openavc.api.open_route_body import OPEN_BODY_MOST, capped
+
+    endpoint = capped(request_response(_push_endpoint), OPEN_BODY_MOST)
     return [
-        Route(PUSH_PREFIX + "{device_id}", _push_endpoint, methods=["POST", "NOTIFY"]),
-        Route(PUSH_PREFIX + "{device_id}/{label}", _push_endpoint, methods=["POST", "NOTIFY"]),
+        Route(PUSH_PREFIX + "{device_id}", endpoint, methods=["POST", "NOTIFY"]),
+        Route(PUSH_PREFIX + "{device_id}/{label}", endpoint, methods=["POST", "NOTIFY"]),
     ]
 
 

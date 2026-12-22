@@ -18,6 +18,7 @@ from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.driver_loader import validate_driver_definition
+from openavc.api.open_route_body import OPEN_BODY_MOST
 from openavc.transport import http_listener as hl
 
 
@@ -423,6 +424,9 @@ async def test_redirect_listener_passes_push_through(monkeypatch):
             assert resp.status_code == 200
             other = await client.post("/api/status", content=b"{}")
             assert other.status_code == 307  # everything else still redirects
+            # Nobody is known here either, so the main app's body limit holds.
+            huge = await client.post("/api/push/dev1", content=b"x" * (OPEN_BODY_MOST + 1))
+            assert huge.status_code == 413
         await asyncio.sleep(0)
         assert drv.state.get("device.dev1.mute") is True
     finally:
