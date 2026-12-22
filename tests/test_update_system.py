@@ -8,6 +8,8 @@ Shell script tests run the actual update-helper.sh against real directory
 structures with real tarballs — no mocking of the script itself.
 """
 
+import atexit
+import functools
 import json
 import logging
 import os
@@ -16,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -46,17 +49,10 @@ MAC_WRAPPER_SCRIPT = Path(__file__).resolve().parent.parent / "installer" / "ope
 BUILD_MACOS_SCRIPT = Path(__file__).resolve().parent.parent / "installer" / "build-macos.sh"
 
 # How long a shell helper may run before we call it hung. This is a hang
-# detector, not a performance budget: tracing update-helper.sh puts its own
-# work -- a handful of tar, mv and rm calls -- at under a second.
-#
-# The wall time around that work is not stable. On Windows the same scenario
-# measured 24s and then 3s on back-to-back runs with identical input, which
-# is process startup and file I/O going through a scanner rather than
-# anything the script does. At 30s that variance reached the ceiling during a
-# loaded full-suite run and failed one test with TimeoutExpired -- a red
-# suite reporting nothing except that the machine was busy. 90s stays well
-# inside pytest's own 120s per-test cap, so a genuine hang still fails the
-# test instead of stalling the run.
+# detector, not a performance budget: the helper's own work, a handful of tar,
+# mv and rm calls, is under a second (see _without_windows_drives for the one
+# thing that was not). 90s stays well inside pytest's own 120s per-test cap,
+# so a genuine hang still fails the test instead of stalling the run.
 HELPER_TIMEOUT = 90
 
 
@@ -299,6 +295,34 @@ def _fixup_instruction_paths(data_dir: Path) -> None:
             instruction_path.write_text(json.dumps(data), encoding="utf-8")
 
 
+@functools.cache
+def _without_windows_drives() -> dict[str, str]:
+    """The PATH for a helper run on Windows, with an ``awk`` in front that
+    reads the kernel's mount list as empty; nothing elsewhere.
+
+    Git Bash makes ``/proc/self/mountinfo`` up from the PC's drive letters, and
+    asks each drive for its file system: a mapped network drive that is not
+    connected holds the first read for as long as Windows takes to give up on
+    it (24s measured with two of them), and the next few for no time at all.
+    No path of a test is ever a mount point there, so the answer is the same.
+    """
+    if sys.platform != "win32":
+        return {}
+    folder = Path(tempfile.mkdtemp(prefix="openavc_test_awk_"))
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    (folder / "awk").write_text(
+        "#!/bin/sh\n"
+        "for arg; do\n"
+        "    shift\n"
+        '    [ "$arg" = /proc/self/mountinfo ] && arg=/dev/null\n'
+        '    set -- "$@" "$arg"\n'
+        "done\n"
+        'exec /usr/bin/awk "$@"\n',
+        newline="\n",
+    )
+    return {"PATH": f"{folder}{os.pathsep}{os.environ['PATH']}"}
+
+
 def _run_helper(
     data_dir: Path, app_dir: Path, *, python: Path | str | None = None,
     script: Path = HELPER_SCRIPT,
@@ -315,7 +339,11 @@ def _run_helper(
     """
     assert _BASH_PATH is not None, "bash not found"
     _fixup_instruction_paths(data_dir)
-    env = {**os.environ, "PYTHON": _as_bash_path(python) if python else sys.executable}
+    env = {
+        **os.environ,
+        **_without_windows_drives(),
+        "PYTHON": _as_bash_path(python) if python else sys.executable,
+    }
     data_arg = _as_bash_path(data_dir)
     app_arg = _as_bash_path(app_dir)
     return subprocess.run(
