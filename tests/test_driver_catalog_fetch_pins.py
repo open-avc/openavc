@@ -334,13 +334,42 @@ async def test_a_main_file_that_fails_on_the_network_names_the_driver(cat):
     )
 
 
+@pytest.mark.parametrize("door", ["install", "update"])
+@pytest.mark.parametrize(
+    ("error", "starts"),
+    [
+        (httpx.ConnectError(CERT_REFUSED), "The connection to raw.githubusercontent.com was answered"),
+        (httpx.ProxyError("403 Forbidden"), "The proxy server refused the connection"),
+    ],
+    ids=["certificate", "proxy"],
+)
 @pytest.mark.asyncio
-async def test_a_yaml_companion_refused_by_a_certificate_gets_the_plain_failure(cat):
-    # Only the main file's download says why a certificate was refused.
+async def test_a_yaml_companion_the_network_refuses_says_why(cat, door, error, starts):
+    """The driver's own file and the companion it names fail for the same
+    reason in the same words, and nothing is written."""
     cat.network.pages[CATALOG + "acme_widget.avcdriver"] = _yaml(
         companion="./acme_widget_discovery.py"
     )
-    cat.network.pages[CATALOG + "acme_widget_discovery.py"] = httpx.ConnectError(CERT_REFUSED)
+    cat.network.pages[CATALOG + "acme_widget_discovery.py"] = error
+    if door == "update":
+        (cat.repo / "acme_widget.avcdriver").write_bytes(_yaml())
+    before = _tree(cat.repo)
+
+    call = _update if door == "update" else _install
+    refused = await _refused(call("acme_widget.avcdriver"))
+
+    assert refused.status_code == 502
+    assert refused.detail == internet_failure(error, "raw.githubusercontent.com")
+    assert refused.detail.startswith(starts)
+    assert _tree(cat.repo) == before
+
+
+@pytest.mark.asyncio
+async def test_a_yaml_companion_that_fails_on_the_network_names_the_companion(cat):
+    cat.network.pages[CATALOG + "acme_widget.avcdriver"] = _yaml(
+        companion="./acme_widget_discovery.py"
+    )
+    cat.network.pages[CATALOG + "acme_widget_discovery.py"] = httpx.ConnectError("down")
 
     refused = await _refused(_install("acme_widget.avcdriver"))
 

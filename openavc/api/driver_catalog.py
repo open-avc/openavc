@@ -431,7 +431,7 @@ class CatalogFiles:
     async def declared_companion(self, companion_relpath: str) -> tuple[str, bytes]:
         """Download the companion a YAML driver declares: the name it has in
         the driver folder, and its bytes. Any failure raises a descriptive
-        422 or 502."""
+        422 or 502, a request the network refused in the main file's words."""
         import httpx
 
         companion_filename, companion_url = self._declared_companion_source(companion_relpath)
@@ -449,7 +449,8 @@ class CatalogFiles:
         except httpx.RequestError as e:
             raise _api_error(
                 502,
-                f"Driver '{self.driver_id}' references companion "
+                internet_failure(e, "raw.githubusercontent.com")
+                or f"Driver '{self.driver_id}' references companion "
                 f"{companion_filename!r} but the download failed",
                 e,
             )
