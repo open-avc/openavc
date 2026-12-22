@@ -84,6 +84,8 @@ When the scheduler can't run an expression, the schedule editor says why under i
 
 > **Precision note:** Schedule triggers are checked every 30 seconds. For most AV scheduling (startup/shutdown at a specific hour), this is more than sufficient. If you need sub-minute precision, use script timers instead.
 
+> **When the clocks change:** a schedule set for a time the clocks skip in spring, such as 2:30 AM, runs once as they go forward. One set for a time in the hour that repeats in autumn runs once, not twice.
+
 ## Running a Script on a Schedule
 
 Schedule triggers execute macros, not scripts directly. To run a script function on a schedule:

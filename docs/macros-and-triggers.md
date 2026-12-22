@@ -289,7 +289,7 @@ You can also cancel a running macro manually by clicking the **Cancel** button i
 
 A macro can guard against being run too often, or being run again while it's still busy, right from its header, next to the cancel group.
 
-- **Overlap** decides what happens when the macro is fired again while a previous run is still going. **Allow** (the default) lets them run at the same time. **Skip** ignores the new run until the current one finishes. **Queue** holds the new run and starts it once the current one is done. If the current run is still going after five minutes, the held run is dropped and reported as skipped.
+- **Overlap** decides what happens when the macro is fired again while a previous run is still going. **Allow** (the default) lets them run at the same time. **Skip** ignores the new run until the current one finishes. **Queue** holds the new run and starts it once the current one is done. If the current run is still going after five minutes, the held run is dropped and reported as skipped. Cancelling or changing the macro drops the held run too.
 - **Cooldown** sets a minimum number of seconds between starts. A start that arrives inside the window is dropped. Leave it at `0` for no cooldown.
 
 The important part is *where* these apply. A trigger has its own overlap and cooldown settings, but those only cover fires from that one trigger. The macro's own overlap and cooldown are enforced on the macro itself, so they hold no matter what starts it: a schedule, a panel button, a script loop, an automation, the AI assistant, or another macro. That closes the gap where a macro you carefully protected on its trigger could still be hammered from a script or a button.
@@ -331,7 +331,7 @@ However a run ends, the answer says which of these it was:
 | **Completed** | Every step ran. |
 | **Failed** | At least one step did not. The macro may still have run to the end — with Stop on Error off, that is what it is meant to do — but it did not do everything it was asked. |
 | **Cancelled** | Something stopped it part-way, so its later steps never ran: somebody cancelled it, or another macro in the same Cancel Group preempted it. |
-| **Skipped** | It never started, so nothing was sent to any device. The answer says why: its Cooldown had not passed, it was already running with Overlap set to Skip, a run queued behind another one waited more than five minutes, or the system was stopping. |
+| **Skipped** | It never started, so nothing was sent to any device. The answer says why: its Cooldown had not passed, it was already running with Overlap set to Skip, a run queued behind another one waited more than five minutes or the macro was cancelled or changed meanwhile, or the system was stopping. |
 | **Running** | It is still going after 30 seconds — usually a **Delay** or a **Wait Until**. Not a failure; watch the live progress for how it ends. |
 
 A macro that calls another one reports **Failed** when the macro it called did,
