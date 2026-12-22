@@ -589,12 +589,12 @@ class ElementGrant(_ForwardCompatModel):
     list covers both directions: a control that may read `dsp1` may command it.
 
     Absent (the default) means no grant: the element renders, is themed, and
-    gets its config, but sees no state and sends nothing.
+    gets its config, but sees none of the project's state and sends nothing.
     """
 
     devices: list[str] = Field(default_factory=list)  # device ids it may read and command
     variables: list[str] = Field(default_factory=list)  # variable ids it may read and write
-    macros: bool = False  # may run any macro in the project
+    macros: bool = False  # may run any macro in the project, and see how each is running
     navigate: bool = False  # may move the panel to another page
 
 

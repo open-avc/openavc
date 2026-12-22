@@ -1135,6 +1135,8 @@ const tests = {
         assert(seen('var.room_volume'), 'a granted variable is visible');
         assert(!seen('var.room_volume_max'), 'a variable is matched exactly, not by prefix');
         assert(!seen('system.version'), 'system.* is not grantable');
+        assert(!seen('system.macro.on.running'), 'how a macro runs is for a control that may run them');
+        assert(seen('system.panel_connected'), 'whether this panel is connected is for every control');
         assert(!seen('plugin.other.secret'), 'another element\'s plugin namespace stays hidden');
 
         // And the live broadcast asks that same filter, so what arrives after
@@ -1151,6 +1153,23 @@ const tests = {
         assert(received.length === 2, `only granted keys are pushed, got ${received.length}`);
         assert(received.map(m => m.key).join(',') === 'device.dsp1.mute,var.room_volume',
             `pushed keys match the filter, got ${received.map(m => m.key).join(',')}`);
+    },
+
+    // A control that may run macros can draw its own wheel or bar, and any
+    // control can say the panel has lost its connection.
+    a_custom_control_hears_how_a_macro_runs_and_that_the_panel_is_connected() {
+        const app = mkApp();
+        const el = app.renderCustomElement({ id: 'map', type: 'custom', custom_file: 'map/index.html', grant: { macros: true } });
+        const received = [];
+        Object.defineProperty(el._pluginIframe, 'contentWindow', {
+            value: { postMessage: (m) => received.push(`${m.key}=${m.value}`) }, configurable: true,
+        });
+        app.elementMap['map'] = { el, elementDef: { id: 'map', type: 'custom' } };
+        app._takeChanges({ changes: { 'system.macro.on.progress': 40, 'system.version': '1' } });
+        app.setConnectionStatus(false);
+        app.setConnectionStatus(true);
+        assert(received.join(',') === 'system.macro.on.progress=40,system.panel_connected=false,system.panel_connected=true',
+            `heard the macro and the connection, got ${received.join(',')}`);
     },
 
     // The init message carries the same scoped snapshot the live pushes honour,

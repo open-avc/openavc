@@ -104,11 +104,22 @@ function grantsDeviceKey(grant, key) {
     return grant.devices.some((id) => key.startsWith(`device.${id}.`));
 }
 
+/** How each macro is running (core/macro_status.py), for a frame that may run
+ *  them, so it can draw its own wheel or bar while one goes. */
+function grantsMacroKey(grant, key) {
+    return grant.macros && key.startsWith('system.macro.');
+}
+
+/** Whether this panel has its connection: about the panel, not the project, so
+ *  every frame hears it, granted anything or not. */
+const PANEL_CONNECTED = 'system.panel_connected';
+
 /** What state a frame may see: asked by the opening snapshot and every live
  *  push, so the two cannot answer differently. */
 export function mayRead(grant, ownNamespace, key) {
     const k = String(key);
-    return ownsKey(ownNamespace, k) || grantsDeviceKey(grant, k) || grantsVariable(grant, k);
+    return k === PANEL_CONNECTED || ownsKey(ownNamespace, k) || grantsDeviceKey(grant, k)
+        || grantsVariable(grant, k) || grantsMacroKey(grant, k);
 }
 
 /** Which keys a frame may write: its own namespace and the variables it holds.

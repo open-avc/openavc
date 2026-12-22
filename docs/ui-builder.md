@@ -723,13 +723,14 @@ you approve it from the notice or the Dashboard's **Panels** card (see
 
 ## Panel Settings
 
-Click the gear icon in the UI Builder toolbar to open Panel Settings:
+Click **Settings** in the UI Builder toolbar to open Panel Settings. **General** holds these:
 - **Accent Color**: primary color used for buttons and highlights, and in the built-in themes for gauge fills, the selected row of a list and connected routes in a matrix. Leave it blank to use the theme's accent, which the field then shows.
 - **Font Family**: the panel's font. **Theme font** uses the theme's, named beside it.
 - **Lock Code**: optional PIN of up to 6 digits, required when the panel opens and after its idle timeout
 - **Idle Timeout**: seconds of inactivity before the panel returns to the idle page, up to 86400 (one day); 0 turns it off. At the same moment every Sub-page Container goes back to its Default Sub-page, and a Web Page somebody used loads its own URL again
 - **Idle Page**: which page to display when the idle timeout triggers. If no page has that name, the panel goes to the first regular page
-- **Show a message when a control fails**: on unless you turn it off
+
+**Automatic behavior** holds what the panel does without being told to: greying out a control whose device is away, pulsing a button while its macro runs, saying why a press did not work, and the rest. Turn any of them off, see each one on a sample page, and put your own in its place. See [What the Panel Does on Its Own](panel-automatic-behavior.md).
 
 ## When a control fails
 
@@ -772,10 +773,10 @@ anything, and one run shows one message even when several of its steps fail. A
 macro started by a schedule or a trigger shows nothing on any panel: use a
 monitored reading for the readings a space should watch when nobody is in it.
 
-Turn it off in Panel Settings for a space that shows its own status, using a
-label or an indicator bound to a device's connection state. Most spaces should
-leave it on: without it, a control that reaches nothing looks exactly like a
-control that worked.
+Turn it off under **Panel Settings > Automatic behavior** to show the message
+your own way. The event `ui.failed.<element_id>` still carries it, so a script or
+a macro can put it in a label or open a page. See
+[Show a message when a control fails](panel-automatic-behavior.md#show-a-message-when-a-control-fails).
 
 ### After a command that did not work
 
@@ -792,6 +793,9 @@ next person in the space, and a wall panel is never reloaded.
 A control still being dragged is left alone until it is let go. If the command
 runs, nothing snaps back: the value stays where it was put until the device
 reports its own.
+
+To mark a refused control your own way, or leave it where the person put it, see
+[Command refused](panel-automatic-behavior.md#command-refused).
 
 ### While a device is unreachable
 
@@ -857,6 +861,9 @@ knowing which device is out matters.
 A matrix is marked one destination at a time, so a matrix spanning two
 switchers keeps drawing the routes of the one that is still there.
 
+To draw this your own way, for the whole panel or one control, see
+[Device away](panel-automatic-behavior.md#device-away).
+
 ### Before a device has reported
 
 There is a quieter version of the same thing. A device can be connected and
@@ -872,6 +879,9 @@ opened. It is not a fault, and it clears itself as soon as the device answers.
 If a control stays at `--` on a connected device, the driver is not reporting
 that value — check the device's Live State list, where the same reading will
 be blank.
+
+To show something other than `--`, see
+[No value yet](panel-automatic-behavior.md#no-value-yet).
 
 The design canvas never draws any of this. Sliders and faders without a reading
 show a sample in the middle of their usable range, including the handle and
@@ -1054,7 +1064,7 @@ Locks are saved with the project, so they are still there next time you open it.
 
 ## Page Transitions & Animations
 
-Add visual polish to your panel with page transitions and element animations. Configure these in the **Panel Settings** dialog (gear icon in the toolbar).
+Add visual polish to your panel with page transitions and element animations. Configure these in **Panel Settings > General** (**Settings** in the toolbar).
 
 **Page transitions** control how the panel animates when switching pages:
 
@@ -1137,6 +1147,8 @@ There are two halves:
 
 That is the whole model. Write a rule for `.brand-button`, put `brand-button` on the buttons you want it on.
 
+**Show as**, above the live panel, shows the page the way it looks when a device is away, a macro is running, a command was refused or the connection is lost, so you can style those without waiting for them to happen. The names to use are in [What the Panel Does on Its Own](panel-automatic-behavior.md#three-ways-to-do-your-own).
+
 ### What your rules can change
 
 Your stylesheet wins over the theme, and over anything you set in the Style panel for that element. You do not need `!important`. Write ordinary CSS and it applies.
@@ -1168,7 +1180,7 @@ If a class on that button also sets the background, your stylesheet wins and the
 
 - **Everything ships with the project.** No web fonts from Google, no CSS from a CDN, no remote images. A panel on a wall may have no internet, and a rule that depends on one will render as nothing. Upload fonts and images as project assets instead.
 - **Keep it to styling.** The stylesheet cannot add controls or change what a button does. It changes how what you built looks.
-- **Element internals can change between versions.** Classes we ship, like `.panel-button`, are the panel's own structure and we do restructure them. Style your own class names and you are insulated from that. Style ours and a future update can move it out from under you.
+- **Element internals can change between versions.** Classes we ship, like `.panel-button`, are the panel's own structure and we do restructure them. Style your own class names, or the names listed in [What the Panel Does on Its Own](panel-automatic-behavior.md#three-ways-to-do-your-own), which do not change between versions. Style another of ours and a future update can move it out from under you.
 - **Test on the real panel.** The Builder preview is the same renderer, but tablet browsers vary. Check anything unusual on the actual glass before you hand the space over.
 
 ### Worked example: rebranding to a customer's colors

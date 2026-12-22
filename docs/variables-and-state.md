@@ -79,7 +79,7 @@ Bind a status label, a trigger or a condition to it rather than combining
 | Word | The device is |
 |------|---------------|
 | `online` | connected |
-| `restarting` | coming back from a restart or a wake that one of its commands started |
+| `restarting` | coming back from a restart or a wake that one of its commands started. `device.<id>.restart_seconds` is the most seconds it should still take, updated each time OpenAVC tries to reconnect |
 | `asleep` | put to sleep by one of its commands (a display's standby, a computer shut down). Its wake command still goes out |
 | `paused` | paused by Live Test or a Device Audit. It takes no command until the pause ends, its wake command included |
 | `waiting_for_driver` | waiting for its driver to be installed |
@@ -93,6 +93,22 @@ hour: a device still paused after that is alerted on again, and the alert says
 who paused it and since when ("paused for Live Test since 14:02"). A display
 that went quiet in standby reads `offline` with the reason `no_response`, and a
 Power On still reaches it while OpenAVC holds a connection open to it.
+
+## How is a macro running?
+
+Every macro has three keys a control, a trigger or a script can read. In the state picker they are under **Macro**, by the macro's name.
+
+| Key | What it holds |
+|-----|---------------|
+| `system.macro.<macro_id>.running` | `true` while the macro runs |
+| `system.macro.<macro_id>.progress` | How far through its steps it is, from 0 to 100. `0` when it is not running |
+| `system.macro.<macro_id>.step` | The description of the step it is on. Empty when it is not running |
+
+When two runs of one macro overlap, the keys follow the one started last, and `running` stays `true` until both have ended.
+
+## Is this panel connected?
+
+`system.panel_connected` is `false` on a panel that has lost its connection to OpenAVC, and `true` everywhere else. Each panel answers for itself, so use it in a control on the page. In a trigger, a macro or a script it is always `true`.
 
 ## Monitor a reading
 

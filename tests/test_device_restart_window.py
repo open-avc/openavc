@@ -161,6 +161,25 @@ def test_the_detail_counts_down_rather_than_repeating_the_declared_figure():
     assert state.get("device.widget.offline_detail") == restarting_message(10)
 
 
+def test_the_seconds_left_are_a_number_of_their_own_while_it_restarts():
+    dm, driver, state = _manager()
+    asyncio.run(dm.send_command("widget", "reboot", {}))
+    assert state.get("device.widget.restart_seconds") is None
+    _drop(dm, driver)
+    assert state.get("device.widget.restart_seconds") == RESTART_SECONDS
+    dm._restart_windows["widget"] = time.monotonic() + 10
+    _drop(dm, driver)
+    assert state.get("device.widget.restart_seconds") == 10
+    dm._clear_offline_reason("widget")
+    assert state.get("device.widget.restart_seconds") is None
+
+
+def test_a_device_that_is_only_away_has_no_seconds_left():
+    dm, driver, state = _manager()
+    _drop(dm, driver)
+    assert state.get("device.widget.restart_seconds") is None
+
+
 # --- how the window ends ---------------------------------------------------
 
 

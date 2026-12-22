@@ -120,6 +120,8 @@ There is nothing extra to ask for. A device that drops off the network adds keys
 | `device.<id>.offline_detail` | A sentence written for the person in the room: *"Can't reach 192.168.4.141:23. Check the IP address and network."* |
 | `device.<id>.reconnect_attempt` | Counts up while the server keeps trying, and clears when the device comes back |
 
+Every control also receives `system.panel_connected`, granted anything or not. It is `false` while the panel has lost its connection to OpenAVC, and nothing you send arrives until it is `true` again.
+
 Branch on `offline_reason` and show `offline_detail`. Your control is not unmounted when a device goes away, so whatever it last drew stays on the glass until you change it, and a control still showing the old volume for a DSP that has been unplugged for an hour is telling the room something untrue.
 
 ## What you can send back
@@ -150,7 +152,15 @@ parent.postMessage({
 parent.postMessage({ type: 'openavc:action', action: 'macro.run', macro: 'system_on' }, '*');
 ```
 
-Starting a macro is all you get back. `openavc:init`, `openavc:state` and `openavc:theme` are the only messages your page ever receives, so nothing tells you when the macro finished. To show a button as busy, have the macro set a variable on its first step and clear it on its last (`var.system_starting`), grant the control that variable, and draw the busy state yourself from `openavc:state`. That is the better result anyway, because you decide what busy looks like inside your own design.
+A control that may run macros also receives how each one is running, as ordinary state in `openavc:init` and `openavc:state`. Use it to draw a busy button, a loading wheel or a progress bar in your own design:
+
+| Key | What it holds |
+|-----|---------------|
+| `system.macro.<macro_id>.running` | `true` while the macro runs |
+| `system.macro.<macro_id>.progress` | How far through its steps it is, from 0 to 100 |
+| `system.macro.<macro_id>.step` | The words for the step it is on |
+
+When the macro or command does not work, the panel shows its message as it does for any other control, and sends the event `ui.failed.<element_id>` (see [What the Panel Does on Its Own](panel-automatic-behavior.md#show-a-message-when-a-control-fails)).
 
 **Change the page**
 
@@ -180,7 +190,7 @@ It only counts while somebody is actually in your page, so this cannot hold a pa
 
 Nothing, until you say otherwise. A control you place and do not configure draws, gets its config and its theme, and sees an empty `state`. Everything it sends is dropped.
 
-You grant it access in the **Can reach** section of the properties panel: tick the devices and variables this control should have, and the two switches for running macros and changing pages. Ticking a device gives the control both directions at once, its state and its commands.
+You grant it access in the **Can reach** section of the properties panel: tick the devices and variables this control should have, and the two switches for running macros and changing pages. **Run macros** also lets it see how each macro is running. Ticking a device gives the control both directions at once, its state and its commands.
 
 Two things worth knowing when you write against a grant:
 

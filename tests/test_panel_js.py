@@ -131,6 +131,7 @@ SCENARIOS = [
     # Per-element grants: what an iframe element may see and do.
     "grant_scopes_what_an_element_sees",
     "grant_scopes_the_opening_snapshot",
+    "a_custom_control_hears_how_a_macro_runs_and_that_the_panel_is_connected",
     "grant_switches_gate_macros_and_navigation",
     # Custom pages: the same frame, sized to the whole screen.
     "custom_page_renders_one_full_box_frame",

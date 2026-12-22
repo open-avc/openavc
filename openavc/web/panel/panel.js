@@ -734,6 +734,7 @@ class PanelApp {
         // say it has lost the server, and what is bound to it draws at once.
         this.state['system.panel_connected'] = connected;
         if (this.snapshotReceived) this.evaluateAllBindings(['system.panel_connected']);
+        this._notifyPluginIframes('system.panel_connected', connected);
         if (!connected) {
             // Don't let a previously-scheduled idle timer fire while offline —
             // it would navigate the dead panel and stack a lock screen over the

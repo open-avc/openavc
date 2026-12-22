@@ -4,7 +4,7 @@ A panel shows some things without being told to. A button pulses while its macro
 
 ## Turn something off
 
-- **For the whole panel:** click the gear in the UI Builder toolbar and open **Automatic behavior**. The page beside the list shows what each one looks like, in your theme. Click **Show me** on a row, then touch the sample controls. Nothing is sent to a device.
+- **For the whole panel:** click **Settings** in the UI Builder toolbar and open **Automatic behavior**. The page beside the list shows what each one looks like, in your theme. Click **Show me** on a row, then touch the sample controls. Nothing is sent to a device.
 - **For one control:** select it and open **Style > Automatic behavior**. Each choice starts as **Same as panel**.
 
 When you turn one off, its row opens and shows what to use instead, with a button that adds a working example to your stylesheet or your scripts.
@@ -250,7 +250,7 @@ With this off, an empty page is blank, and a control whose picture or web page d
 
 ## See it before it happens
 
-In the **Stylesheet** editor, set **Show as** above the preview to **Device away**, **No value yet**, **Macro running**, **Command refused**, **Control failed** or **Connection lost**. The preview shows your own page that way as you type.
+In the **Stylesheet** editor, set **Show as** above the preview to **Device away**, **No value yet**, **While a macro runs**, **Command refused**, **Connection lost**, **Simulated tag** or **Notes**. The preview shows your own page that way as you type.
 
 ## Looks that are already yours
 

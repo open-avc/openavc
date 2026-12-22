@@ -139,7 +139,7 @@ A **Navigate Panel** step tells panels to switch to a specific page. The target 
 **Panels** sets which panels follow:
 
 - **All panels**, the default: every panel showing this project.
-- **The panel that was pressed**: only the panel whose control started the macro, through any **Run Macro** steps it calls. A macro started by a schedule, a trigger, a script or the Programmer has no panel that was pressed, so the step moves no panel.
+- **The panel that was pressed**: only the panel whose control started the macro, through any **Run Macro** steps it calls. A macro started by a schedule, a trigger, a script or the Programmer has no panel that was pressed, so the step moves no panel. The exception is an **Event** trigger on `ui.failed.*`, sent when a control does not work: the step moves the panel that control is on.
 - **Panels by name**: the panels you tick, by the name each was given when it was approved under **Panels** on the Dashboard, and **This system's own screen** for a screen connected to the OpenAVC system itself. Two panels approved under the same name both move. Names need Panel Access set to approved panels only: a panel let in without approval has no name. A name no approved panel has is marked in the step.
 
 Common uses:
@@ -300,11 +300,13 @@ If both a trigger and its macro carry a guard, both apply: the trigger's setting
 
 ## Progress in Panel
 
-When a macro is running, the panel provides two forms of feedback:
+When a macro is running, the panel can show it in three ways:
 
-**Button busy state (automatic).** If a button's press runs a macro and that macro is currently running, the button automatically shows a pulsing animation and blocks re-presses. A Toggle's Off Action and a Tap / Long Press button's Long Press Action count as its press. This prevents users from accidentally triggering the same macro twice. No configuration needed.
+**Button busy state (automatic).** If a button's press runs a macro and that macro is currently running, the button automatically shows a pulsing animation and blocks re-presses. To show a loading wheel or a progress bar instead, or turn it off, set **While its macro runs** under the button's actions, or **While a macro runs** in **Panel Settings > Automatic behavior** for every button. A Toggle's Off Action and a Tap / Long Press button's Long Press Action count as its press. This prevents users from accidentally triggering the same macro twice. No configuration needed.
 
 **Progress label (opt-in).** You can bind a label's text to "Macro Progress" in its **Shows > Text** card. Select the macro to track and set the idle text (what shows when the macro is not running). While the macro runs, the label shows the current step's description. Add descriptions to each macro step in the step editor to control what users see (e.g., "Powering on projector", "Waiting for warmup"). If no description is set, the system generates one from the action type.
+
+**A bar, a ring or anything else.** Each macro has state keys that say whether it is running and how far it is, from 0 to 100. Set the value of a gauge or a level meter to **Macro > (the macro) > Progress, 0 to 100**, or use **Running** in **Visible when**. See [How is a macro running?](variables-and-state.md#how-is-a-macro-running).
 
 ## When a Step Fails
 
