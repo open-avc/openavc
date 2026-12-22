@@ -20,16 +20,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 import socket
 import struct
 from collections.abc import Coroutine
+from pathlib import Path
 from typing import Any
 
 from openavc.core.supervision import RUNNING, Fault, Listener, Schedule, Supervisor
 from openavc.discovery.mdns_scanner import (
     DNS_CLASS_IN,
     DNS_TYPE_A,
+    DNS_TYPE_AAAA,
     DNS_TYPE_PTR,
     DNS_TYPE_SRV,
     DNS_TYPE_TXT,
@@ -71,6 +74,15 @@ QUERY_ANSWER_INTERVAL = 1.0  # seconds
 
 # Default TTL for mDNS records (75 minutes)
 DEFAULT_TTL = 4500
+
+# "This name has these record types and no other" (DNS's NSEC record, RFC 6762
+# section 6.1), and how long a client may hold that: shorter than the
+# other records, since another responder on this computer may start later.
+DNS_TYPE_NSEC = 47
+NO_OTHER_ADDRESS_TTL = 120
+
+# Linux's lists of open UDP sockets (_only_responder_here).
+_UDP_TABLES = (Path("/proc/net/udp"), Path("/proc/net/udp6"))
 
 # The wait before the advertiser tries to start again when it could not (no
 # network yet — WiFi often associates after boot), core/supervision.py's: 5 s,
@@ -210,6 +222,19 @@ def build_announcement_records(
     return [ptr_record, srv_record, txt_record, a_record]
 
 
+def no_other_address_record(hostname: str, ttl: int) -> bytes:
+    """The record saying ``hostname`` has an IPv4 address and no IPv6 one.
+
+    A computer looking a name up asks for both, and one told nothing about
+    the second waits out its timeout (macOS: five seconds, at every lookup)
+    before it uses the first."""
+    fqdn = f"{hostname}.local."
+    window, length = 0, DNS_TYPE_A // 8 + 1
+    only_a = 0x80 >> DNS_TYPE_A % 8
+    rdata = encode_dns_name(fqdn) + struct.pack("BBB", window, length, only_a)
+    return _build_resource_record(fqdn, DNS_TYPE_NSEC, DNS_CLASS_IN, ttl, rdata)
+
+
 def build_dns_response(records: list[bytes]) -> bytes:
     """Build a complete mDNS response packet from resource records.
 
@@ -261,6 +286,23 @@ def _parse_query_questions(data: bytes) -> list[tuple[str, int]]:
 
 
 # --- Socket ---
+
+
+def _only_responder_here(sock: socket.socket) -> bool:
+    """Whether ``sock`` is the only socket on this computer that can answer an
+    mDNS question. Read from Linux's own list; False wherever that is not to
+    be read, which on Windows and macOS is right: the system answers there."""
+    port = f":{MDNS_PORT:04X}"
+    holders = set()
+    for table in _UDP_TABLES:
+        try:
+            rows = [line.split() for line in table.read_text(encoding="ascii").splitlines()[1:]]
+        except (OSError, ValueError):
+            if table == _UDP_TABLES[0]:
+                return False
+            continue  # no IPv6 on this computer
+        holders.update(row[9] for row in rows if len(row) > 9 and row[1].endswith(port))
+    return holders == {str(os.fstat(sock.fileno()).st_ino)}
 
 
 def _create_advertiser_socket(
@@ -368,6 +410,9 @@ class MDNSAdvertiser:
         self._next_announce = 0.0
         self._local_ip: str = ""
         self._hostname: str = ""
+        # Whether the host name is one made from the instance's id
+        # (hostnames.named_by_id): no other responder can hold it.
+        self._name_is_made = False
 
     @property
     def _service_port(self) -> int:
@@ -412,7 +457,9 @@ class MDNSAdvertiser:
 
     async def _open_and_announce(self) -> None:
         """Open the socket, announce, and start the responder."""
-        self._hostname = _sanitize_hostname(named_by_id(socket.gethostname(), self._instance_id))
+        given = named_by_id(socket.gethostname(), "")
+        self._name_is_made = not given
+        self._hostname = _sanitize_hostname(given or named_by_id("", self._instance_id))
         self._seen_ips = get_interface_ips() if self._interface_ips is None else []
         self._sock, self._joined_ips = _create_advertiser_socket(self._interface_ips)
         if self._joined_ips and self._joined_ips[0] != ANY_INTERFACE:
@@ -588,33 +635,32 @@ class MDNSAdvertiser:
 
     def _handle_query(self, data: bytes, addr: tuple) -> None:
         """Check if an incoming query matches our service and schedule a response."""
-        questions = _parse_query_questions(data)
-        if not questions:
-            return
+        if any(self._is_ours_to_answer(name.rstrip(".").lower(), qtype)
+               for name, qtype in _parse_query_questions(data)):
+            self._answer_query()
 
-        service_type_lower = SERVICE_TYPE.rstrip(".").lower()
-        instance_fqdn_lower = (
-            f"{self._instance_name}.{SERVICE_TYPE}".rstrip(".").lower()
-        )
-        hostname_fqdn_lower = f"{self._hostname}.local".lower()
+    def _is_ours_to_answer(self, name: str, qtype: int) -> bool:
+        """Whether the record set answers a question for ``name`` (lower case,
+        no last dot).
 
-        for name, qtype in questions:
-            name_lower = name.rstrip(".").lower()
-            if qtype == DNS_TYPE_PTR and name_lower == service_type_lower:
-                self._answer_query()
-                return
-            if name_lower == instance_fqdn_lower:
-                self._answer_query()
-                return
-            # Direct A query for "<hostname>.local" — what a device sends when
-            # someone types the hostname URL from the setup screen or Panel
-            # Access card. Hosts with a native mDNS responder (Windows, avahi)
-            # answer this themselves, but appliance deployments have no other
-            # responder, so answer it here. The full announcement carries the
-            # A record, which satisfies the question.
-            if qtype == DNS_TYPE_A and name_lower == hostname_fqdn_lower:
-                self._answer_query()
-                return
+        An address question for "<hostname>.local" is what a device sends when
+        someone types the hostname URL from the setup screen or Panel Access
+        card. Hosts with a native mDNS responder (Windows, avahi) answer it
+        themselves, but appliance deployments have no other responder, so it
+        is answered here: with the A record, and, asked for an IPv6 address,
+        that there is none, where that is this advertiser's to say.
+        """
+        if name == f"{self._hostname}.local".lower():
+            return qtype == DNS_TYPE_A or (qtype == DNS_TYPE_AAAA and self._holds_the_name_alone())
+        if name == f"{self._instance_name}.{SERVICE_TYPE}".rstrip(".").lower():
+            return True
+        return qtype == DNS_TYPE_PTR and name == SERVICE_TYPE.rstrip(".").lower()
+
+    def _holds_the_name_alone(self) -> bool:
+        """Whether nothing else on this computer answers for its host name, so
+        saying which addresses it does not have cannot deny one that another
+        responder gives out."""
+        return self._name_is_made or (self._sock is not None and _only_responder_here(self._sock))
 
     def _answer_query(self) -> None:
         """Answer a query that names this instance: at once, or, inside a
@@ -673,6 +719,7 @@ class MDNSAdvertiser:
         loop = asyncio.get_running_loop()
         if ttl:
             self._last_announced = loop.time()
+        alone = self._holds_the_name_alone()
         for iface in self._joined_ips or [ANY_INTERFACE]:
             # The INADDR_ANY fallback can't know its interface; re-detect
             # the primary IP each time (handles interface changes).
@@ -686,6 +733,8 @@ class MDNSAdvertiser:
                 txt_pairs=self._build_txt_pairs(),
                 ttl=ttl,
             )
+            if alone:
+                records.append(no_other_address_record(self._hostname, min(ttl, NO_OTHER_ADDRESS_TTL)))
             packet = build_dns_response(records)
             try:
                 if iface != ANY_INTERFACE:

@@ -7,6 +7,9 @@ SRV port must point at the TLS listener when TLS is on.
 
 from __future__ import annotations
 
+import os
+
+from openavc.discovery import mdns_advertiser
 from openavc.discovery.mdns_advertiser import MDNSAdvertiser
 
 
@@ -75,6 +78,7 @@ import struct  # noqa: E402
 from openavc.discovery.mdns_advertiser import SERVICE_TYPE  # noqa: E402
 from openavc.discovery.mdns_scanner import (  # noqa: E402
     DNS_TYPE_A,
+    DNS_TYPE_AAAA,
     DNS_TYPE_PTR,
     encode_dns_name,
 )
@@ -128,6 +132,9 @@ async def test_ignores_a_query_for_other_hosts():
 class _FakeSock:
     def __init__(self):
         self.closed = False
+
+    def fileno(self):
+        return 0
 
     def sendto(self, *a, **k):
         return 0
@@ -400,3 +407,82 @@ async def test_the_responder_looks_at_the_addresses_more_often_than_it_announces
     adv._next_announce = loop.time() - 1
     await adv._timed_work(loop)
     assert calls == ["look", "announce"]
+
+
+# --- Asked for an IPv6 address, the advertiser says there is none ---
+#
+# A computer that looks a name up asks for both kinds of address, and one told
+# nothing about the second waits out its timeout before it uses the first: a
+# browser on a Mac opened http://<name>.local five seconds late, every time.
+
+
+class _PacketSock(_FakeSock):
+    def __init__(self):
+        super().__init__()
+        self.packets: list[bytes] = []
+
+    def sendto(self, packet, *_a):
+        self.packets.append(packet)
+        return len(packet)
+
+
+def _udp_table(tmp_path, monkeypatch, *inodes) -> None:
+    """Linux's list of UDP sockets: these on the mDNS port, one on another."""
+    rows = ["  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode"]
+    for port, inode in [*(("14E9", inode) for inode in inodes), ("0035", 7)]:
+        rows.append(f" 1: 00000000:{port} 00000000:0000 07 00000000:00000000 00:00000000 00000000 0 0 {inode} 2 0 0")
+    table = tmp_path / "udp"
+    table.write_text("\n".join(rows) + "\n", encoding="ascii")
+    monkeypatch.setattr(mdns_advertiser, "_UDP_TABLES", (table, tmp_path / "udp6"))
+
+
+def _ours() -> int:
+    return os.fstat(_FakeSock().fileno()).st_ino
+
+
+async def _record_set(adv) -> bytes:
+    adv._sock = _PacketSock()
+    adv._joined_ips = ["10.0.0.5"]
+    await adv._send_announcement()
+    (packet,) = adv._sock.packets
+    return packet
+
+
+def _named(name: str, made: bool = False) -> MDNSAdvertiser:
+    adv = _make_advertiser()
+    adv._hostname, adv._name_is_made, adv._sock = name, made, _FakeSock()
+    return adv
+
+
+NO_IPV6 = (
+    encode_dns_name("openavc-box.local.") + struct.pack("!HHI", 47, 1, 120)
+    + struct.pack("!H", len(encode_dns_name("openavc-box.local.")) + 3)
+    + encode_dns_name("openavc-box.local.") + b"\x00\x01\x40"
+)
+IPV6_QUESTION = _query_packet("openavc-box.local.", DNS_TYPE_AAAA)
+
+
+async def test_the_only_responder_on_a_computer_says_it_has_no_ipv6_address(tmp_path, monkeypatch):
+    _udp_table(tmp_path, monkeypatch, _ours())
+    assert (await _record_set(_named("openavc-box"))).endswith(NO_IPV6)
+    assert await _announcements_for(_named("openavc-box"), IPV6_QUESTION)
+
+
+async def test_a_name_made_from_the_id_is_nobody_elses_to_answer(tmp_path, monkeypatch):
+    _udp_table(tmp_path, monkeypatch, _ours(), 4242)
+    assert (await _record_set(_named("openavc-box", made=True))).endswith(NO_IPV6)
+    assert await _announcements_for(_named("openavc-box", made=True), IPV6_QUESTION)
+
+
+async def test_beside_another_responder_it_leaves_ipv6_to_that_one(tmp_path, monkeypatch):
+    _udp_table(tmp_path, monkeypatch, _ours(), 4242)
+    assert not await _announcements_for(_named("openavc-box"), IPV6_QUESTION)
+    assert await _announcements_for(_named("openavc-box"), _query_packet("openavc-box.local.", DNS_TYPE_A))
+    assert NO_IPV6 not in await _record_set(_named("openavc-box"))
+
+
+async def test_where_the_system_answers_for_itself_it_leaves_ipv6_alone(tmp_path, monkeypatch):
+    """Windows and macOS keep no such list, and always answer their own name."""
+    monkeypatch.setattr(mdns_advertiser, "_UDP_TABLES", (tmp_path / "none", tmp_path / "none6"))
+    assert not await _announcements_for(_named("openavc-box"), IPV6_QUESTION)
+    assert NO_IPV6 not in await _record_set(_named("openavc-box"))
