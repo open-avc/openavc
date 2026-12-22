@@ -16,7 +16,7 @@ The Programmer IDE is a web-based design environment with these sidebar sections
 - **Code**: Python scripting, driver editing, and the custom controls you write yourself
 - **Plugins**: Install, enable, and configure plugins (MQTT, Stream Deck, etc.)
 - **Inter-System**: Communication between OpenAVC instances
-- **AI Assistant**: AI-powered help and automation (requires cloud connection)
+- **AI Assistant**: Build and troubleshoot a space from a description ([AI Assistant](cloud-ai-assistant.md); requires a cloud connection)
 - **Cloud**: Cloud platform connection and monitoring
 - **Log**: Real-time system log and state changes
 - **Settings**: Server configuration (port, who can connect, panel access, logging)

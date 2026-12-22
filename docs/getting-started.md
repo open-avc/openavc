@@ -222,7 +222,7 @@ The sidebar has these sections:
 - **Code.** Python scripting and driver editing with Monaco editor.
 - **Plugins.** Install and configure system plugins.
 - **Inter-System.** Communication between OpenAVC instances.
-- **AI Assistant.** AI-powered help and automation (requires cloud connection).
+- **AI Assistant.** Build and troubleshoot a space from a description ([AI Assistant](cloud-ai-assistant.md); requires a cloud connection).
 - **Cloud.** Cloud platform connection and monitoring.
 - **Log.** Real-time system log and state changes.
 - **Settings.** Server configuration (port, who can connect, logging).

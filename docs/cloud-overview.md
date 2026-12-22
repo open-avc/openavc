@@ -33,7 +33,7 @@ scripts work the same without the cloud, and continue if the internet connection
   newest 15 taken before another project replaced its own, apart from its automatic backups).
 - **AI Assistant.** In the Programmer of a connected system, ask the assistant to configure
   devices, build touch panel pages or write scripts, or to look into a problem using the project
-  and its logs. [AI Assistant: What Is Sent and Kept](ai-assistant-data.md) covers its data.
+  and its logs. [AI Assistant](cloud-ai-assistant.md) covers what to ask and how to undo a change.
 - **Reports.** Usage and service reports for each space over a period, including a printable
   service report to send a client.
 
@@ -74,6 +74,8 @@ use, and adding a paid space lifts it ([How AI Usage Works](how-ai-usage-works.m
   invoices
 - [Project Backups](cloud-backups.md): the copies of each project, restoring one, and setting up a
   replacement system
+- [AI Assistant](cloud-ai-assistant.md): building and troubleshooting a space from a description, and
+  undoing what it changed
 - [Cloud Troubleshooting](cloud-troubleshooting.md): a system that will not connect or pair, and
   looking into a problem at a site from the portal
 - [Cloud Security and Data Handling](cloud-security-and-data.md): what is stored and for how long

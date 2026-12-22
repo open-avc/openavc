@@ -80,6 +80,7 @@ asks it something.
 
 ## Related
 
+- [AI Assistant](cloud-ai-assistant.md): using it, what it can change, and undoing a change
 - [Security Overview](security-overview.md): what each part of OpenAVC is trusted with
 - [How AI Usage Works](how-ai-usage-works.md)
 - [OpenAVC Cloud Security and Data Handling](cloud-security-and-data.md)

@@ -53,7 +53,7 @@ On macOS, the OpenAVC menu bar item restarts on the new version when an update o
 
 ### From the AI Assistant
 
-The AI assistant works on the newest OpenAVC release. On a system running an earlier one, the AI Assistant view says which release to install ("Update to vX.Y.Z to use the assistant.") with an **Install vX.Y.Z** button. The button opens the Updates view, checks for updates and installs that release, or a newer one the check finds, the same way **Install** does, so the server restarts. On a deployment that does not update itself, or where the product firmware carries updates, the button reads **Open System Updates** and opens the Updates view, which says how to update the system. This holds on a system running a version later than v0.41.0. On v0.41.0 or earlier, the AI Assistant view names the release to install and has no Install button.
+The [AI assistant](cloud-ai-assistant.md) works on the newest OpenAVC release. On a system running an earlier one, the AI Assistant view says which release to install ("Update to vX.Y.Z to use the assistant.") with an **Install vX.Y.Z** button. The button opens the Updates view, checks for updates and installs that release, or a newer one the check finds, the same way **Install** does, so the server restarts. On a deployment that does not update itself, or where the product firmware carries updates, the button reads **Open System Updates** and opens the Updates view, which says how to update the system. This holds on a system running a version later than v0.41.0. On v0.41.0 or earlier, the AI Assistant view names the release to install and has no Install button.
 
 ### If an update cannot be installed right now
 
