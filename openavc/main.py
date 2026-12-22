@@ -156,19 +156,36 @@ def _open_without_password(plan) -> bool:
     return not (config.PROGRAMMER_PASSWORD or config.API_KEY)
 
 
+#: What the start says when the network can connect and there is no password:
+#: on a system that serves everyone, and on a shipped one, which refuses
+#: everything until its password is set.
+_OPEN_TO_ANYONE = (
+    "  WARNING: Accepting connections from {where} with NO authentication.",
+    "  Anyone on the network can access and control devices.",
+    "  Set an admin password (open the Programmer), or choose",
+    "  This computer only in Settings > Network > Accept connections from.",
+)
+_WAITING_FOR_A_PASSWORD = (
+    "  WARNING: No admin password is set, and {where} can reach this system.",
+    "  Nothing can be controlled until one is set, and whoever opens the",
+    "  Programmer first chooses it. Open the Programmer and set it now.",
+)
+
+
 def _warn_if_open_without_password(plan) -> None:
     """Warn when the network can connect and there is no admin password."""
     if not _open_without_password(plan):
         return
-    log.warning("=" * 60)
+    from openavc.api.auth import anonymous_access_allowed
+
     where = (
         "any network" if plan.mode == "any"
         else f"the {plan.adapter_name or 'chosen'} network"
     )
-    log.warning("  WARNING: Accepting connections from %s with NO authentication.", where)
-    log.warning("  Anyone on the network can access and control devices.")
-    log.warning("  Set an admin password (open the Programmer), or choose")
-    log.warning("  This computer only in Settings > Network > Accept connections from.")
+    lines = _OPEN_TO_ANYONE if anonymous_access_allowed() else _WAITING_FOR_A_PASSWORD
+    log.warning("=" * 60)
+    for line in lines:
+        log.warning(line.format(where=where))
     log.warning("=" * 60)
 
 

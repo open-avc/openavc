@@ -657,6 +657,26 @@ async def test_an_open_network_with_no_password_warns(boot, monkeypatch, caplog)
     ]
 
 
+async def test_a_shipped_system_with_no_password_says_what_the_network_can_do(boot, monkeypatch, caplog):
+    """It refuses everything until its password is set, so the warning is
+    that whoever opens it first chooses that password."""
+    monkeypatch.setattr("openavc.api.auth.anonymous_access_allowed", lambda: False)
+    monkeypatch.setattr(
+        config, "listen_plan", lambda: _plan(reaches_network=True, mode="any", local_only=False),
+    )
+    with caplog.at_level(logging.INFO, logger="openavc.main"):
+        await boot.run()
+
+    lines = _messages(caplog)
+    start = lines.index("  WARNING: No admin password is set, and any network can reach this system.")
+    assert lines[start + 1:start + 4] == [
+        "  Nothing can be controlled until one is set, and whoever opens the",
+        "  Programmer first chooses it. Open the Programmer and set it now.",
+        "=" * 60,
+    ]
+    assert not any("NO authentication" in m for m in lines)
+
+
 @pytest.mark.parametrize("adapter, where", [("Ethernet", "the Ethernet network"), ("", "the chosen network")])
 async def test_one_adapter_with_no_password_names_that_network(
     boot, monkeypatch, caplog, adapter, where
