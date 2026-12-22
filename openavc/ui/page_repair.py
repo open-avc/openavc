@@ -12,7 +12,9 @@ before left:
 - **A loop of containers** (a control naming itself, or controls each inside
   the next until one names the first): the panel draws none of them, nor
   anything inside them. Each control on the loop moves to the page with the
-  numbers it has, so it appears; what it holds stays in it. Each is said.
+  numbers it has, hidden in every arrangement, so the panel goes on drawing
+  nothing of it: shown, it would cover the controls under it and take their
+  taps. What it holds stays in it. Each is said, with how to show it.
 - **A control inside one that is not a container** (a child of a button): the
   panel draws it inside that control, its box a share of it. It moves to the
   nearest container above it, or to the page, as a delete moves what a
@@ -43,7 +45,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from openavc.core.project_update import MigrationNotes
-from openavc.ui.page_geometry import absolute_placements, first_by_id
+from openavc.ui.page_geometry import absolute_placements, first_by_id, layout_chain
 from openavc.ui.page_structure import CONTAINER_TYPE
 
 #: The sides of a box, and what one left out reads as (``project_loader.Placement``).
@@ -157,11 +159,27 @@ class _Page:
             on_loop = [el for el in self.elements if el["id"] in loop and el.get("parent") in loop]
             for el in on_loop or [stranded]:
                 el["parent"] = None
+                self._keep_hidden(el["id"])
                 self._said(el["id"], (
                     f"Control '{el['id']}' sat inside a loop of containers, so the panel drew "
-                    f"nothing of it. It is now on the page."
+                    f"nothing of it. It is now on the page, still hidden. To use it, select it in "
+                    f"the UI Builder's Outline and check Show in this layout."
                 ))
             broke = True
+
+    def _keep_hidden(self, element_id: str) -> None:
+        """``element_id`` hidden in every arrangement: named once, by the one
+        the others take their hides from, so showing it there shows it in
+        all of them. A page with no arrangement gets the one the load would
+        give it (``project_loader.normalize_primary_layout``)."""
+        if not _dicts(self.page.get("layouts")):
+            self.page["layouts"] = [{"id": "landscape", "orientation": "landscape", "primary": True}]
+        layouts = {layout["id"]: layout for layout in _first_of_each_id(_dicts(self.page["layouts"]))}
+        view = _geometry_view(self.page, self.elements)
+        for layout_id in layouts:
+            hidden = layouts[layout_chain(view, layout_id)[0].id].setdefault("hidden", [])
+            if isinstance(hidden, list) and element_id not in hidden:
+                hidden.append(element_id)
 
     def _loop_above(self, el: dict) -> set[str]:
         """The loop the containers above ``el`` end in. Every control above

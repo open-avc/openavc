@@ -118,7 +118,7 @@ The project still opens with any of these in it, and every edit around them stil
 A control in the wrong container is put right when the project opens, and the Dashboard's update notice names each one that moved:
 
 - A container that names no control on the page is dropped. The control already showed on the page, so nothing moves.
-- Controls in a loop, each inside the next, showed nothing on the panel. They move onto the page, where they now show.
+- Controls in a loop, each inside the next, showed nothing on the panel. They move onto the page and stay hidden, so the panel looks and works as it did. To use one, select it in the Outline and check **Show in this layout** in its properties. On v0.42.0 and v0.42.1 they show at their saved places instead.
 - A control inside a button, or any other control that is not a group, moves into the nearest group above it, or onto the page, and stays where it showed and above what it showed over. If the control it sat inside hides by its own visibility rule, the moved control no longer hides with it, and the notice says so.
 - A master element's container is dropped, since a master is placed on the screen.
 

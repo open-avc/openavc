@@ -22,6 +22,7 @@ from openavc.core.project_loader import ProjectConfig, load_project, save_projec
 from openavc.core.project_migration import CURRENT_VERSION, migrate_project
 from openavc.core.project_update import CHANGED, MigrationNotes
 from openavc.ui import page_structure as ps
+from openavc.ui.page_geometry import layout_chain
 from openavc.ui.page_repair import repair_page_structure
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "openavc" / "templates"
@@ -77,6 +78,69 @@ def test_a_container_naming_nothing_is_dropped_and_nothing_is_said(named):
 
 
 # --- a loop --------------------------------------------------------------------
+
+
+def _hidden_where_drawn(ui: dict) -> dict[str, set[str]]:
+    """Each arrangement's hidden ids as the panel folds them down."""
+    page = ProjectConfig.model_validate(_project(ui)).ui.pages[0]
+    return {
+        lay.id: {i for up in layout_chain(page, lay.id) for i in up.hidden} for lay in page.layouts
+    }
+
+
+def test_a_loop_the_panel_drew_nothing_of_goes_on_drawing_nothing():
+    """Two groups each inside the other, over a button that answers: shown on
+    the page they would cover it and take its taps."""
+    ui = _ui(
+        [
+            {"id": "a", "type": "group", "parent": "b"},
+            {"id": "b", "type": "group", "parent": "a"},
+            {"id": "laptop", "type": "button"},
+        ],
+        {"a": _box(0, 0, 100, 100), "b": _box(0, 0, 100, 100), "laptop": _box(10, 10, 20, 20)},
+    )
+    _, notes = _repaired(ui)
+    assert _hidden_where_drawn(ui) == {"landscape": {"a", "b"}}
+    assert all("still hidden" in note.message for note in notes.notes)
+    again, more = _repaired(ui)
+    assert (again, more.notes) == (False, [])
+
+
+def test_a_loop_is_hidden_once_where_the_other_arrangements_inherit_it_from():
+    """Shown again in the arrangement the others follow, it shows in them all."""
+    ui = _ui(
+        [{"id": "a", "type": "group", "parent": "a"}], {"a": _box(10, 10, 20, 20)},
+        variants=[
+            {"id": "portrait", "orientation": "portrait", "inherits": "landscape", "placements": {}},
+        ],
+    )
+    _repaired(ui)
+    assert _layout(ui)["hidden"] == ["a"]
+    assert "hidden" not in _layout(ui, "portrait")
+    assert _hidden_where_drawn(ui) == {"landscape": {"a"}, "portrait": {"a"}}
+
+
+@pytest.mark.parametrize("inherits", [None, "gone", "landscape"])
+def test_a_loop_is_hidden_in_every_arrangement_however_they_inherit(inherits):
+    ui = _ui(
+        [{"id": "a", "type": "group", "parent": "a"}], {"a": _box(10, 10, 20, 20)},
+        variants=[
+            {"id": "portrait", "orientation": "portrait", "inherits": inherits, "placements": {}},
+        ],
+    )
+    _layout(ui)["inherits"] = "portrait" if inherits == "landscape" else None
+    _repaired(ui)
+    assert _hidden_where_drawn(ui) == {"landscape": {"a"}, "portrait": {"a"}}
+
+
+@pytest.mark.parametrize("layouts", [None, []])
+def test_a_loop_on_a_page_with_no_arrangement_is_hidden_in_the_one_it_gets(layouts):
+    ui = _ui([{"id": "a", "type": "group", "parent": "a"}], {})
+    _page(ui)["layouts"] = layouts
+    if layouts is None:
+        del _page(ui)["layouts"]
+    _repaired(ui)
+    assert _hidden_where_drawn(ui) == {"landscape": {"a"}}
 
 
 def test_a_control_naming_itself_moves_to_the_page_and_is_said():
