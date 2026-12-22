@@ -630,6 +630,29 @@ async def test_a_failed_refresh_still_ticks_the_safety_net(boot, monkeypatch, ca
     assert "Reach devices through: refresh failed" in [r.getMessage() for r in caplog.records]
 
 
+async def test_each_tick_checks_a_change_of_address_and_both_nets_outlive_the_other(boot, monkeypatch, caplog):
+    from openavc.system import network
+
+    asked = []
+
+    async def address_tick(data_dir, get_backend):
+        asked.append((data_dir, get_backend))
+        raise OSError("no network tool")
+
+    tick = AsyncMock()
+    monkeypatch.setattr("openavc.reach_devices.choice", lambda: "")
+    monkeypatch.setattr("openavc.system.address_safety_net.tick", address_tick)
+    monkeypatch.setattr("openavc.listen_safety_net.tick", tick)
+    await boot.run()
+
+    with caplog.at_level(logging.WARNING, logger="openavc.main"):
+        await boot.watcher.call_args.kwargs["on_tick"]()
+
+    assert asked == [(boot.system.data_dir, network.get_backend)]
+    tick.assert_awaited_once()
+    assert "Could not check the network address change" in [r.getMessage() for r in caplog.records]
+
+
 # ===========================================================================
 # who can connect: the warning, and the banner
 # ===========================================================================

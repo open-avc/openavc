@@ -935,6 +935,9 @@ export interface HostIpv4Result {
   reboot?: boolean;
   warnings?: string[];
   error?: string;
+  /** How long the Programmer has to be opened after the change for it to stay
+   *  (`go_back_unless_opened`); null when it stays anyway. */
+  goes_back_after_minutes?: number | null;
 }
 
 export interface WifiNetwork {
@@ -955,11 +958,24 @@ export async function setHostIpv4(body: {
   gateway?: string | null;
   dns?: string[];
   confirmed: boolean;
+  go_back_unless_opened?: boolean;
 }): Promise<HostIpv4Result> {
   return request("/system/network/ipv4", {
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+/** Keeps a change of this device's address that would otherwise go back, and
+ *  hands over the sentence saying one went back, once. `changing`: the change
+ *  is still being made, so ask again. Given up on after a few seconds: an
+ *  address that has gone never answers. */
+export async function confirmHostNetwork(): Promise<{
+  kept: string | null;
+  went_back: string | null;
+  changing: boolean;
+}> {
+  return request("/system/network/confirm", { method: "POST", signal: AbortSignal.timeout(4_000) });
 }
 
 export async function scanHostWifi(): Promise<{ networks: WifiNetwork[] }> {

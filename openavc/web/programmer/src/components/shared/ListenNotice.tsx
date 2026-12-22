@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as api from "../../api/restClient";
-import { useNavigationStore } from "../../store/navigationStore";
+import { WentBackBanner } from "./WentBackBanner";
 
 /**
  * Keeps a change of who can connect, and says so once.
@@ -46,47 +46,12 @@ export function ListenNotice() {
   if (!answer || dismissed) return null;
   const message = answer.went_back || answer.kept;
   if (!message) return null;
-  const wentBack = !!answer.went_back;
-
-  const buttonStyle: React.CSSProperties = {
-    padding: "2px 10px",
-    borderRadius: 4,
-    border: "1px solid var(--border-color)",
-    background: "transparent",
-    color: "var(--text-primary)",
-    fontSize: 12,
-    cursor: "pointer",
-  };
-
   return (
-    <div
-      role="status"
-      data-testid="listen-notice"
-      style={{
-        display: "flex", alignItems: "center", justifyContent: "space-between",
-        gap: "var(--space-md)",
-        padding: "var(--space-sm) var(--space-md)",
-        background: "var(--bg-surface)",
-        borderBottom: "1px solid var(--border-color)",
-        borderLeft: `3px solid ${wentBack ? "rgb(255, 152, 0)" : "var(--accent)"}`,
-        fontSize: 13, color: "var(--text-primary)", flexShrink: 0,
-      }}
-    >
-      <span>{message}</span>
-      <div style={{ display: "flex", gap: "var(--space-sm)", flexShrink: 0 }}>
-        {wentBack && (
-          <button
-            type="button"
-            onClick={() => useNavigationStore.getState().navigateTo("settings")}
-            style={{ ...buttonStyle, border: "none", background: "var(--accent-bg)", color: "var(--text-on-accent)" }}
-          >
-            Settings
-          </button>
-        )}
-        <button type="button" onClick={() => setDismissed(true)} style={buttonStyle}>
-          Dismiss
-        </button>
-      </div>
-    </div>
+    <WentBackBanner
+      message={message}
+      wentBack={!!answer.went_back}
+      testId="listen-notice"
+      onDismiss={() => setDismissed(true)}
+    />
   );
 }

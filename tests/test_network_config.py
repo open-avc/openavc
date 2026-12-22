@@ -587,3 +587,38 @@ async def test_loopback_anonymous_is_allowed(claimed_with_backend):
     async with AsyncClient(transport=transport, base_url="http://localhost") as c:
         resp = await c.get("/api/system/network")
     assert resp.status_code == 200
+
+
+# --- Putting an earlier configuration back ---
+
+
+async def test_restore_ipv4_writes_every_field_back_and_brings_it_up(backend):
+    result = await backend.restore_ipv4("Wired connection 1", {
+        "method": "manual", "addresses": ["192.168.4.20/24", "10.0.0.2/8"],
+        "gateway": "192.168.4.1", "dns": ["192.168.4.1", "8.8.8.8"],
+    })
+    assert result == {"ok": True}
+    assert backend._fake.calls[0] == (
+        "connection", "modify", "Wired connection 1",
+        "ipv4.method", "manual", "ipv4.addresses", "192.168.4.20/24,10.0.0.2/8",
+        "ipv4.gateway", "192.168.4.1", "ipv4.dns", "192.168.4.1 8.8.8.8",
+    )
+    assert "up" in backend._fake.calls[1]
+
+
+async def test_restore_ipv4_that_was_saved_but_is_not_up_yet_is_done(backend):
+    """With the cable out, or the DHCP server away, the profile is back and
+    NetworkManager brings it up when it can."""
+    backend._fake.up_results = [(4, "", "Error: Connection activation failed")]
+    dhcp = {"method": "auto", "addresses": [], "gateway": None, "dns": []}
+    assert await backend.restore_ipv4("Wired connection 1", dhcp) == {
+        "ok": True, "error": "Error: Connection activation failed",
+    }
+
+
+async def test_restore_ipv4_that_cannot_be_saved_says_so(backend):
+    backend._fake.responses["connection modify"] = (10, "", "Error: unknown connection")
+    dhcp = {"method": "auto", "addresses": [], "gateway": None, "dns": []}
+    assert await backend.restore_ipv4("Wired connection 1", dhcp) == {
+        "ok": False, "error": "Error: unknown connection",
+    }

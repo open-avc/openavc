@@ -278,12 +278,14 @@ def _watch_listen_choice() -> asyncio.Task:
 
     The same ten-second tick checks the safety net's deadline: a change that
     cut off the browser making it goes back by itself unless the Programmer
-    is opened through the new choice (listen_safety_net.py). It also re-reads
-    the Reach devices through adapter's address, off the event loop, so
-    device traffic follows a DHCP renewal with no restart
-    (openavc/reach_devices.py).
+    is opened through the new choice (listen_safety_net.py), and so does a
+    static address set from another computer that nobody opened the Programmer
+    at (system/address_safety_net.py). It also re-reads the Reach devices
+    through adapter's address, off the event loop, so device traffic follows a
+    DHCP renewal with no restart (openavc/reach_devices.py).
     """
     from openavc import listen, listen_safety_net, reach_devices
+    from openavc.system import address_safety_net, network
     from openavc.system_config import get_system_config
 
     async def restart_to_follow_adapter(_reason: str) -> None:
@@ -296,8 +298,12 @@ def _watch_listen_choice() -> asyncio.Task:
         try:
             if reach_devices.choice():
                 await asyncio.to_thread(reach_devices.refresh)
-        except Exception:  # the safety net below must still tick
+        except Exception:  # the safety nets below must still tick
             log.debug("Reach devices through: refresh failed", exc_info=True)
+        try:
+            await address_safety_net.tick(get_system_config().data_dir, network.get_backend)
+        except Exception:  # as must the other one
+            log.warning("Could not check the network address change", exc_info=True)
         await listen_safety_net.tick(get_system_config(), restart_to_go_back)
 
     return asyncio.create_task(

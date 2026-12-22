@@ -8,6 +8,7 @@ import { MissingDriversWatcher } from "./components/shared/MissingDriversWatcher
 import { RestoredLoginsWatcher } from "./components/shared/RestoredLoginsWatcher";
 import { PanelRequestBanner } from "./components/shared/PanelRequestBanner";
 import { PanelAccessNotice } from "./components/shared/PanelAccessNotice";
+import { AddressNotice } from "./components/shared/AddressNotice";
 import { ListenNotice } from "./components/shared/ListenNotice";
 import { SimulationBar } from "./components/shared/SimulationBar";
 import { ProjectLoadFailedBanner } from "./components/shared/ProjectLoadFailedBanner";
@@ -233,6 +234,8 @@ function AuthedApp() {
         <PanelAccessNotice />
         {/* Every load confirms a change of who can connect; "Kept" or "Went back" once */}
         <ListenNotice />
+        {/* Every connect confirms a change of this device's address, the same way */}
+        <AddressNotice />
         <main style={{ flex: 1, overflow: "hidden" }}>
           <ErrorBoundary>
             <Suspense fallback={null}>{renderView()}</Suspense>

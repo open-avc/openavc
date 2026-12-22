@@ -204,7 +204,23 @@ class NetworkBackend:
 
     name = "none"
 
+    #: Whether an IPv4 change takes effect at once and can be put back later
+    #: (:meth:`ipv4_config` and :meth:`restore_ipv4`), which is what lets
+    #: ``address_safety_net.py`` undo one nobody could follow.
+    can_restore_ipv4 = False
+
     async def get_status(self) -> dict:
+        raise NotImplementedError
+
+    async def ipv4_config(self, connection: str) -> dict | None:
+        """The connection's saved IPv4 settings (``method``, ``addresses``,
+        ``gateway``, ``dns``), or None when there is no such connection."""
+        raise NotImplementedError
+
+    async def restore_ipv4(self, connection: str, config: dict) -> dict:
+        """Save and bring up what :meth:`ipv4_config` answered earlier.
+        ``ok`` once it is saved; an ``error`` beside it is why the connection
+        is not up yet."""
         raise NotImplementedError
 
     async def set_ipv4(
@@ -234,6 +250,7 @@ class NmcliBackend(NetworkBackend):
     """NetworkManager via ``nmcli`` (Pi image, desktop Linux)."""
 
     name = "nmcli"
+    can_restore_ipv4 = True
 
     async def _run(self, *args: str, timeout: float = 20) -> tuple[int, str, str]:
         """Run nmcli with the given args. Never a shell; args go straight to
@@ -313,7 +330,7 @@ class NmcliBackend(NetworkBackend):
                 }
 
             if connection:
-                entry["config"] = await self._connection_config(connection)
+                entry["config"] = await self.ipv4_config(connection)
 
             interfaces.append(entry)
 
@@ -345,7 +362,7 @@ class NmcliBackend(NetworkBackend):
             "interfaces": interfaces,
         }
 
-    async def _connection_config(self, connection: str) -> dict | None:
+    async def ipv4_config(self, connection: str) -> dict | None:
         rc, out, _ = await self._run(
             "-t",
             "-f",
@@ -378,28 +395,21 @@ class NmcliBackend(NetworkBackend):
         gateway: str | None = None,
         dns: list[str] | None = None,
     ) -> dict:
-        snapshot = await self._connection_config(connection)
+        snapshot = await self.ipv4_config(connection)
         if snapshot is None:
             return {"ok": False, "error": f"Connection '{connection}' not found."}
 
         if method == "manual":
-            mod_args = [
-                "connection", "modify", connection,
-                "ipv4.method", "manual",
-                "ipv4.addresses", address or "",
-                "ipv4.gateway", gateway or "",
-                "ipv4.dns", " ".join(dns or []),
-            ]
+            config = {
+                "method": "manual",
+                "addresses": [address] if address else [],
+                "gateway": gateway,
+                "dns": dns or [],
+            }
         else:
-            mod_args = [
-                "connection", "modify", connection,
-                "ipv4.method", "auto",
-                "ipv4.addresses", "",
-                "ipv4.gateway", "",
-                "ipv4.dns", "",
-            ]
+            config = {"method": "auto", "addresses": [], "gateway": None, "dns": []}
 
-        rc, out, err = await self._run(*mod_args)
+        rc, out, err = await self._save_ipv4(connection, config)
         if rc != 0:
             return {"ok": False, "error": self._error_text(err, out)}
 
@@ -414,18 +424,8 @@ class NmcliBackend(NetworkBackend):
             f"Network change on '{connection}' failed to activate "
             f"({failure}); rolling back"
         )
-        restore_args = [
-            "connection", "modify", connection,
-            "ipv4.method", snapshot["method"],
-            "ipv4.addresses", ",".join(snapshot["addresses"]),
-            "ipv4.gateway", snapshot["gateway"] or "",
-            "ipv4.dns", " ".join(snapshot["dns"]),
-        ]
-        rc2, out2, err2 = await self._run(*restore_args)
-        rc3 = 1
-        if rc2 == 0:
-            rc3, _, _ = await self._activate(connection)
-        if rc2 != 0 or rc3 != 0:
+        restored = await self.restore_ipv4(connection, snapshot)
+        if not restored["ok"] or restored.get("error"):
             log.error(
                 f"Rollback of '{connection}' also failed; device may be "
                 "unreachable until the network is fixed locally"
@@ -436,6 +436,24 @@ class NmcliBackend(NetworkBackend):
                 "error": f"{failure} (rollback also failed)",
             }
         return {"ok": False, "rolled_back": True, "error": failure}
+
+    async def restore_ipv4(self, connection: str, config: dict) -> dict:
+        rc, out, err = await self._save_ipv4(connection, config)
+        if rc != 0:
+            return {"ok": False, "error": self._error_text(err, out)}
+        rc, out, err = await self._activate(connection)
+        if rc != 0:
+            return {"ok": True, "error": self._error_text(err, out)}
+        return {"ok": True}
+
+    async def _save_ipv4(self, connection: str, config: dict) -> tuple[int, str, str]:
+        return await self._run(
+            "connection", "modify", connection,
+            "ipv4.method", config["method"],
+            "ipv4.addresses", ",".join(config["addresses"]),
+            "ipv4.gateway", config["gateway"] or "",
+            "ipv4.dns", " ".join(config["dns"]),
+        )
 
     async def _activate(self, connection: str) -> tuple[int, str, str]:
         return await self._run(

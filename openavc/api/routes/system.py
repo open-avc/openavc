@@ -544,6 +544,26 @@ async def confirm_listen() -> dict[str, Any]:
     }
 
 
+@router.post("/system/network/confirm")
+async def confirm_network_address() -> dict[str, Any]:
+    """Called by the Programmer whenever it connects. Keeps a change of this
+    device's address that would otherwise go back
+    (``system/address_safety_net.py``), and hands over, once, the sentence
+    saying one went back. Either may be null; ``changing`` true means the
+    change is still being made, so ask again. Not one of the network settings
+    routes, which refuse a Remote Access session with no password of its own:
+    the session still shows the device can be reached."""
+    from openavc.system import address_safety_net
+    from openavc.system_config import get_system_config
+
+    data_dir = get_system_config().data_dir
+    return {
+        "kept": address_safety_net.confirm(data_dir),
+        "went_back": address_safety_net.take_notice(data_dir),
+        "changing": address_safety_net.changing(),
+    }
+
+
 def _env_held_conflicts(cfg: Any, body: dict[str, Any]) -> list[str]:
     """Refusal sentences for every field in ``body`` the environment holds.
 

@@ -472,7 +472,10 @@ class NetworkIPv4Request(BaseModel):
     ``confirmed: false`` is a dry run: the server validates and returns
     warnings (e.g. gateway outside the subnet) without changing anything.
     ``confirmed: true`` applies the change, with automatic rollback if the
-    connection fails to activate.
+    connection fails to activate. ``go_back_unless_opened: true`` also puts
+    the previous settings back when nobody opens the Programmer afterwards,
+    for a change the dry run says it is offered for
+    (``goes_back_after_minutes``).
     """
 
     connection: str
@@ -481,6 +484,7 @@ class NetworkIPv4Request(BaseModel):
     gateway: str | None = None
     dns: list[str] = []
     confirmed: bool = False
+    go_back_unless_opened: bool = False
 
 
 class WifiConnectRequest(BaseModel):

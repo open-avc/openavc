@@ -29,12 +29,12 @@ it, and any Programmer load through the new choice cancels it.
 
 from __future__ import annotations
 
-import json
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
+from openavc.safety_net_files import SafetyNetFiles
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -43,19 +43,11 @@ MARKER_NAME = "listen-safety-net.json"
 NOTICE_NAME = "listen-notice.json"
 DEADLINE_SECONDS = 600
 
-
-def _write(path: Path, data: dict[str, Any]) -> None:
-    from openavc.utils.fileio import atomic_write_text
-
-    atomic_write_text(path, json.dumps(data, indent=2))
-
-
-def _read(path: Path) -> dict[str, Any] | None:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
+_FILES = SafetyNetFiles(MARKER_NAME, NOTICE_NAME)
+# The armed marker or None; the marker gone; the "Went back" sentence, once.
+read = _FILES.read
+disarm = _FILES.disarm
+take_notice = _FILES.take_notice
 
 
 def _choice_dict(choice: Any, adapter_name: str = "") -> dict[str, Any]:
@@ -85,11 +77,6 @@ def _same(choice: Any, stored: dict[str, Any]) -> bool:
     return choice.mode == stored.get("mode") and dict(choice.adapter) == (stored.get("adapter") or {})
 
 
-def read(data_dir: Path) -> dict[str, Any] | None:
-    """The armed marker, or None."""
-    return _read(data_dir / MARKER_NAME)
-
-
 def arm(
     data_dir: Path,
     previous: Any,
@@ -107,7 +94,7 @@ def arm(
         "listening_since": None,
         "deadline_seconds": DEADLINE_SECONDS,
     }
-    _write(data_dir / MARKER_NAME, marker)
+    _FILES.write(data_dir, marker)
     log.info(
         "Accept connections from: changing to %s; going back to %s unless the "
         "Programmer is opened %s within %d minutes of the restart",
@@ -117,22 +104,13 @@ def arm(
     return marker
 
 
-def disarm(data_dir: Path) -> None:
-    try:
-        (data_dir / MARKER_NAME).unlink()
-    except FileNotFoundError:
-        pass
-    except OSError:
-        log.warning("Could not remove %s", data_dir / MARKER_NAME, exc_info=True)
-
-
 def put_back(data_dir: Path, marker: dict[str, Any] | None) -> None:
     """``marker``, what :func:`read` answered before a change whose save then
     failed, as it was: the change is not coming, so neither is its deadline."""
     if marker is None:
         disarm(data_dir)
     else:
-        _write(data_dir / MARKER_NAME, marker)
+        _FILES.write(data_dir, marker)
 
 
 def note_listening(data_dir: Path, running: Any, now: float | None = None) -> None:
@@ -147,7 +125,7 @@ def note_listening(data_dir: Path, running: Any, now: float | None = None) -> No
         return
     if marker.get("listening_since") is None:
         marker["listening_since"] = now if now is not None else time.time()
-        _write(data_dir / MARKER_NAME, marker)
+        _FILES.write(data_dir, marker)
 
 
 def status(data_dir: Path) -> dict[str, Any] | None:
@@ -182,19 +160,6 @@ def confirm(data_dir: Path, running: Any) -> str | None:
     return f"Kept: Accept connections from {marker['choice']['label']}."
 
 
-def take_notice(data_dir: Path) -> str | None:
-    """The "Went back" sentence, once."""
-    path = data_dir / NOTICE_NAME
-    notice = _read(path)
-    if notice is None:
-        return None
-    try:
-        path.unlink()
-    except OSError:
-        pass
-    return str(notice.get("message") or "") or None
-
-
 def due(data_dir: Path, now: float | None = None) -> dict[str, Any] | None:
     """The marker, when its deadline has passed unconfirmed."""
     marker = read(data_dir)
@@ -222,7 +187,7 @@ def revert(cfg: Any, marker: dict[str, Any]) -> str:
         f"Went back to {previous['label']} because nobody opened the Programmer "
         f"{marker['choice']['through']} within {minutes} minutes."
     )
-    _write(cfg.data_dir / NOTICE_NAME, {"message": message, "at": time.time()})
+    _FILES.leave_notice(cfg.data_dir, message)
     disarm(cfg.data_dir)
     log.warning("Accept connections from: %s", message)
     return message

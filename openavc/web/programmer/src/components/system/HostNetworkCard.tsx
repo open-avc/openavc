@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { RefreshCw, Wifi, Lock, Check } from "lucide-react";
-import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { AddressMoving } from "./AddressMoving";
+import { Ipv4ChangeDialog } from "./Ipv4ChangeDialog";
+import { Ipv4Fields } from "./Ipv4Fields";
+import { ipv4FormOf, settingsFrom } from "./ipv4Form";
 import {
   cardStyle,
   fieldRow,
@@ -9,6 +12,7 @@ import {
   subCardDescription as description,
   subCardTitle as subTitle,
 } from "./settingsStyles";
+import { useIpv4Change } from "./useIpv4Change";
 import { showError, showSuccess } from "../../store/toastStore";
 import { ApiError, parseApiError } from "../../api/errors";
 import { resolvableHostname } from "../../api/hostnames";
@@ -47,12 +51,6 @@ const monoValue: React.CSSProperties = {
   color: "var(--text-primary)",
 };
 
-function newProgrammerUrl(addressCidr: string): string {
-  const ip = addressCidr.split("/")[0];
-  const port = window.location.port ? `:${window.location.port}` : "";
-  return `${window.location.protocol}//${ip}${port}/programmer`;
-}
-
 function IfaceEditor({
   iface,
   applyMode,
@@ -62,137 +60,21 @@ function IfaceEditor({
   applyMode: "live" | "reboot";
   onApplied: () => void;
 }) {
-  const cfg = iface.config;
-  const [method, setMethod] = useState<"auto" | "manual">(
-    cfg?.method === "manual" ? "manual" : "auto"
-  );
-  const [address, setAddress] = useState(
-    cfg?.addresses[0] ?? iface.ip4.addresses[0] ?? ""
-  );
-  const [gateway, setGateway] = useState(cfg?.gateway ?? iface.ip4.gateway ?? "");
-  const [dns, setDns] = useState(
-    (cfg?.dns?.length ? cfg.dns : iface.ip4.dns).join(", ")
-  );
-  const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState<{ warnings: string[] } | null>(null);
+  const [form, setForm] = useState(() => ipv4FormOf(iface));
+  const live = applyMode === "live";
+  const change = useIpv4Change(iface.device, live, onApplied);
 
-  const body = () => ({
-    connection: iface.connection as string,
-    method,
-    address: address.trim() || null,
-    gateway: gateway.trim() || null,
-    dns: dns.split(",").map((s) => s.trim()).filter(Boolean),
-  });
-
-  const apply = async () => {
-    setBusy(true);
-    try {
-      const dryRun = await api.setHostIpv4({ ...body(), confirmed: false });
-      setConfirm({ warnings: dryRun.warnings ?? [] });
-    } catch (e) {
-      showError(parseApiError(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const applyConfirmed = async () => {
-    setConfirm(null);
-    setBusy(true);
-    try {
-      const result = await api.setHostIpv4({ ...body(), confirmed: true });
-      if (result.success && result.reboot) {
-        // Saved to the device's boot configuration; it is now restarting.
-        // Skip the status refresh — the server is going down with it.
-        showSuccess(
-          `${iface.device}: settings saved. The device is restarting to apply them.`
-        );
-        return;
-      }
-      if (result.success) {
-        showSuccess(`${iface.device}: network change applied`);
-      } else if (result.rolled_back) {
-        showError(
-          `${iface.device}: the change failed to activate and the previous settings were restored. ${result.error ?? ""}`
-        );
-      } else {
-        showError(`${iface.device}: ${result.error ?? "failed to apply"}`);
-      }
-      onApplied();
-    } catch {
-      // The response never arrived — expected when the change moved the
-      // address this browser session is connected through.
-      showError(
-        method === "manual"
-          ? `No response from the server. If the address changed, reconnect at ${newProgrammerUrl(address)}`
-          : "No response from the server. The address may have changed. Find the device at its new address (or openavc.local)."
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (!iface.connection) {
-    // No editable profile. Say why honestly: a live link without a profile
-    // is not a cabling problem.
-    const linkUp =
-      iface.state === "connected" ||
-      iface.state.startsWith("connecting") ||
-      iface.ip4.addresses.length > 0;
-    return (
-      <div style={{ ...description, marginBottom: "var(--space-md)" }}>
-        {linkUp
-          ? `${iface.device} is connected, but its settings aren't editable from here.`
-          : `No connection profile on ${iface.device}. Connect a cable and it will appear here.`}
-      </div>
-    );
-  }
+  if (!iface.connection) return <NoProfile iface={iface} />;
+  const connection = iface.connection;
 
   return (
     <>
-      <div style={fieldRow}>
-        <label style={labelStyle}>Address mode</label>
-        <select
-          style={{ ...inputStyle, cursor: "pointer" }}
-          value={method}
-          onChange={(e) => setMethod(e.target.value as "auto" | "manual")}
-        >
-          <option value="auto">Automatic (DHCP)</option>
-          <option value="manual">Static IP</option>
-        </select>
-      </div>
-      {method === "manual" && (
-        <>
-          <div style={fieldRow}>
-            <label style={labelStyle}>Address</label>
-            <input
-              style={inputStyle}
-              value={address}
-              placeholder="192.168.1.50/24"
-              onChange={(e) => setAddress(e.target.value)}
-            />
-          </div>
-          <div style={fieldRow}>
-            <label style={labelStyle}>Gateway</label>
-            <input
-              style={inputStyle}
-              value={gateway}
-              placeholder="192.168.1.1"
-              onChange={(e) => setGateway(e.target.value)}
-            />
-          </div>
-          <div style={fieldRow}>
-            <label style={labelStyle}>DNS servers</label>
-            <input
-              style={inputStyle}
-              value={dns}
-              placeholder="8.8.8.8, 1.1.1.1"
-              onChange={(e) => setDns(e.target.value)}
-            />
-          </div>
-        </>
-      )}
-      <button style={btnStyle} disabled={busy} onClick={apply}>
+      <Ipv4Fields form={form} onChange={(edit) => setForm((f) => ({ ...f, ...edit }))} />
+      <button
+        style={btnStyle}
+        disabled={change.busy}
+        onClick={() => change.ask(settingsFrom(form, connection))}
+      >
         <Check size={14} />
         Apply to {iface.device}
       </button>
@@ -202,38 +84,33 @@ function IfaceEditor({
         </div>
       )}
 
-      {confirm && (
-        <ConfirmDialog
-          title={`Change network settings on ${iface.device}?`}
-          destructive
-          confirmLabel="Apply"
-          onCancel={() => setConfirm(null)}
-          onConfirm={applyConfirmed}
-          message={
-            <div>
-              {confirm.warnings.map((w) => (
-                <p key={w} style={{ marginBottom: "var(--space-sm)" }}>⚠ {w}</p>
-              ))}
-              <p style={{ marginBottom: "var(--space-sm)" }}>
-                If this changes the address you are connected through, the
-                Programmer becomes unreachable here.
-                {method === "manual" && address.trim() && (
-                  <> Reconnect at <code>{newProgrammerUrl(address)}</code>{" "}
-                  {applyMode === "reboot"
-                    ? "after it restarts (about a minute)."
-                    : "after about 10 seconds."}</>
-                )}
-              </p>
-              <p>
-                {applyMode === "reboot"
-                  ? "The device restarts to apply the change. If the new settings are wrong, fix them from the device's own screen."
-                  : "If the new settings fail to activate, the previous configuration is restored automatically."}
-              </p>
-            </div>
-          }
+      <AddressMoving device={iface.device} />
+      {change.question && (
+        <Ipv4ChangeDialog
+          device={iface.device}
+          live={live}
+          question={change.question}
+          onCancel={change.cancel}
+          onConfirm={(keepAnyway) => change.make(change.question!, keepAnyway)}
         />
       )}
     </>
+  );
+}
+
+/** An interface with no editable profile. Say why honestly: a live link
+ *  without a profile is not a cabling problem. */
+function NoProfile({ iface }: { iface: HostNetworkInterface }) {
+  const linkUp =
+    iface.state === "connected" ||
+    iface.state.startsWith("connecting") ||
+    iface.ip4.addresses.length > 0;
+  return (
+    <div style={{ ...description, marginBottom: "var(--space-md)" }}>
+      {linkUp
+        ? `${iface.device} is connected, but its settings aren't editable from here.`
+        : `No connection profile on ${iface.device}. Connect a cable and it will appear here.`}
+    </div>
   );
 }
 

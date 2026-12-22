@@ -167,6 +167,7 @@ hiddenimports = [
     'openavc.system.os_programs',
     'openavc.system.firewall',
     'openavc.system.network',
+    'openavc.system.address_safety_net',
     'openavc.transport.mqtt',
     'openavc.transport.snmp',
     'openavc.transport.snmp_codec',
