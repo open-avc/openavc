@@ -171,3 +171,31 @@ def test_what_was_checked_is_what_is_unpacked(tmp_path, as_root):
 
     assert "2.0.0" in (app / "openavc" / "version.py").read_text()
     assert not (tmp_path / "app.artifact").exists()
+
+
+def test_the_copy_that_is_checked_is_closed_to_every_other_account(tmp_path, as_root):
+    """From before the release is copied in, whatever umask the helper starts
+    with, and where the mode cannot be changed afterwards."""
+    run, _ = as_root
+    data, app = tmp_path / "data", tmp_path / "app"
+    data.mkdir()
+    (tmp_path / "release").mkdir()
+    _build_fake_install(app, "1.0.0")
+    artifact = _build_update_tarball(tmp_path / "release", "2.0.0")
+    (data / "apply-update.json").write_text(json.dumps({"artifact": str(artifact), "to_version": "2.0.0"}))
+    seen = tmp_path / "seen"
+    for name, body in {
+        "cp": f'[ -d "{app}.artifact" ] && ls -ld "{app}.artifact" >> "{seen}"\nexec {shutil.which("cp")} "$@"',
+        "chmod": f'case "$*" in *.artifact) exit 1 ;; esac\nexec {shutil.which("chmod")} "$@"',
+    }.items():
+        (tmp_path / "bin" / name).write_text(f"#!/bin/bash\n{body}\n")
+        (tmp_path / "bin" / name).chmod(0o755)
+
+    before = os.umask(0)
+    try:
+        run("update-helper.sh", data, app)
+    finally:
+        os.umask(before)
+
+    assert seen.read_text().startswith("drwx------")
+    assert "2.0.0" in (app / "openavc" / "version.py").read_text()

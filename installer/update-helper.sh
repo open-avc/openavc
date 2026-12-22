@@ -286,7 +286,12 @@ harden_privileged_paths() {
 take_artifact() {
     local folder="$APP_DIR.artifact" name="${1##*/}"
     rm -rf "$folder"
-    mkdir -m 700 "$folder" && cp "$1" "$folder/$name" || return 1
+    # The umask closes it from the moment it exists; the chmod is for a parent
+    # whose default ACL overrides the umask. Not mkdir -m, which fails outright
+    # where the mode cannot be changed (Git Bash, where the tests run it too).
+    (umask 077 && mkdir "$folder") || return 1
+    chmod 700 "$folder" 2>/dev/null || true
+    cp "$1" "$folder/$name" || return 1
     if [ -f "$1.sig" ]; then
         cp "$1.sig" "$folder/$name.sig" || return 1
     fi
