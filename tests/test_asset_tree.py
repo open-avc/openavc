@@ -138,6 +138,8 @@ def test_extract_gives_an_svg_the_check_the_upload_gives_it(tmp_path: Path):
         "assets/rooms/scripted.svg": b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
         "assets/handler.SVG": b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>',
         "assets/broken.svg": b"<svg",
+        # Lands as slashed.svg: the name the tree gives it is the one judged.
+        "assets/slashed.svg\\": b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>',
     })
 
     written = asset_tree.extract_from_zip(zf, tmp_path / "assets")

@@ -58,7 +58,7 @@ from openavc.core import asset_tree, project_unit, theme_tree
 from openavc.core.custom_ui import extract_from_zip, zip_entries
 from openavc.utils.backup_zip import remove_past_newest, write_zip
 from openavc.utils.logger import get_logger
-from openavc.utils.paths import plain_file_in
+from openavc.utils.paths import plain_file_in, safe_path_within
 from openavc.version import __version__
 
 log = get_logger(__name__)
@@ -182,11 +182,9 @@ def named_backup(project_dir: Path, filename: str) -> Path:
     form: "backups/file.zip" or "file.avc.bak"), which must be a backup
     inside the project directory: the restore door's, and the cloud's
     rollback of a deploy (``cloud/template_deploy``). ``NotABackup`` otherwise."""
-    backup_path = (project_dir / filename).resolve()
-    try:
-        backup_path.relative_to(project_dir.resolve())
-    except ValueError:
-        raise NotABackup(400, "Invalid backup filename") from None
+    backup_path = safe_path_within(project_dir, filename)
+    if backup_path is None:
+        raise NotABackup(400, "Invalid backup filename")
     if not backup_path.exists():
         raise NotABackup(404, f"Backup '{filename}' not found")
     if not backup_path.name.endswith((".zip", ".avc.bak")):

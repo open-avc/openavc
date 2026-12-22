@@ -184,7 +184,7 @@ def _asset_relpath(name: str, marker: str) -> str | None:
 def _extract_member(zf: zipfile.ZipFile, name: str, target: Path) -> bool:
     """Member ``name`` written to ``target``: an SVG once it passes its check,
     anything else copied in blocks. False when it was skipped."""
-    if name.lower().endswith(".svg"):
+    if target.name.lower().endswith(".svg"):
         return _extract_svg(zf, name, target)
     _copy_member(zf, name, target)
     return True

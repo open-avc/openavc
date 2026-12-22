@@ -38,9 +38,19 @@ def safe_path_within(base: Path, candidate: str) -> Path | None:
     reads as a path check, so a path this answers is not flagged wherever
     its caller uses it. ``Path.resolve`` is ``os.path.realpath``, so a link is
     followed the same way.
+
+    A candidate on another drive, or on Windows one that names another
+    computer (``\\\\host\\share``), is refused before anything is looked up:
+    resolving it would make Windows connect to that computer and sign in to it
+    as the account the server runs as.
     """
+    if "\x00" in candidate:
+        return None
     root = os.path.realpath(base)
-    resolved = os.path.realpath(os.path.join(root, candidate))
+    joined = os.path.join(root, candidate)
+    if os.path.splitdrive(joined)[0].lower() != os.path.splitdrive(root)[0].lower():
+        return None
+    resolved = os.path.realpath(joined)
     if resolved == root:
         return Path(root)
     if not resolved.startswith(root if root.endswith(os.sep) else root + os.sep):

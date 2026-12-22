@@ -197,3 +197,30 @@ def test_a_name_pattern_is_asked_where_it_is_written():
     from openavc.core import checked_names
 
     assert list(inspect.signature(checked_names.checked_file_name).parameters) == ["text"]
+
+
+def test_a_name_holding_a_nul_is_refused(base: Path):
+    assert safe_path_within(base, "inner/\x00.txt") is None
+
+
+@pytest.mark.parametrize("name", [
+    "\\\\192.0.2.66\\share\\a.png", "//192.0.2.66/share/a.png", "\\\\?\\UNC\\192.0.2.66\\share\\a", "D:\\a.png",
+])
+def test_on_windows_another_computer_or_drive_is_never_looked_up(monkeypatch, name):
+    """Resolving \\\\host\\share makes Windows connect to that host and sign in
+    to it, so a panel asking for such a picture is refused before that."""
+    import ntpath
+    from types import SimpleNamespace
+
+    looked_up: list[str] = []
+
+    def realpath(path):
+        looked_up.append(str(path))
+        return ntpath.normpath(str(path))
+
+    windows = SimpleNamespace(join=ntpath.join, splitdrive=ntpath.splitdrive, realpath=realpath)
+    monkeypatch.setattr("openavc.utils.paths.os", SimpleNamespace(path=windows, sep="\\"))
+
+    assert safe_path_within("C:\\OpenAVC\\assets", name) is None
+    assert looked_up == ["C:\\OpenAVC\\assets"]
+    assert safe_path_within("C:\\OpenAVC\\assets", "rooms/a.png") is not None
