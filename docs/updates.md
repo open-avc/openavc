@@ -61,6 +61,8 @@ On Linux, the Raspberry Pi image, appliance hardware and macOS, an update is app
 
 That update is not lost. It is set aside and tried again the next time the system restarts, up to three times, so a system that was offline or on a network with blocked DNS at the wrong moment picks it up by itself once the network is working. Until it succeeds, the Updates view says which version has not been installed and what stopped it.
 
+A power cut, or a restart of the service, while an update is being put in place counts as one of the three. The next start puts back the version that was running, and the update is tried again at the start after that. This holds for an update from a version later than v0.42.1.
+
 After the third attempt nothing tries again on its own. The Updates view keeps saying so, and installing the update again from that page starts over.
 
 On Windows, an update runs the new version's installer, which sets up the OpenAVC service at its end. If Windows is still removing the previous service, which an open Services window can cause, the installer waits up to 30 seconds for it. If the service still cannot be set up, OpenAVC is not running: an installer run by hand says so and what to do, and one run silently, by an update or a deployment tool, ends with exit code 9. Run the installer again; after an update it is in `C:\ProgramData\OpenAVC\update-cache`. If an earlier version is started instead, the Updates view says which version has not been installed and why. This holds for an installer later than v0.41.0.
