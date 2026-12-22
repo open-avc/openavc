@@ -24,7 +24,8 @@
  * does every page and overlay drawn while it is in flight (`drawInFlight`), so
  * a control drawn mid-run shows the run at once rather than at its next frame.
  * A dropped connection forgets every run (`forgetRuns`): the ends it cannot
- * hear would otherwise leave buttons busy for good.
+ * hear would otherwise leave buttons busy for good. The server names the runs
+ * still going as the panel connects (`alreadyRunning`).
  *
  * Which macros a control runs is read from where the press itself finds its
  * actions (action_slots.js, the server's walk) and what this panel sends for
@@ -84,6 +85,15 @@ function progressText(running) {
     if (!running) return null;
     if (running.description) return running.description;
     return running.total_steps > 0 ? `Step ${running.step_index + 1} of ${running.total_steps}` : null;
+}
+
+/** Where a run is, from a frame that says: its first step when the frame names none. */
+function stepOf(msg) {
+    return {
+        description: msg.description || '',
+        step_index: msg.step_index || 0,
+        total_steps: msg.total_steps || 0,
+    };
 }
 
 /** The macros a failure happened inside: its whole call chain, else the macro its step belongs to. */
@@ -151,6 +161,17 @@ export class MacroRuns {
         this._claims[macroId] = { at: Date.now(), reported: false, running: false };
     }
 
+    /**
+     * `macro.running`: a macro already running as this panel connected, how
+     * many runs of it, and the step last named. The count is all of them, so
+     * it is taken as it is, never added to.
+     */
+    alreadyRunning(msg) {
+        this._runs[msg.macro_id] = msg.count;
+        this.running[msg.macro_id] = stepOf(msg);
+        this._draw(msg.macro_id);
+    }
+
     /** `macro.started`: one more run in flight, busy and on its first step. */
     started(msg) {
         this._runs[msg.macro_id] = (this._runs[msg.macro_id] || 0) + 1;
@@ -160,11 +181,7 @@ export class MacroRuns {
         if (this._claims[msg.macro_id]) {
             this._claims[msg.macro_id].running = true;
         }
-        this.running[msg.macro_id] = {
-            description: '',
-            step_index: 0,
-            total_steps: msg.total_steps || 0,
-        };
+        this.running[msg.macro_id] = stepOf(msg);
         this._draw(msg.macro_id);
     }
 
@@ -214,10 +231,10 @@ export class MacroRuns {
     /**
      * The connection dropped: no run is in flight as far as this panel knows,
      * and what the runs drew goes. A run that ends while the panel is away
-     * sends its end to nobody, and nothing on the next connection says which
-     * runs are still going, so a run kept here would keep its buttons busy
-     * (which takes no press) for good. A run still going reads idle from here
-     * on. Claims keep their own age-out (`takeServed`).
+     * sends its end to nobody, so a run kept here would keep its buttons busy
+     * (which takes no press) for good. A run still going when the panel is
+     * back is named again (`alreadyRunning`). Claims keep their own age-out
+     * (`takeServed`).
      */
     forgetRuns() {
         const drawn = Object.keys(this.running);

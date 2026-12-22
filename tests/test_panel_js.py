@@ -506,9 +506,11 @@ SCENARIOS = [
     "a_draw_that_fails_leaves_the_next_one_free_to_draw",
     # A page or a dialog drawn while a macro runs marks the buttons whose
     # press runs it busy and puts its step on its progress line; a dropped
-    # connection forgets the runs, whose ends it can no longer hear.
+    # connection forgets the runs, whose ends it can no longer hear, and one
+    # that connects partway through a run is told of it and draws it.
     "a_page_drawn_while_a_macro_runs_draws_its_busy_buttons_and_its_step",
     "a_dropped_connection_marks_no_run_it_can_no_longer_hear_end",
+    "a_panel_that_connects_mid_run_draws_the_run_and_counts_it_to_its_end",
     # The project coming again (a save, a reconnect) draws the page on screen
     # where it stands, with no transition, and opens again, in order and at
     # once, each dialog still there and still opening over the page; a digit

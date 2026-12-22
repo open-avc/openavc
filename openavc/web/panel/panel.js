@@ -88,6 +88,7 @@ const FRAMES = new Map([
     ['themes.changed', (app, msg) => { if (!app.embedded) app.theme.takeChange(msg.theme_id); }],
     ['ui.navigate', (app, msg) => { if (msg.page_id) app.navigateToPage(msg.page_id); }],
     ['ui.subpage', (app, msg) => { if (msg.container_id && msg.page_id) app._subpages.show(msg.container_id, msg.page_id); }],
+    ['macro.running', (app, msg) => app.macroRuns.alreadyRunning(msg)],
     ['macro.started', (app, msg) => app.macroRuns.started(msg)],
     ['macro.progress', (app, msg) => app.macroRuns.progress(msg)],
     ['macro.step_error', (app, msg) => app.macroRuns.stepFailed(msg)],

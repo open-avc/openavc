@@ -13429,6 +13429,28 @@ Object.assign(tests, {
         const failures = failedChecks(steps);
         assert(failures.length === 0, failures.join('\n'));
     },
+
+    async a_panel_that_connects_mid_run_draws_the_run_and_counts_it_to_its_end() {
+        const steps = await driveCase({
+            ui: RUN_PAGES(),
+            steps: [
+                // Told of the run before the page is drawn, and after.
+                M1_RUNNING(1, 'Warming up'),
+                ['nav', 'main'], ['check', 'busy', 'b_run', 'm1'], ['check', 'shows', 'p_run', 'Warming up'],
+                // The run goes on as any other, and its end is its end.
+                M1_STEP('Lights', 1, 3), ['check', 'shows', 'p_run', 'Lights'],
+                M1_ENDED, ['check', 'busy', 'b_run', null], ['check', 'shows', 'p_run', 'Ready'],
+                // Reconnected mid-run, with a second run beside the first:
+                // busy again at once, until both have ended.
+                M1_STARTED(3), ['drop'], ['check', 'busy', 'b_run', null],
+                M1_RUNNING(2, ''), ['check', 'busy', 'b_run', 'm1'], ['check', 'shows', 'p_run', 'Step 1 of 3'],
+                M1_ENDED, ['check', 'busy', 'b_run', 'm1'],
+                M1_ENDED, ['check', 'busy', 'b_run', null], ['check', 'shows', 'p_run', 'Ready'],
+            ],
+        });
+        const failures = failedChecks(steps);
+        assert(failures.length === 0, failures.join('\n'));
+    },
 });
 
 /** The macro pages, and a dialog holding a button that runs m1 and m1's progress line. */
@@ -13446,6 +13468,7 @@ const RUN_PAGES = () => pinUi('runs', [
 const M1_STARTED = (total) => ['msg', { type: 'macro.started', macro_id: 'm1', total_steps: total }];
 const M1_STEP = (description, index, total) => ['msg', { type: 'macro.progress', macro_id: 'm1', description, step_index: index, total_steps: total }];
 const M1_ENDED = ['msg', { type: 'macro.completed', macro_id: 'm1' }];
+const M1_RUNNING = (count, description) => ['msg', { type: 'macro.running', macro_id: 'm1', name: 'M1', count, description, step_index: 0, total_steps: 3 }];
 
 // --- A redraw keeps the dialogs open over it ---------------------------------
 //

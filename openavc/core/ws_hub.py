@@ -33,7 +33,8 @@ plugin's start failure, a macro step's exception and a script's traceback
 reach the Programmer with every registered secret and an address's password
 masked; a frame's own routing names (``ROUTING_NAMES``) stay as they are. The
 handshake's snapshot and pages go straight to the socket, as their rows let
-them.
+them; the runs in flight it is told of (``macro.running``) go through
+``frame_as`` like any other.
 
 Owned by the engine (``engine.ws``). ``Engine.broadcast_ws`` forwards here
 and stays the platform-wide entry point for sending a message to panels.
@@ -49,6 +50,7 @@ import re
 from fnmatch import fnmatch, translate
 from typing import Any, Callable
 
+from openavc.core.macro_runs_in_flight import RunsInFlight
 from openavc.core.macro_text import MACRO_STOPPED
 from openavc.core.state_store import StateStore
 from openavc.core.state_filter import KeyFilter
@@ -490,6 +492,9 @@ class WSHub:
         self._state_deleted_keys: set[str] = set()
         self._batch_task: asyncio.Task | None = None
         self._running = False
+        # The macro runs the clients have been told of, for one that connects
+        # partway through (Engine.macro_runs_frames).
+        self.macro_runs = RunsInFlight()
         # Message types sent with no row in MESSAGE_AUDIENCE, logged once each.
         self._unrowed: set[Any] = set()
 
@@ -700,6 +705,7 @@ class WSHub:
         ``MESSAGE_AUDIENCE``; a type with no row reaches the Programmer only.
         A type with a row in ``PANEL_COPIES`` reaches a panel as that copy.
         """
+        self.macro_runs.take(message)  # connected clients or none
         reach = self._reach(message.get("type"))
         if not self._clients:
             return

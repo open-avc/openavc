@@ -57,6 +57,12 @@ const MACRO_SKIPPED = {
   message: "The macro was already running, and the macro's Overlap is set to Skip.",
 };
 
+// The frame a client is sent as it connects, for a macro already running.
+const RUNNING = {
+  type: "macro.running", macro_id: "system_on", name: "System On", count: 1,
+  step_index: 1, total_steps: 3, step_path: [2, "then", 1], action: "delay", description: "Warming up",
+};
+
 beforeEach(() => {
   socket.handlers.length = 0;
   socket.disconnects.length = 0;
@@ -310,5 +316,42 @@ describe("useWebSocket: where a step's result belongs", () => {
     const store = useLogStore.getState();
     expect(store.conditionalResults).toMatchObject([{ macroId: "system_on", stepPath: [2, "then", 0] }]);
     expect(store.groupResults).toMatchObject([{ macroId: "system_on", stepPath: [2, "then", 1] }]);
+  });
+});
+
+describe("useWebSocket: a macro already running when the Programmer connects", () => {
+  it("shows the run and the step it is on", () => {
+    renderHook(() => useWebSocket());
+    receive(RUNNING);
+    const store = useLogStore.getState();
+    expect(store.runningMacros).toEqual({ system_on: 1 });
+    expect(store.macroProgress).toMatchObject({
+      macroId: "system_on", status: "running", stepIndex: 1, totalSteps: 3, activeStepPath: [2, "then", 1],
+    });
+  });
+
+  it("shows a run that has not reached a step yet as running", () => {
+    renderHook(() => useWebSocket());
+    const { step_path: _path, action: _action, description: _words, ...unstepped } = RUNNING;
+    receive({ ...unstepped, step_index: 0 });
+    expect(useLogStore.getState().macroProgress).toMatchObject({
+      macroId: "system_on", status: "running", stepIndex: null, totalSteps: 3,
+    });
+  });
+
+  it("counts every run of it to its end", () => {
+    renderHook(() => useWebSocket());
+    receive({ ...RUNNING, count: 2 });
+    receive({ type: "macro.completed", macro_id: "system_on", outcome: "completed" });
+    expect(useLogStore.getState().runningMacros).toEqual({ system_on: 1 });
+    receive({ type: "macro.completed", macro_id: "system_on", outcome: "completed" });
+    expect(useLogStore.getState().runningMacros).toEqual({});
+  });
+
+  it("gives no length for a run whose start it did not see", () => {
+    renderHook(() => useWebSocket());
+    receive(RUNNING);
+    receive({ type: "macro.completed", macro_id: "system_on", outcome: "completed" });
+    expect(useLogStore.getState().lastRun).toMatchObject({ status: "completed", startedAt: 0, duration: 0 });
   });
 });

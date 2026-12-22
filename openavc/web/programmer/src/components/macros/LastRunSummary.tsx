@@ -21,13 +21,13 @@ const ERROR_LINE_STYLE: React.CSSProperties = {
 };
 
 /** The macro editor's note under its steps on how the last run went: how it
- *  ended, how long it took, each step that failed and each that was skipped,
+ *  ended, how long it took (when its start was heard), each step that failed and each that was skipped,
  *  named by the step that holds it (`stepResults.ts`). */
 export function LastRunSummary({ lastRun, allMacros }: {
   lastRun: MacroLastRun;
   allMacros: MacroConfig[];
 }) {
-  const durationSec = (lastRun.duration / 1000).toFixed(1);
+  const took = lastRun.startedAt ? `${(lastRun.duration / 1000).toFixed(1)}s ` : "";
   const time = new Date(lastRun.completedAt).toLocaleTimeString();
   const hasErrors = lastRun.stepErrors.length > 0;
   const isSuccess = lastRun.status === "completed" && !hasErrors;
@@ -55,7 +55,7 @@ export function LastRunSummary({ lastRun, allMacros }: {
         </span>
         <span style={{ color: "var(--text-muted)" }}>
           <Clock size={11} style={{ verticalAlign: "middle", marginRight: 2 }} />
-          {durationSec}s at {time}
+          {took}at {time}
         </span>
       </div>
       {lastRun.stepErrors.map((err, i) => (

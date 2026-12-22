@@ -88,6 +88,15 @@ function namesStep(path: StepPathSegment[], stepIndex: number | undefined): bool
   return stepIndex === undefined || path[path.length - 1] === stepIndex;
 }
 
+/** A `macro.running` frame: a macro already running as this Programmer
+ *  connected, how many runs of it, and the step last named, if one was. */
+function takeMacroRunning(msg: Record<string, unknown>) {
+  useLogStore.getState().joinMacroRuns({
+    macroId: msg.macro_id as string, count: msg.count as number, totalSteps: msg.total_steps as number,
+  });
+  if (msg.step_path) takeMacroProgress({ ...msg, status: "running" });
+}
+
 /** A `macro.progress` frame. Only a `running` one names its step; every other
  *  (a condition's answer, a group's results, a step that was skipped) belongs
  *  to the step last named. */
@@ -136,6 +145,11 @@ function takeMacroProgress(msg: Record<string, unknown>) {
     });
   }
 }
+
+const MACRO_STEP_FRAMES = new Map([
+  ["macro.running", takeMacroRunning],
+  ["macro.progress", takeMacroProgress],
+]);
 
 function dropStaleUndoHistory(before: ProjectConfig | null, changed?: readonly string[] | null) {
   const after = useProjectStore.getState().project;
@@ -405,7 +419,7 @@ export function useWebSocket() {
         });
       }
 
-      if (msg.type === "macro.progress") takeMacroProgress(msg);
+      MACRO_STEP_FRAMES.get(msg.type as string)?.(msg);
 
       // Macro step error (emitted even when stop_on_error is false)
       if (msg.type === "macro.step_error") {

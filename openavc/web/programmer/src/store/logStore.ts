@@ -65,6 +65,8 @@ export interface GroupCommandResult extends PlacedResult {
 
 export interface MacroLastRun {
   macroId: string;
+  /** 0 for a run already going when the Programmer connected: its start was
+   *  not heard, so `duration` is 0 too and says nothing. */
   startedAt: number;
   completedAt: number;
   duration: number;
@@ -128,6 +130,13 @@ export interface StepSkip extends SkipNote, PlacedResult {
   action: string;
 }
 
+/** The runs of one macro already going when the Programmer connected. */
+export interface MacroRunsInFlight {
+  macroId: string;
+  count: number;
+  totalSteps: number;
+}
+
 interface LogStore {
   logEntries: LogEntry[];
   logPaused: boolean;
@@ -173,6 +182,7 @@ interface LogStore {
   addGroupResult: (r: GroupCommandResult) => void;
   addStepSkip: (k: StepSkip) => void;
   startMacroRun: (macroId: string) => void;
+  joinMacroRuns: (runs: MacroRunsInFlight) => void;
   finishMacroRun: (macroId: string, status: MacroLastRun["status"], error?: string) => void;
   setTriggerPending: (triggerId: string, pending: TriggerPending | null) => void;
   setTriggerFired: (triggerId: string, fired: boolean) => void;
@@ -273,6 +283,16 @@ export const useLogStore = create<LogStore>((set, get) => ({
       macroStartedAt: Date.now(),
       macroProgress: { macroId, stepIndex: null, totalSteps: null, status: "running", activeStepPath: [] },
     });
+  },
+
+  // The runs of a macro already going when the Programmer connected. The
+  // count is all of them, so it is taken as it is; when each started was not
+  // heard, so there is no time to measure a run's length from.
+  joinMacroRuns: ({ macroId, count, totalSteps }) => {
+    const alone = Object.keys(get().runningMacros).length === 0;
+    if (alone) get().startMacroRun(macroId);
+    set((s) => ({ runningMacros: { ...s.runningMacros, [macroId]: count } }));
+    if (alone) set((s) => ({ macroStartedAt: 0, macroProgress: { ...s.macroProgress, totalSteps } }));
   },
 
   finishMacroRun: (macroId, status, error) => {

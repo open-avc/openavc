@@ -219,6 +219,19 @@ async def _refuse(ws: WebSocket, subprotocol: str | None, code: int, reason: str
     await ws.close(code=code, reason=reason)
 
 
+async def _send_baseline(ws: WebSocket, engine, runs_in_flight: list[dict]) -> None:
+    """What a client is told as it connects: the state, the pages, and each
+    macro already running, which no later frame would say."""
+    await ws.send_json({
+        "type": "state.snapshot",
+        "state": state_for(engine.ws, ws, engine.state.snapshot()),
+    })
+    if engine.project:
+        await ws.send_json(engine.panel_definition_frame())
+    for running in runs_in_flight:
+        await ws.send_json(frame_for(ws, running))
+
+
 async def _run_ws_connection(
     ws: WebSocket, query_params: dict, headers: dict, client_type: str,
     admission: Admission = Admission(True, "programmer"),
@@ -272,6 +285,9 @@ async def _run_ws_connection(
             defer_delivery=True, client_type=client_type, admitted_by=admission.kind,
             panel_device=admission.device_id,
         )
+        # With the registration, before anything is awaited: a run that starts
+        # or ends from here on is a frame already waiting for this client.
+        runs_in_flight = engine.macro_runs_frames()
         if admission.device_id:
             engine.panel_devices.touch(admission.device_id)
 
@@ -288,14 +304,7 @@ async def _run_ws_connection(
                 ws, engine, _parse_event_patterns(events_param) or (), client_type
             )
 
-        await ws.send_json({
-            "type": "state.snapshot",
-            "state": state_for(engine.ws, ws, engine.state.snapshot()),
-        })
-
-        # Send UI definition
-        if engine.project:
-            await ws.send_json(engine.panel_definition_frame())
+        await _send_baseline(ws, engine, runs_in_flight)
 
         # Baseline is on the wire — release queued broadcasts
         engine.ws.mark_client_ready(ws)

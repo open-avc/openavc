@@ -365,6 +365,14 @@ class Engine(
             "panel_code": panel_code(),
         }
 
+    def macro_runs_frames(self) -> list[dict[str, Any]]:
+        """THE ``macro.running`` frames, sent to a client once as it connects:
+        one for each macro running, with the step it is on
+        (``core/macro_runs_in_flight.py``). Asked with the client's
+        registration, nothing awaited in between: the frames broadcast after
+        it wait for the client and follow these."""
+        return self.ws.macro_runs.frames(self.macros.is_macro_running)
+
     def panel_ui(self) -> dict[str, Any]:
         """The UI definition as a RENDERER must receive it, not as it is stored.
 
