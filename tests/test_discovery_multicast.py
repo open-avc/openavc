@@ -284,7 +284,9 @@ class TestAdvertiserResilience:
 
 
 class TestAdvertiserPerInterfaceAnnouncements:
-    async def test_announcement_per_interface_with_own_a_record(self):
+    async def test_announcement_per_interface_with_own_a_record(self, monkeypatch):
+        # Linux reads its own list of sockets for this one, and it is not there.
+        monkeypatch.setattr(mdns_advertiser, "_only_responder_here", lambda sock: False)
         adv = MDNSAdvertiser("Test", "instance-id", 8080, "1.0")
         adv._sock = FakeSendSock()
         adv._hostname = "testhost"
