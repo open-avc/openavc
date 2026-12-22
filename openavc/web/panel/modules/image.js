@@ -67,15 +67,18 @@ function showNote(node) {
     let note = node._pictureMissing;
     if (!note) {
         note = document.createElement('div');
+        note.className = 'panel-note';
         note.textContent = 'Image not found';
         note.style.cssText = NOTE_STYLE;
         node.appendChild(note);
         node._pictureMissing = note;
     }
     note.title = node._pictureSrc || '';
+    node.classList.add('content-missing');
 }
 
 function dropNote(node) {
+    node.classList.remove('content-missing');
     node._pictureMissing?.remove();
     node._pictureMissing = null;
 }

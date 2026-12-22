@@ -111,19 +111,25 @@
    {
     "c": {
      "b_list": {
-      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy",
+      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy data-macro-step",
       "r@class": "panel-element panel-button macro-busy",
-      "r@data-macro-busy": "m1"
+      "r@style": "position: absolute; left: 1%; top: 1%; width: 22%; height: 22%; --macro-progress: 0;",
+      "r@data-macro-busy": "m1",
+      "r@data-macro-step": "Step 1 of 3"
      },
      "b_single": {
-      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy",
+      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy data-macro-step",
       "r@class": "panel-element panel-button macro-busy",
-      "r@data-macro-busy": "m1"
+      "r@style": "position: absolute; left: 25%; top: 1%; width: 22%; height: 22%; --macro-progress: 0;",
+      "r@data-macro-busy": "m1",
+      "r@data-macro-step": "Step 1 of 3"
      },
      "b_mixed": {
-      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy",
+      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy data-macro-step",
       "r@class": "panel-element panel-button macro-busy",
-      "r@data-macro-busy": "m1"
+      "r@style": "position: absolute; left: 1%; top: 25%; width: 22%; height: 22%; --macro-progress: 0;",
+      "r@data-macro-busy": "m1",
+      "r@data-macro-step": "Step 1 of 3"
      },
      "p_m1": {
       "r#": "Step 1 of 3"
@@ -132,6 +138,15 @@
    },
    {
     "c": {
+     "b_list": {
+      "r@data-macro-step": "Warming up"
+     },
+     "b_single": {
+      "r@data-macro-step": "Warming up"
+     },
+     "b_mixed": {
+      "r@data-macro-step": "Warming up"
+     },
      "p_m1": {
       "r#": "Warming up"
      }
@@ -140,6 +155,15 @@
    {},
    {
     "c": {
+     "b_list": {
+      "r@data-macro-step": "Step 2 of 3"
+     },
+     "b_single": {
+      "r@data-macro-step": "Step 2 of 3"
+     },
+     "b_mixed": {
+      "r@data-macro-step": "Step 2 of 3"
+     },
      "p_m1": {
       "r#": "Step 2 of 3"
      }
@@ -147,6 +171,15 @@
    },
    {
     "c": {
+     "b_list": {
+      "r@data-macro-step": "Step 3 of 4"
+     },
+     "b_single": {
+      "r@data-macro-step": "Step 3 of 4"
+     },
+     "b_mixed": {
+      "r@data-macro-step": "Step 3 of 4"
+     },
      "p_m1": {
       "r#": "Step 3 of 4"
      }
@@ -155,6 +188,15 @@
    {},
    {
     "c": {
+     "b_list": {
+      "r@data-macro-step": "Step 1 of 5"
+     },
+     "b_single": {
+      "r@data-macro-step": "Step 1 of 5"
+     },
+     "b_mixed": {
+      "r@data-macro-step": "Step 1 of 5"
+     },
      "p_m1": {
       "r#": "Step 1 of 5"
      }
@@ -163,6 +205,15 @@
    {},
    {
     "c": {
+     "b_list": {
+      "r@data-macro-step": "Second run"
+     },
+     "b_single": {
+      "r@data-macro-step": "Second run"
+     },
+     "b_mixed": {
+      "r@data-macro-step": "Second run"
+     },
      "p_m1": {
       "r#": "Second run"
      }
@@ -173,17 +224,23 @@
      "b_list": {
       "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
-      "r@data-macro-busy": null
+      "r@style": "position: absolute; left: 1%; top: 1%; width: 22%; height: 22%;",
+      "r@data-macro-busy": null,
+      "r@data-macro-step": null
      },
      "b_single": {
       "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
-      "r@data-macro-busy": null
+      "r@style": "position: absolute; left: 25%; top: 1%; width: 22%; height: 22%;",
+      "r@data-macro-busy": null,
+      "r@data-macro-step": null
      },
      "b_mixed": {
       "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
-      "r@data-macro-busy": null
+      "r@style": "position: absolute; left: 1%; top: 25%; width: 22%; height: 22%;",
+      "r@data-macro-busy": null,
+      "r@data-macro-step": null
      },
      "p_m1": {
       "r#": "Ready"
@@ -194,15 +251,20 @@
    {
     "c": {
      "b_other": {
-      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy",
+      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy data-macro-step",
       "r@class": "panel-element panel-button macro-busy",
-      "r@data-macro-busy": "m2"
+      "r@style": "position: absolute; left: 49%; top: 1%; width: 22%; height: 22%; --macro-progress: 0;",
+      "r@data-macro-busy": "m2",
+      "r@data-macro-step": ""
      }
     }
    },
    {},
    {
     "c": {
+     "b_other": {
+      "r@data-macro-step": "Named"
+     },
      "p_m2": {
       "r#": "Named"
      }
@@ -213,7 +275,9 @@
      "b_other": {
       "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
-      "r@data-macro-busy": null
+      "r@style": "position: absolute; left: 49%; top: 1%; width: 22%; height: 22%;",
+      "r@data-macro-busy": null,
+      "r@data-macro-step": null
      },
      "p_m2": {
       "r#": null
@@ -226,9 +290,11 @@
    {
     "c": {
      "b_ctor": {
-      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy",
+      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy data-macro-step",
       "r@class": "panel-element panel-button macro-busy",
-      "r@data-macro-busy": "constructor"
+      "r@style": "position: absolute; left: 73%; top: 25%; width: 22%; height: 22%; --macro-progress: 0;",
+      "r@data-macro-busy": "constructor",
+      "r@data-macro-step": ""
      }
     }
    },
@@ -237,7 +303,9 @@
      "b_ctor": {
       "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
-      "r@data-macro-busy": null
+      "r@style": "position: absolute; left: 73%; top: 25%; width: 22%; height: 22%;",
+      "r@data-macro-busy": null,
+      "r@data-macro-step": null
      }
     }
    },
@@ -284,6 +352,11 @@
     ]
    },
    {
+    "c": {
+     "c_btn": {
+      "r@class": "panel-element panel-button command-refused"
+     }
+    },
     "band": {
      "r@": "div id role class",
      "r@id": "panel-failure-message",
@@ -296,9 +369,11 @@
    {
     "c": {
      "c_btn": {
-      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy",
-      "r@class": "panel-element panel-button macro-busy",
-      "r@data-macro-busy": "m1"
+      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy data-macro-step",
+      "r@class": "panel-element panel-button command-refused macro-busy",
+      "r@style": "position: absolute; left: 1%; top: 1%; width: 22%; height: 22%; --macro-progress: 0;",
+      "r@data-macro-busy": "m1",
+      "r@data-macro-step": ""
      }
     }
    },
@@ -307,8 +382,10 @@
     "c": {
      "c_btn": {
       "r@": "button type class data-element-id aria-label data-element-type style",
-      "r@class": "panel-element panel-button",
-      "r@data-macro-busy": null
+      "r@class": "panel-element panel-button command-refused",
+      "r@style": "position: absolute; left: 1%; top: 1%; width: 22%; height: 22%;",
+      "r@data-macro-busy": null,
+      "r@data-macro-step": null
      }
     }
    },
@@ -320,6 +397,11 @@
    {},
    {},
    {
+    "c": {
+     "c_btn": {
+      "r@class": "panel-element panel-button"
+     }
+    },
     "band": {
      "r@": "div id role class",
      "r@id": "panel-failure-message",
@@ -340,6 +422,11 @@
     ]
    },
    {
+    "c": {
+     "c_btn": {
+      "r@class": "panel-element panel-button command-refused"
+     }
+    },
     "band": {
      "r@": "div id role class",
      "r@id": "panel-failure-message",
@@ -353,7 +440,13 @@
      "{\"type\":\"ui.press\",\"element_id\":\"c_other\"}"
     ]
    },
-   {},
+   {
+    "c": {
+     "c_other": {
+      "r@class": "panel-element panel-button command-refused"
+     }
+    }
+   },
    {},
    {
     "s": [
@@ -417,9 +510,11 @@
    {
     "c": {
      "r_btn": {
-      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy",
+      "r@": "button type class data-element-id aria-label data-element-type style data-macro-busy data-macro-step",
       "r@class": "panel-element panel-button macro-busy",
-      "r@data-macro-busy": "r1"
+      "r@style": "position: absolute; left: 1%; top: 1%; width: 22%; height: 22%; --macro-progress: 0;",
+      "r@data-macro-busy": "r1",
+      "r@data-macro-step": "Step 1 of 2"
      },
      "r_p": {
       "r#": "Step 1 of 2"
@@ -442,7 +537,9 @@
      "r_btn": {
       "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
-      "r@data-macro-busy": null
+      "r@style": "position: absolute; left: 1%; top: 1%; width: 22%; height: 22%;",
+      "r@data-macro-busy": null,
+      "r@data-macro-step": null
      },
      "r_p": {
       "r#": "Idle"
@@ -700,6 +797,11 @@
     ]
    },
    {
+    "c": {
+     "low_btn": {
+      "r@class": "panel-element panel-button command-refused"
+     }
+    },
     "band": {
      "r@": "div id role class",
      "r@id": "panel-failure-message",
@@ -861,7 +963,13 @@
      }
     }
    },
-   {},
+   {
+    "c": {
+     "low_btn": {
+      "r@class": "panel-element panel-button command-refused"
+     }
+    }
+   },
    {},
    {
     "band": {
@@ -944,6 +1052,7 @@
    {
     "c": {
      "v_lbl": {
+      "r@class": "panel-element panel-label command-refused",
       "r#": "from state"
      }
     },
@@ -1102,9 +1211,11 @@
    {
     "c": {
      "e_btn": {
-      "r@": "button type class data-element-id data-avc-text-src aria-label data-element-type style data-macro-busy",
+      "r@": "button type class data-element-id data-avc-text-src aria-label data-element-type style data-macro-busy data-macro-step",
       "r@class": "panel-element panel-button macro-busy",
-      "r@data-macro-busy": "e1"
+      "r@style": "position: absolute; left: 1%; top: 1%; width: 22%; height: 22%; --macro-progress: 0;",
+      "r@data-macro-busy": "e1",
+      "r@data-macro-step": "Step 1 of 2"
      },
      "e_p": {
       "r@": "div class data-element-id data-element-type style",
@@ -1115,6 +1226,9 @@
    },
    {
     "c": {
+     "e_btn": {
+      "r@data-macro-step": "Step words"
+     },
      "e_p": {
       "r#": "Step words"
      }
@@ -1125,7 +1239,9 @@
      "e_btn": {
       "r@": "button type class data-element-id data-avc-text-src aria-label data-element-type style",
       "r@class": "panel-element panel-button",
-      "r@data-macro-busy": null
+      "r@style": "position: absolute; left: 1%; top: 1%; width: 22%; height: 22%;",
+      "r@data-macro-busy": null,
+      "r@data-macro-step": null
      },
      "e_p": {
       "r@": "div class data-element-id data-element-type style data-avc-text-src",

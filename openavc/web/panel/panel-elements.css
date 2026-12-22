@@ -102,21 +102,59 @@
     min-width: 0;
     line-height: 1.3;
 }
-.panel-button:hover {
+.panel-button:not([data-auto-off~="touch-effects"]):hover {
     /* Derive hover from button bg via filter — no separate token needed. */
     filter: brightness(1.15);
 }
-.panel-button:active {
+.panel-button:not([data-auto-off~="touch-effects"]):active {
     transform: scale(0.96);
     filter: brightness(0.85);
 }
-.panel-button.pressing {
+.panel-button:not([data-auto-off~="touch-effects"]).pressing {
     filter: brightness(0.8);
 }
-.panel-button.macro-busy {
-    opacity: 0.7;
+/* A macro the button's press runs is going. The mark (.macro-busy) is always
+   there; which look draws it is the project's choice (data-macro-look), the
+   pulse unless it says otherwise, and "off" draws nothing and takes presses. */
+.panel-button.macro-busy:not([data-macro-look="off"]) {
     pointer-events: none;
+}
+.panel-button.macro-busy:not([data-macro-look]) {
+    opacity: 0.7;
     animation: macro-pulse 1.5s ease-in-out infinite;
+}
+.panel-button.macro-busy[data-macro-look="wheel"],
+.panel-button.macro-busy[data-macro-look="progress"] {
+    /* As the away mark below: an inline position wins where there is one. */
+    position: relative;
+}
+.panel-button.macro-busy[data-macro-look="wheel"]::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 0.7143rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-top: -0.75rem;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 0.2143rem solid rgba(128, 128, 128, 0.45);
+    border-top-color: currentColor;
+    pointer-events: none;
+    animation: macro-wheel 1s linear infinite;
+}
+.panel-button.macro-busy[data-macro-look="progress"]::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 0.4286rem;
+    background: var(--el-accent, var(--panel-accent));
+    transform: scaleX(var(--macro-progress, 0));
+    transform-origin: left;
+    transition: transform 1s linear;
+    pointer-events: none;
 }
 /* A toggle button while the thing it toggles is on. The fill is written inline
    by panel.js, which has to compute a text colour that reads on the accent.
@@ -127,6 +165,9 @@
 .panel-button.toggle-on {
     outline: 0.1429rem solid var(--el-accent, var(--panel-accent));
     outline-offset: -0.1429rem;
+}
+@keyframes macro-wheel {
+    to { transform: rotate(360deg); }
 }
 @keyframes macro-pulse {
     0%, 100% { opacity: 0.7; }
@@ -302,7 +343,7 @@
     cursor: pointer;
     border: 1px solid var(--panel-button-border);
 }
-.panel-page-nav:hover {
+.panel-page-nav:not([data-auto-off~="touch-effects"]):hover {
     filter: brightness(1.2);
 }
 
@@ -410,7 +451,7 @@
     user-select: none;
     -webkit-user-select: none;
 }
-.panel-list .list-item:hover {
+.panel-list:not([data-auto-off~="touch-effects"]) .list-item:hover {
     filter: brightness(1.15);
 }
 .panel-list .list-item.active {
@@ -533,7 +574,7 @@
     border-radius: 0.2857rem;
     transition: background 0.15s;
 }
-.panel-matrix .matrix-cell:hover {
+.panel-matrix:not([data-auto-off~="touch-effects"]) .matrix-cell:hover {
     background: rgba(255, 255, 255, 0.05);
 }
 .panel-matrix .matrix-crosspoint {
@@ -654,7 +695,7 @@
     overflow: hidden;
     transition: border-color 0.15s, filter 0.15s;
 }
-.panel-matrix .matrix-tile:hover {
+.panel-matrix:not([data-auto-off~="touch-effects"]) .matrix-tile:hover {
     filter: brightness(1.1);
 }
 .panel-matrix .matrix-tile.locked {
@@ -1026,11 +1067,13 @@
     box-shadow: 0 1px 0.2143rem rgba(0,0,0,0.5);
     transition: bottom 0.05s, filter 0.15s;
 }
-.panel-fader .fader-handle:hover {
+.panel-fader:not([data-auto-off~="touch-effects"]) .fader-handle:hover {
     filter: brightness(1.15);
 }
 .panel-fader .fader-handle:active {
     cursor: grabbing;
+}
+.panel-fader:not([data-auto-off~="touch-effects"]) .fader-handle:active {
     filter: brightness(1.25);
 }
 .panel-fader .fader-value {
@@ -1206,10 +1249,10 @@
     -webkit-user-select: none;
     min-height: 2.5714rem;
 }
-.panel-keypad .keypad-key:hover {
+.panel-keypad:not([data-auto-off~="touch-effects"]) .keypad-key:hover {
     filter: brightness(1.15);
 }
-.panel-keypad .keypad-key:active {
+.panel-keypad:not([data-auto-off~="touch-effects"]) .keypad-key:active {
     filter: brightness(0.85);
 }
 .panel-keypad .keypad-clear {
@@ -1244,7 +1287,7 @@
    `filter` rather than `opacity`: an element can set its own inline opacity
    (a theme, a style, or a ui.<id>.opacity override from a script), and an
    inline value beats a class every time. */
-.panel-element.device-offline {
+.panel-element.device-offline:not([data-auto-off~="device-away"]) {
     filter: grayscale(0.8) brightness(0.72);
 }
 
@@ -1260,17 +1303,20 @@
    colours survive here.
 
    Never both on one element (panel.js `evaluateActionAvailability`): the edge
-   would be drawn twice. */
-.panel-element.device-offline,
-.panel-element.action-offline {
+   would be drawn twice.
+
+   The marks stay on a control whose project draws a device that is away its
+   own way (data-auto-off, modules/automatic.js); these looks do not. */
+.panel-element.device-offline:not([data-auto-off~="device-away"]),
+.panel-element.action-offline:not([data-auto-off~="device-away"]) {
     /* The layout engine places most elements absolutely, but an aspect-locked
        one sits statically inside a wrapper box -- without this the outline
        below would anchor to the page and draw across the whole panel. An
        inline `position: absolute` still wins where there is one. */
     position: relative;
 }
-.panel-element.device-offline::after,
-.panel-element.action-offline::after {
+.panel-element.device-offline:not([data-auto-off~="device-away"])::after,
+.panel-element.action-offline:not([data-auto-off~="device-away"])::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -1283,13 +1329,13 @@
 
 /* No handle and no thumb: a control parked at the bottom of its travel is
    claiming minimum, and on a -80..0 fader that reads as fully attenuated. */
-.panel-element.device-offline .fader-handle {
+.panel-element.device-offline:not([data-auto-off~="device-away"]) .fader-handle {
     visibility: hidden;
 }
-.panel-element.device-offline input[type="range"]::-webkit-slider-thumb {
+.panel-element.device-offline:not([data-auto-off~="device-away"]) input[type="range"]::-webkit-slider-thumb {
     visibility: hidden;
 }
-.panel-element.device-offline input[type="range"]::-moz-range-thumb {
+.panel-element.device-offline:not([data-auto-off~="device-away"]) input[type="range"]::-moz-range-thumb {
     visibility: hidden;
 }
 
@@ -1309,10 +1355,16 @@ input[type="range"].no-reading::-moz-range-thumb {
     visibility: hidden;
 }
 
+/* The notes the panel writes in a control: a picture that is not there, a page
+   that did not load. */
+.panel-element[data-auto-off~="notes"] .panel-note {
+    display: none !important;
+}
+
 /* A matrix is marked a row at a time, because one matrix can span several
    switchers and only some of them may be gone. */
-.matrix-tile.device-offline,
-.matrix-list-row.device-offline {
+.panel-matrix:not([data-auto-off~="device-away"]) .matrix-tile.device-offline,
+.panel-matrix:not([data-auto-off~="device-away"]) .matrix-list-row.device-offline {
     filter: grayscale(0.8) brightness(0.72);
     outline: 0.1429rem dashed var(--panel-text, #fff);
     outline-offset: -0.1429rem;
@@ -1323,11 +1375,11 @@ input[type="range"].no-reading::-moz-range-thumb {
    node and the dashed edge goes on the name alone. Boxing each crosspoint
    would be noise, and dimming the cells is what stops an unlit dot in a dead
    row reading the same as an unlit dot in a live one. */
-.matrix-grid .matrix-output-header.device-offline,
-.matrix-grid .matrix-cell.device-offline {
+.panel-matrix:not([data-auto-off~="device-away"]) .matrix-output-header.device-offline,
+.panel-matrix:not([data-auto-off~="device-away"]) .matrix-cell.device-offline {
     filter: grayscale(0.8) brightness(0.72);
 }
-.matrix-grid .matrix-output-header.device-offline {
+.panel-matrix:not([data-auto-off~="device-away"]) .matrix-output-header.device-offline {
     outline: 0.1429rem dashed var(--panel-text, #fff);
     outline-offset: -0.1429rem;
 }

@@ -598,6 +598,27 @@ class ElementGrant(_ForwardCompatModel):
     navigate: bool = False  # may move the panel to another page
 
 
+#: How a button shows that a macro its press runs is going: the panel's pulse, a
+#: turning wheel, a bar along its foot that fills as the macro goes, or nothing.
+MACRO_RUNNING_LOOKS = ("pulse", "wheel", "progress", "off")
+
+
+class ElementAutomatic(_ForwardCompatModel):
+    """What the panel does on its own for one control, where the control
+    differs from the project's setting of the same name (``UISettings.auto_*``;
+    ``error_messages`` is ``show_error_messages``). Left out, a control does as
+    the project does. ``ui/automatic.py`` is the rule, and the panel's copy is
+    ``web/panel/modules/automatic.js``."""
+
+    device_away: bool | None = None
+    no_value: bool | None = None
+    macro_running: Annotated[str | None, OneOf(MACRO_RUNNING_LOOKS, otherwise="pulse")] = None
+    command_refused: bool | None = None
+    error_messages: bool | None = None
+    touch_effects: bool | None = None
+    notes: bool | None = None
+
+
 class UIElement(_ForwardCompatModel):
     id: str
     type: str  # "button", "label", "slider", "status_led", "page_nav", etc.
@@ -616,6 +637,8 @@ class UIElement(_ForwardCompatModel):
     display_decimals: int | None = Field(  # slider/fader/gauge/label: decimal places shown in the value readout
         default=None, ge=DISPLAY_DECIMALS_MIN, le=DISPLAY_DECIMALS_MAX,
     )
+    # What the panel does on its own, where this control differs from the project.
+    automatic: ElementAutomatic | None = None
     target_page: str | None = None
     # page_nav: lit (accent fill) while its target page or overlay is on this
     # panel's screen. Absent is off, so a nav saved before it existed is unchanged.
@@ -897,6 +920,28 @@ class UISettings(_ForwardCompatModel):
     # alternative is a panel that does nothing and explains nothing. Off is for
     # a room that draws its own status and would rather ours kept quiet.
     show_error_messages: bool = True
+    # What the panel does on its own, each on until the project turns it off.
+    # The marks a control carries (docs/panel-automatic-behavior.md) stay on it
+    # either way, so a project's own stylesheet has something to draw from.
+    # Its device is away: grey with a dashed edge, "--" for its value, and none
+    # of the device's states drawn. Off, it keeps the last value and look.
+    auto_device_away: bool = True
+    # Nothing reported yet: "--" and no handle. Off, blank and at its lowest.
+    auto_no_value: bool = True
+    # A macro its press runs is going. Every look but off also refuses presses.
+    auto_macro_running: Annotated[str, OneOf(MACRO_RUNNING_LOOKS, otherwise="pulse")] = "pulse"
+    # A command did not go through: the control moves back to the real value.
+    auto_command_refused: bool = True
+    # The panel lost OpenAVC: the cover, and the page taking no touches.
+    auto_offline_cover: bool = True
+    # The Connected / Disconnected tag, and the Simulated tag.
+    auto_connection_tag: bool = True
+    auto_simulated_tag: bool = True
+    # A control brightens under a pointer and shrinks or darkens under a press.
+    auto_touch_effects: bool = True
+    # "Image not found" and the like in a control, and the words on a page
+    # with nothing on it.
+    auto_notes: bool = True
 
     #: A blank setting another setting decides (blank_rule has the shape). A
     #: blank theme_id is the theme the light or dark `theme` names (the setting

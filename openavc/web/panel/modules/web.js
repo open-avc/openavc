@@ -420,12 +420,14 @@ class WebPage {
     _empty() {
         for (const stop of this._stops.splice(0)) stop();
         this.iframe = null;
+        this.node.classList.remove('content-missing');
         this.node.textContent = '';
     }
 
     _say(words) {
+        this.node.classList.add('content-missing');
         const note = document.createElement('div');
-        note.className = 'web-note';
+        note.className = 'web-note panel-note';
         note.textContent = words;
         this.node.appendChild(note);
     }
@@ -450,11 +452,15 @@ class WebPage {
         if (locked) iframe.setAttribute('scrolling', 'no');
         iframe.className = 'web-frame';
         const loading = document.createElement('div');
-        loading.className = 'web-loading';
+        loading.className = 'web-loading panel-note';
         loading.textContent = 'Loading page...';
-        const notShown = setTimeout(() => { loading.textContent = NOT_SHOWN; }, NOT_SHOWN_AFTER_MS);
+        const notShown = setTimeout(() => {
+            loading.textContent = NOT_SHOWN;
+            this.node.classList.add('content-missing');
+        }, NOT_SHOWN_AFTER_MS);
         const arrived = () => {
             clearTimeout(notShown);
+            this.node.classList.remove('content-missing');
             loading.remove();
         };
         this._stops.push(arrived);

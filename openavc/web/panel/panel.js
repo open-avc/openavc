@@ -32,6 +32,7 @@ import { PanelLock } from './modules/lock.js';
 import { SoundPlayer } from './modules/sound.js';
 import { PanelTheme, ThemeStudioPicker } from './modules/theme.js';
 import { UiOverrides } from './modules/overrides.js';
+import { chosen, markControl, markPanel, markRefused, panelDoes } from './modules/automatic.js';
 import { Availability, changeReaches, devicesFlipped } from './modules/availability.js';
 import { FailureBand, pressedCopy, watchLandings } from './modules/failure_band.js';
 import { MacroRuns } from './modules/macro_runs.js';
@@ -261,6 +262,7 @@ class PanelApp {
     _availabilityHost() {
         return {
             state: () => this.state,
+            settings: () => this.uiSettings,
             editMode: () => this.editMode,
             controls: () => this._surfaces.everyControl(),
             controlOf: (binding) => this._surfaces.controlOf(binding),
@@ -274,6 +276,7 @@ class PanelApp {
             controlsOf: (elementId) => this._surfaces.controlsOf(elementId),
             bindings: () => this._surfaces.everyBinding(),
             recordSource: (node, path) => this._textEditor.recordSource(node, path),
+            progressOf: (macroId) => this.state[`system.macro.${macroId}.progress`],
             showFailure: (text) => this._failureBand.show(text),
             revert: () => this._revertRefusedInteraction(null),
         };
@@ -282,7 +285,12 @@ class PanelApp {
     /** What the failure band reads from the panel, each at call time. */
     _failureBandHost() {
         return {
-            settings: () => this.uiSettings,
+            speaks: () => {
+                const [touched] = this._lastTouchedElementId
+                    ? this._surfaces.controlsOf(this._lastTouchedElementId)
+                    : [];
+                return chosen(this.uiSettings, touched?.elementDef, 'error_messages') !== false;
+            },
             // Of two copies of the control on screen, the one pressed.
             touchedNode: () => {
                 const copies = this._lastTouchedElementId
@@ -423,6 +431,7 @@ class PanelApp {
                 console.log('[panel-edit] rendering from fetched project');
                 this.uiDef = proj.ui;
                 this.uiSettings = proj.ui.settings || {};
+                this._takePanelChoices();
                 this.state = {};
                 this.snapshotReceived = true;
                 this._setupViewportListener();
@@ -465,6 +474,7 @@ class PanelApp {
         this.uiDef = ui;
         this.uiSettings = ui.settings || {};
         this._takeEditorView(msg);
+        this._takePanelChoices();
         // Edit mode has no WS, so the parent supplies state (or none).
         // Preview mode has a WS that manages state — don't clobber it.
         if (this.editMode) this.state = demoStateOf(msg);
@@ -673,6 +683,9 @@ class PanelApp {
             this.ws.send(JSON.stringify(msg));
             return true;
         }
+        // A press nobody took is a refused one: with the project showing the
+        // lost connection its own way, a control can still be touched.
+        if (this._offline && msg?.element_id) setTimeout(() => this._revertRefusedInteraction(msg.element_id), 0);
         return false;
     }
 
@@ -680,6 +693,11 @@ class PanelApp {
         this._showConnectionWord(connected);
         this._takeTouches(connected);
         this._offline = !connected;
+        document.body.classList.toggle('panel-offline', !connected);
+        // The server's own word for this is always true: only the panel can
+        // say it has lost the server, and what is bound to it draws at once.
+        this.state['system.panel_connected'] = connected;
+        if (this.snapshotReceived) this.evaluateAllBindings(['system.panel_connected']);
         if (!connected) {
             // Don't let a previously-scheduled idle timer fire while offline —
             // it would navigate the dead panel and stack a lock screen over the
@@ -701,8 +719,10 @@ class PanelApp {
 
         this.statusEl.textContent = connected ? 'Connected' : 'Disconnected';
         this.statusEl.className = connected ? 'connected' : 'disconnected';
-
-        if (connected && this.embedded) {
+        // Whether the project wants the word is not known before the project
+        // is: the first connection's waits for it (_takeDefinition).
+        this._wordWaits = connected && !this.uiDef;
+        if (this._wordWaits || (connected && this.embedded)) {
             // The Builder's Preview reconnects every time it opens, and the
             // IDE shows its own connection state: no flash over the page.
             this.statusEl.classList.add('hidden');
@@ -713,21 +733,23 @@ class PanelApp {
         }
     }
 
-    /** The offline cover, and the page taking touches only while connected. */
+    /** The offline cover, and the page taking touches only while connected;
+     *  neither when the project shows a lost connection its own way. */
     _takeTouches(connected) {
+        const taken = connected || !panelDoes(this.uiSettings, 'auto_offline_cover');
         const overlay = document.getElementById('offline-overlay');
         if (overlay) {
-            overlay.classList.toggle('visible', !connected);
+            overlay.classList.toggle('visible', !taken);
         }
         if (this.root) {
-            this.root.style.pointerEvents = connected ? '' : 'none';
+            this.root.style.pointerEvents = taken ? '' : 'none';
         }
         // Open overlays/sidebars live on document.body, outside this.root, so
         // toggle their interactivity too — otherwise taps on an already-open
         // overlay (matrix lock/mute, keypad) still flip local optimistic UI
         // while the command is silently dropped offline.
         document.querySelectorAll('.panel-overlay').forEach(o => {
-            o.style.pointerEvents = connected ? '' : 'none';
+            o.style.pointerEvents = taken ? '' : 'none';
         });
     }
 
@@ -814,11 +836,19 @@ class PanelApp {
         this._subpages.takeDefinition(this.uiDef, msg.ui);
         this.uiDef = msg.ui;
         this.uiSettings = msg.ui?.settings || {};
+        this._takePanelChoices();
         this._setupViewportListener();
         // The first draw waits for the theme (see drawWhenReady).
         if (this.snapshotReceived) this.theme.drawWhenReady();
         this.lock.reconcile();
         this.resetIdleTimer();
+    }
+
+    /** What the project has the panel do on its own, over the whole panel. */
+    _takePanelChoices() {
+        markPanel(this.uiSettings, this.editMode);
+        if (this._wordWaits) this._showConnectionWord(true);
+        this._updateSimulationTag();
     }
 
     /**
@@ -887,8 +917,10 @@ class PanelApp {
      */
     _updateSimulationTag() {
         if (this.embedded) return;
+        const simulated = this.state['system.simulation_active'] === true;
+        document.body.classList.toggle('panel-simulated', simulated);
         let tag = document.getElementById('simulation-tag');
-        if (this.state['system.simulation_active'] !== true) {
+        if (!simulated) {
             if (tag) tag.classList.remove('visible');
             return;
         }
@@ -936,11 +968,16 @@ class PanelApp {
      * the release sends again, so a refusal of that send is what puts the
      * control back. A numeric control retaining keyboard focus after release
      * is no longer an active gesture.
+     *
+     * Turned off (`auto_command_refused`), the control stays where the finger
+     * left it and only takes the mark.
      */
     _revertRefusedInteraction(elementId) {
         const id = elementId || this._lastTouchedElementId;
         if (!id) return;
-        this._redrawElement(id);
+        const copies = this._surfaces.controlsOf(id);
+        for (const { el } of copies) markRefused(el);
+        if (chosen(this.uiSettings, copies[0]?.elementDef, 'command_refused') !== false) this._redrawElement(id);
     }
 
     /**
@@ -1397,6 +1434,7 @@ class PanelApp {
     _showNoPages() {
         this.root.textContent = '';
         const emptyMsg = document.createElement('div');
+        emptyMsg.className = 'panel-note';
         emptyMsg.style.cssText = 'padding:2rem;text-align:center;color:var(--panel-text);opacity:0.5;';
         emptyMsg.textContent = 'No panels configured';
         this.root.appendChild(emptyMsg);
@@ -1454,7 +1492,7 @@ class PanelApp {
     _noteEmptyPage(page, surface) {
         if (this.editMode || !pageDrawsNothing(page, this.uiDef?.master_elements)) return;
         const notice = document.createElement('div');
-        notice.className = 'panel-page-empty';
+        notice.className = 'panel-page-empty panel-note';
         notice.textContent = 'This page has no controls yet.';
         surface.appendChild(notice);
     }
@@ -1523,6 +1561,7 @@ class PanelApp {
         // them (ui.<id>.*), and the same entry is where the unavailable marks,
         // a running macro's busy state and a press's failure claim find it.
         if (el && element.id) this.elementMap[element.id] = { el, elementDef: element };
+        if (el) markControl(el, element, this.uiSettings, this.editMode);
         return el;
     }
 
@@ -1761,11 +1800,18 @@ class PanelApp {
             keepTimer: (timer) => surface.keep(timer),
             onEnd: (fn) => surface.onEnd(fn),
             design: () => this.editMode,
+            marksNoValue: () => this._marksNoValue(elementId),
             offline: () => {
                 const binding = bindingOf();
                 return !!binding && this.availability.readingOffline(binding);
             },
         };
+    }
+
+    /** Whether a control stands "--" in for a value nobody has reported. */
+    _marksNoValue(elementId) {
+        const [control] = this._surfaces.controlsOf(elementId);
+        return chosen(this.uiSettings, control?.elementDef, 'no_value') !== false;
     }
 
     renderPageNav(element) {
@@ -2080,9 +2126,7 @@ class PanelApp {
 
     evaluateMatrixRoutes(b) {
         const matrix = b._matrix;
-        const destOffline = matrix.offlineDestinations();
-        this.availability.markMatrixRows(matrix, destOffline);
-        matrix.update(destOffline);
+        matrix.update(this.availability.markMatrixRows(matrix, b.elementDef));
     }
 
     // --- Gauge ---
@@ -2116,13 +2160,12 @@ class PanelApp {
 
     evaluateGaugeValue(b) {
         const raw = this.state[b.binding.key];
-        const offline = this.availability.readingOffline(b);
+        const offline = this.availability.markReading(b);
         // Memoize: skip if unchanged (also short-circuits the undefined steady state)
         if (b._lastGaugeRaw === raw && b._lastGaugeOffline === offline) return;
         b._lastGaugeRaw = raw;
         b._lastGaugeOffline = offline;
-        this.availability.markReading(b, offline);
-        b._gauge.show(raw, offline);
+        b._gauge.show(raw, offline, chosen(this.uiSettings, b.elementDef, 'no_value') !== false);
     }
 
     // --- Level Meter ---
@@ -2158,11 +2201,10 @@ class PanelApp {
 
     evaluateLevelMeterValue(b) {
         const raw = this.state[b.binding.key];
-        const offline = this.availability.readingOffline(b);
+        const offline = this.availability.markReading(b);
         if (b._lastMeterRaw === raw && b._lastMeterOffline === offline) return;
         b._lastMeterRaw = raw;
         b._lastMeterOffline = offline;
-        this.availability.markReading(b, offline);
         b._meter.show(raw, offline);
     }
 
@@ -2214,13 +2256,12 @@ class PanelApp {
 
     evaluateFaderValue(b) {
         const raw = this.state[b.binding.key];
-        const offline = this.availability.readingOffline(b);
+        const offline = this.availability.markReading(b);
         // Connectivity is part of the memo: the value can be identical either
         // side of a device going away, and what it is worth is not.
         if (b._lastFaderRaw === raw && b._lastFaderOffline === offline) return;
         b._lastFaderRaw = raw;
         b._lastFaderOffline = offline;
-        this.availability.markReading(b, offline);
         b._fader.show(raw, offline);
     }
 
@@ -2639,6 +2680,7 @@ class PanelApp {
     }
 
     evaluateAllBindings(changedKeys = null) {
+        if (changedKeys) this.macroRuns.moved(changedKeys);
         // Which devices just changed reachability: a binding reading one of
         // them is drawn again even though its own key did not move.
         const flipped = devicesFlipped(changedKeys);
@@ -2807,7 +2849,8 @@ class PanelApp {
      *
      * A device that cannot be reached puts the Container back on its own look
      * and claims no state, the rule every other look follows. It does NOT take
-     * the unavailable mark the other controls take: that mark drains colour
+     * the unavailable mark the other controls take, only the device's word
+     * (`data-presence`): that mark drains colour
      * with a filter, and on a container the filter reaches every control
      * inside it, including ones bound to a variable that is still true.
      */
@@ -2815,7 +2858,7 @@ class PanelApp {
         const { element, elementDef, binding } = b;
         const rest = this.theme.styleFor(elementDef.type, elementDef.style || {});
 
-        const appearance = this.availability.readingOffline(b)
+        const appearance = this.availability.markReading(b)
             ? {}
             : pickLook(binding, this.state[binding.key]).appearance;
 
@@ -2942,7 +2985,8 @@ class PanelApp {
         const { element, elementDef, binding } = b;
         const value = this.state[binding.key];
         const offline = this.availability.markReading(b);
-        const [text, path] = valueWords(binding, value, offline, this._displayDecimals(elementDef));
+        const unreported = chosen(this.uiSettings, elementDef, 'no_value') === false ? '' : undefined;
+        const [text, path] = valueWords(binding, value, offline, this._displayDecimals(elementDef), unreported);
         if (this._textEditor.holds(element)) return;
         this._textEditor.recordSource(element, path);
         if (b._lastText === text) return;
@@ -2991,11 +3035,10 @@ class PanelApp {
         // readings or disconnection feedback; only an active drag does.
         if (b.element._dragging) return;
         const rawValue = this.state[b.binding.key];
-        const offline = this.availability.readingOffline(b);
+        const offline = this.availability.markReading(b);
         if (b._lastSliderRaw === rawValue && b._lastSliderOffline === offline) return;
         b._lastSliderRaw = rawValue;
         b._lastSliderOffline = offline;
-        this.availability.markReading(b, offline);
         b._slider.show(rawValue, offline);
     }
 

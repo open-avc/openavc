@@ -34,7 +34,8 @@
  * its Long Press action run.
  *
  * The panel lends `host`: `controls()` (every control on screen as
- * `[element id, control]`, each copy of one drawn twice), `controlsOf(id)`
+ * `[element id, control]`, each copy of one drawn twice), `progressOf(id)`
+ * (how far the server says a macro is, 0 to 100), `controlsOf(id)`
  * (every copy of one control) and `bindings()`, read at call time (all are
  * rebuilt with the page); `recordSource(node, path)`, where a
  * progress label's words came from for the in-place editor; `showFailure(text)`
@@ -197,7 +198,7 @@ export class MacroRuns {
             if (typeof msg.step_index === 'number') run.step_index = msg.step_index;
             if (typeof msg.total_steps === 'number') run.total_steps = msg.total_steps;
         }
-        this.showProgress(msg.macro_id);
+        this._draw(msg.macro_id);
     }
 
     /**
@@ -311,16 +312,32 @@ export class MacroRuns {
         return claims;
     }
 
-    /** Busy on the buttons whose PRESS runs this macro, while any run of it is in flight. */
+    /** State moved: a macro whose progress did is drawn again on its buttons. */
+    moved(changedKeys) {
+        for (const macroId of Object.keys(this.running)) {
+            if (changedKeys.includes(`system.macro.${macroId}.progress`)) this.showBusy(macroId);
+        }
+    }
+
+    /**
+     * Busy on the buttons whose PRESS runs this macro, while any run of it is
+     * in flight: the marks, which every look and a project's own stylesheet
+     * draw from. How far the run is comes as 0 to 1 (`--macro-progress`), the
+     * step it is on as words (`data-macro-step`).
+     */
     showBusy(macroId) {
         for (const [, entry] of this._host.controls()) {
             if (!pressRuns(entry.elementDef, macroId)) continue;
             if (macroId in this.running) {
                 entry.el.classList.add('macro-busy');
                 entry.el.setAttribute('data-macro-busy', macroId);
+                entry.el.setAttribute('data-macro-step', progressText(this.running[macroId]) || '');
+                entry.el.style.setProperty('--macro-progress', String((Number(this._host.progressOf(macroId)) || 0) / 100));
             } else {
                 entry.el.classList.remove('macro-busy');
                 entry.el.removeAttribute('data-macro-busy');
+                entry.el.removeAttribute('data-macro-step');
+                entry.el.style.removeProperty('--macro-progress');
             }
         }
     }

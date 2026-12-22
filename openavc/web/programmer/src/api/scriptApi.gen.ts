@@ -494,6 +494,11 @@ export const SCRIPT_EVENTS: ScriptEvent[] = [
     "description": "A text input or keypad was submitted"
   },
   {
+    "name": "ui.failed.<element_id>",
+    "pattern": "ui.failed.*",
+    "description": "A control was used and it did not work (message says why)"
+  },
+  {
     "name": "ui.page.<page_id>",
     "pattern": "ui.page.*",
     "description": "A panel went to this page"

@@ -160,7 +160,8 @@ def _resolved(engine: Any, state: Any, action: str, element_id: str) -> tuple[st
     if action == "press":
         element = find_element(getattr(engine, "project", None), element_id)
         if element is not None:
-            return resolve_press(element, state, _wake_devices(engine, element))
+            settings = engine.project.ui.settings
+            return resolve_press(element, state, _wake_devices(engine, element), settings)
     return action, None
 
 

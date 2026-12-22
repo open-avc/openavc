@@ -294,6 +294,7 @@ class PanelFrame {
 
     _drawLoading() {
         const loading = document.createElement('div');
+        loading.className = 'panel-note';
         loading.textContent = this.source.loadingText;
         loading.style.cssText = 'display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:var(--panel-text);opacity:0.5;font-size:0.8571rem;position:absolute;inset:0;z-index:1;';
         this.node.style.position = 'relative';
@@ -375,7 +376,7 @@ class PanelFrame {
         let strip = el._faultStrip;
         if (!strip) {
             strip = document.createElement('div');
-            strip.className = 'panel-iframe-fault';
+            strip.className = 'panel-iframe-fault panel-note';
             strip.style.cssText = 'position:absolute;left:0;right:0;bottom:0;z-index:2;'
                 + 'padding:3px 5px;font-size:10px;line-height:1.3;text-align:left;'
                 + 'background:var(--panel-danger, #b3261e);color:#fff;'
@@ -385,6 +386,7 @@ class PanelFrame {
         }
         strip.textContent = message;
         strip.title = message;
+        el.classList.add('content-missing');
         // The designer can put it in front of the author, which the panel
         // itself cannot: it has no place to show a message that is not a box.
         this.host.postToParent({

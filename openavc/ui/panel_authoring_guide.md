@@ -363,7 +363,7 @@ element second.
 | web | `sandbox_permissions`, `url`, `web_left`, `web_page_height`, `web_page_width`, `web_scroll_lock`, `web_top`, `web_zoom` |
 
 Fields common to every element are not in the table because no renderer owns
-them: `aspect_lock`, `bindings`, `css_class`, `hidden`, `id`, `locked`, `pages`, `parent`, `placement`, `placements`, `style` and `type`.
+them: `aspect_lock`, `automatic`, `bindings`, `css_class`, `hidden`, `id`, `locked`, `pages`, `parent`, `placement`, `placements`, `style` and `type`.
 
 `hidden` is the one to read twice. On a page element it is **per-layout**
 (`layouts[].hidden`), and setting it on the element does nothing. A master

@@ -551,10 +551,10 @@ const { MacroRuns } = await import(process.argv[1]);
 const def = JSON.parse(process.argv[2]);
 const classes = new Set();
 const el = { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
-             setAttribute() {}, removeAttribute() {} };
+             style: { setProperty() {}, removeProperty() {} }, setAttribute() {}, removeAttribute() {} };
 const runs = new MacroRuns({
     controls: () => [[def.id, { elementDef: def, el }]], controlsOf: () => [{ elementDef: def, el }],
-    bindings: () => [], recordSource() {}, showFailure() {}, revert() {},
+    bindings: () => [], progressOf: () => 0, recordSource() {}, showFailure() {}, revert() {},
 });
 runs.claimFrom({ type: 'ui.press', element_id: def.id });
 const claims = Object.keys(runs._claims).sort();

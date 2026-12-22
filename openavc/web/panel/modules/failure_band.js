@@ -18,7 +18,6 @@
  * twice, is `pressedCopy`'s answer.
  */
 
-import { panelSetting } from './project_values.js';
 
 const READ_FOR_MS = 5000;
 
@@ -58,11 +57,9 @@ export class FailureBand {
     }
 
     show(text) {
-        // One project-level switch, its blank the project schema's (on). Off is
-        // for a room that draws its own status and would rather we kept quiet
-        // -- not a per-element setting, which would be authoring work for
-        // something that only ever happens when something is already wrong.
-        if (panelSetting(this._host.settings(), 'show_error_messages') === false) return;
+        // Off is for a room that draws its own status and would rather we
+        // kept quiet, or for one control that says so itself.
+        if (!this._host.speaks()) return;
         const message = String(text == null ? '' : text).trim();
         if (!message) return;
 

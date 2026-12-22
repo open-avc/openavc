@@ -42,7 +42,7 @@ SETTING_VALUES = [ABSENT, 0, -5, 5, 10, 45, 350, 1000, 1001, 99999]
 #: the module that reads it.
 BLANKS = {
     "idle_page": ([ABSENT, "", "lobby"], "lock.js"),
-    "show_error_messages": ([ABSENT, True, False], "failure_band.js"),
+    "show_error_messages": ([ABSENT, True, False], "automatic.js"),
 }
 
 DECIMAL_VALUES = [ABSENT, None, 0, -3, 1, 3, 20, 21, 25, 101, 999]
@@ -146,7 +146,7 @@ def test_the_panel_reads_each_blank_setting_through_the_table() -> None:
     filled with a default the module writes itself."""
     for field, (_, module) in BLANKS.items():
         source = (MODULES / module).read_text(encoding="utf-8")
-        assert "panelSetting(" in source and f"'{field}')" in source, (
+        assert "panelSetting(" in source and f"'{field}'" in source, (
             f"{module} reads {field} without panelSetting (modules/project_values.js)"
         )
 

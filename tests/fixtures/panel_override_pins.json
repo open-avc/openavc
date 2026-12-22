@@ -1303,7 +1303,7 @@
           "lit": {
             "r@": "button type class data-element-id aria-label style data-element-type",
             "r@type": "button",
-            "r@class": "panel-element panel-button",
+            "r@class": "panel-element panel-button no-value",
             "r@data-element-id": "lit",
             "r@aria-label": "Blank",
             "r@style": "background-color: rgb(66, 66, 66); color: rgb(238, 238, 238); position: absolute; left: 2%; top: 2%; width: 22%; height: 16%;",
@@ -1315,6 +1315,7 @@
       {
         "c": {
           "lit": {
+            "r@class": "panel-element panel-button",
             "r@aria-label": "Blanked",
             "r@style": "background-color: rgb(255, 152, 0); color: rgb(0, 0, 0); position: absolute; left: 2%; top: 2%; width: 22%; height: 16%;",
             "r#": "Blanked"

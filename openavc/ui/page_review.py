@@ -401,16 +401,16 @@ HONORED_PROPERTIES: dict[str, frozenset[str]] = {
 #: Fields that belong to every element and are read by something other than a
 #: renderer, so no per-type table can vouch for them.
 #:
-#: ``parent`` and ``aspect_lock`` are consumed by the layout engine, ``style``
-#: and ``bindings`` by machinery shared across all types, ``css_class`` by the
-#: project stylesheet, ``locked`` by the Builder alone. ``hidden`` is here for
+#: ``parent`` and ``aspect_lock`` are consumed by the layout engine, ``style``,
+#: ``bindings`` and ``automatic`` by machinery shared across all types,
+#: ``css_class`` by the project stylesheet, ``locked`` by the Builder alone. ``hidden`` is here for
 #: the master-element case only -- on a page element it is per-layout
 #: (``layout.hidden``) and an element-level one really is inert, but masters
 #: belong to no layout and the panel reads ``mEl.hidden`` directly, so warning
 #: about it would fire on the correct spelling.
 STRUCTURAL_PROPERTIES = frozenset({
     "id", "type", "style", "bindings", "parent", "aspect_lock", "css_class",
-    "locked", "hidden", "placement", "placements", "pages",
+    "locked", "hidden", "placement", "placements", "pages", "automatic",
 })
 
 #: The slots worth naming in a message, in the order a reader expects them.

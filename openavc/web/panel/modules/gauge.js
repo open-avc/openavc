@@ -82,12 +82,12 @@ export class GaugeControl {
     }
 
     /** Show a reading: the arc to its place, the zone's colour, the number. */
-    show(raw, offline) {
+    show(raw, offline, marksNoValue = true) {
         const reading = numberToShow(raw, offline);
         if (reading === null) {
             // Never a frozen last reading and never an arc at zero.
             this.fill.setAttribute('d', '');
-            if (this.showValue) this.readout.textContent = `--${this.unit}`;
+            if (this.showValue) this.readout.textContent = offline || marksNoValue ? `--${this.unit}` : '';
             return;
         }
         const value = Math.max(this.min, Math.min(this.max, reading));

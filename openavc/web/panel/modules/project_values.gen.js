@@ -45,6 +45,18 @@ export const PROJECT_VALUES = {
       "otherwise": "unknown"
     }
   },
+  "ElementAutomatic": {
+    "macro_running": {
+      "default": null,
+      "words": [
+        "pulse",
+        "wheel",
+        "progress",
+        "off"
+      ],
+      "otherwise": "pulse"
+    }
+  },
   "Layout": {
     "orientation": {
       "default": "landscape",
@@ -382,6 +394,40 @@ export const PROJECT_VALUES = {
       "default": "fade-up"
     },
     "show_error_messages": {
+      "default": true
+    },
+    "auto_device_away": {
+      "default": true
+    },
+    "auto_no_value": {
+      "default": true
+    },
+    "auto_macro_running": {
+      "default": "pulse",
+      "words": [
+        "pulse",
+        "wheel",
+        "progress",
+        "off"
+      ],
+      "otherwise": "pulse"
+    },
+    "auto_command_refused": {
+      "default": true
+    },
+    "auto_offline_cover": {
+      "default": true
+    },
+    "auto_connection_tag": {
+      "default": true
+    },
+    "auto_simulated_tag": {
+      "default": true
+    },
+    "auto_touch_effects": {
+      "default": true
+    },
+    "auto_notes": {
       "default": true
     }
   }

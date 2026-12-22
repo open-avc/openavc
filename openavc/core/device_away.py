@@ -78,13 +78,16 @@ log = get_logger("openavc.core.device_manager")
 
 @dataclass(frozen=True)
 class _AwayStatus:
-    """Why a device is away, as the five ``device.<id>.`` keys that say it.
+    """Why a device is away, as the six ``device.<id>.`` keys that say it.
 
     Each status a device moves to (a fault, a commanded-restart window,
-    asleep, back online) is written as all five at once, so none is left
+    asleep, back online) is written as all six at once, so none is left
     over from the status it moved from: a fault published after a window
     leaves no ``restarting``, a device that wakes keeps no ``wake_command``.
-    The default is the device back online, all five cleared.
+    The default is the device back online, all six cleared.
+
+    ``restart_seconds`` is the number the restart's sentence says: how long
+    the device may still be away, and None outside a window.
 
     ``sleep_first`` is for the two writes about a sleep (falling asleep,
     waking): they change ``asleep`` and ``wake_command`` before
@@ -93,6 +96,7 @@ class _AwayStatus:
     """
 
     restarting: bool | None = None
+    restart_seconds: int | None = None
     asleep: bool | None = None
     wake_command: str | None = None
     offline_reason: str | None = None
@@ -100,7 +104,10 @@ class _AwayStatus:
     sleep_first: bool = False
 
     def state_keys(self, device_id: str) -> dict[str, Any]:
-        restarting = {f"device.{device_id}.restarting": self.restarting}
+        restarting = {
+            f"device.{device_id}.restarting": self.restarting,
+            f"device.{device_id}.restart_seconds": self.restart_seconds,
+        }
         sleep = {
             f"device.{device_id}.asleep": self.asleep,
             f"device.{device_id}.wake_command": self.wake_command,
@@ -220,6 +227,7 @@ class DeviceAwayMixin:
         remaining = self.restart_seconds_left(device_id)
         self._publish_status(device_id, _AwayStatus(
             restarting=True if remaining is not None else None,
+            restart_seconds=remaining,
             offline_detail=(
                 restarting_message(remaining, waking=True) if remaining is not None else None
             ),
@@ -513,6 +521,7 @@ class DeviceAwayMixin:
             return False
         self._publish_status(device_id, _AwayStatus(
             restarting=True,
+            restart_seconds=remaining,
             offline_detail=restarting_message(
                 remaining, waking=device_id in self._waking,
             ),
@@ -566,7 +575,7 @@ class DeviceAwayMixin:
 
         A device with none of the keys holding anything has nothing to clear,
         and nothing is written: writing ``None`` to a key the store does not
-        hold creates it, so every device's first connect would add five empty
+        hold creates it, so every device's first connect would add six empty
         rows to its page and fire a trigger watching any of them.
         """
         self._end_restart_window(device_id)
@@ -576,7 +585,7 @@ class DeviceAwayMixin:
             self._publish_status(device_id, back)
 
     def _publish_status(self, device_id: str, status: _AwayStatus) -> None:
-        """Write why a device is away, all five keys in one batch with the
+        """Write why a device is away, all six keys in one batch with the
         presence word they make, the sentence masked with this device's
         secrets first."""
         if status.offline_detail:

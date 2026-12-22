@@ -8,9 +8,10 @@ control or as a macro step, say which panels move (``PanelChoice``):
   project written before the choice moves as it always did.
 * ``pressed``: the panel whose control was pressed. A macro the press starts
   carries it, through its Run Macro steps and a queued start too
-  (``core/macro_steps``); a macro started any other way (a schedule, a
-  trigger, a script, the Programmer) has no panel that was pressed, so the
-  step moves none.
+  (``core/macro_steps``), and so does one that answers that control's
+  ``ui.failed`` event, by a trigger or a script (``answering_press``). A macro
+  started any other way (a schedule, any other trigger or script, the
+  Programmer) has no panel that was pressed, so the step moves none.
 * ``named``: the panels named in ``panel_names``. A panel's name is the one it
   was approved under on the Dashboard's Panels list (``core/panel_devices``);
   the system's own screen, which is let in without approval, is named by
@@ -28,7 +29,9 @@ Engine-free: the WebSocket hub and the panel records are handed in.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
@@ -120,6 +123,26 @@ class Interaction:
 
 #: An interaction that runs, from no panel in particular.
 LIVE = Interaction()
+
+#: The panel whose failed press is being told, for whatever answers it. Tasks a
+#: handler makes copy it, so a trigger's own delay keeps it.
+_answering: ContextVar[PanelOrigin | None] = ContextVar("openavc_answering_press", default=None)
+
+
+@contextmanager
+def answering_press(origin: PanelOrigin | None) -> Iterator[None]:
+    """Tell of a press on ``origin``: a macro started by what hears it moves
+    that panel for ``pressed``."""
+    token = _answering.set(origin)
+    try:
+        yield
+    finally:
+        _answering.reset(token)
+
+
+def answered_panel() -> PanelOrigin | None:
+    """The panel whose failed press this is an answer to, if it is one."""
+    return _answering.get()
 
 
 class PanelReach:

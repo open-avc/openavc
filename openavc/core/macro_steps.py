@@ -39,6 +39,7 @@ from openavc.core.condition_eval import (
 )
 from openavc.core.event_bus import check_project_emit, emit_page_move, emit_subpage_switch
 from openavc.core.group_command import reached_nobody
+from openavc.core.macro_status import StepWindow
 from openavc.core.macro_text import StepFailed
 from openavc.core.panel_reach import NAMED, PRESSED, PanelChoice, PanelOrigin
 from openavc.core.project_loader import MacroStep, reads_as
@@ -53,6 +54,7 @@ if TYPE_CHECKING:
     from openavc.core.device_manager import DeviceManager
     from openavc.core.event_bus import EventBus
     from openavc.core.group_command import GroupCommand
+    from openavc.core.macro_status import RunStatus
     from openavc.core.macro_text import StepWording
     from openavc.core.run_starts import RunStarts
     from openavc.core.state_store import StateStore
@@ -97,6 +99,11 @@ class StepRun:
     #: The panel whose control started this run (``core/panel_reach``), for a
     #: step that moves the panel that was pressed; None for any other start.
     panel: PanelOrigin | None = None
+    #: The run's hand on its macro's state keys (``core/macro_status``), None
+    #: for steps run outside a macro, and the part of the run the list or the
+    #: step being run covers.
+    status: RunStatus | None = None
+    window: StepWindow = StepWindow()
 
     def branch(self, step_path: StepPath, name: str) -> StepRun:
         """The same run, one conditional deeper, inside ``name`` of that step.
@@ -182,6 +189,7 @@ class MacroSteps:
         *,
         _call_chain: frozenset[str] | None = None,
         panel: PanelOrigin | None = None,
+        status: RunStatus | None = None,
     ) -> int:
         """
         Execute a list of steps sequentially. Returns how many steps FAILED.
@@ -199,10 +207,11 @@ class MacroSteps:
         ``macro`` step carries it into the macro it calls, so the circular and
         depth guards see the whole chain. ``panel`` is the panel whose control
         started the run, and goes into each macro a ``macro`` step calls.
+        ``status`` is where the run's progress is written, for ``execute``.
         """
         run = StepRun(
             macro_id=macro_id, context=context or {}, stop_on_error=stop_on_error,
-            call_chain=_call_chain, failures=[], panel=panel,
+            call_chain=_call_chain, failures=[], panel=panel, status=status,
         )
         return await self._run_steps(steps, run)
 
@@ -211,9 +220,10 @@ class MacroSteps:
         total = len(steps)
         for i, step in enumerate(steps):
             step_path: StepPath = [*run.prefix, i]
-            await self._announce_step(step, run, i, total, step_path)
+            here = replace(run, window=run.window.share(i, total))
+            await self._announce_step(step, here, i, total, step_path)
             try:
-                unreported = await self._execute_step(step, run, step_path)
+                unreported = await self._execute_step(step, here, step_path)
             except Exception as e:  # Catch-all: isolates individual step errors from halting the macro
                 await self._step_raised(step, run, i, total, e)
             else:
@@ -232,6 +242,9 @@ class MacroSteps:
     ) -> None:
         if not run.macro_id:
             return
+        words = self._wording.describe(step)
+        if run.status is not None:
+            run.status.step(run.window, words)
         await self.events.emit(
             f"macro.progress.{run.macro_id}",
             {
@@ -240,7 +253,7 @@ class MacroSteps:
                 "total_steps": total,
                 "step_path": step_path,
                 "action": step.get("action", ""),
-                "description": self._wording.describe(step),
+                "description": words,
                 "status": "running",
             },
         )
@@ -392,10 +405,14 @@ class MacroSteps:
             )
         return reached_nobody(device_results)
 
-    async def _delay(self, step: dict[str, Any], _run: StepRun, _path: StepPath) -> None:
+    async def _delay(self, step: dict[str, Any], run: StepRun, _path: StepPath) -> None:
         seconds = max(0, step.get("seconds", 0))
         log.debug(f"  Macro step: delay {seconds}s")
-        await asyncio.sleep(seconds)
+        if run.status is None:
+            await asyncio.sleep(seconds)
+            return
+        async with run.status.during(run.window, seconds):
+            await asyncio.sleep(seconds)
 
     async def _state_set(
         self, step: dict[str, Any], run: StepRun, _path: StepPath,

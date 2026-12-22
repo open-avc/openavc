@@ -4,7 +4,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_plain",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -82,6 +82,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "0%"
         }
       },
@@ -120,11 +121,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--%"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 26.57448810765178 20.166155662119586",
           "r.0.8#": "33.3%"
         }
@@ -148,27 +151,33 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.8#": "--%"
+          "r.0.8#": "--%",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 21.35646907517549 25.20520846933939",
           "r.0.8#": "30%"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.8#": "--%"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 70.81140792252344 9.136324761842097",
           "r.0.8#": "55%"
         }
@@ -235,7 +244,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_defaults",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -310,6 +319,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "0"
         }
       },
@@ -348,11 +358,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 26.57448810765178 20.166155662119586",
           "r.0.8#": "33.3"
         }
@@ -376,27 +388,33 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.8#": "--"
+          "r.0.8#": "--",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 21.35646907517549 25.20520846933939",
           "r.0.8#": "30"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 70.81140792252344 9.136324761842097",
           "r.0.8#": "55"
         }
@@ -463,7 +481,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_zones",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -541,6 +559,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@stroke": "#00ff00",
           "r.0.8#": "0.00"
         }
@@ -583,11 +602,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@stroke": "#ffff00",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 26.57448810765178 20.166155662119586",
           "r.0.8#": "33.33"
@@ -614,15 +635,19 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.8#": "--"
+          "r.0.8#": "--",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@stroke": "#00ff00",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 21.35646907517549 25.20520846933939",
           "r.0.8#": "30.00"
@@ -630,12 +655,14 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@stroke": "#ffff00",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 70.81140792252344 9.136324761842097",
           "r.0.8#": "55.00"
@@ -708,7 +735,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_zones_empty",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -786,6 +813,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "0"
         }
       },
@@ -824,11 +852,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 26.57448810765178 20.166155662119586",
           "r.0.8#": "33.3"
         }
@@ -852,27 +882,33 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.8#": "--"
+          "r.0.8#": "--",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 21.35646907517549 25.20520846933939",
           "r.0.8#": "30"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 70.81140792252344 9.136324761842097",
           "r.0.8#": "55"
         }
@@ -939,7 +975,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_zones_object",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -1017,6 +1053,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "0"
         }
       },
@@ -1055,11 +1092,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 26.57448810765178 20.166155662119586",
           "r.0.8#": "33.3"
         }
@@ -1083,27 +1122,33 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.8#": "--"
+          "r.0.8#": "--",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 21.35646907517549 25.20520846933939",
           "r.0.8#": "30"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 70.81140792252344 9.136324761842097",
           "r.0.8#": "55"
         }
@@ -1170,7 +1215,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_negative",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -1248,6 +1293,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "-20 dB"
         }
       },
@@ -1296,12 +1342,14 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.8#": "-- dB"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 8 60.00000000000001 A 52 52 0 0 1 112 59.999999999999986",
           "r.0.8#": "20 dB"
         }
@@ -1326,27 +1374,33 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.8#": "-- dB"
+          "r.0.8#": "-- dB",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 8 60.00000000000001 A 52 52 0 0 1 112 59.999999999999986",
           "r.0.8#": "20 dB"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.8#": "-- dB"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 8 60.00000000000001 A 52 52 0 0 1 112 59.999999999999986",
           "r.0.8#": "20 dB"
         }
@@ -1433,7 +1487,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_flat",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -1511,6 +1565,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "50"
         }
       },
@@ -1524,37 +1579,45 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
-      {
-        "c": {
-          "r.0.8#": "50"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-gauge device-offline",
-          "r.0.8#": "--"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-gauge",
           "r.0.8#": "50"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-gauge device-offline",
+          "r.0.8#": "--",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
+          "r.0.8#": "50"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "50"
         }
       },
@@ -1593,7 +1656,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_inverted",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -1671,6 +1734,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "100"
         }
       },
@@ -1684,37 +1748,45 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
-      {
-        "c": {
-          "r.0.8#": "100"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-gauge device-offline",
-          "r.0.8#": "--"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-gauge",
           "r.0.8#": "100"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-gauge device-offline",
+          "r.0.8#": "--",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
+          "r.0.8#": "100"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "100"
         }
       },
@@ -1753,7 +1825,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_text_range",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -1831,6 +1903,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "9"
         }
       },
@@ -1852,32 +1925,10 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
-      {
-        "c": {
-          "r.0.8#": "10"
-        }
-      },
-      {
-        "c": {
-          "r.0.8#": "9"
-        }
-      },
-      {},
-      {
-        "c": {
-          "r.0.8#": "10"
-        }
-      },
-      {
-        "c": {
-          "r@class": "panel-element panel-gauge device-offline",
-          "r.0.8#": "--"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-gauge",
@@ -1886,11 +1937,41 @@
       },
       {
         "c": {
+          "r.0.8#": "9"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r.0.8#": "10"
+        }
+      },
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-gauge device-offline",
+          "r.0.8#": "--",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
+          "r.0.8#": "10"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "10"
         }
       },
@@ -1945,7 +2026,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_null_range",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -2023,6 +2104,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "0"
         }
       },
@@ -2061,11 +2143,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 26.57448810765178 20.166155662119586",
           "r.0.8#": "33.3"
         }
@@ -2089,27 +2173,33 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.8#": "--"
+          "r.0.8#": "--",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 21.35646907517549 25.20520846933939",
           "r.0.8#": "30"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 70.81140792252344 9.136324761842097",
           "r.0.8#": "55"
         }
@@ -2176,7 +2266,7 @@
       {
         "c": {
           "r@": "div class data-element-id style data-element-type",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_style",
           "r@style": "color: rgb(171, 205, 239); position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
           "r@data-element-type": "gauge",
@@ -2209,7 +2299,11 @@
           "r.1#": "Level"
         }
       },
-      {},
+      {
+        "c": {
+          "r@class": "panel-element panel-gauge"
+        }
+      },
       {},
       {},
       {
@@ -2238,9 +2332,14 @@
         }
       },
       {},
-      {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 11.50257738807143 88 A 56 56 0 0 1 24.003294885163456 17.102013789974933"
         }
       },
@@ -2257,24 +2356,30 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id style data-element-type data-presence",
           "r@class": "panel-element panel-gauge device-offline",
-          "r.0.1@d": ""
+          "r.0.1@d": "",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id style data-element-type",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 11.50257738807143 88 A 56 56 0 0 1 18.383889773265906 22.52868604390396"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": ""
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 11.50257738807143 88 A 56 56 0 0 1 71.64305468579448 5.223734358906874"
         }
       },
@@ -2333,7 +2438,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_one_tick",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -2369,6 +2474,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.2#": "0"
         }
       },
@@ -2407,11 +2513,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.2#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 26.57448810765178 20.166155662119586",
           "r.0.2#": "33.3"
         }
@@ -2435,27 +2543,33 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.2#": "--"
+          "r.0.2#": "--",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 21.35646907517549 25.20520846933939",
           "r.0.2#": "30"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.2#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 70.81140792252344 9.136324761842097",
           "r.0.2#": "55"
         }
@@ -2522,7 +2636,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_seven_ticks",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -2614,6 +2728,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.10#": "0"
         }
       },
@@ -2652,11 +2767,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.10#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 26.57448810765178 20.166155662119586",
           "r.0.10#": "33.3"
         }
@@ -2680,27 +2797,33 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.10#": "--"
+          "r.0.10#": "--",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 21.35646907517549 25.20520846933939",
           "r.0.10#": "30"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.10#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 70.81140792252344 9.136324761842097",
           "r.0.10#": "55"
         }
@@ -2767,7 +2890,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_full_circle",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -2845,6 +2968,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "0"
         }
       },
@@ -2883,11 +3007,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 60 112 A 52 52 0 0 1 14.966134470359506 34.000943181371795",
           "r.0.8#": "33.3"
         }
@@ -2911,27 +3037,33 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.8#": "--"
+          "r.0.8#": "--",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 60 112 A 52 52 0 0 1 10.54506115265201 43.931116292502736",
           "r.0.8#": "30"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 60 112 A 52 52 0 1 1 76.06888370749726 10.54506115265201",
           "r.0.8#": "55"
         }
@@ -2998,7 +3130,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_no_arc",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -3076,6 +3208,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "0"
         }
       },
@@ -3113,11 +3246,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 59.99999999999999 8 A 52 52 0 0 1 59.99999999999999 8",
           "r.0.8#": "33.3"
         }
@@ -3141,27 +3276,33 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.8#": "--"
+          "r.0.8#": "--",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 59.99999999999999 8 A 52 52 0 0 1 59.99999999999999 8",
           "r.0.8#": "30"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 59.99999999999999 8 A 52 52 0 0 1 59.99999999999999 8",
           "r.0.8#": "55"
         }
@@ -3228,7 +3369,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_decimals_text",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -3306,6 +3447,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "0"
         }
       },
@@ -3344,11 +3486,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 26.57448810765178 20.166155662119586",
           "r.0.8#": "33.3"
         }
@@ -3372,27 +3516,33 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.8#": "--"
+          "r.0.8#": "--",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 21.35646907517549 25.20520846933939",
           "r.0.8#": "30"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 70.81140792252344 9.136324761842097",
           "r.0.8#": "55"
         }
@@ -3459,7 +3609,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_decimals_big",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -3537,6 +3687,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "0.00000000000000000000"
         }
       },
@@ -3575,11 +3726,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 26.57448810765178 20.166155662119586",
           "r.0.8#": "33.33299999999999840838"
         }
@@ -3603,27 +3756,33 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.8#": "--"
+          "r.0.8#": "--",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 21.35646907517549 25.20520846933939",
           "r.0.8#": "30.00000000000000000000"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.8#": "--"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 70.81140792252344 9.136324761842097",
           "r.0.8#": "55.00000000000000000000"
         }
@@ -3690,7 +3849,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_decimals_negative",
           "r@data-element-type": "gauge",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -3768,6 +3927,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.8#": "0V"
         }
       },
@@ -3806,11 +3966,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.8#": "--V"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 26.57448810765178 20.166155662119586",
           "r.0.8#": "33V"
         }
@@ -3830,27 +3992,33 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-gauge device-offline",
           "r.0.1@d": "",
-          "r.0.8#": "--V"
+          "r.0.8#": "--V",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 21.35646907517549 25.20520846933939",
           "r.0.8#": "30V"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": "",
           "r.0.8#": "--V"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 70.81140792252344 9.136324761842097",
           "r.0.8#": "55V"
         }
@@ -4038,7 +4206,7 @@
       {
         "c": {
           "r@": "div class data-element-id style data-element-type",
-          "r@class": "panel-element panel-gauge",
+          "r@class": "panel-element panel-gauge no-value",
           "r@data-element-id": "g_themed",
           "r@style": "color: rgb(44, 44, 44); position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
           "r@data-element-type": "gauge",
@@ -4099,7 +4267,11 @@
           "r.1#": "Level"
         }
       },
-      {},
+      {
+        "c": {
+          "r@class": "panel-element panel-gauge"
+        }
+      },
       {},
       {},
       {
@@ -4128,9 +4300,14 @@
         }
       },
       {},
-      {},
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 16.69872981077806 85 A 50 50 0 0 1 27.86008471889594 21.69822659819191"
         }
       },
@@ -4147,24 +4324,30 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id style data-element-type data-presence",
           "r@class": "panel-element panel-gauge device-offline",
-          "r.0.1@d": ""
+          "r.0.1@d": "",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id style data-element-type",
           "r@class": "panel-element panel-gauge",
+          "r@data-presence": null,
           "r.0.1@d": "M 16.69872981077806 85 A 50 50 0 0 1 22.842758726130278 26.543469682057108"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge no-value",
           "r.0.1@d": ""
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-gauge",
           "r.0.1@d": "M 16.69872981077806 85 A 50 50 0 0 1 70.39558454088792 11.092619963309708"
         }
       },
@@ -4440,7 +4623,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-level-meter vertical",
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r@data-element-id": "m_plain",
           "r@data-element-type": "level_meter",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -4513,6 +4696,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -4608,6 +4792,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -4630,59 +4815,6 @@
           "r.1.19@class": "meter-segment"
         }
       },
-      {
-        "c": {
-          "r.1.0@class": "meter-segment lit",
-          "r.1.1@class": "meter-segment lit",
-          "r.1.2@class": "meter-segment lit",
-          "r.1.3@class": "meter-segment lit",
-          "r.1.4@class": "meter-segment lit",
-          "r.1.5@class": "meter-segment lit",
-          "r.1.6@class": "meter-segment lit",
-          "r.1.7@class": "meter-segment lit",
-          "r.1.8@class": "meter-segment lit",
-          "r.1.9@class": "meter-segment lit",
-          "r.1.10@class": "meter-segment lit",
-          "r.1.11@class": "meter-segment lit",
-          "r.1.12@class": "meter-segment lit",
-          "r.1.13@class": "meter-segment lit",
-          "r.1.14@class": "meter-segment lit",
-          "r.1.15@class": "meter-segment lit",
-          "r.1.16@class": "meter-segment lit",
-          "r.1.17@class": "meter-segment lit",
-          "r.1.18@class": "meter-segment lit",
-          "r.1.19@class": "meter-segment lit"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-level-meter vertical device-offline",
-          "r.1.0@class": "meter-segment",
-          "r.1.1@class": "meter-segment",
-          "r.1.2@class": "meter-segment",
-          "r.1.3@class": "meter-segment",
-          "r.1.4@class": "meter-segment",
-          "r.1.5@class": "meter-segment",
-          "r.1.6@class": "meter-segment",
-          "r.1.7@class": "meter-segment",
-          "r.1.8@class": "meter-segment",
-          "r.1.9@class": "meter-segment",
-          "r.1.10@class": "meter-segment",
-          "r.1.11@class": "meter-segment",
-          "r.1.12@class": "meter-segment",
-          "r.1.13@class": "meter-segment",
-          "r.1.14@class": "meter-segment",
-          "r.1.15@class": "meter-segment",
-          "r.1.16@class": "meter-segment",
-          "r.1.17@class": "meter-segment",
-          "r.1.18@class": "meter-segment",
-          "r.1.19@class": "meter-segment"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-level-meter vertical",
@@ -4708,8 +4840,67 @@
           "r.1.19@class": "meter-segment lit"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-level-meter vertical device-offline",
+          "r.1.0@class": "meter-segment",
+          "r.1.1@class": "meter-segment",
+          "r.1.2@class": "meter-segment",
+          "r.1.3@class": "meter-segment",
+          "r.1.4@class": "meter-segment",
+          "r.1.5@class": "meter-segment",
+          "r.1.6@class": "meter-segment",
+          "r.1.7@class": "meter-segment",
+          "r.1.8@class": "meter-segment",
+          "r.1.9@class": "meter-segment",
+          "r.1.10@class": "meter-segment",
+          "r.1.11@class": "meter-segment",
+          "r.1.12@class": "meter-segment",
+          "r.1.13@class": "meter-segment",
+          "r.1.14@class": "meter-segment",
+          "r.1.15@class": "meter-segment",
+          "r.1.16@class": "meter-segment",
+          "r.1.17@class": "meter-segment",
+          "r.1.18@class": "meter-segment",
+          "r.1.19@class": "meter-segment",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-level-meter vertical",
+          "r@data-presence": null,
+          "r.1.0@class": "meter-segment lit",
+          "r.1.1@class": "meter-segment lit",
+          "r.1.2@class": "meter-segment lit",
+          "r.1.3@class": "meter-segment lit",
+          "r.1.4@class": "meter-segment lit",
+          "r.1.5@class": "meter-segment lit",
+          "r.1.6@class": "meter-segment lit",
+          "r.1.7@class": "meter-segment lit",
+          "r.1.8@class": "meter-segment lit",
+          "r.1.9@class": "meter-segment lit",
+          "r.1.10@class": "meter-segment lit",
+          "r.1.11@class": "meter-segment lit",
+          "r.1.12@class": "meter-segment lit",
+          "r.1.13@class": "meter-segment lit",
+          "r.1.14@class": "meter-segment lit",
+          "r.1.15@class": "meter-segment lit",
+          "r.1.16@class": "meter-segment lit",
+          "r.1.17@class": "meter-segment lit",
+          "r.1.18@class": "meter-segment lit",
+          "r.1.19@class": "meter-segment lit"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -4734,6 +4925,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -4928,7 +5120,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-level-meter horizontal",
+          "r@class": "panel-element panel-level-meter horizontal no-value",
           "r@data-element-id": "m_horizontal",
           "r@data-element-type": "level_meter",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -4971,6 +5163,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter horizontal",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -5034,6 +5227,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter horizontal no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -5046,39 +5240,6 @@
           "r.1.9@class": "meter-segment"
         }
       },
-      {
-        "c": {
-          "r.1.0@class": "meter-segment lit",
-          "r.1.1@class": "meter-segment lit",
-          "r.1.2@class": "meter-segment lit",
-          "r.1.3@class": "meter-segment lit",
-          "r.1.4@class": "meter-segment lit",
-          "r.1.5@class": "meter-segment lit",
-          "r.1.6@class": "meter-segment lit",
-          "r.1.7@class": "meter-segment lit",
-          "r.1.8@class": "meter-segment lit",
-          "r.1.9@class": "meter-segment lit"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-level-meter horizontal device-offline",
-          "r.1.0@class": "meter-segment",
-          "r.1.1@class": "meter-segment",
-          "r.1.2@class": "meter-segment",
-          "r.1.3@class": "meter-segment",
-          "r.1.4@class": "meter-segment",
-          "r.1.5@class": "meter-segment",
-          "r.1.6@class": "meter-segment",
-          "r.1.7@class": "meter-segment",
-          "r.1.8@class": "meter-segment",
-          "r.1.9@class": "meter-segment"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-level-meter horizontal",
@@ -5094,8 +5255,47 @@
           "r.1.9@class": "meter-segment lit"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-level-meter horizontal device-offline",
+          "r.1.0@class": "meter-segment",
+          "r.1.1@class": "meter-segment",
+          "r.1.2@class": "meter-segment",
+          "r.1.3@class": "meter-segment",
+          "r.1.4@class": "meter-segment",
+          "r.1.5@class": "meter-segment",
+          "r.1.6@class": "meter-segment",
+          "r.1.7@class": "meter-segment",
+          "r.1.8@class": "meter-segment",
+          "r.1.9@class": "meter-segment",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-level-meter horizontal",
+          "r@data-presence": null,
+          "r.1.0@class": "meter-segment lit",
+          "r.1.1@class": "meter-segment lit",
+          "r.1.2@class": "meter-segment lit",
+          "r.1.3@class": "meter-segment lit",
+          "r.1.4@class": "meter-segment lit",
+          "r.1.5@class": "meter-segment lit",
+          "r.1.6@class": "meter-segment lit",
+          "r.1.7@class": "meter-segment lit",
+          "r.1.8@class": "meter-segment lit",
+          "r.1.9@class": "meter-segment lit"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-level-meter horizontal no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -5110,6 +5310,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter horizontal",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -5242,7 +5443,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-level-meter vertical",
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r@data-element-id": "m_no_peak",
           "r@data-element-type": "level_meter",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -5315,6 +5516,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -5409,6 +5611,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -5431,59 +5634,6 @@
           "r.1.19@class": "meter-segment"
         }
       },
-      {
-        "c": {
-          "r.1.0@class": "meter-segment lit",
-          "r.1.1@class": "meter-segment lit",
-          "r.1.2@class": "meter-segment lit",
-          "r.1.3@class": "meter-segment lit",
-          "r.1.4@class": "meter-segment lit",
-          "r.1.5@class": "meter-segment lit",
-          "r.1.6@class": "meter-segment lit",
-          "r.1.7@class": "meter-segment lit",
-          "r.1.8@class": "meter-segment lit",
-          "r.1.9@class": "meter-segment lit",
-          "r.1.10@class": "meter-segment lit",
-          "r.1.11@class": "meter-segment lit",
-          "r.1.12@class": "meter-segment lit",
-          "r.1.13@class": "meter-segment lit",
-          "r.1.14@class": "meter-segment lit",
-          "r.1.15@class": "meter-segment lit",
-          "r.1.16@class": "meter-segment lit",
-          "r.1.17@class": "meter-segment lit",
-          "r.1.18@class": "meter-segment lit",
-          "r.1.19@class": "meter-segment lit"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-level-meter vertical device-offline",
-          "r.1.0@class": "meter-segment",
-          "r.1.1@class": "meter-segment",
-          "r.1.2@class": "meter-segment",
-          "r.1.3@class": "meter-segment",
-          "r.1.4@class": "meter-segment",
-          "r.1.5@class": "meter-segment",
-          "r.1.6@class": "meter-segment",
-          "r.1.7@class": "meter-segment",
-          "r.1.8@class": "meter-segment",
-          "r.1.9@class": "meter-segment",
-          "r.1.10@class": "meter-segment",
-          "r.1.11@class": "meter-segment",
-          "r.1.12@class": "meter-segment",
-          "r.1.13@class": "meter-segment",
-          "r.1.14@class": "meter-segment",
-          "r.1.15@class": "meter-segment",
-          "r.1.16@class": "meter-segment",
-          "r.1.17@class": "meter-segment",
-          "r.1.18@class": "meter-segment",
-          "r.1.19@class": "meter-segment"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-level-meter vertical",
@@ -5509,8 +5659,67 @@
           "r.1.19@class": "meter-segment lit"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-level-meter vertical device-offline",
+          "r.1.0@class": "meter-segment",
+          "r.1.1@class": "meter-segment",
+          "r.1.2@class": "meter-segment",
+          "r.1.3@class": "meter-segment",
+          "r.1.4@class": "meter-segment",
+          "r.1.5@class": "meter-segment",
+          "r.1.6@class": "meter-segment",
+          "r.1.7@class": "meter-segment",
+          "r.1.8@class": "meter-segment",
+          "r.1.9@class": "meter-segment",
+          "r.1.10@class": "meter-segment",
+          "r.1.11@class": "meter-segment",
+          "r.1.12@class": "meter-segment",
+          "r.1.13@class": "meter-segment",
+          "r.1.14@class": "meter-segment",
+          "r.1.15@class": "meter-segment",
+          "r.1.16@class": "meter-segment",
+          "r.1.17@class": "meter-segment",
+          "r.1.18@class": "meter-segment",
+          "r.1.19@class": "meter-segment",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-level-meter vertical",
+          "r@data-presence": null,
+          "r.1.0@class": "meter-segment lit",
+          "r.1.1@class": "meter-segment lit",
+          "r.1.2@class": "meter-segment lit",
+          "r.1.3@class": "meter-segment lit",
+          "r.1.4@class": "meter-segment lit",
+          "r.1.5@class": "meter-segment lit",
+          "r.1.6@class": "meter-segment lit",
+          "r.1.7@class": "meter-segment lit",
+          "r.1.8@class": "meter-segment lit",
+          "r.1.9@class": "meter-segment lit",
+          "r.1.10@class": "meter-segment lit",
+          "r.1.11@class": "meter-segment lit",
+          "r.1.12@class": "meter-segment lit",
+          "r.1.13@class": "meter-segment lit",
+          "r.1.14@class": "meter-segment lit",
+          "r.1.15@class": "meter-segment lit",
+          "r.1.16@class": "meter-segment lit",
+          "r.1.17@class": "meter-segment lit",
+          "r.1.18@class": "meter-segment lit",
+          "r.1.19@class": "meter-segment lit"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -5535,6 +5744,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -5722,7 +5932,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-level-meter vertical",
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r@data-element-id": "m_whole_steps",
           "r@data-element-type": "level_meter",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -5810,6 +6020,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment peak"
         }
       },
@@ -5929,6 +6140,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -5956,69 +6168,6 @@
           "r.1.24@class": "meter-segment"
         }
       },
-      {
-        "c": {
-          "r.1.0@class": "meter-segment lit",
-          "r.1.1@class": "meter-segment lit",
-          "r.1.2@class": "meter-segment lit",
-          "r.1.3@class": "meter-segment lit",
-          "r.1.4@class": "meter-segment lit",
-          "r.1.5@class": "meter-segment lit",
-          "r.1.6@class": "meter-segment lit",
-          "r.1.7@class": "meter-segment lit",
-          "r.1.8@class": "meter-segment lit",
-          "r.1.9@class": "meter-segment lit",
-          "r.1.10@class": "meter-segment lit",
-          "r.1.11@class": "meter-segment lit",
-          "r.1.12@class": "meter-segment lit",
-          "r.1.13@class": "meter-segment lit",
-          "r.1.14@class": "meter-segment lit",
-          "r.1.15@class": "meter-segment lit",
-          "r.1.16@class": "meter-segment lit",
-          "r.1.17@class": "meter-segment lit",
-          "r.1.18@class": "meter-segment lit",
-          "r.1.19@class": "meter-segment lit",
-          "r.1.20@class": "meter-segment lit",
-          "r.1.21@class": "meter-segment lit",
-          "r.1.22@class": "meter-segment lit",
-          "r.1.23@class": "meter-segment lit",
-          "r.1.24@class": "meter-segment lit"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-level-meter vertical device-offline",
-          "r.1.0@class": "meter-segment",
-          "r.1.1@class": "meter-segment",
-          "r.1.2@class": "meter-segment",
-          "r.1.3@class": "meter-segment",
-          "r.1.4@class": "meter-segment",
-          "r.1.5@class": "meter-segment",
-          "r.1.6@class": "meter-segment",
-          "r.1.7@class": "meter-segment",
-          "r.1.8@class": "meter-segment",
-          "r.1.9@class": "meter-segment",
-          "r.1.10@class": "meter-segment",
-          "r.1.11@class": "meter-segment",
-          "r.1.12@class": "meter-segment",
-          "r.1.13@class": "meter-segment",
-          "r.1.14@class": "meter-segment",
-          "r.1.15@class": "meter-segment",
-          "r.1.16@class": "meter-segment",
-          "r.1.17@class": "meter-segment",
-          "r.1.18@class": "meter-segment",
-          "r.1.19@class": "meter-segment",
-          "r.1.20@class": "meter-segment",
-          "r.1.21@class": "meter-segment",
-          "r.1.22@class": "meter-segment",
-          "r.1.23@class": "meter-segment",
-          "r.1.24@class": "meter-segment"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-level-meter vertical",
@@ -6049,8 +6198,77 @@
           "r.1.24@class": "meter-segment lit"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-level-meter vertical device-offline",
+          "r.1.0@class": "meter-segment",
+          "r.1.1@class": "meter-segment",
+          "r.1.2@class": "meter-segment",
+          "r.1.3@class": "meter-segment",
+          "r.1.4@class": "meter-segment",
+          "r.1.5@class": "meter-segment",
+          "r.1.6@class": "meter-segment",
+          "r.1.7@class": "meter-segment",
+          "r.1.8@class": "meter-segment",
+          "r.1.9@class": "meter-segment",
+          "r.1.10@class": "meter-segment",
+          "r.1.11@class": "meter-segment",
+          "r.1.12@class": "meter-segment",
+          "r.1.13@class": "meter-segment",
+          "r.1.14@class": "meter-segment",
+          "r.1.15@class": "meter-segment",
+          "r.1.16@class": "meter-segment",
+          "r.1.17@class": "meter-segment",
+          "r.1.18@class": "meter-segment",
+          "r.1.19@class": "meter-segment",
+          "r.1.20@class": "meter-segment",
+          "r.1.21@class": "meter-segment",
+          "r.1.22@class": "meter-segment",
+          "r.1.23@class": "meter-segment",
+          "r.1.24@class": "meter-segment",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-level-meter vertical",
+          "r@data-presence": null,
+          "r.1.0@class": "meter-segment lit",
+          "r.1.1@class": "meter-segment lit",
+          "r.1.2@class": "meter-segment lit",
+          "r.1.3@class": "meter-segment lit",
+          "r.1.4@class": "meter-segment lit",
+          "r.1.5@class": "meter-segment lit",
+          "r.1.6@class": "meter-segment lit",
+          "r.1.7@class": "meter-segment lit",
+          "r.1.8@class": "meter-segment lit",
+          "r.1.9@class": "meter-segment lit",
+          "r.1.10@class": "meter-segment lit",
+          "r.1.11@class": "meter-segment lit",
+          "r.1.12@class": "meter-segment lit",
+          "r.1.13@class": "meter-segment lit",
+          "r.1.14@class": "meter-segment lit",
+          "r.1.15@class": "meter-segment lit",
+          "r.1.16@class": "meter-segment lit",
+          "r.1.17@class": "meter-segment lit",
+          "r.1.18@class": "meter-segment lit",
+          "r.1.19@class": "meter-segment lit",
+          "r.1.20@class": "meter-segment lit",
+          "r.1.21@class": "meter-segment lit",
+          "r.1.22@class": "meter-segment lit",
+          "r.1.23@class": "meter-segment lit",
+          "r.1.24@class": "meter-segment lit"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -6080,6 +6298,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -6332,7 +6551,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-level-meter vertical",
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r@data-element-id": "m_one_segment",
           "r@data-element-type": "level_meter",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -6348,6 +6567,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit"
         }
       },
@@ -6369,37 +6589,45 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment"
         }
       },
-      {
-        "c": {
-          "r.1.0@class": "meter-segment lit"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-level-meter vertical device-offline",
-          "r.1.0@class": "meter-segment"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-level-meter vertical device-offline",
+          "r.1.0@class": "meter-segment",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-level-meter vertical",
+          "r@data-presence": null,
+          "r.1.0@class": "meter-segment lit"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit"
         }
       },
@@ -6450,7 +6678,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-level-meter vertical",
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r@data-element-id": "m_flat",
           "r@data-element-type": "level_meter",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -6523,6 +6751,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment peak"
         }
       },
@@ -6536,37 +6765,45 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment"
         }
       },
-      {
-        "c": {
-          "r.1.0@class": "meter-segment peak"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-level-meter vertical device-offline",
-          "r.1.0@class": "meter-segment"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment peak"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-level-meter vertical device-offline",
+          "r.1.0@class": "meter-segment",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-level-meter vertical",
+          "r@data-presence": null,
+          "r.1.0@class": "meter-segment peak"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment peak"
         }
       },
@@ -6605,7 +6842,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-level-meter vertical",
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r@data-element-id": "m_inverted",
           "r@data-element-type": "level_meter",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -6678,6 +6915,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment peak"
         }
       },
@@ -6691,37 +6929,45 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment"
         }
       },
-      {
-        "c": {
-          "r.1.0@class": "meter-segment peak"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-level-meter vertical device-offline",
-          "r.1.0@class": "meter-segment"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment peak"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-level-meter vertical device-offline",
+          "r.1.0@class": "meter-segment",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-level-meter vertical",
+          "r@data-presence": null,
+          "r.1.0@class": "meter-segment peak"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment peak"
         }
       },
@@ -6760,7 +7006,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-level-meter vertical",
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r@data-element-id": "m_text_range",
           "r@data-element-type": "level_meter",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -6833,6 +7079,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -6928,6 +7175,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -6950,59 +7198,6 @@
           "r.1.19@class": "meter-segment"
         }
       },
-      {
-        "c": {
-          "r.1.0@class": "meter-segment lit",
-          "r.1.1@class": "meter-segment lit",
-          "r.1.2@class": "meter-segment lit",
-          "r.1.3@class": "meter-segment lit",
-          "r.1.4@class": "meter-segment lit",
-          "r.1.5@class": "meter-segment lit",
-          "r.1.6@class": "meter-segment lit",
-          "r.1.7@class": "meter-segment lit",
-          "r.1.8@class": "meter-segment lit",
-          "r.1.9@class": "meter-segment lit",
-          "r.1.10@class": "meter-segment lit",
-          "r.1.11@class": "meter-segment lit",
-          "r.1.12@class": "meter-segment lit",
-          "r.1.13@class": "meter-segment lit",
-          "r.1.14@class": "meter-segment lit",
-          "r.1.15@class": "meter-segment lit",
-          "r.1.16@class": "meter-segment lit",
-          "r.1.17@class": "meter-segment lit",
-          "r.1.18@class": "meter-segment lit",
-          "r.1.19@class": "meter-segment lit"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-level-meter vertical device-offline",
-          "r.1.0@class": "meter-segment",
-          "r.1.1@class": "meter-segment",
-          "r.1.2@class": "meter-segment",
-          "r.1.3@class": "meter-segment",
-          "r.1.4@class": "meter-segment",
-          "r.1.5@class": "meter-segment",
-          "r.1.6@class": "meter-segment",
-          "r.1.7@class": "meter-segment",
-          "r.1.8@class": "meter-segment",
-          "r.1.9@class": "meter-segment",
-          "r.1.10@class": "meter-segment",
-          "r.1.11@class": "meter-segment",
-          "r.1.12@class": "meter-segment",
-          "r.1.13@class": "meter-segment",
-          "r.1.14@class": "meter-segment",
-          "r.1.15@class": "meter-segment",
-          "r.1.16@class": "meter-segment",
-          "r.1.17@class": "meter-segment",
-          "r.1.18@class": "meter-segment",
-          "r.1.19@class": "meter-segment"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-level-meter vertical",
@@ -7028,8 +7223,67 @@
           "r.1.19@class": "meter-segment lit"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-level-meter vertical device-offline",
+          "r.1.0@class": "meter-segment",
+          "r.1.1@class": "meter-segment",
+          "r.1.2@class": "meter-segment",
+          "r.1.3@class": "meter-segment",
+          "r.1.4@class": "meter-segment",
+          "r.1.5@class": "meter-segment",
+          "r.1.6@class": "meter-segment",
+          "r.1.7@class": "meter-segment",
+          "r.1.8@class": "meter-segment",
+          "r.1.9@class": "meter-segment",
+          "r.1.10@class": "meter-segment",
+          "r.1.11@class": "meter-segment",
+          "r.1.12@class": "meter-segment",
+          "r.1.13@class": "meter-segment",
+          "r.1.14@class": "meter-segment",
+          "r.1.15@class": "meter-segment",
+          "r.1.16@class": "meter-segment",
+          "r.1.17@class": "meter-segment",
+          "r.1.18@class": "meter-segment",
+          "r.1.19@class": "meter-segment",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-level-meter vertical",
+          "r@data-presence": null,
+          "r.1.0@class": "meter-segment lit",
+          "r.1.1@class": "meter-segment lit",
+          "r.1.2@class": "meter-segment lit",
+          "r.1.3@class": "meter-segment lit",
+          "r.1.4@class": "meter-segment lit",
+          "r.1.5@class": "meter-segment lit",
+          "r.1.6@class": "meter-segment lit",
+          "r.1.7@class": "meter-segment lit",
+          "r.1.8@class": "meter-segment lit",
+          "r.1.9@class": "meter-segment lit",
+          "r.1.10@class": "meter-segment lit",
+          "r.1.11@class": "meter-segment lit",
+          "r.1.12@class": "meter-segment lit",
+          "r.1.13@class": "meter-segment lit",
+          "r.1.14@class": "meter-segment lit",
+          "r.1.15@class": "meter-segment lit",
+          "r.1.16@class": "meter-segment lit",
+          "r.1.17@class": "meter-segment lit",
+          "r.1.18@class": "meter-segment lit",
+          "r.1.19@class": "meter-segment lit"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -7054,6 +7308,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -7248,7 +7503,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-level-meter vertical",
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r@data-element-id": "m_null_range",
           "r@data-element-type": "level_meter",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -7321,6 +7576,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -7416,6 +7672,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -7438,59 +7695,6 @@
           "r.1.19@class": "meter-segment"
         }
       },
-      {
-        "c": {
-          "r.1.0@class": "meter-segment lit",
-          "r.1.1@class": "meter-segment lit",
-          "r.1.2@class": "meter-segment lit",
-          "r.1.3@class": "meter-segment lit",
-          "r.1.4@class": "meter-segment lit",
-          "r.1.5@class": "meter-segment lit",
-          "r.1.6@class": "meter-segment lit",
-          "r.1.7@class": "meter-segment lit",
-          "r.1.8@class": "meter-segment lit",
-          "r.1.9@class": "meter-segment lit",
-          "r.1.10@class": "meter-segment lit",
-          "r.1.11@class": "meter-segment lit",
-          "r.1.12@class": "meter-segment lit",
-          "r.1.13@class": "meter-segment lit",
-          "r.1.14@class": "meter-segment lit",
-          "r.1.15@class": "meter-segment lit",
-          "r.1.16@class": "meter-segment lit",
-          "r.1.17@class": "meter-segment lit",
-          "r.1.18@class": "meter-segment lit",
-          "r.1.19@class": "meter-segment lit"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-level-meter vertical device-offline",
-          "r.1.0@class": "meter-segment",
-          "r.1.1@class": "meter-segment",
-          "r.1.2@class": "meter-segment",
-          "r.1.3@class": "meter-segment",
-          "r.1.4@class": "meter-segment",
-          "r.1.5@class": "meter-segment",
-          "r.1.6@class": "meter-segment",
-          "r.1.7@class": "meter-segment",
-          "r.1.8@class": "meter-segment",
-          "r.1.9@class": "meter-segment",
-          "r.1.10@class": "meter-segment",
-          "r.1.11@class": "meter-segment",
-          "r.1.12@class": "meter-segment",
-          "r.1.13@class": "meter-segment",
-          "r.1.14@class": "meter-segment",
-          "r.1.15@class": "meter-segment",
-          "r.1.16@class": "meter-segment",
-          "r.1.17@class": "meter-segment",
-          "r.1.18@class": "meter-segment",
-          "r.1.19@class": "meter-segment"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-level-meter vertical",
@@ -7516,8 +7720,67 @@
           "r.1.19@class": "meter-segment lit"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-level-meter vertical device-offline",
+          "r.1.0@class": "meter-segment",
+          "r.1.1@class": "meter-segment",
+          "r.1.2@class": "meter-segment",
+          "r.1.3@class": "meter-segment",
+          "r.1.4@class": "meter-segment",
+          "r.1.5@class": "meter-segment",
+          "r.1.6@class": "meter-segment",
+          "r.1.7@class": "meter-segment",
+          "r.1.8@class": "meter-segment",
+          "r.1.9@class": "meter-segment",
+          "r.1.10@class": "meter-segment",
+          "r.1.11@class": "meter-segment",
+          "r.1.12@class": "meter-segment",
+          "r.1.13@class": "meter-segment",
+          "r.1.14@class": "meter-segment",
+          "r.1.15@class": "meter-segment",
+          "r.1.16@class": "meter-segment",
+          "r.1.17@class": "meter-segment",
+          "r.1.18@class": "meter-segment",
+          "r.1.19@class": "meter-segment",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-level-meter vertical",
+          "r@data-presence": null,
+          "r.1.0@class": "meter-segment lit",
+          "r.1.1@class": "meter-segment lit",
+          "r.1.2@class": "meter-segment lit",
+          "r.1.3@class": "meter-segment lit",
+          "r.1.4@class": "meter-segment lit",
+          "r.1.5@class": "meter-segment lit",
+          "r.1.6@class": "meter-segment lit",
+          "r.1.7@class": "meter-segment lit",
+          "r.1.8@class": "meter-segment lit",
+          "r.1.9@class": "meter-segment lit",
+          "r.1.10@class": "meter-segment lit",
+          "r.1.11@class": "meter-segment lit",
+          "r.1.12@class": "meter-segment lit",
+          "r.1.13@class": "meter-segment lit",
+          "r.1.14@class": "meter-segment lit",
+          "r.1.15@class": "meter-segment lit",
+          "r.1.16@class": "meter-segment lit",
+          "r.1.17@class": "meter-segment lit",
+          "r.1.18@class": "meter-segment lit",
+          "r.1.19@class": "meter-segment lit"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -7542,6 +7805,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -7736,7 +8000,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-level-meter vertical",
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r@data-element-id": "m_hold",
           "r@data-element-type": "level_meter",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -7809,6 +8073,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -7904,6 +8169,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -7926,59 +8192,6 @@
           "r.1.19@class": "meter-segment"
         }
       },
-      {
-        "c": {
-          "r.1.0@class": "meter-segment lit",
-          "r.1.1@class": "meter-segment lit",
-          "r.1.2@class": "meter-segment lit",
-          "r.1.3@class": "meter-segment lit",
-          "r.1.4@class": "meter-segment lit",
-          "r.1.5@class": "meter-segment lit",
-          "r.1.6@class": "meter-segment lit",
-          "r.1.7@class": "meter-segment lit",
-          "r.1.8@class": "meter-segment lit",
-          "r.1.9@class": "meter-segment lit",
-          "r.1.10@class": "meter-segment lit",
-          "r.1.11@class": "meter-segment lit",
-          "r.1.12@class": "meter-segment lit",
-          "r.1.13@class": "meter-segment lit",
-          "r.1.14@class": "meter-segment lit",
-          "r.1.15@class": "meter-segment lit",
-          "r.1.16@class": "meter-segment lit",
-          "r.1.17@class": "meter-segment lit",
-          "r.1.18@class": "meter-segment lit",
-          "r.1.19@class": "meter-segment lit"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-level-meter vertical device-offline",
-          "r.1.0@class": "meter-segment",
-          "r.1.1@class": "meter-segment",
-          "r.1.2@class": "meter-segment",
-          "r.1.3@class": "meter-segment",
-          "r.1.4@class": "meter-segment",
-          "r.1.5@class": "meter-segment",
-          "r.1.6@class": "meter-segment",
-          "r.1.7@class": "meter-segment",
-          "r.1.8@class": "meter-segment",
-          "r.1.9@class": "meter-segment",
-          "r.1.10@class": "meter-segment",
-          "r.1.11@class": "meter-segment",
-          "r.1.12@class": "meter-segment",
-          "r.1.13@class": "meter-segment",
-          "r.1.14@class": "meter-segment",
-          "r.1.15@class": "meter-segment",
-          "r.1.16@class": "meter-segment",
-          "r.1.17@class": "meter-segment",
-          "r.1.18@class": "meter-segment",
-          "r.1.19@class": "meter-segment"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-level-meter vertical",
@@ -8004,8 +8217,67 @@
           "r.1.19@class": "meter-segment lit"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-level-meter vertical device-offline",
+          "r.1.0@class": "meter-segment",
+          "r.1.1@class": "meter-segment",
+          "r.1.2@class": "meter-segment",
+          "r.1.3@class": "meter-segment",
+          "r.1.4@class": "meter-segment",
+          "r.1.5@class": "meter-segment",
+          "r.1.6@class": "meter-segment",
+          "r.1.7@class": "meter-segment",
+          "r.1.8@class": "meter-segment",
+          "r.1.9@class": "meter-segment",
+          "r.1.10@class": "meter-segment",
+          "r.1.11@class": "meter-segment",
+          "r.1.12@class": "meter-segment",
+          "r.1.13@class": "meter-segment",
+          "r.1.14@class": "meter-segment",
+          "r.1.15@class": "meter-segment",
+          "r.1.16@class": "meter-segment",
+          "r.1.17@class": "meter-segment",
+          "r.1.18@class": "meter-segment",
+          "r.1.19@class": "meter-segment",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-level-meter vertical",
+          "r@data-presence": null,
+          "r.1.0@class": "meter-segment lit",
+          "r.1.1@class": "meter-segment lit",
+          "r.1.2@class": "meter-segment lit",
+          "r.1.3@class": "meter-segment lit",
+          "r.1.4@class": "meter-segment lit",
+          "r.1.5@class": "meter-segment lit",
+          "r.1.6@class": "meter-segment lit",
+          "r.1.7@class": "meter-segment lit",
+          "r.1.8@class": "meter-segment lit",
+          "r.1.9@class": "meter-segment lit",
+          "r.1.10@class": "meter-segment lit",
+          "r.1.11@class": "meter-segment lit",
+          "r.1.12@class": "meter-segment lit",
+          "r.1.13@class": "meter-segment lit",
+          "r.1.14@class": "meter-segment lit",
+          "r.1.15@class": "meter-segment lit",
+          "r.1.16@class": "meter-segment lit",
+          "r.1.17@class": "meter-segment lit",
+          "r.1.18@class": "meter-segment lit",
+          "r.1.19@class": "meter-segment lit"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
@@ -8030,6 +8302,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -8223,7 +8496,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-level-meter vertical",
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r@data-element-id": "m_positive",
           "r@data-element-type": "level_meter",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -8260,6 +8533,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment peak"
         }
       },
@@ -8298,11 +8572,13 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.7@class": "meter-segment"
         }
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit"
@@ -8328,19 +8604,23 @@
       },
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
           "r@class": "panel-element panel-level-meter vertical device-offline",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment",
           "r.1.3@class": "meter-segment",
           "r.1.4@class": "meter-segment",
-          "r.1.5@class": "meter-segment"
+          "r.1.5@class": "meter-segment",
+          "r@data-presence": "offline"
         }
       },
       {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-level-meter vertical",
+          "r@data-presence": null,
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment peak"
@@ -8348,6 +8628,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment"
@@ -8355,6 +8636,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit",
@@ -8449,7 +8731,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-level-meter vertical",
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r@data-element-id": "m_odd_orientation",
           "r@data-element-type": "level_meter",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -8519,6 +8801,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.0.0@class": "meter-segment lit",
           "r.0.1@class": "meter-segment lit",
           "r.0.2@class": "meter-segment lit",
@@ -8614,6 +8897,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.0.0@class": "meter-segment",
           "r.0.1@class": "meter-segment",
           "r.0.2@class": "meter-segment",
@@ -8636,59 +8920,6 @@
           "r.0.19@class": "meter-segment"
         }
       },
-      {
-        "c": {
-          "r.0.0@class": "meter-segment lit",
-          "r.0.1@class": "meter-segment lit",
-          "r.0.2@class": "meter-segment lit",
-          "r.0.3@class": "meter-segment lit",
-          "r.0.4@class": "meter-segment lit",
-          "r.0.5@class": "meter-segment lit",
-          "r.0.6@class": "meter-segment lit",
-          "r.0.7@class": "meter-segment lit",
-          "r.0.8@class": "meter-segment lit",
-          "r.0.9@class": "meter-segment lit",
-          "r.0.10@class": "meter-segment lit",
-          "r.0.11@class": "meter-segment lit",
-          "r.0.12@class": "meter-segment lit",
-          "r.0.13@class": "meter-segment lit",
-          "r.0.14@class": "meter-segment lit",
-          "r.0.15@class": "meter-segment lit",
-          "r.0.16@class": "meter-segment lit",
-          "r.0.17@class": "meter-segment lit",
-          "r.0.18@class": "meter-segment lit",
-          "r.0.19@class": "meter-segment lit"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-level-meter vertical device-offline",
-          "r.0.0@class": "meter-segment",
-          "r.0.1@class": "meter-segment",
-          "r.0.2@class": "meter-segment",
-          "r.0.3@class": "meter-segment",
-          "r.0.4@class": "meter-segment",
-          "r.0.5@class": "meter-segment",
-          "r.0.6@class": "meter-segment",
-          "r.0.7@class": "meter-segment",
-          "r.0.8@class": "meter-segment",
-          "r.0.9@class": "meter-segment",
-          "r.0.10@class": "meter-segment",
-          "r.0.11@class": "meter-segment",
-          "r.0.12@class": "meter-segment",
-          "r.0.13@class": "meter-segment",
-          "r.0.14@class": "meter-segment",
-          "r.0.15@class": "meter-segment",
-          "r.0.16@class": "meter-segment",
-          "r.0.17@class": "meter-segment",
-          "r.0.18@class": "meter-segment",
-          "r.0.19@class": "meter-segment"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-level-meter vertical",
@@ -8714,8 +8945,67 @@
           "r.0.19@class": "meter-segment lit"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-level-meter vertical device-offline",
+          "r.0.0@class": "meter-segment",
+          "r.0.1@class": "meter-segment",
+          "r.0.2@class": "meter-segment",
+          "r.0.3@class": "meter-segment",
+          "r.0.4@class": "meter-segment",
+          "r.0.5@class": "meter-segment",
+          "r.0.6@class": "meter-segment",
+          "r.0.7@class": "meter-segment",
+          "r.0.8@class": "meter-segment",
+          "r.0.9@class": "meter-segment",
+          "r.0.10@class": "meter-segment",
+          "r.0.11@class": "meter-segment",
+          "r.0.12@class": "meter-segment",
+          "r.0.13@class": "meter-segment",
+          "r.0.14@class": "meter-segment",
+          "r.0.15@class": "meter-segment",
+          "r.0.16@class": "meter-segment",
+          "r.0.17@class": "meter-segment",
+          "r.0.18@class": "meter-segment",
+          "r.0.19@class": "meter-segment",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-level-meter vertical",
+          "r@data-presence": null,
+          "r.0.0@class": "meter-segment lit",
+          "r.0.1@class": "meter-segment lit",
+          "r.0.2@class": "meter-segment lit",
+          "r.0.3@class": "meter-segment lit",
+          "r.0.4@class": "meter-segment lit",
+          "r.0.5@class": "meter-segment lit",
+          "r.0.6@class": "meter-segment lit",
+          "r.0.7@class": "meter-segment lit",
+          "r.0.8@class": "meter-segment lit",
+          "r.0.9@class": "meter-segment lit",
+          "r.0.10@class": "meter-segment lit",
+          "r.0.11@class": "meter-segment lit",
+          "r.0.12@class": "meter-segment lit",
+          "r.0.13@class": "meter-segment lit",
+          "r.0.14@class": "meter-segment lit",
+          "r.0.15@class": "meter-segment lit",
+          "r.0.16@class": "meter-segment lit",
+          "r.0.17@class": "meter-segment lit",
+          "r.0.18@class": "meter-segment lit",
+          "r.0.19@class": "meter-segment lit"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.0.0@class": "meter-segment",
           "r.0.1@class": "meter-segment",
           "r.0.2@class": "meter-segment",
@@ -8740,6 +9030,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.0.0@class": "meter-segment lit",
           "r.0.1@class": "meter-segment lit",
           "r.0.2@class": "meter-segment lit",
@@ -9051,7 +9342,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-level-meter vertical",
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r@data-element-id": "m_themed",
           "r@data-element-type": "level_meter",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -9073,6 +9364,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit"
         }
@@ -9103,30 +9395,12 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment"
         }
       },
-      {
-        "c": {
-          "r.1.0@class": "meter-segment lit",
-          "r.1.1@class": "meter-segment lit",
-          "r.1.2@class": "meter-segment lit"
-        }
-      },
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-level-meter vertical device-offline",
-          "r.1.0@class": "meter-segment",
-          "r.1.1@class": "meter-segment",
-          "r.1.2@class": "meter-segment"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-level-meter vertical",
@@ -9135,8 +9409,33 @@
           "r.1.2@class": "meter-segment lit"
         }
       },
+      {},
+      {},
+      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-level-meter vertical device-offline",
+          "r.1.0@class": "meter-segment",
+          "r.1.1@class": "meter-segment",
+          "r.1.2@class": "meter-segment",
+          "r@data-presence": "offline"
+        }
+      },
+      {},
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-level-meter vertical",
+          "r@data-presence": null,
+          "r.1.0@class": "meter-segment lit",
+          "r.1.1@class": "meter-segment lit",
+          "r.1.2@class": "meter-segment lit"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-level-meter vertical no-value",
           "r.1.0@class": "meter-segment",
           "r.1.1@class": "meter-segment",
           "r.1.2@class": "meter-segment"
@@ -9144,6 +9443,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-level-meter vertical",
           "r.1.0@class": "meter-segment lit",
           "r.1.1@class": "meter-segment lit",
           "r.1.2@class": "meter-segment lit"

@@ -510,6 +510,9 @@ class EngineLifecycleMixin:
     def _publish_system_keys(self, sys_config) -> None:
         from openavc.updater.platform import detect_deployment_type
         self.state.set("system.version", __version__, source="system")
+        # True for whoever can ask the server. A panel that loses the server
+        # turns its own copy false, so a control on it can show that.
+        self.state.set("system.panel_connected", True, source="system")
         self.state.set("system.update_available", "", source="system")
         self.state.set("system.update_channel", sys_config.get("updates", "channel", "stable"), source="system")
         self.state.set("system.update_status", "idle", source="system")

@@ -39,7 +39,7 @@ from openavc.api.ws_send import (
     send_ws as _send_ws,
 )
 from openavc.core.event_bus import check_event_emit, emit_page_move, event_visible
-from openavc.core.panel_reach import Interaction
+from openavc.core.panel_reach import Interaction, answering_press
 from openavc.core.panel_devices import (
     CLOSE_CODE_ANOTHER_PAGE,
     CLOSE_CODE_NOT_APPROVED,
@@ -632,11 +632,12 @@ async def _ui_event(
     the panel shows one message at a time, so a second frame would only replace
     the first; the log keeps every one of them.
     """
+    # The panel it came from, for an action or a macro that moves the
+    # panel that was pressed (core/panel_reach).
+    origin = engine.pressed_panel(ws)
     try:
-        # The panel it came from, for an action or a macro that moves the
-        # panel that was pressed (core/panel_reach).
         dispatched = await engine.handle_ui_event(
-            event_type, element_id, data, run=Interaction(origin=engine.pressed_panel(ws)),
+            event_type, element_id, data, run=Interaction(origin=origin),
         )
     except Exception as e:
         # Catch-all: UI events dispatch to scripts/macros/drivers which can raise anything.
@@ -644,13 +645,31 @@ async def _ui_event(
         # failed action carries CommandFailure.panel on its record, and one that
         # raised is answered from the same record.
         log.exception(f"{msg_type} on '{element_id}' failed")
-        await _send_ws_error(ws, msg_type, describe_press_failure(e).panel, element_id=element_id)
+        message = describe_press_failure(e).panel
+        await _send_ws_error(ws, msg_type, message, element_id=element_id)
+        await _emit_failed(engine, origin, event_type, element_id, message)
         return
     for action in dispatched or []:
         error = action.get("error")
         if error:
             await _send_ws_error(ws, msg_type, str(error), element_id=element_id)
+            await _emit_failed(engine, origin, event_type, element_id, str(error), action.get("device"))
             return
+
+
+async def _emit_failed(
+    engine: Any, origin: Any, interaction: str, element_id: str, message: str,
+    device_id: Any = None,
+) -> None:
+    """``ui.failed.<element_id>``: a control was used and it did not work, for
+    a project that answers it its own way. ``message`` is the sentence the
+    panel shows, ``device`` the device that did not take the command (None when
+    the failure names none)."""
+    with answering_press(origin):
+        await engine.events.emit(f"ui.failed.{element_id}", {
+            "element_id": element_id, "interaction": interaction,
+            "device": device_id, "message": message,
+        })
 
 
 # Message types that panel clients are allowed to send.

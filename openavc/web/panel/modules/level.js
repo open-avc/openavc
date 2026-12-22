@@ -454,7 +454,7 @@ export class SliderControl extends LevelControl {
     show(raw, offline) {
         const value = this.readingOf(raw);
         if (offline || value === null) {
-            this.showUnknown();
+            this.showUnknown(offline || this.host.marksNoValue());
             return;
         }
         const input = this.input;
@@ -470,15 +470,17 @@ export class SliderControl extends LevelControl {
      * Nothing to read: the device unreachable, the key gone, or a live device
      * that has not reported it yet. The fill empties, the thumb is hidden (a
      * thumb at the bottom is a claim of minimum) and the readout says so
-     * rather than printing the range's floor as a value.
+     * rather than printing the range's floor as a value. Not `marked`, the
+     * project draws its own: the thumb stays, at the lowest, and the readout
+     * is blank.
      */
-    showUnknown() {
+    showUnknown(marked = true) {
         const input = this.input;
         input.value = this.positionOf(this.scale.min);
         input.removeAttribute('aria-valuetext');
-        input.classList.add('no-reading');
+        input.classList.toggle('no-reading', marked);
         this.fillTo(0);
-        if (this.valueDisplay) this.valueDisplay.textContent = unknownText(this.unit);
+        if (this.valueDisplay) this.valueDisplay.textContent = marked ? unknownText(this.unit) : '';
     }
 }
 
@@ -740,7 +742,7 @@ export class FaderControl extends LevelControl {
         if (this.handle._dragging) return;
         const value = this.readingOf(raw);
         if (offline || value === null) {
-            this.showUnknown();
+            this.showUnknown(offline || this.host.marksNoValue());
             return;
         }
         this.handle.classList.remove('no-reading');
@@ -763,10 +765,10 @@ export class FaderControl extends LevelControl {
      * dashed: "this control cannot be trusted") and a live device that simply
      * has not answered yet has earned neither.
      */
-    showUnknown() {
+    showUnknown(marked = true) {
         this.atTravel(this.handle, 0);
         this.handle.removeAttribute('aria-valuenow');
-        this.handle.classList.add('no-reading');
-        if (this.valueDisplay) this.valueDisplay.textContent = unknownText(this.unit);
+        this.handle.classList.toggle('no-reading', marked);
+        if (this.valueDisplay) this.valueDisplay.textContent = marked ? unknownText(this.unit) : '';
     }
 }

@@ -371,7 +371,7 @@ export const HONORED_PROPERTIES: Record<string, string[]> =
  * per-layout, but a master belongs to no layout and the panel reads it off the
  * element, so warning about it would fire on the correct spelling.
  */
-export const STRUCTURAL_PROPERTIES: string[] = ["aspect_lock", "bindings", "css_class", "hidden", "id", "locked", "pages", "parent", "placement", "placements", "style", "type"];
+export const STRUCTURAL_PROPERTIES: string[] = ["aspect_lock", "automatic", "bindings", "css_class", "hidden", "id", "locked", "pages", "parent", "placement", "placements", "style", "type"];
 
 /**
  * Every key the matrix renderer reads out of `matrix_config`.

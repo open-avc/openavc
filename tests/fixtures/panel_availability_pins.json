@@ -334,74 +334,104 @@
    {
     "c": {
      "r_feedback": {
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@class": "panel-element panel-button device-offline",
       "r@aria-label": "Mute",
       "r@style": "position: absolute; left: 1%; top: 1%; width: 18%; height: 17%;",
-      "r#": "Mute"
+      "r#": "Mute",
+      "r@data-presence": "offline"
      },
      "r_toggle": {
+      "r@": "button type class data-element-id aria-label style data-element-type data-presence",
       "r@class": "panel-element panel-button device-offline",
-      "r@style": "background-color: rgb(66, 66, 66); position: absolute; left: 20%; top: 1%; width: 18%; height: 17%;"
+      "r@style": "background-color: rgb(66, 66, 66); position: absolute; left: 20%; top: 1%; width: 18%; height: 17%;",
+      "r@data-presence": "offline"
      },
      "r_text": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-label device-offline",
-      "r#": "--"
+      "r#": "--",
+      "r@data-presence": "offline"
      },
      "r_label_look": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-label device-offline",
       "r@style": "position: absolute; left: 58%; top: 1%; width: 18%; height: 17%;",
-      "r#": "Amp"
+      "r#": "Amp",
+      "r@data-presence": "offline"
      },
      "r_led": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-status-led device-offline",
       "r.0@class": "led-dot",
-      "r.0@style": "background-color: rgb(158, 158, 158); color: rgb(158, 158, 158); box-shadow: 0 0 0.4286rem rgba(0,0,0,0.3);"
+      "r.0@style": "background-color: rgb(158, 158, 158); color: rgb(158, 158, 158); box-shadow: 0 0 0.4286rem rgba(0,0,0,0.3);",
+      "r@data-presence": "offline"
      },
      "r_slider": {
+      "r@": "div class data-element-id style data-element-type data-presence",
       "r@class": "panel-element panel-slider device-offline",
       "r.0.0.0@style": "width: 0%;",
       "r.0.1@": "input type aria-label min max step class",
       "r.0.1@aria-valuetext": null,
+      "r@data-presence": "offline",
       "r.0.1@class": "no-reading"
      },
      "r_fader": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-fader vertical device-offline",
       "r.0.1.1@": "div class role aria-label aria-valuemin aria-valuemax tabindex style",
       "r.0.1.1@class": "fader-handle no-reading",
       "r.0.1.1@style": "bottom: 0%;",
       "r.0.1.1@aria-valuenow": null,
-      "r.1#": "--"
+      "r.1#": "--",
+      "r@data-presence": "offline"
      },
      "r_gauge": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-gauge device-offline",
       "r.0.1@d": "",
-      "r.0.8#": "--"
+      "r.0.8#": "--",
+      "r@data-presence": "offline"
      },
      "r_meter": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-level-meter vertical device-offline",
       "r.0.0@class": "meter-segment",
-      "r.0.1@class": "meter-segment"
+      "r.0.1@class": "meter-segment",
+      "r@data-presence": "offline"
      },
      "r_select": {
-      "r@class": "panel-element panel-select device-offline"
+      "r@": "div class data-element-id data-element-type style data-presence",
+      "r@class": "panel-element panel-select device-offline",
+      "r@data-presence": "offline"
      },
      "r_textin": {
-      "r@class": "panel-element panel-text-input device-offline"
+      "r@": "div class data-element-id data-element-type style data-presence",
+      "r@class": "panel-element panel-text-input device-offline",
+      "r@data-presence": "offline"
      },
      "r_list": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-list device-offline",
       "r.0.0@class": "list-item",
-      "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(42, 42, 78);"
+      "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(42, 42, 78);",
+      "r@data-presence": "offline"
      },
      "r_image": {
-      "r@class": "panel-element panel-image device-offline"
+      "r@": "div class data-element-id data-element-type style data-presence",
+      "r@class": "panel-element panel-image device-offline",
+      "r@data-presence": "offline"
      },
      "r_nav": {
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@class": "panel-element panel-page-nav device-offline",
-      "r@style": "position: absolute; left: 58%; top: 39%; width: 18%; height: 17%;"
+      "r@style": "position: absolute; left: 58%; top: 39%; width: 18%; height: 17%;",
+      "r@data-presence": "offline"
      },
      "r_group": {
-      "r@style": "position: absolute; left: 77%; top: 39%; width: 18%; height: 17%;"
+      "r@": "div class data-element-id data-element-type style data-presence",
+      "r@style": "position: absolute; left: 77%; top: 39%; width: 18%; height: 17%;",
+      "r@data-presence": "offline"
      }
     },
     "e": [
@@ -426,6 +456,53 @@
     ]
    },
    {
+    "c": {
+     "r_feedback": {
+      "r@data-presence": "asleep"
+     },
+     "r_toggle": {
+      "r@data-presence": "asleep"
+     },
+     "r_text": {
+      "r@data-presence": "asleep"
+     },
+     "r_label_look": {
+      "r@data-presence": "asleep"
+     },
+     "r_led": {
+      "r@data-presence": "asleep"
+     },
+     "r_slider": {
+      "r@data-presence": "asleep"
+     },
+     "r_fader": {
+      "r@data-presence": "asleep"
+     },
+     "r_gauge": {
+      "r@data-presence": "asleep"
+     },
+     "r_meter": {
+      "r@data-presence": "asleep"
+     },
+     "r_select": {
+      "r@data-presence": "asleep"
+     },
+     "r_textin": {
+      "r@data-presence": "asleep"
+     },
+     "r_list": {
+      "r@data-presence": "asleep"
+     },
+     "r_image": {
+      "r@data-presence": "asleep"
+     },
+     "r_nav": {
+      "r@data-presence": "asleep"
+     },
+     "r_group": {
+      "r@data-presence": "asleep"
+     }
+    },
     "e": [
      "r_feedback:feedback",
      "r_toggle:toggle_look",
@@ -464,38 +541,52 @@
    {
     "c": {
      "r_feedback": {
+      "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
       "r@aria-label": "MUTED",
       "r@style": "position: absolute; left: 1%; top: 1%; width: 18%; height: 17%; background-color: rgb(204, 0, 0);",
+      "r@data-presence": null,
       "r#": "MUTED"
      },
      "r_toggle": {
+      "r@": "button type class data-element-id aria-label style data-element-type",
       "r@class": "panel-element panel-button toggle-on",
-      "r@style": "background-color: rgb(33, 150, 243); position: absolute; left: 20%; top: 1%; width: 18%; height: 17%; color: rgb(17, 17, 17);"
+      "r@style": "background-color: rgb(33, 150, 243); position: absolute; left: 20%; top: 1%; width: 18%; height: 17%; color: rgb(17, 17, 17);",
+      "r@data-presence": null
      },
      "r_text": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-label",
+      "r@data-presence": null,
       "r#": "b"
      },
      "r_label_look": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-label",
       "r@style": "position: absolute; left: 58%; top: 1%; width: 18%; height: 17%; color: rgb(255, 0, 0);",
+      "r@data-presence": null,
       "r#": "MUTED"
      },
      "r_led": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-status-led",
+      "r@data-presence": null,
       "r.0@class": "led-dot active",
       "r.0@style": "background-color: rgb(0, 255, 0); color: rgb(0, 255, 0); box-shadow: 0 0 0.7143rem #00ff00;"
      },
      "r_slider": {
+      "r@": "div class data-element-id style data-element-type",
       "r@class": "panel-element panel-slider",
+      "r@data-presence": null,
       "r.0.0.0@style": "width: 55.00000000000001%;",
       "r.0.1@": "input type aria-label min max step class aria-valuetext",
       "r.0.1@class": "",
       "r.0.1@aria-valuetext": "55"
      },
      "r_fader": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-fader vertical",
+      "r@data-presence": null,
       "r.0.1.1@": "div class role aria-label aria-valuemin aria-valuemax tabindex style aria-valuenow",
       "r.0.1.1@class": "fader-handle",
       "r.0.1.1@style": "bottom: 55.00000000000001%;",
@@ -503,36 +594,52 @@
       "r.0.1.1@aria-valuenow": "55"
      },
      "r_gauge": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-gauge",
+      "r@data-presence": null,
       "r.0.1@d": "M 14.966679003209187 86 A 52 52 0 0 1 70.81140792252344 9.136324761842097",
       "r.0.8#": "55"
      },
      "r_meter": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-level-meter vertical",
+      "r@data-presence": null,
       "r.0.0@class": "meter-segment lit",
       "r.0.1@class": "meter-segment lit",
       "r.0.2@class": "meter-segment peak"
      },
      "r_select": {
-      "r@class": "panel-element panel-select"
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-select",
+      "r@data-presence": null
      },
      "r_textin": {
-      "r@class": "panel-element panel-text-input"
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-text-input",
+      "r@data-presence": null
      },
      "r_list": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-list",
+      "r@data-presence": null,
       "r.0.0@class": "list-item active",
       "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(66, 165, 245);"
      },
      "r_image": {
-      "r@class": "panel-element panel-image"
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-image",
+      "r@data-presence": null
      },
      "r_nav": {
+      "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-page-nav",
-      "r@style": "position: absolute; left: 58%; top: 39%; width: 18%; height: 17%; background-color: rgb(0, 170, 0);"
+      "r@style": "position: absolute; left: 58%; top: 39%; width: 18%; height: 17%; background-color: rgb(0, 170, 0);",
+      "r@data-presence": null
      },
      "r_group": {
-      "r@style": "position: absolute; left: 77%; top: 39%; width: 18%; height: 17%; background-color: rgb(0, 0, 170);"
+      "r@": "div class data-element-id data-element-type style",
+      "r@style": "position: absolute; left: 77%; top: 39%; width: 18%; height: 17%; background-color: rgb(0, 0, 170);",
+      "r@data-presence": null
      }
     },
     "e": [
@@ -581,8 +688,10 @@
    {
     "c": {
      "r_select": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-select device-offline",
-      "r.0@style": ""
+      "r.0@style": "",
+      "r@data-presence": "offline"
      }
     },
     "e": [
@@ -593,72 +702,100 @@
    {
     "c": {
      "r_feedback": {
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@class": "panel-element panel-button device-offline",
       "r@aria-label": "Mute",
       "r@style": "position: absolute; left: 1%; top: 1%; width: 18%; height: 17%;",
-      "r#": "Mute"
+      "r#": "Mute",
+      "r@data-presence": "asleep"
      },
      "r_toggle": {
+      "r@": "button type class data-element-id aria-label style data-element-type data-presence",
       "r@class": "panel-element panel-button device-offline",
-      "r@style": "background-color: rgb(66, 66, 66); position: absolute; left: 20%; top: 1%; width: 18%; height: 17%;"
+      "r@style": "background-color: rgb(66, 66, 66); position: absolute; left: 20%; top: 1%; width: 18%; height: 17%;",
+      "r@data-presence": "asleep"
      },
      "r_text": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-label device-offline",
-      "r#": "--"
+      "r#": "--",
+      "r@data-presence": "asleep"
      },
      "r_label_look": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-label device-offline",
       "r@style": "position: absolute; left: 58%; top: 1%; width: 18%; height: 17%;",
-      "r#": "Amp"
+      "r#": "Amp",
+      "r@data-presence": "asleep"
      },
      "r_led": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-status-led device-offline",
       "r.0@class": "led-dot",
-      "r.0@style": "background-color: rgb(158, 158, 158); color: rgb(158, 158, 158); box-shadow: 0 0 0.4286rem rgba(0,0,0,0.3);"
+      "r.0@style": "background-color: rgb(158, 158, 158); color: rgb(158, 158, 158); box-shadow: 0 0 0.4286rem rgba(0,0,0,0.3);",
+      "r@data-presence": "asleep"
      },
      "r_slider": {
+      "r@": "div class data-element-id style data-element-type data-presence",
       "r@class": "panel-element panel-slider device-offline",
       "r.0.0.0@style": "width: 0%;",
       "r.0.1@": "input type aria-label min max step class",
       "r.0.1@class": "no-reading",
-      "r.0.1@aria-valuetext": null
+      "r.0.1@aria-valuetext": null,
+      "r@data-presence": "asleep"
      },
      "r_fader": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-fader vertical device-offline",
       "r.0.1.1@": "div class role aria-label aria-valuemin aria-valuemax tabindex style",
       "r.0.1.1@class": "fader-handle no-reading",
       "r.0.1.1@style": "bottom: 0%;",
       "r.0.1.1@aria-valuenow": null,
-      "r.1#": "--"
+      "r.1#": "--",
+      "r@data-presence": "asleep"
      },
      "r_gauge": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-gauge device-offline",
       "r.0.1@d": "",
-      "r.0.8#": "--"
+      "r.0.8#": "--",
+      "r@data-presence": "asleep"
      },
      "r_meter": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-level-meter vertical device-offline",
       "r.0.0@class": "meter-segment",
       "r.0.1@class": "meter-segment",
-      "r.0.2@class": "meter-segment"
+      "r.0.2@class": "meter-segment",
+      "r@data-presence": "asleep"
      },
      "r_textin": {
-      "r@class": "panel-element panel-text-input device-offline"
+      "r@": "div class data-element-id data-element-type style data-presence",
+      "r@class": "panel-element panel-text-input device-offline",
+      "r@data-presence": "asleep"
      },
      "r_list": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-list device-offline",
       "r.0.0@class": "list-item",
-      "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(42, 42, 78);"
+      "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(42, 42, 78);",
+      "r@data-presence": "asleep"
      },
      "r_image": {
-      "r@class": "panel-element panel-image device-offline"
+      "r@": "div class data-element-id data-element-type style data-presence",
+      "r@class": "panel-element panel-image device-offline",
+      "r@data-presence": "asleep"
      },
      "r_nav": {
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@class": "panel-element panel-page-nav device-offline",
-      "r@style": "position: absolute; left: 58%; top: 39%; width: 18%; height: 17%;"
+      "r@style": "position: absolute; left: 58%; top: 39%; width: 18%; height: 17%;",
+      "r@data-presence": "asleep"
      },
      "r_group": {
-      "r@style": "position: absolute; left: 77%; top: 39%; width: 18%; height: 17%;"
+      "r@": "div class data-element-id data-element-type style data-presence",
+      "r@style": "position: absolute; left: 77%; top: 39%; width: 18%; height: 17%;",
+      "r@data-presence": "asleep"
      }
     },
     "e": [
@@ -685,6 +822,7 @@
    {
     "c": {
      "r_select": {
+      "r@data-presence": "asleep",
       "r.0@style": "background-color: rgb(18, 52, 86);"
      }
     },
@@ -719,6 +857,53 @@
     ]
    },
    {
+    "c": {
+     "r_feedback": {
+      "r@data-presence": "offline"
+     },
+     "r_toggle": {
+      "r@data-presence": "offline"
+     },
+     "r_text": {
+      "r@data-presence": "offline"
+     },
+     "r_label_look": {
+      "r@data-presence": "offline"
+     },
+     "r_led": {
+      "r@data-presence": "offline"
+     },
+     "r_slider": {
+      "r@data-presence": "offline"
+     },
+     "r_fader": {
+      "r@data-presence": "offline"
+     },
+     "r_gauge": {
+      "r@data-presence": "offline"
+     },
+     "r_meter": {
+      "r@data-presence": "offline"
+     },
+     "r_select": {
+      "r@data-presence": "offline"
+     },
+     "r_textin": {
+      "r@data-presence": "offline"
+     },
+     "r_list": {
+      "r@data-presence": "offline"
+     },
+     "r_image": {
+      "r@data-presence": "offline"
+     },
+     "r_nav": {
+      "r@data-presence": "offline"
+     },
+     "r_group": {
+      "r@data-presence": "offline"
+     }
+    },
     "e": [
      "r_feedback:feedback",
      "r_toggle:toggle_look",
@@ -775,44 +960,68 @@
    {
     "c": {
      "r_feedback": {
-      "r@class": "panel-element panel-button",
+      "r@": "button type class data-element-id aria-label data-element-type style",
+      "r@class": "panel-element panel-button no-value",
       "r@aria-label": "LIVE",
       "r@style": "position: absolute; left: 1%; top: 1%; width: 18%; height: 17%; background-color: rgb(17, 17, 17);",
+      "r@data-presence": null,
       "r#": "LIVE"
      },
      "r_toggle": {
-      "r@class": "panel-element panel-button"
+      "r@": "button type class data-element-id aria-label style data-element-type",
+      "r@class": "panel-element panel-button no-value",
+      "r@data-presence": null
      },
      "r_text": {
-      "r@class": "panel-element panel-label"
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-label no-value",
+      "r@data-presence": null
      },
      "r_label_look": {
-      "r@class": "panel-element panel-label"
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-label no-value",
+      "r@data-presence": null
      },
      "r_led": {
-      "r@class": "panel-element panel-status-led"
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-status-led no-value",
+      "r@data-presence": null
      },
      "r_slider": {
-      "r@class": "panel-element panel-slider"
+      "r@": "div class data-element-id style data-element-type",
+      "r@class": "panel-element panel-slider no-value",
+      "r@data-presence": null
      },
      "r_fader": {
-      "r@class": "panel-element panel-fader vertical"
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-fader vertical no-value",
+      "r@data-presence": null
      },
      "r_gauge": {
-      "r@class": "panel-element panel-gauge"
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-gauge no-value",
+      "r@data-presence": null
      },
      "r_meter": {
-      "r@class": "panel-element panel-level-meter vertical"
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-level-meter vertical no-value",
+      "r@data-presence": null
      },
      "r_select": {
-      "r@class": "panel-element panel-select",
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-select no-value",
+      "r@data-presence": null,
       "r.0@style": ""
      },
      "r_textin": {
-      "r@class": "panel-element panel-text-input"
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-text-input no-value",
+      "r@data-presence": null
      },
      "r_list": {
-      "r@class": "panel-element panel-list",
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-list no-value",
+      "r@data-presence": null,
       "r.0.0#": "One",
       "r.0.1@": null,
       "r.0.1@class": null,
@@ -821,10 +1030,19 @@
       "r.0.1#": null
      },
      "r_image": {
-      "r@class": "panel-element panel-image"
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-image no-value",
+      "r@data-presence": null
      },
      "r_nav": {
-      "r@class": "panel-element panel-page-nav"
+      "r@": "button type class data-element-id aria-label data-element-type style",
+      "r@class": "panel-element panel-page-nav no-value",
+      "r@data-presence": null
+     },
+     "r_group": {
+      "r@": "div class data-element-id data-element-type style",
+      "r@class": "panel-element panel-group no-value",
+      "r@data-presence": null
      },
      "r_visible": {
       "r@style": "position: absolute; left: 1%; top: 58%; width: 18%; height: 17%; display: none;"
@@ -1165,32 +1383,46 @@
       "r#": "false"
      },
      "p_gain": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-label device-offline",
-      "r#": "--"
+      "r#": "--",
+      "r@data-presence": "offline"
      },
      "c_mute": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-label device-offline",
-      "r#": "--"
+      "r#": "--",
+      "r@data-presence": "offline"
      },
      "c_connected": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-label device-offline",
-      "r#": "--"
+      "r#": "--",
+      "r@data-presence": "offline"
      },
      "o_four": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-label device-offline",
-      "r#": "--"
+      "r#": "--",
+      "r@data-presence": "offline"
      },
      "o_six": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-label device-offline",
-      "r#": "--"
+      "r#": "--",
+      "r@data-presence": "offline"
      },
      "o_prop_child": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-label device-offline",
-      "r#": "--"
+      "r#": "--",
+      "r@data-presence": "offline"
      },
      "o_prop_four": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-label device-offline",
-      "r#": "--"
+      "r#": "--",
+      "r@data-presence": "offline"
      }
     },
     "e": [
@@ -1211,31 +1443,45 @@
       "r#": "true"
      },
      "p_gain": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-label",
+      "r@data-presence": null,
       "r#": "v:p_gain"
      },
      "c_mute": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-label",
+      "r@data-presence": null,
       "r#": "v:c_mute"
      },
      "c_connected": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-label",
+      "r@data-presence": null,
       "r#": "v:c_connected"
      },
      "o_four": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-label",
+      "r@data-presence": null,
       "r#": "v:o_four"
      },
      "o_six": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-label",
+      "r@data-presence": null,
       "r#": "v:o_six"
      },
      "o_prop_child": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-label",
+      "r@data-presence": null,
       "r#": "v:o_prop_child"
      },
      "o_prop_four": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-label",
+      "r@data-presence": null,
       "r#": "v:o_prop_four"
      }
     },
@@ -1301,18 +1547,24 @@
    {
     "c": {
      "w_power": {
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@class": "panel-element panel-button device-offline",
       "r@aria-label": "Power",
-      "r#": "Power"
+      "r#": "Power",
+      "r@data-presence": "offline"
      },
      "w_other": {
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@class": "panel-element panel-button device-offline",
       "r@aria-label": "Input",
-      "r#": "Input"
+      "r#": "Input",
+      "r@data-presence": "offline"
      },
      "w_bad": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-label device-offline",
-      "r#": "--"
+      "r#": "--",
+      "r@data-presence": "offline"
      }
     },
     "e": [
@@ -1324,9 +1576,17 @@
    {
     "c": {
      "w_power": {
+      "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
       "r@aria-label": "OFF",
+      "r@data-presence": null,
       "r#": "OFF"
+     },
+     "w_other": {
+      "r@data-presence": "asleep"
+     },
+     "w_bad": {
+      "r@data-presence": "asleep"
      }
     },
     "e": [
@@ -1338,8 +1598,10 @@
    {
     "c": {
      "w_two": {
+      "r@": "div class data-element-id data-element-type style data-presence",
       "r@class": "panel-element panel-label device-offline",
-      "r#": "--"
+      "r#": "--",
+      "r@data-presence": "asleep"
      }
     },
     "e": [
@@ -1351,9 +1613,17 @@
    {
     "c": {
      "w_power": {
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@class": "panel-element panel-button device-offline",
       "r@aria-label": "Power",
-      "r#": "Power"
+      "r#": "Power",
+      "r@data-presence": "offline"
+     },
+     "w_other": {
+      "r@data-presence": "offline"
+     },
+     "w_bad": {
+      "r@data-presence": "offline"
      }
     },
     "e": [
@@ -1365,17 +1635,23 @@
    {
     "c": {
      "w_power": {
+      "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
       "r@aria-label": "OFF",
+      "r@data-presence": null,
       "r#": "OFF"
      },
      "w_other": {
+      "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
       "r@aria-label": "A",
+      "r@data-presence": null,
       "r#": "A"
      },
      "w_bad": {
+      "r@": "div class data-element-id data-element-type style",
       "r@class": "panel-element panel-label",
+      "r@data-presence": null,
       "r#": "4"
      }
     },
@@ -1855,12 +2131,16 @@
    {
     "c": {
      "a_one": {
-      "r@class": "panel-element panel-button action-offline"
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
+      "r@class": "panel-element panel-button action-offline",
+      "r@data-presence": "offline"
      },
      "a_both": {
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@class": "panel-element panel-button device-offline",
       "r@aria-label": "Both",
-      "r#": "Both"
+      "r#": "Both",
+      "r@data-presence": "offline"
      }
     },
     "e": [
@@ -1870,21 +2150,29 @@
    {
     "c": {
      "a_two": {
-      "r@class": "panel-element panel-button action-offline"
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
+      "r@class": "panel-element panel-button action-offline",
+      "r@data-presence": "offline"
      }
     }
    },
    {
     "c": {
      "a_one": {
-      "r@class": "panel-element panel-button"
+      "r@": "button type class data-element-id aria-label data-element-type style",
+      "r@class": "panel-element panel-button",
+      "r@data-presence": null
      },
      "a_two": {
-      "r@class": "panel-element panel-button"
+      "r@": "button type class data-element-id aria-label data-element-type style",
+      "r@class": "panel-element panel-button",
+      "r@data-presence": null
      },
      "a_both": {
+      "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
       "r@aria-label": "M",
+      "r@data-presence": null,
       "r#": "M"
      }
     },
@@ -1895,12 +2183,16 @@
    {
     "c": {
      "a_one": {
-      "r@class": "panel-element panel-button action-offline"
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
+      "r@class": "panel-element panel-button action-offline",
+      "r@data-presence": "offline"
      },
      "a_both": {
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@class": "panel-element panel-button device-offline",
       "r@aria-label": "Both",
-      "r#": "Both"
+      "r#": "Both",
+      "r@data-presence": "offline"
      }
     },
     "e": [
@@ -1910,11 +2202,15 @@
    {
     "c": {
      "a_one": {
-      "r@class": "panel-element panel-button"
+      "r@": "button type class data-element-id aria-label data-element-type style",
+      "r@class": "panel-element panel-button",
+      "r@data-presence": null
      },
      "a_both": {
+      "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
       "r@aria-label": "M",
+      "r@data-presence": null,
       "r#": "M"
      }
     },
@@ -1925,15 +2221,21 @@
    {
     "c": {
      "a_one": {
-      "r@class": "panel-element panel-button action-offline"
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
+      "r@class": "panel-element panel-button action-offline",
+      "r@data-presence": "offline"
      },
      "a_two": {
-      "r@class": "panel-element panel-button action-offline"
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
+      "r@class": "panel-element panel-button action-offline",
+      "r@data-presence": "offline"
      },
      "a_both": {
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@class": "panel-element panel-button device-offline",
       "r@aria-label": "Both",
-      "r#": "Both"
+      "r#": "Both",
+      "r@data-presence": "offline"
      }
     },
     "e": [
@@ -1948,7 +2250,9 @@
    {
     "c": {
      "a_two": {
-      "r@class": "panel-element panel-button"
+      "r@": "button type class data-element-id aria-label data-element-type style",
+      "r@class": "panel-element panel-button",
+      "r@data-presence": null
      }
     }
    }
@@ -1957,13 +2261,14 @@
    {
     "c": {
      "a_one": {
-      "r@": "button type class data-element-id aria-label data-element-type style",
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@type": "button",
       "r@class": "panel-element panel-button action-offline",
       "r@data-element-id": "a_one",
       "r@aria-label": "One",
       "r@data-element-type": "button",
       "r@style": "position: absolute; left: 1%; top: 1%; width: 18%; height: 17%;",
+      "r@data-presence": "asleep",
       "r#": "One"
      },
      "a_two": {
@@ -2007,13 +2312,14 @@
       "r#": "Odd"
      },
      "a_both": {
-      "r@": "button type class data-element-id aria-label data-element-type style",
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@type": "button",
       "r@class": "panel-element panel-button device-offline",
       "r@data-element-id": "a_both",
       "r@aria-label": "Both",
       "r@data-element-type": "button",
       "r@style": "position: absolute; left: 1%; top: 20%; width: 18%; height: 17%;",
+      "r@data-presence": "asleep",
       "r#": "Both"
      },
      "w_power": {
@@ -2035,23 +2341,31 @@
    {
     "c": {
      "a_one": {
-      "r@class": "panel-element panel-button"
+      "r@": "button type class data-element-id aria-label data-element-type style",
+      "r@class": "panel-element panel-button",
+      "r@data-presence": null
      },
      "a_two": {
-      "r@class": "panel-element panel-button action-offline"
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
+      "r@class": "panel-element panel-button action-offline",
+      "r@data-presence": "asleep"
      },
      "a_none": {
-      "r@class": "panel-element panel-button action-offline"
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
+      "r@class": "panel-element panel-button action-offline",
+      "r@data-presence": "asleep"
      }
     }
    },
    {
     "c": {
      "w_power": {
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@class": "panel-element panel-button device-offline",
       "r@aria-label": "Power",
       "r@style": "position: absolute; left: 20%; top: 20%; width: 18%; height: 17%;",
-      "r#": "Power"
+      "r#": "Power",
+      "r@data-presence": "asleep"
      }
     },
     "e": [
@@ -2061,25 +2375,33 @@
    {
     "c": {
      "a_one": {
-      "r@class": "panel-element panel-button action-offline"
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
+      "r@class": "panel-element panel-button action-offline",
+      "r@data-presence": "offline"
      }
     }
    },
    {
     "c": {
      "a_one": {
-      "r@class": "panel-element panel-button"
+      "r@": "button type class data-element-id aria-label data-element-type style",
+      "r@class": "panel-element panel-button",
+      "r@data-presence": null
      },
      "a_none": {
-      "r@class": "panel-element panel-button"
+      "r@": "button type class data-element-id aria-label data-element-type style",
+      "r@class": "panel-element panel-button",
+      "r@data-presence": null
      }
     }
    },
    {
     "c": {
      "w_power": {
+      "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
       "r@aria-label": "OFF",
+      "r@data-presence": null,
       "r#": "OFF"
      }
     },
@@ -2090,15 +2412,19 @@
    {
     "c": {
      "a_two": {
-      "r@class": "panel-element panel-button"
+      "r@": "button type class data-element-id aria-label data-element-type style",
+      "r@class": "panel-element panel-button",
+      "r@data-presence": null
      }
     }
    },
    {
     "c": {
      "a_both": {
+      "r@": "button type class data-element-id aria-label data-element-type style",
       "r@class": "panel-element panel-button",
       "r@aria-label": "M",
+      "r@data-presence": null,
       "r#": "M"
      }
     },
@@ -2333,7 +2659,7 @@
      },
      "mx_other": {
       "r@": "div class data-element-id data-element-type style",
-      "r@class": "panel-element panel-label",
+      "r@class": "panel-element panel-label no-value",
       "r@data-element-id": "mx_other",
       "r@data-element-type": "label",
       "r@style": "position: absolute; left: 20%; top: 1%; width: 18%; height: 17%;",
@@ -2408,6 +2734,7 @@
    {
     "c": {
      "mx_other": {
+      "r@class": "panel-element panel-label",
       "r#": "Switcher"
      }
     },
@@ -2584,7 +2911,7 @@
      },
      "mx_other": {
       "r@": "div class data-element-id data-element-type style",
-      "r@class": "panel-element panel-label",
+      "r@class": "panel-element panel-label no-value",
       "r@data-element-id": "mx_other",
       "r@data-element-type": "label",
       "r@style": "position: absolute; left: 20%; top: 1%; width: 18%; height: 17%;",
@@ -2659,6 +2986,7 @@
    {
     "c": {
      "mx_other": {
+      "r@class": "panel-element panel-label",
       "r#": "Switcher"
      }
     },
@@ -2835,7 +3163,7 @@
      },
      "mx_other": {
       "r@": "div class data-element-id data-element-type style",
-      "r@class": "panel-element panel-label",
+      "r@class": "panel-element panel-label no-value",
       "r@data-element-id": "mx_other",
       "r@data-element-type": "label",
       "r@style": "position: absolute; left: 20%; top: 1%; width: 18%; height: 17%;",
@@ -2910,6 +3238,7 @@
    {
     "c": {
      "mx_other": {
+      "r@class": "panel-element panel-label",
       "r#": "Switcher"
      }
     },
@@ -2992,7 +3321,7 @@
      },
      "t_key": {
       "r@": "div class data-element-id data-element-type style",
-      "r@class": "panel-element panel-label",
+      "r@class": "panel-element panel-label no-value",
       "r@data-element-id": "t_key",
       "r@data-element-type": "label",
       "r@style": "position: absolute; left: 1%; top: 20%; width: 18%; height: 17%;",
@@ -3000,7 +3329,7 @@
      },
      "t_var": {
       "r@": "div class data-element-id data-element-type style",
-      "r@class": "panel-element panel-label",
+      "r@class": "panel-element panel-label no-value",
       "r@data-element-id": "t_var",
       "r@data-element-type": "label",
       "r@style": "position: absolute; left: 20%; top: 20%; width: 18%; height: 17%;",
@@ -3096,7 +3425,9 @@
    {
     "c": {
      "t_key": {
-      "r@class": "panel-element panel-label device-offline"
+      "r@": "div class data-element-id data-element-type style data-presence",
+      "r@class": "panel-element panel-label no-value device-offline",
+      "r@data-presence": "offline"
      }
     },
     "e": [
@@ -3107,7 +3438,11 @@
    },
    {
     "c": {
+     "t_key": {
+      "r@class": "panel-element panel-label device-offline"
+     },
      "t_var": {
+      "r@class": "panel-element panel-label",
       "r#": "8"
      }
     },
@@ -3148,6 +3483,7 @@
    {
     "c": {
      "t_var": {
+      "r@class": "panel-element panel-label no-value",
       "r#": "--"
      }
     },
@@ -3185,6 +3521,7 @@
    {
     "c": {
      "t_var": {
+      "r@class": "panel-element panel-label",
       "r#": "after"
      }
     },
@@ -3254,8 +3591,10 @@
    {
     "c": {
      "a_after": {
+      "r@": "button type class data-element-id aria-label data-element-type style data-presence",
       "r@class": "panel-element panel-button action-offline",
-      "r@style": "position: absolute; left: 58%; top: 1%; width: 18%; height: 17%; background-color: rgb(18, 52, 86);"
+      "r@style": "position: absolute; left: 58%; top: 1%; width: 18%; height: 17%; background-color: rgb(18, 52, 86);",
+      "r@data-presence": "offline"
      }
     }
    },

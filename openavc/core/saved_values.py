@@ -49,6 +49,7 @@ from openavc.core.project_loader import (
     OVERLAY_BOX_MIN,
     PANEL_PIN_MAX_DIGITS,
     SECONDS_MIN,
+    ElementAutomatic,
     Layout,
     MacroConfig,
     MacroStep,
@@ -121,10 +122,15 @@ _SAID: dict[tuple[type[BaseModel], str], tuple[str, str]] = {
     (Layout, "orientation"): ('Orientation of layout "{layout}"', "no screen is matched to that layout"),
     (UIElement, "subpage_fit"): ("Fit", "the sub-page fills the container"),
     (UIElement, "sandbox_permissions"): ("Page permission", "the page is not given it"),
+    (UISettings, "auto_macro_running"): ("While a macro runs", "its button pulses"),
+    (ElementAutomatic, "macro_running"): ("While a macro runs", "the button pulses"),
 }
 
 #: Where a master element's word is said: no page holds it.
 _MASTERS = "Master Elements"
+
+#: Where a panel setting's word is said.
+_SETTINGS = "Panel Settings"
 
 
 @dataclass(frozen=True)
@@ -171,6 +177,7 @@ def unknown_words(data: dict) -> list[UnknownWord]:
         _Words(found, f"{name} > page", page_id).page(page)
         _Words(found, name, page_id).elements(page.get("elements"))
     _Words(found, _MASTERS).elements(ui.get("master_elements"))
+    _Words(found, _SETTINGS).check((UISettings, "auto_macro_running"), ui.get("settings"))
     return found
 
 
@@ -221,6 +228,7 @@ class _Words:
             at_element = _Words(self.found, f"{self.location} > {element_id}", self.page_id, element_id)
             at_element.check((UIElement, "subpage_fit"), element)
             at_element.check((UIElement, "sandbox_permissions"), element)
+            at_element.check((ElementAutomatic, "macro_running"), element.get("automatic"))
 
 
 def _unknown(model: type[BaseModel], field: str, word: Any) -> bool:
@@ -252,7 +260,7 @@ class UnknownWordError(ValueError):
 def refuse_new_words(running: BaseModel | None, proposed: BaseModel) -> None:
     """Raise ``UnknownWordError`` when ``proposed`` holds a word a fixed-choice
     field does not know that ``running`` does not hold in that field."""
-    sections = {"macros": True, "ui": {"pages", "master_elements"}}
+    sections = {"macros": True, "ui": {"pages", "master_elements", "settings"}}
     held = set() if running is None else {
         (w.model, w.field, w.word) for w in unknown_words(running.model_dump(mode="json", include=sections))
     }

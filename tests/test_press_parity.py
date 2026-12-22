@@ -83,7 +83,12 @@ PRESENCE = [_MISSING, "online", "offline", "asleep", "paused", "restarting", "co
             "waiting_for_driver", 1]
 #: The devices the press wakes: none, the toggle's own, another one.
 WAKES = [(), ("amp",), ("tv",)]
-AWAY = [(key, word, wakes) for key in AWAY_KEYS for word in PRESENCE for wakes in WAKES]
+#: Whether a device that is away is drawn: not said, by the project's switch,
+#: and by the control's own choice over it.
+DRAWS_AWAY = [({}, None), ({"auto_device_away": False}, None), ({"auto_device_away": False}, {"device_away": True}),
+              ({}, {"device_away": False})]
+AWAY = [(key, word, wakes, draws) for key in AWAY_KEYS for word in PRESENCE for wakes in WAKES
+        for draws in range(len(DRAWS_AWAY))]
 
 # The corpus goes in on stdin: on the command line it is past the length
 # Windows allows (WinError 206).
@@ -114,9 +119,9 @@ for (const { type, action, state } of corpus.toggles) {
     out.toggles.push(press.frameAtPress(p, (key) => state[key]));
 }
 // The panel's press host: the light's judgment, for this control.
-for (const { action, state, wakes } of corpus.away) {
-    const element = { type: 'button', wake_devices: wakes, bindings: { do: { press: [action] } } };
-    const room = new Availability({ state: () => state, editMode: () => false, controls: () => [], controlOf: () => undefined });
+for (const { action, state, wakes, settings, automatic } of corpus.away) {
+    const element = { type: 'button', wake_devices: wakes, automatic, bindings: { do: { press: [action] } } };
+    const room = new Availability({ state: () => state, settings: () => settings, editMode: () => false, controls: () => [], controlOf: () => undefined });
     const offline = (key) => room.readingOffline({ elementDef: element, binding: { key } });
     out.away.push(press.frameAtPress(press.pressOf(element), (key) => state[key], offline));
 }
@@ -159,7 +164,8 @@ def panel_answers() -> dict:
         "readings": [r for r in READINGS if r is not _MISSING],
         "interactions": list(DISPATCHED_INTERACTIONS),
         "toggles": [{"type": k, "action": _toggle_action(v), "state": _state(r)} for k, v, r in TOGGLES],
-        "away": [{"action": _away_action(k), "state": _away_state(k, w), "wakes": list(wakes)} for k, w, wakes in AWAY],
+        "away": [{"action": _away_action(k), "state": _away_state(k, w), "wakes": list(wakes),
+                  "settings": DRAWS_AWAY[d][0], "automatic": DRAWS_AWAY[d][1]} for k, w, wakes, d in AWAY],
     })
     proc = subprocess.run(
         ["node", "--input-type=module", "-e", _SCRIPT, (PANEL_MODULES / "press.js").as_uri(),
@@ -240,9 +246,11 @@ def test_a_camera_preset_is_a_tap_on_both_sides(panel_answers: dict) -> None:
 
 def test_a_toggle_whose_device_is_away_reads_as_off_on_both_sides(panel_answers: dict) -> None:
     differ = []
-    for (key, word, wakes), got in zip(AWAY, panel_answers["away"], strict=True):
+    for (key, word, wakes, draws), got in zip(AWAY, panel_answers["away"], strict=True):
+        settings, automatic = DRAWS_AWAY[draws]
         element = _element([_away_action(key)])
-        event, _why = resolve_press(element, _State(_away_state(key, word)), wakes)
+        element.automatic = automatic
+        event, _why = resolve_press(element, _State(_away_state(key, word)), wakes, settings)
         if got != f"ui.{event}":
             differ.append((key, word, wakes))
     assert not differ, f"the panel and the server disagree on these toggles: {differ}"
@@ -251,7 +259,8 @@ def test_a_toggle_whose_device_is_away_reads_as_off_on_both_sides(panel_answers:
 def test_the_away_corpus_reaches_both_verdicts(panel_answers: dict) -> None:
     """Every case reads as on unless its device is away, so each verdict
     below is the away rule's, and agreeing on the wrong one fails here."""
-    verdict = dict(zip(AWAY, panel_answers["away"], strict=True))
+    every = dict(zip(AWAY, panel_answers["away"], strict=True))
+    verdict = {case[:3]: got for case, got in every.items() if case[3] == 0}
     assert verdict[("device.amp.mute", "online", ())] == "ui.toggle_off"
     assert verdict[("device.amp.mute", _MISSING, ())] == "ui.toggle_off", "no word yet draws normally"
     assert verdict[("device.amp.mute", "offline", ())] == "ui.press", "away reads as off"
@@ -261,6 +270,10 @@ def test_the_away_corpus_reaches_both_verdicts(panel_answers: dict) -> None:
     assert verdict[("device.amp.mute", "asleep", ("amp",))] == "ui.toggle_off", "a press that wakes it keeps its reading"
     assert verdict[("device.amp.mute", "asleep", ("tv",))] == "ui.press", "waking another device keeps nothing"
     assert verdict[("device.amp.mute", "paused", ("amp",))] == "ui.press", "only a sleep keeps a wake press's reading"
+    away = ("device.amp.mute", "offline", ())
+    assert every[(*away, 1)] == "ui.toggle_off", "the project draws it its own way: the last reading stays"
+    assert every[(*away, 2)] == "ui.press", "the control's own choice is over the project's"
+    assert every[(*away, 3)] == "ui.toggle_off", "and either way round"
 
 
 def test_a_toggle_whose_device_is_away_says_so() -> None:

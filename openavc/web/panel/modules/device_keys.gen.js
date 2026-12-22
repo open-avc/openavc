@@ -24,6 +24,7 @@ export const DEVICE_PLATFORM_PROPS = new Set([
     "presence",
     "reconnect_attempt",
     "reconnect_failed",
+    "restart_seconds",
     "restarting",
     "wake_command",
     "web_ui_url",

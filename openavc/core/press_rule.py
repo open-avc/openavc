@@ -24,6 +24,7 @@ from typing import Any
 
 from openavc.core.condition_eval import same_value
 from openavc.core.ui_events import PRESS_HELD_ACTIONS, control_field
+from openavc.ui.automatic import chosen
 from openavc.ui.page_structure import PRESS_MODES
 from openavc.ui.press_settings import MODE_ACTION_FIELDS
 from openavc.ui.reading_offline import reading_offline, reporting_device
@@ -95,7 +96,7 @@ def panel_sends(element: Any, interaction: str) -> bool:
 
 
 def resolve_press(
-    element: Any, state: Any, wake_devices: Collection[str] = (),
+    element: Any, state: Any, wake_devices: Collection[str] = (), settings: Any = None,
 ) -> tuple[str, str | None]:
     """Which event a real press on this element would send, and why.
 
@@ -116,8 +117,11 @@ def resolve_press(
     not arrived is off, and so is one from a device that is away: the panel
     presses a toggle the way its light is drawn, judged by
     ``ui/reading_offline.py`` (``wake_devices`` are the devices the press
-    wakes, which keep their reading while asleep). ``tests/test_press_parity.py``
-    runs both over one corpus and holds them to the same verdict.
+    wakes, which keep their reading while asleep). A control whose project
+    draws a device that is away its own way keeps its last reading instead
+    (``ui/automatic.py`` over ``settings``, the project's panel settings).
+    ``tests/test_press_parity.py`` runs both over one corpus and holds them to
+    the same verdict.
 
     Returns the event type plus a sentence explaining the choice, or None when
     the element is not a toggle and there was no choice to make.
@@ -126,7 +130,8 @@ def resolve_press(
     if mode != "toggle":
         return "press", None
     key = action.get("toggle_key")
-    if state is not None and reading_offline(key, state, wake_devices):
+    draws_away = chosen(settings, element, "device_away") is not False
+    if state is not None and draws_away and reading_offline(key, state, wake_devices):
         return "press", _away_note(key, state)
     want = action.get("toggle_value")
     current = state.get(key) if state is not None else None

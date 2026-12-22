@@ -4,7 +4,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-select",
+          "r@class": "panel-element panel-select no-value",
           "r@data-element-id": "x",
           "r@data-element-type": "select",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -26,15 +26,35 @@
         ]
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select"
+        },
         "v": "1|b"
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select no-value"
+        },
         "v": "-1|"
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select"
+        },
         "v": "-1|"
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select no-value"
+        },
+        "v": "-1|"
+      },
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-select no-value device-offline",
+          "r@data-presence": "offline"
+        },
         "v": "-1|"
       },
       {
@@ -44,18 +64,23 @@
         "v": "-1|"
       },
       {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-select",
+          "r@data-presence": null
+        },
+        "v": "0|a"
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-select no-value"
+        },
         "v": "-1|"
       },
       {
         "c": {
           "r@class": "panel-element panel-select"
         },
-        "v": "0|a"
-      },
-      {
-        "v": "-1|"
-      },
-      {
         "v": "-1|"
       },
       {
@@ -96,7 +121,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-select",
+          "r@class": "panel-element panel-select no-value",
           "r@data-element-id": "x",
           "r@data-element-type": "select",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -119,15 +144,35 @@
         ]
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select"
+        },
         "v": "1|b"
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select no-value"
+        },
         "v": "-1|"
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select"
+        },
         "v": "-1|"
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select no-value"
+        },
+        "v": "-1|"
+      },
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-select no-value device-offline",
+          "r@data-presence": "offline"
+        },
         "v": "-1|"
       },
       {
@@ -137,11 +182,10 @@
         "v": "-1|"
       },
       {
-        "v": "-1|"
-      },
-      {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-select",
+          "r@data-presence": null,
           "r.0@": "select style",
           "r.0@style": "background-color: rgb(255, 0, 0); color: rgb(255, 255, 255);"
         },
@@ -149,11 +193,15 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-select no-value",
           "r.0@style": ""
         },
         "v": "-1|"
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select"
+        },
         "v": "-1|"
       },
       {
@@ -248,7 +296,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-select",
+          "r@class": "panel-element panel-select no-value",
           "r@data-element-id": "x",
           "r@data-element-type": "select",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -310,6 +358,7 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-select",
           "r.0@": "select style",
           "r.0@style": "background-color: rgb(255, 0, 0); color: rgb(255, 255, 255);"
         },
@@ -325,10 +374,14 @@
         "v": "0|a"
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select no-value"
+        },
         "v": "0|a"
       },
       {
         "c": {
+          "r@class": "panel-element panel-select",
           "r.0@style": "background-color: rgb(0, 255, 0);"
         },
         "v": "0|a"
@@ -338,7 +391,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-select",
+          "r@class": "panel-element panel-select no-value",
           "r@data-element-id": "x",
           "r@data-element-type": "select",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -350,15 +403,35 @@
         ]
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select"
+        },
         "v": "-1|"
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select no-value"
+        },
         "v": "-1|"
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select"
+        },
         "v": "-1|"
       },
       {
+        "c": {
+          "r@class": "panel-element panel-select no-value"
+        },
+        "v": "-1|"
+      },
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-select no-value device-offline",
+          "r@data-presence": "offline"
+        },
         "v": "-1|"
       },
       {
@@ -368,6 +441,17 @@
         "v": "-1|"
       },
       {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-select",
+          "r@data-presence": null
+        },
+        "v": "-1|"
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-select no-value"
+        },
         "v": "-1|"
       },
       {
@@ -387,19 +471,13 @@
       },
       {
         "v": "-1|"
-      },
-      {
-        "v": "-1|"
-      },
-      {
-        "v": "-1|"
       }
     ],
     "text_plain": [
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-text-input",
+          "r@class": "panel-element panel-text-input no-value",
           "r@data-element-id": "x",
           "r@data-element-type": "text_input",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -415,15 +493,35 @@
         ]
       },
       {
+        "c": {
+          "r@class": "panel-element panel-text-input"
+        },
         "p": "b"
       },
       {
+        "c": {
+          "r@class": "panel-element panel-text-input no-value"
+        },
         "p": ""
       },
       {
+        "c": {
+          "r@class": "panel-element panel-text-input"
+        },
         "p": "zz"
       },
       {
+        "c": {
+          "r@class": "panel-element panel-text-input no-value"
+        },
+        "p": ""
+      },
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-text-input no-value device-offline",
+          "r@data-presence": "offline"
+        },
         "p": ""
       },
       {
@@ -433,18 +531,23 @@
         "p": ""
       },
       {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-text-input",
+          "r@data-presence": null
+        },
+        "p": "a"
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-text-input no-value"
+        },
         "p": ""
       },
       {
         "c": {
           "r@class": "panel-element panel-text-input"
         },
-        "p": "a"
-      },
-      {
-        "p": ""
-      },
-      {
         "p": "0"
       },
       {
@@ -549,7 +652,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-list",
+          "r@class": "panel-element panel-list no-value",
           "r@data-element-id": "x",
           "r@data-element-type": "list",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -587,26 +690,55 @@
           "list_selected"
         ]
       },
-      {},
-      {},
-      {},
-      {},
+      {
+        "c": {
+          "r@class": "panel-element panel-list"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-list no-value device-offline",
+          "r@data-presence": "offline"
+        }
+      },
       {
         "c": {
           "r@class": "panel-element panel-list device-offline"
         }
       },
-      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-list",
+          "r@data-presence": null,
           "r.1.0@class": "list-item active",
           "r.1.0@style": "min-height: 2rem; background-color: rgb(66, 165, 245);"
         }
       },
-      {},
       {
         "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list",
           "r.1.0@class": "list-item",
           "r.1.0@style": "min-height: 2rem; background-color: rgb(42, 42, 78);",
           "r.1.1@class": "list-item active",
@@ -694,7 +826,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-list",
+          "r@class": "panel-element panel-list no-value",
           "r@data-element-id": "x",
           "r@data-element-type": "list",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -722,34 +854,57 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-list",
           "r.0.1@class": "list-item active",
           "r.0.1@style": "min-height: 3.142857142857143rem; background-color: rgb(66, 165, 245);"
         }
       },
-      {},
       {
         "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list",
           "r.0.1@class": "list-item",
           "r.0.1@style": "min-height: 3.142857142857143rem; background-color: rgb(42, 42, 78);"
         }
       },
-      {},
+      {
+        "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-list no-value device-offline",
+          "r@data-presence": "offline"
+        }
+      },
       {
         "c": {
           "r@class": "panel-element panel-list device-offline"
         }
       },
-      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-list",
+          "r@data-presence": null,
           "r.0.0@class": "list-item active",
           "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(66, 165, 245);"
         }
       },
-      {},
       {
         "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list",
           "r.0.0@class": "list-item",
           "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(42, 42, 78);"
         }
@@ -808,7 +963,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-list",
+          "r@class": "panel-element panel-list no-value",
           "r@data-element-id": "x",
           "r@data-element-type": "list",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -831,34 +986,57 @@
       },
       {
         "c": {
+          "r@class": "panel-element panel-list",
           "r.0.1@class": "list-item active",
           "r.0.1@style": "min-height: 3.142857142857143rem; background-color: rgb(66, 165, 245);"
         }
       },
-      {},
       {
         "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list",
           "r.0.1@class": "list-item",
           "r.0.1@style": "min-height: 3.142857142857143rem; background-color: rgb(42, 42, 78);"
         }
       },
-      {},
+      {
+        "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-list no-value device-offline",
+          "r@data-presence": "offline"
+        }
+      },
       {
         "c": {
           "r@class": "panel-element panel-list device-offline"
         }
       },
-      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-list",
+          "r@data-presence": null,
           "r.0.0@class": "list-item active",
           "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(66, 165, 245);"
         }
       },
-      {},
       {
         "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list",
           "r.0.0@class": "list-item",
           "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(42, 42, 78);"
         }
@@ -931,7 +1109,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-list",
+          "r@class": "panel-element panel-list no-value",
           "r@data-element-id": "x",
           "r@data-element-type": "list",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -948,23 +1126,55 @@
           "list_selected"
         ]
       },
-      {},
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-list device-offline"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-list"
         }
       },
-      {},
-      {},
+      {
+        "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-list no-value device-offline",
+          "r@data-presence": "offline"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list device-offline"
+        }
+      },
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-list",
+          "r@data-presence": null
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list"
+        }
+      },
       {},
       {},
       {},
@@ -1024,6 +1234,7 @@
       {},
       {
         "c": {
+          "r@class": "panel-element panel-list no-value",
           "r.0.2@": "div class style data-value",
           "r.0.2@class": "list-item",
           "r.0.2@style": "min-height: 3.142857142857143rem; background-color: rgb(42, 42, 78);",
@@ -1197,7 +1408,7 @@
       {
         "c": {
           "r@": "div class data-element-id data-element-type style",
-          "r@class": "panel-element panel-list",
+          "r@class": "panel-element panel-list no-value",
           "r@data-element-id": "x",
           "r@data-element-type": "list",
           "r@style": "position: absolute; left: 5%; top: 5%; width: 30%; height: 30%;",
@@ -1209,23 +1420,55 @@
           "list_selected"
         ]
       },
-      {},
-      {},
-      {},
-      {},
-      {
-        "c": {
-          "r@class": "panel-element panel-list device-offline"
-        }
-      },
-      {},
       {
         "c": {
           "r@class": "panel-element panel-list"
         }
       },
-      {},
-      {},
+      {
+        "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-list no-value device-offline",
+          "r@data-presence": "offline"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list device-offline"
+        }
+      },
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style",
+          "r@class": "panel-element panel-list",
+          "r@data-presence": null
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list"
+        }
+      },
       {},
       {},
       {},
@@ -1284,30 +1527,52 @@
           "r.0.1@style": "min-height: 3.142857142857143rem; background-color: rgb(66, 165, 245);"
         }
       },
-      {},
       {
         "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list",
           "r.0.1@class": "list-item",
           "r.0.1@style": "min-height: 3.142857142857143rem; background-color: rgb(42, 42, 78);"
         }
       },
-      {},
+      {
+        "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@": "div class data-element-id data-element-type style data-presence",
+          "r@class": "panel-element panel-list no-value device-offline",
+          "r@data-presence": "offline"
+        }
+      },
       {
         "c": {
           "r@class": "panel-element panel-list device-offline"
         }
       },
-      {},
       {
         "c": {
+          "r@": "div class data-element-id data-element-type style",
           "r@class": "panel-element panel-list",
+          "r@data-presence": null,
           "r.0.0@class": "list-item active",
           "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(66, 165, 245);"
         }
       },
-      {},
       {
         "c": {
+          "r@class": "panel-element panel-list no-value"
+        }
+      },
+      {
+        "c": {
+          "r@class": "panel-element panel-list",
           "r.0.0@class": "list-item",
           "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(42, 42, 78);"
         }

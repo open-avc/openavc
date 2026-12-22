@@ -61,6 +61,7 @@ function drawn() {
   const classes = new Set();
   return {
     classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
+    style: { setProperty() {}, removeProperty() {} },
     setAttribute() {},
     removeAttribute() {},
   };
@@ -72,6 +73,7 @@ function runsFor(def, el) {
     controls: () => [[def.id, { elementDef: def, el }]],
     controlsOf: (id) => (id === def.id ? [{ elementDef: def, el }] : []),
     bindings: () => [],
+    progressOf: () => 0,
     recordSource() {},
     showFailure() {},
     revert() {},

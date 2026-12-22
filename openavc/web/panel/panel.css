@@ -169,6 +169,14 @@ button.panel-element {
     display: block;
 }
 
+/* What the project shows its own way (modules/automatic.js). */
+body[data-auto-off~="connection-tag"] #connection-status,
+body[data-auto-off~="simulated-tag"] #simulation-tag,
+body[data-auto-off~="notes"] .panel-page-empty,
+body[data-auto-off~="notes"] #panel-root > .panel-note {
+    display: none;
+}
+
 /* Reconnection info */
 #reconnect-info {
     position: fixed;

@@ -42,6 +42,12 @@
  *   eight devices is not unavailable because a display is off -- so it marks
  *   only when NOTHING it can reach is up.
  *
+ * Both marks stay on the control when the project, or the control, has turned
+ * the panel's own look for a device that is away off (`automatic.js`): the
+ * stylesheet then draws nothing for them, and a reading is drawn as it last
+ * was (`readingOffline` is false). `data-presence` beside them is the device's
+ * word, so a stylesheet can tell asleep from offline.
+ *
  * NEVER in the design canvas. Everything here is a RUNTIME condition, not a
  * property of the page being drawn, and the canvas is fed the IDE's live
  * state -- so on a bench where the gear is not plugged in yet, every bound
@@ -80,6 +86,7 @@
 // (core/device_info.PLATFORM_DEVICE_KEYS, drivers/spec.CHILD_RESERVED_PROPS),
 // generated into device_keys.gen.js and held there by
 // tests/test_panel_platform_keys_mirror.py.
+import { chosen } from './automatic.js';
 import { CHILD_PLATFORM_PROPS, DEVICE_PLATFORM_PROPS } from './device_keys.gen.js';
 
 // The word for a device that is up: its readings count and its press
@@ -220,7 +227,7 @@ function devicesById(ui, key) {
 /**
  * The room as the panel's controls draw it (held as `app.availability`).
  *
- * `host`: `state()`, `editMode()`, `controls()` (every control on screen as
+ * `host`: `state()`, `settings()`, `editMode()`, `controls()` (every control on screen as
  * `[element id, control]`, each copy of one drawn twice) and
  * `controlOf(binding)` (the copy of its control a binding draws), each read at
  * call time.
@@ -280,7 +287,20 @@ export class Availability {
     }
 
     /**
-     * Whether this binding's reading can be believed.
+     * Whether this binding's reading is drawn as one that cannot be believed:
+     * its device is away (`awayDevice`), and the control draws that.
+     */
+    readingOffline(b) {
+        return this.awayDevice(b) !== null && this._drawsAway(b.elementDef);
+    }
+
+    /** Whether a control draws its device being away, or keeps what it last showed. */
+    _drawsAway(elementDef) {
+        return chosen(this._host.settings(), elementDef, 'device_away') !== false;
+    }
+
+    /**
+     * The device that spoils this binding's reading, or null.
      *
      * One exception: a device put to sleep on purpose (its word `asleep`)
      * keeps the readings of a control whose press wakes it. That press goes
@@ -289,29 +309,53 @@ export class Availability {
      * true "off", so the Power On button stays live while every other control
      * bound to the device greys out.
      */
-    readingOffline(b) {
+    awayDevice(b) {
         const ids = bindingDeviceIds(b);
-        if (!ids) return false;
+        if (!ids) return null;
         const wakes = this.wakeDevices(b.elementDef);
-        return ids.some(id => this.deviceOffline(id) && !(wakes.includes(id) && this.deviceAsleep(id)));
+        return ids.find(id => this.deviceOffline(id) && !(wakes.includes(id) && this.deviceAsleep(id))) ?? null;
     }
 
     /**
      * Mark the element a binding draws into as unavailable, or clear it, and
-     * say which. Judged from the binding unless `offline` is given (a
-     * renderer that remembers its last reading judges first, then marks).
+     * as having no value, or clear that; answers whether the reading is to be
+     * drawn as one that cannot be believed. Asked before a renderer looks at
+     * what it last drew: a control that keeps its value still takes the mark.
      *
      * Tallied per element rather than toggled, because one element can carry
      * several bindings (a select's value and its look) which may name
      * different devices -- the control is unavailable while ANY of them is.
      */
-    markReading(b, offline = this.readingOffline(b)) {
+    markReading(b) {
+        const away = this.awayDevice(b);
         const host = this._host.controlOf(b)?.el || b.element;
-        if (!host || !host.classList) return offline;
-        const tally = host._offlineBindings || (host._offlineBindings = new Set());
-        if (offline) tally.add(b); else tally.delete(b);
-        host.classList.toggle('device-offline', tally.size > 0);
-        return offline;
+        if (host && host.classList) {
+            const tally = host._offlineBindings || (host._offlineBindings = new Map());
+            if (away !== null) tally.set(b, away); else tally.delete(b);
+            // Not a Container: the mark's look reaches every control inside it.
+            host.classList.toggle('device-offline', tally.size > 0 && b.elementDef?.type !== 'group');
+            this._sayPresence(host);
+            this._markNoValue(b, host);
+        }
+        return away !== null && this._drawsAway(b.elementDef);
+    }
+
+    /** Mark a control one of whose keys holds nothing yet. */
+    _markNoValue(b, host) {
+        const key = b.binding?.key;
+        if (!key || this._host.editMode()) return;
+        const value = this._host.state()[key];
+        const tally = host._noValueBindings || (host._noValueBindings = new Set());
+        if (value === undefined || value === null) tally.add(b); else tally.delete(b);
+        host.classList.toggle('no-value', tally.size > 0);
+    }
+
+    /** The word of the device a control's marks are about, beside them (`data-presence`). */
+    _sayPresence(host) {
+        const [reading] = host._offlineBindings ? host._offlineBindings.values() : [];
+        const word = this._presence(reading ?? host._strandedDevice ?? '');
+        if (word) host.setAttribute('data-presence', word);
+        else host.removeAttribute('data-presence');
     }
 
     /**
@@ -347,6 +391,7 @@ export class Availability {
             // definition moves, so a control that now reaches nothing has
             // to lose a mark it was drawn with.
             el.classList.remove('action-offline');
+            this._strand(el, null);
             return;
         }
         const stranded = commanded.every(id => this.deviceOffline(id))
@@ -358,17 +403,26 @@ export class Availability {
             'action-offline',
             stranded && !el.classList.contains('device-offline'),
         );
+        this._strand(el, stranded ? (commanded[0] ?? wakes[0]) : null);
+    }
+
+    /** Remember the device a control's press cannot reach, and say its word. */
+    _strand(el, deviceId) {
+        el._strandedDevice = deviceId;
+        this._sayPresence(el);
     }
 
     /**
      * The reading mark, one destination at a time. A matrix is the one
      * control that can be half true, so it is marked per row rather than per
-     * element: every node of a destination's row takes the mark.
+     * element: every node of a destination's row takes the mark. Answers which
+     * destinations are drawn as unreported.
      */
-    markMatrixRows(matrix, destOffline) {
+    markMatrixRows(matrix, elementDef) {
+        const away = matrix.offlineDestinations();
         for (const [index, nodes] of matrix.destinationRows()) {
-            const offline = !!destOffline[index];
-            for (const node of nodes) node.classList.toggle('device-offline', offline);
+            for (const node of nodes) node.classList.toggle('device-offline', !!away[index]);
         }
+        return this._drawsAway(elementDef) ? away : away.map(() => false);
     }
 }

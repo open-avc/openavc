@@ -2154,6 +2154,9 @@ const tests = {
         const panel = mkApp();
         panel.embedded = false;
         panel.setConnectionStatus(true);
+        assert(panel.statusEl.classList.contains('hidden') && !panel._statusHideTimer,
+            'nothing before the project, which says whether the panel shows the word');
+        panel._takeDefinition(project({ elements: [] }));
         assert(!panel.statusEl.classList.contains('hidden'), 'shown on a real panel');
         assert(!!panel._statusHideTimer, 'hidden after a delay on a real panel');
         window.clearTimeout(panel._statusHideTimer);
@@ -3496,10 +3499,12 @@ const tests = {
         app.elementMap = { e: { el: host, elementDef: { id: 'e' } } };
         const a = { elementDef: { id: 'e' }, element: host, binding: { key: 'device.a.v' } };
         const b = { elementDef: { id: 'e' }, element: host, binding: { key: 'device.b.v' } };
-        app.availability.markReading(a, true);
-        app.availability.markReading(b, false);
+        app.state = { 'device.a.presence': 'offline', 'device.b.presence': 'online' };
+        app.availability.markReading(a);
+        app.availability.markReading(b);
         assert(host.classList.contains('device-offline'), 'one gone is enough');
-        app.availability.markReading(a, false);
+        app.state = { 'device.a.presence': 'online', 'device.b.presence': 'online' };
+        app.availability.markReading(a);
         assert(!host.classList.contains('device-offline'), 'and both back clears it');
     },
 
@@ -11312,8 +11317,12 @@ function availabilityCase(got, name, opts, script) {
 const deviceOfKey = (app, key) => availability().deviceIdForKey(key);
 /** Every device a binding reads from, as the panel decides it. */
 const devicesOfBinding = (app, b) => availability().bindingDeviceIds(b);
-/** Mark (or clear) the element a binding draws into, as the panel does. */
-const markReading = (app, b, offline) => app.availability.markReading(b, offline);
+/** Mark (or clear) the element a binding draws into, as the panel does, its device away or back. */
+const markReading = (app, b, offline) => {
+    const key = b.binding?.key;
+    if (key) app.state = { ...app.state, [key]: 1, [`device.${deviceOfKey(app, key)}.presence`]: offline ? 'offline' : 'online' };
+    app.availability.markReading(b);
+};
 
 Object.assign(tests, {
     availability_marks_and_reach_as_today() {
@@ -11591,14 +11600,14 @@ Object.assign(tests, {
             // binding draws into, else nowhere.
             const marks = [];
             const host = document.createElement('div');
-            const a = { elementDef: { id: 'ghost' }, element: host };
-            const b = { elementDef: { id: 'ghost' }, element: host };
+            const a = { elementDef: { id: 'ghost' }, element: host, binding: { key: 'device.a.v' } };
+            const b = { elementDef: { id: 'ghost' }, element: host, binding: { key: 'device.b.v' } };
             markReading(app, a, true); marks.push(host.className);
             markReading(app, b, true); marks.push(host.className);
             markReading(app, a, false); marks.push(host.className);
             markReading(app, b, false); marks.push(host.className);
-            markReading(app, { elementDef: { id: 'ghost' }, element: null }, true);
-            markReading(app, { elementDef: { id: 'ghost' }, element: {} }, true);
+            markReading(app, { ...a, element: null }, true);
+            markReading(app, { ...a, element: {} }, true);
             marks.push('no host: no throw');
             got.direct = [{ keys, bindings, marks }];
         });

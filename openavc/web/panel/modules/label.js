@@ -28,12 +28,13 @@ const NO_READING = '--';
  * an edit of them writes]. The field is null where what is drawn is not
  * authored anywhere: a bare value, or the "--" an unreachable device earns.
  * `offline` is whether the device behind the key is away; `decimals` the
- * label's rounding, or null.
+ * label's rounding, or null; `unreported` what stands for a value nobody has
+ * reported (nothing, when the project draws its own).
  */
-export function valueWords(binding, value, offline, decimals) {
+export function valueWords(binding, value, offline, decimals, unreported = NO_READING) {
     if (offline) return withoutReading(binding);
     if (binding.condition) return conditionWords(binding, value);
-    if (nothingToShow(value)) return withoutReading(binding);
+    if (nothingToShow(value)) return withoutReading(binding, unreported);
     const shown = printedValue(value, decimals);
     // A bare value with no format around it is not authored text. The editor
     // opens it seeded with the literal `{value}` instead, so typing a
@@ -42,8 +43,8 @@ export function valueWords(binding, value, offline, decimals) {
 }
 
 /** The sentence without its number, or "--" where there is no sentence. */
-function withoutReading(binding) {
-    return binding.format ? [filled(binding.format, NO_READING), FORMAT] : [NO_READING, null];
+function withoutReading(binding, word = NO_READING) {
+    return binding.format ? [filled(binding.format, word), FORMAT] : [word, null];
 }
 
 /**
