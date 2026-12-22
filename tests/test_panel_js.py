@@ -94,6 +94,8 @@ SCENARIOS = [
     "page_nav_opens_one_overlay_per_press",
     "page_nav_back_dismisses_without_leaving_the_page_behind",
     "custom_navigation_opens_one_overlay_per_request",
+    "an_overlay_opened_while_disconnected_takes_touches_only_without_the_cover",
+    "matrix_a_chooser_has_the_touch_effects_its_matrix_has",
     "startup_uses_the_home_page_even_when_main_exists",
     "startup_keeps_main_when_it_is_home",
     "startup_honors_an_explicit_page_link",

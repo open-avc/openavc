@@ -25,6 +25,7 @@
  * drawn: `orientation` (of the arrangement being drawn) and `remPx`.
  */
 
+import { sameOff } from './automatic.js';
 import { truthOf } from './compare.js';
 import { dragPointer, endDragAtTheWindow } from './press.js';
 import { styleSize } from './project_values.js';
@@ -908,6 +909,7 @@ class TileMatrix extends MatrixControl {
         // and the sheet's em sizes follow an authored font_size the same way
         // the tiles do.
         overlay.style.fontSize = getComputedStyle(this.el).fontSize;
+        sameOff(overlay, this.el);
         overlay.addEventListener('click', (e) => {
             if (e.target === overlay) closeMatrixChooser();
         });

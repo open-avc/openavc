@@ -4840,6 +4840,28 @@ const tests = {
         }
     },
 
+    // A dialog opened while the connection is lost takes touches as the page
+    // under it does: none under the cover, and the project's own way without it.
+    an_overlay_opened_while_disconnected_takes_touches_only_without_the_cover() {
+        const touches = (settings) => {
+            const app = mkApp();
+            const proj = project({ elements: [] });
+            proj.ui.pages.push({ ...proj.ui.pages[0], id: 'help', name: 'Help', page_type: 'overlay', overlay: {} });
+            proj.ui.settings = settings;
+            renderProject(app, proj);
+            app.setConnectionStatus(false);
+            app.navigateToPage('help');
+            const overlay = document.querySelector('.panel-overlay');
+            assert(overlay, 'the dialog opened');
+            const taken = overlay.style.pointerEvents !== 'none';
+            overlay.remove();
+            document.getElementById('offline-overlay')?.classList.remove('visible');
+            return taken;
+        };
+        assert(touches({}) === false, 'none under the cover');
+        assert(touches({ auto_offline_cover: false }) === true, 'taken when the project shows it its own way');
+    },
+
     // A tile's source chooser lives on document.body, outside the element, so
     // a page redraw has to take it down: it would otherwise route a tile that
     // is no longer on the page.
@@ -4861,6 +4883,29 @@ const tests = {
         assert(document.querySelectorAll('.matrix-chooser').length === 1, 'the tile opened its chooser');
         app.renderCurrentPage();
         assert(document.querySelectorAll('.matrix-chooser').length === 0, 'a redraw left the chooser open');
+    },
+
+    // The chooser is outside the matrix's own node, so what is off for the
+    // matrix is written on it too: the stylesheet reads it there.
+    matrix_a_chooser_has_the_touch_effects_its_matrix_has() {
+        const app = mkApp();
+        const offOn = (automatic) => {
+            renderProject(app, project({
+                elements: [{
+                    id: 'mx', type: 'matrix', matrix_style: 'tiles', automatic,
+                    matrix_config: {
+                        sources: [{ value: 1, label: 'Laptop' }],
+                        destinations: [{ value: 1, label: 'Left', route_key: 'device.sw.route_1' }],
+                    },
+                }],
+                placements: { mx: { x: 2, y: 2, w: 90, h: 60 } },
+            }));
+            app.root.querySelector('.matrix-tile')
+                .dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+            return document.querySelector('.matrix-chooser').getAttribute('data-auto-off');
+        };
+        assert(offOn({ touch_effects: false }) === 'touch-effects', 'off on the matrix is off on its chooser');
+        assert(offOn(undefined) === null, 'and nothing is written on one that changes nothing');
     },
 
     // A lock is watched by its own key, so a lock variable that changes on

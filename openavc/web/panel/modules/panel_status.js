@@ -62,7 +62,7 @@ export class PanelStatus {
     /** The cover, and the page taking touches only while connected; neither
      *  when the project shows a lost connection its own way. */
     _takeTouches(connected) {
-        const taken = connected || !panelDoes(this._host.settings(), 'auto_offline_cover');
+        const taken = connected || !this._covers();
         document.getElementById('offline-overlay')?.classList.toggle('visible', !taken);
         // Open overlays/sidebars live on document.body, outside the root, so
         // toggle their interactivity too — otherwise taps on an already-open
@@ -70,6 +70,16 @@ export class PanelStatus {
         // while the command is silently dropped offline.
         const pages = [this._host.root(), ...document.querySelectorAll('.panel-overlay')];
         for (const page of pages.filter(Boolean)) page.style.pointerEvents = taken ? '' : 'none';
+    }
+
+    /** Whether the project has the panel cover the page while the connection is lost. */
+    _covers() {
+        return panelDoes(this._host.settings(), 'auto_offline_cover');
+    }
+
+    /** An overlay just opened takes touches as the page under it does. */
+    overlayOpened(overlay) {
+        if (this.lost && this._covers()) overlay.style.pointerEvents = 'none';
     }
 
     /** A press nobody took is a refused one: with the project showing the lost

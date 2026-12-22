@@ -121,3 +121,12 @@ def test_each_row_opens_a_section_the_docs_have() -> None:
 @pytest.mark.parametrize("label", re.findall(r'^    label: "([^"]+)"', ROWS, re.M))
 def test_each_behavior_is_in_the_docs_table(label: str) -> None:
     assert f"| {label} |" in DOCS
+
+
+def test_every_change_under_a_finger_is_one_the_touch_effects_switch_turns_off() -> None:
+    css = re.sub(r"/\*.*?\*/", "", (PANEL / "panel-elements.css").read_text(encoding="utf-8"), flags=re.S)
+    touched = [(selector.strip(), body.strip()) for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+               if re.search(r":(hover|active)\b", selector) and "scrollbar" not in selector]
+    assert len(touched) >= 10
+    for selector, body in touched:
+        assert 'data-auto-off~="touch-effects"' in selector or body == "cursor: grabbing;", selector

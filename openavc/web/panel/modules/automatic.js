@@ -74,6 +74,11 @@ export function markControl(el, elementDef, settings, designing) {
     if (look !== 'pulse') el.setAttribute('data-macro-look', look);
 }
 
+/** What a control opens outside its own node (a matrix's source chooser) has the same off as it does. */
+export function sameOff(node, control) {
+    writeOff(node, (control.getAttribute('data-auto-off') || '').split(' ').filter(Boolean));
+}
+
 /** Write what is off for the whole panel on the body. */
 export function markPanel(settings, designing) {
     const off = Object.keys(WHOLE_PANEL).filter((setting) => !panelDoes(settings, setting));

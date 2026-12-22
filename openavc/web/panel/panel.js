@@ -1131,7 +1131,7 @@ class PanelApp {
         // Keep a newly-opened overlay non-interactive while offline; commands
         // would be silently dropped but local optimistic UI would still flip.
         // setConnectionStatus re-enables overlays on reconnect.
-        if (this._status.lost) container.style.pointerEvents = 'none';
+        this._status.overlayOpened(container);
 
         if (!atOnce) requestAnimationFrame(() => container.classList.add('active'));
 

@@ -797,7 +797,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.matrix-chooser-source:hover {
+.matrix-chooser:not([data-auto-off~="touch-effects"]) .matrix-chooser-source:hover {
     filter: brightness(1.15);
 }
 .matrix-chooser-cancel {
@@ -881,7 +881,7 @@
     cursor: pointer;
     transition: background 0.15s, filter 0.15s;
 }
-.matrix-preset-btn:hover {
+.panel-matrix:not([data-auto-off~="touch-effects"]) .matrix-preset-btn:hover {
     filter: brightness(1.15);
 }
 .matrix-drag-line {
