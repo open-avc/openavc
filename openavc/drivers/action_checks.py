@@ -16,6 +16,11 @@ hand back a file, because a button has no file to give. ``quick_actions``
 names the command; a ``kind: command`` action names it in ``command``, or by
 its own id.
 
+A Python driver may build an entry, or one field of one, in code, where the
+reader has only a placeholder. ``judged(place, value)`` (``python_info``'s one
+skip) says whether a value may be judged and names the ones that may not, so
+each check is asked only when every field it reads was seen.
+
 The runtime twin is ``actions.resolve_device_actions``, which builds the buttons
 from the same blocks for any driver that loads, and a Python driver whose block
 these checks refuse still loads (the loader only warns). It drops only what it
@@ -29,12 +34,13 @@ module the validator imports; it is vendored with them.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from openavc.drivers.condition_checks import condition_block_errors
 from openavc.drivers.command_checks import file_command_errors
-from openavc.drivers.declared_names import UNEVALUATED_KEY
-from openavc.drivers.param_aid_checks import param_aid_errors
+from openavc.drivers.declared_names import UNEVALUATED_KEY, field_unit
+from openavc.drivers.param_aid_checks import judge_every, param_aid_errors
 from openavc.drivers.spec import (
     ACTION_KIND_HANDLERS,
     ACTION_KINDS,
@@ -50,6 +56,10 @@ _FILE_ACTION_REASON = (
     "takes or hands back a file, so it cannot be a Quick Action; it runs "
     "from Send Command on the device page"
 )
+
+
+#: Whether the value at a place may be judged (``python_info._Coverage.judged``).
+Judged = Callable[[str, Any], bool]
 
 
 class _Commands:
@@ -94,7 +104,7 @@ class _Commands:
         return []
 
 
-def _quick_action_errors(quick: Any, commands: _Commands) -> list[str]:
+def _quick_action_errors(quick: Any, commands: _Commands, judged: Judged) -> list[str]:
     if quick is None:
         return []
     if not isinstance(quick, list):
@@ -102,6 +112,8 @@ def _quick_action_errors(quick: Any, commands: _Commands) -> list[str]:
     errors: list[str] = []
     for i, cid in enumerate(quick):
         where = f"quick_actions[{i}]"
+        if not judged(where, cid):
+            continue
         if not isinstance(cid, str) or not cid:
             errors.append(f"{where}: must be a non-empty command id string")
         else:
@@ -177,15 +189,16 @@ def _visible_when_errors(where: str, entry: dict[str, Any]) -> list[str]:
     return condition_block_errors(where, entry.get("visible_when"))
 
 
+# Each check with the fields it reads, in the order they are reported.
 _FIELD_CHECKS = (
-    _kind_errors,
-    _label_errors,
-    _icon_errors,
-    _availability_errors,
-    _confirm_errors,
-    _params_errors,
-    _url_errors,
-    _visible_when_errors,
+    (_kind_errors, ("kind",)),
+    (_label_errors, ("label",)),
+    (_icon_errors, ("icon",)),
+    (_availability_errors, ("availability",)),
+    (_confirm_errors, ("confirm",)),
+    (_params_errors, ("kind", "params")),
+    (_url_errors, ("kind", "url")),
+    (_visible_when_errors, ("visible_when",)),
 )
 
 
@@ -193,19 +206,25 @@ class _Entries:
     """One ``actions`` list, checked entry by entry: the ids seen so far, and
     the commands its entries may promote."""
 
-    def __init__(self, commands: _Commands) -> None:
+    def __init__(self, commands: _Commands, judged: Judged) -> None:
         self._commands = commands
+        self._judged = judged
         self._seen: set[str] = set()
 
     def errors(self, index: int, entry: Any) -> list[str]:
         where = f"actions[{index}]"
         if not isinstance(entry, dict):
-            return [f"{where}: must be a mapping"]
-        errors = self._id_errors(where, entry.get("id"))
-        for check in _FIELD_CHECKS:
-            errors.extend(check(where, entry))
+            return [f"{where}: must be a mapping"] if self._judged(where, entry) else []
+        errors = self._id_errors(where, entry.get("id")) if self._read(where, entry, "id") else []
+        for check, fields in _FIELD_CHECKS:
+            if self._read(where, entry, *fields):
+                errors.extend(check(where, entry))
         errors.extend(self._promoted_command_errors(where, entry))
         return errors
+
+    def _read(self, where: str, entry: dict[str, Any], *fields: str) -> bool:
+        """Whether every one of ``fields`` may be judged, each asked about."""
+        return all([self._judged(*field_unit(where, entry, field)) for field in fields])
 
     def _id_errors(self, where: str, action_id: Any) -> list[str]:
         if not isinstance(action_id, str) or not action_id:
@@ -218,15 +237,20 @@ class _Entries:
         """The command a ``kind: command`` action promotes: its ``command``,
         else its own id.
 
-        An id that is not text ends it: nothing is promoted. An empty id, or a
+        An id that is not text ends it: nothing is promoted. One built in code
+        leaves only a ``command`` to name the target. An empty id, or a
         ``command`` that is not text, leaves the target unsettled, so whether
         it is declared is not judged; it is still refused if the name it falls
         back to is a file command.
         """
-        action_id = entry.get("id")
-        if _kind(entry) != "command" or not isinstance(action_id, str):
+        if not self._read(where, entry, "kind") or _kind(entry) != "command":
+            return []
+        if not self._read(where, entry, "command"):
             return []
         command_id = entry.get("command")
+        action_id = entry.get("id") if self._read(where, entry, "id") else command_id
+        if not isinstance(action_id, str):
+            return []
         errors: list[str] = []
         judge_declared = bool(action_id)
         if judge_declared and _not_text(command_id):
@@ -247,29 +271,30 @@ def _not_text(value: Any) -> bool:
     return value is not None and not isinstance(value, str)
 
 
-def validate_actions(driver_def: dict[str, Any]) -> list[str]:
+def validate_actions(driver_def: dict[str, Any], judged: Judged = judge_every) -> list[str]:
     """Check the ``quick_actions`` and ``actions`` blocks of a driver: the
     rules a YAML definition and a Python driver's ``DRIVER_INFO`` share.
 
     Returns the error strings, ``quick_actions`` first, each entry's in the
-    order its fields are listed above (empty when valid).
+    order its fields are listed above (empty when valid). ``judged`` skips
+    what a Python driver builds in code (the module docstring).
     """
-    return [*quick_action_errors(driver_def), *action_entry_errors(driver_def)]
+    return [*quick_action_errors(driver_def, judged), *action_entry_errors(driver_def, judged)]
 
 
-def quick_action_errors(driver_def: dict[str, Any]) -> list[str]:
+def quick_action_errors(driver_def: dict[str, Any], judged: Judged = judge_every) -> list[str]:
     """``validate_actions``' ``quick_actions`` half."""
-    return _quick_action_errors(driver_def.get("quick_actions"), _Commands(driver_def))
+    return _quick_action_errors(driver_def.get("quick_actions"), _Commands(driver_def), judged)
 
 
-def action_entry_errors(driver_def: dict[str, Any]) -> list[str]:
+def action_entry_errors(driver_def: dict[str, Any], judged: Judged = judge_every) -> list[str]:
     """``validate_actions``' ``actions`` half: each entry's rules, in order."""
     actions = driver_def.get("actions")
     if actions is None:
         return []
     if not isinstance(actions, list):
         return ["actions: must be a list"]
-    entries = _Entries(_Commands(driver_def))
+    entries = _Entries(_Commands(driver_def), judged)
     errors: list[str] = []
     for i, entry in enumerate(actions):
         errors.extend(entries.errors(i, entry))

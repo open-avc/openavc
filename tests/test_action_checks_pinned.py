@@ -354,7 +354,14 @@ PYTHON_CASES: dict[str, dict[str, Any]] = {
     },
     "actions_computed": {"commands": COMMANDS, "actions": UNEVALUATED},
     "quick_actions_computed": {"commands": COMMANDS, "quick_actions": UNEVALUATED},
-    "an_entry_computed": {"commands": COMMANDS, "actions": [UNEVALUATED, {"id": "noop"}]},
+    "an_entry_computed": {"commands": COMMANDS, "actions": [UNEVALUATED, {"id": "missing"}]},
+    "a_merged_entry": {
+        "commands": COMMANDS,
+        "actions": [
+            {UNEVALUATED_KEY: UNEVALUATED, "label": "On"},
+            {UNEVALUATED_KEY: UNEVALUATED, "id": "missing", "label": 5, "url": "http://{host}"},
+        ],
+    },
     "a_field_computed": {
         "commands": COMMANDS,
         "actions": [{
@@ -373,7 +380,7 @@ PYTHON_CASES: dict[str, dict[str, Any]] = {
     "the_target_computed": {
         "commands": COMMANDS, "actions": [{"id": "upload", "command": UNEVALUATED}],
     },
-    "a_quick_item_computed": {"commands": COMMANDS, "quick_actions": [UNEVALUATED, "noop"]},
+    "a_quick_item_computed": {"commands": COMMANDS, "quick_actions": [UNEVALUATED, "missing"]},
     "a_setup_with_bad_params": {
         "commands": COMMANDS,
         "actions": [{"id": "provision", "kind": "setup", "params": {"a": {"min": 2, "max": 1}}}],
@@ -1240,17 +1247,20 @@ DIRECT_EXPECTED: dict[str, list[str]] = {'a_file_command_that_is_not_a_mapping':
                               'page']}
 
 
-PYTHON_EXPECTED: dict[str, tuple[list[str], list[str]]] = {'a_field_computed': (["actions[0]: 'label' must be a string",
-                       "actions[0]: 'icon' must be a string (lucide icon name)",
-                       "actions[0]: 'availability' must be one of ['online', 'offline', 'always']",
-                       "actions[0]: 'confirm' must be a boolean or a message string",
-                       "actions[0]: 'params' must be a mapping",
-                       "actions[0]: 'visible_when' must be a mapping"],
-                      []),
- 'a_quick_item_computed': (['quick_actions[0]: must be a non-empty command id string'], []),
+PYTHON_EXPECTED: dict[str, tuple[list[str], list[str]]] = {'a_field_computed': ([],
+                      ['actions[0].label, actions[0].icon, actions[0].availability, '
+                       'actions[0].confirm, actions[0].params, actions[0].visible_when '
+                       '(holds a value that could not be read from the source)']),
+ 'a_merged_entry': (["actions[1]: 'label' must be a string"],
+                    ['actions[0], actions[1] (holds a value that could not be read from the '
+                     'source)']),
+ 'a_quick_item_computed': (["quick_actions[1]: 'missing' is not a declared command"],
+                           ['quick_actions[0] (holds a value that could not be read from the '
+                            'source)']),
  'a_setup_with_bad_params': ([], []),
  'actions_computed': ([], ['actions (could not be read from the source)']),
- 'an_entry_computed': (['actions[0]: must be a mapping'], []),
+ 'an_entry_computed': (["actions[1]: command 'missing' is not a declared command"],
+                       ['actions[0] (holds a value that could not be read from the source)']),
  'both_blocks_wrong': (["quick_actions[0]: 'upload' takes or hands back a file, so it cannot be a "
                         'Quick Action; it runs from Send Command on the device page',
                         "quick_actions[1]: 'missing' is not a declared command",
@@ -1274,13 +1284,16 @@ PYTHON_EXPECTED: dict[str, tuple[list[str], list[str]]] = {'a_field_computed': (
             "actions[1]: command 'missing' is not a declared command"],
            []),
  'quick_actions_computed': ([], ['quick_actions (could not be read from the source)']),
- 'the_id_computed': (["actions[0]: missing required 'id' (non-empty string)",
-                      "actions[1]: missing required 'id' (non-empty string)"],
-                     []),
- 'the_kind_computed': (["actions[0]: unknown kind '<unevaluated>' (expected one of ['command', "
-                        "'setup', 'link'])"],
-                       []),
- 'the_target_computed': (["actions[0]: 'command' must be a string"], [])}
+ 'the_id_computed': (["actions[1]: command 'upload' takes or hands back a file, so it cannot "
+                      'be a Quick Action; it runs from Send Command on the device page'],
+                     ['actions[0].id, actions[1].id (holds a value that could not be read from '
+                      'the source)']),
+ 'the_kind_computed': ([],
+                       ['actions[0].kind (holds a value that could not be read from the '
+                        'source)']),
+ 'the_target_computed': ([],
+                         ['actions[0].command (holds a value that could not be read from the '
+                          'source)'])}
 
 
 @pytest.mark.parametrize("case", sorted(EXPECTED))

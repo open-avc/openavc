@@ -35,6 +35,16 @@ from openavc.drivers.spec import CHILD_RESERVED_PROP_SCHEMA, CONFIG_FIELD_SOURCE
 # emits it: a name missing from a mapping holding it may still be declared.
 UNEVALUATED_KEY = "<unevaluated>"
 
+
+def field_unit(place: str, block: Mapping[Any, Any], field: str) -> tuple[str, Any]:
+    """One field of ``block`` as a check's ``judged`` takes it: its place and
+    its value. A field left out beside keys merged in may be among them, so
+    the block itself stands for it."""
+    if field not in block and UNEVALUATED_KEY in block:
+        return place, block
+    return f"{place}.{field}", block.get(field)
+
+
 # Names the platform substitutes without the driver declaring them:
 # ``child_id`` in a per-child send template, and the three tokens the push
 # machinery injects before a registration command goes out (``base.py`` sets
