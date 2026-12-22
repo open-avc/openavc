@@ -40,6 +40,7 @@ import {
   openPortsText,
   projectDeviceAtAddress,
   compareScannedNames,
+  selfAssignedAddressNote,
   snmpCommunityField,
 } from "./discoveryViewHelpers";
 import { EvidenceList, portProbeLines } from "./discoveryEvidence";
@@ -1155,6 +1156,8 @@ function DeviceCard({
             )}
           </div>
 
+          <SelfAssignedAddress ip={device.ip} />
+
           {/* Detail rows */}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-xs) var(--space-lg)" }}>
             <DetailRow label="IP Address" value={device.ip} copyable />
@@ -1837,4 +1840,11 @@ function DetailRow({ label, value, copyable }: { label: string; value: string; c
       {copyable && value && value !== "Unknown" && <CopyButton value={value} />}
     </div>
   );
+}
+
+/** The note for a device at an address it gave itself; nothing for any other. */
+function SelfAssignedAddress({ ip }: { ip: string }) {
+  const note = selfAssignedAddressNote(ip);
+  if (!note) return null;
+  return <div style={{ color: "var(--color-warning)", fontSize: "var(--font-size-xs)" }}>{note}</div>;
 }

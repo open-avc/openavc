@@ -168,3 +168,16 @@ export function bannerDisplayText(raw: string, maxLength: number): string {
   if (text.length > maxLength) return `${text.slice(0, maxLength).trimEnd()}…`;
   return hadBinary ? `${text} …` : text;
 }
+
+/**
+ * What the card says of a device at a 169.254 address: one it gave itself
+ * because no network gave it one, which only a system on the same cable or
+ * switch with such an address of its own can reach. "" for any other address.
+ */
+export function selfAssignedAddressNote(ip: string): string {
+  if (!ip.startsWith("169.254.")) return "";
+  return (
+    "This device gave itself this address because the network did not give it one, " +
+    "so OpenAVC may not be able to reach it. Check its network settings, or restart it and scan again."
+  );
+}

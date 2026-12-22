@@ -114,6 +114,17 @@ describe("a scanned device's card", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Add to Project/ })).toBeTruthy());
   });
 
+  it("says when a device gave itself its address, which nothing may reach", async () => {
+    mocks.results = { ...mocks.results, devices: [{ ...SCANNED, ip: "169.254.10.7" }] };
+    await openCard();
+    expect(screen.getByText(/gave itself this address/)).toBeTruthy();
+  });
+
+  it("says nothing of an address the network gave", async () => {
+    await openCard();
+    expect(screen.queryByText(/gave itself this address/)).toBeNull();
+  });
+
   it("lists each port as the server names it, a held one in use by its device", async () => {
     mocks.results = {
       ...mocks.results,
