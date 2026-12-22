@@ -66,7 +66,7 @@ def line_fault(err_no: int | None, chip: str, line: int) -> ConnectionFaultError
     if err_no == errno.EBUSY:
         return _busy(chip, line)
     if err_no == errno.EINVAL:
-        return _no_line(chip, line)
+        return _unusable_line(chip, line)
     if err_no in _DENIED:
         return _denied(chip)
     if err_no in _MISSING:
@@ -126,7 +126,7 @@ def simulator_refusal(error: str, chip: str, line: int) -> ConnectionFaultError:
     if error == "busy":
         return _busy(chip, line)
     if error == "no_line":
-        return _no_line(chip, line)
+        return _unusable_line(chip, line)
     return ConnectionFaultError(
         f"GPIO line {line} was refused by the simulator ({error}).", code=UNREACHABLE,
     )
@@ -140,10 +140,12 @@ def _busy(chip: str, line: int) -> ConnectionFaultError:
     )
 
 
-def _no_line(chip: str, line: int) -> ConnectionFaultError:
+def _unusable_line(chip: str, line: int) -> ConnectionFaultError:
+    # The kernel answers both causes with the same errno, so both are said.
     return ConnectionFaultError(
-        f"The GPIO chip at {chip} has no line {line}. Check the line numbers "
-        f"in Edit Device.",
+        f"GPIO line {line} on {chip} can't be used. Either the chip has no line "
+        f"{line}, or this computer uses it for something else, such as a serial "
+        f"port. Check the line number in the device's settings.",
         code=INVALID_CONFIG,
     )
 

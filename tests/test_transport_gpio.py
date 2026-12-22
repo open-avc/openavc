@@ -317,9 +317,9 @@ async def test_a_line_another_program_holds_is_said_so(pins):
     await transport.close()
 
 
-async def test_a_line_the_chip_does_not_have_is_a_setting_to_change(pins):
+async def test_a_line_the_chip_does_not_have_or_uses_itself_is_a_setting_to_change(pins):
     transport = await _opened(pins)
-    with pytest.raises(ConnectionFaultError, match="has no line 99") as caught:
+    with pytest.raises(ConnectionFaultError, match="has no line 99, or this computer uses it") as caught:
         await transport.watch_input(99, lambda line, value: None)
     assert caught.value.fault_code == "invalid_config"
     await transport.close()
