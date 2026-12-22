@@ -340,6 +340,7 @@ class _FakeUpstreamResponse:
         "content-type": "application/json",
         "content-length": "999",  # deliberately wrong; must be stripped
         "x-upstream": "yes",
+        "set-cookie": "theirs=1",
     }
 
 
@@ -382,9 +383,18 @@ class TestProxyTo:
             )
 
         client = TestClient(app)
-        resp = client.post("/call?a=1&b=2", content=b"hello", headers={"x-test": "v"})
+        # What the browser signs in to this system with stays here.
+        ours = {
+            "Authorization": "Bearer ours", "Cookie": "ours=1", "X-API-Key": "ours",
+            PLUGIN_TOKEN_HEADER: "ours", "X-OpenAVC-Cloud-Session": "ours",
+        }
+        resp = client.post(
+            f"/call?a=1&b=2&{PLUGIN_TOKEN_QUERY}=ours", content=b"hello", headers={"x-test": "v", **ours},
+        )
 
         assert resp.status_code == 207
+        assert "ours" not in str(_FakeAsyncClient.captured)
+        assert "set-cookie" not in resp.headers
         assert resp.json() == {"upstream": True}
         cap = _FakeAsyncClient.captured
         assert cap["method"] == "POST"

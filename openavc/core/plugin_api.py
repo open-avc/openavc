@@ -517,6 +517,12 @@ class PluginAPI:
         such as WHEP SDP signaling — forwards the method, query string, body,
         and headers (minus host / hop-by-hop). Not for streaming media.
 
+        What the browser sent to sign in to OpenAVC stays here: the
+        ``Authorization``, ``Cookie`` and ``X-API-Key`` headers and the
+        platform's own tokens are not forwarded, and a cookie the upstream
+        sets does not come back. An upstream with a login takes it in ``url``
+        (``http://user:password@host/``).
+
         SSRF guard: the upstream host must be public and the scheme http(s).
         Loopback, RFC1918, link-local (incl. cloud metadata 169.254.169.254),
         and other reserved address space are refused. A plugin proxying to its
@@ -529,11 +535,20 @@ class PluginAPI:
 
         await assert_safe_outbound_url(url, allow_internal=allow_internal)
 
+        from openavc.api.plugin_ext import PLUGIN_TOKEN_HEADER, PLUGIN_TOKEN_QUERY
+        from openavc.utils.request_origin import CLOUD_SESSION_HEADER, TUNNEL_HEADER
+
+        kept_here = {
+            "authorization", "cookie", "x-api-key",
+            PLUGIN_TOKEN_HEADER, CLOUD_SESSION_HEADER.lower(), TUNNEL_HEADER.lower(),
+        }
         body = await request.body()
         fwd_headers = {
             k: v
             for k, v in request.headers.items()
-            if k.lower() not in _HOP_BY_HOP and k.lower() not in ("host", "content-length")
+            if k.lower() not in _HOP_BY_HOP
+            and k.lower() not in ("host", "content-length")
+            and k.lower() not in kept_here
         }
         # An internet service: the OS certificate store and the environment's
         # proxy. A sidecar on this computer or the local network: directly.
@@ -552,13 +567,13 @@ class PluginAPI:
                 url,
                 content=body,
                 headers=fwd_headers,
-                params=dict(request.query_params),
+                params={k: v for k, v in request.query_params.items() if k != PLUGIN_TOKEN_QUERY},
             )
         resp_headers = {
             k: v
             for k, v in upstream.headers.items()
             if k.lower() not in _HOP_BY_HOP
-            and k.lower() not in ("content-length", "content-encoding")
+            and k.lower() not in ("content-length", "content-encoding", "set-cookie")
         }
         return Response(
             content=upstream.content,
