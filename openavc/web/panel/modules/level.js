@@ -162,7 +162,7 @@ class LevelScale {
         this.outputMin = settings.outputMin ?? (ranged ? min : null);
         this.outputMax = settings.outputMax ?? (ranged ? max : null);
         this.scaleToFull = settings.scaleToFull;
-        if (!this.scaleToFull && this.outputMin > this.outputMax) {
+        if (!this.scaleToFull && Number(this.outputMin) > Number(this.outputMax)) {
             [this.outputMin, this.outputMax] = [this.outputMax, this.outputMin];
         }
     }

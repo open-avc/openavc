@@ -386,7 +386,7 @@ When you bind a slider or fader's Value to a device property whose driver declar
 - With Scale to Full **on**: dragging to the top of the slider sends 80. The slider looks and feels like a standard 0-100 control.
 - With Scale to Full **off**: the slider stops at the 80 mark. Dragging past 80 has no effect, and the unused range is visually apparent.
 
-A **Min** above its **Max** is read the other way round, so the bottom of the control is always the lower number. So are **Output Min** and **Output Max** with Scale to Full **off**. With it **on**, an Output Min above the Output Max turns the control upside down on purpose: the bottom sends Output Min and the top sends Output Max, for a device where a higher number means less.
+If **Min** is above **Max**, the two are swapped, so the bottom of the control is always the lower number. **Output Min** and **Output Max** are swapped the same way with Scale to Full **off**. With Scale to Full **on** they are used as written, so an Output Min above the Output Max sends the higher number from the bottom of the control. Use that for a device where a higher number is quieter or dimmer.
 
 #### Response curve (sliders and faders)
 

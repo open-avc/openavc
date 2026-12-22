@@ -703,8 +703,8 @@ def _properties_read(methods: set[str], own: dict[str, str], module_reach: dict[
 
 
 #: Where a read is planted in modules/level.js, and the rows it must move:
-#: each control's own class and the function only it calls move its row
-#: alone, and what both share moves both.
+#: each control's own class moves its row alone, and what both share moves
+#: both.
 _LEVEL_PLANTS = {
     "SliderControl": {"slider"},
     "FaderControl": {"fader"},
