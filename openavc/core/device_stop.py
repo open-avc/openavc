@@ -2,12 +2,13 @@
 ``disconnect_all``, and what it is waiting on while it runs.
 
 The stop's devices stage (``core/engine_lifecycle.py``) runs ``disconnect_all``
-against the stop's bound. It takes the devices one at a time: each one's work
-is ended (``_retire``, core/device_retire.py), then each running reconnect is
-cancelled and waited for, then each device is disconnected. A device that
-holds any of those steps holds the stage, so the step under way is noted
-(``_stop_step``), and a stop that leaves the stage at its bound names that
-device and what it was doing (``stop_waits_on``, the stage's ``waiting_on``):
+against the stop's bound. It takes the devices together, so one that is slow
+to close does not use up the others' time: each one's work is ended
+(``_retire``, core/device_retire.py), then each running reconnect is cancelled
+and waited for, then the devices are disconnected, a bridge after the ones
+that may be reached through it. A device that holds any of those steps holds
+the stage, so each step under way is noted (``_stop_step``), and a stop that
+leaves the stage at its bound names a device still going and what it was doing (``stop_waits_on``, the stage's ``waiting_on``):
 "Hall Display (d1) was still ending its reconnect".
 
 Mixed into DeviceManager (core/device_manager.py).
@@ -40,19 +41,20 @@ class DeviceStopMixin:
     _device_configs: dict[str, dict[str, Any]]
     _reconnect_tasks: dict[str, asyncio.Task]
     _intentional_disconnect: DisconnectMarks
-    # The device disconnect_all is waiting on, and what it is doing there.
-    _stop_waiting: tuple[str, str] | None = None
+    # The devices disconnect_all is waiting on, and what each is doing.
+    _stop_waiting: dict[str, str] | None = None
 
     async def disconnect_all(self) -> None:
         """Disconnect all devices gracefully (called at shutdown)."""
-        for device_id in list(self._devices):
-            await self._stop_step(
-                device_id, "ending what it was running", self._retire(device_id, RETIRED_STOPPING),
-            )
-        # Cancel all reconnect tasks first — await each so loops finish cleanly
-        for device_id in list(self._reconnect_tasks):
-            await self._stop_step(device_id, "ending its reconnect", self._cancel_reconnect(device_id))
+        # First, so no pause runs out and brings its device back meanwhile.
         self._cancel_all_pause_expiries()
+        await self._stop_together("ending what it was running", {
+            device_id: self._retire(device_id, RETIRED_STOPPING) for device_id in self._devices
+        })
+        # Cancel all reconnect tasks first — await each so loops finish cleanly
+        await self._stop_together("ending its reconnect", {
+            device_id: self._cancel_reconnect(device_id) for device_id in self._reconnect_tasks
+        })
         # Cancel any in-flight web-UI probes so they don't outlive shutdown.
         self._cancel_web_ui_probes()
         # Same for read-back watchers: the retire step ended each device's,
@@ -77,26 +79,39 @@ class DeviceStopMixin:
         # that is started again reconnects normally.
         self._intentional_disconnect.update(self._devices)
 
-        for device_id, driver in self._devices.items():
-            try:
-                await self._stop_step(device_id, "disconnecting", driver.disconnect())
-            except Exception:
-                log.exception(f"Error disconnecting '{device_id}'")
+        for bridges in (False, True):
+            await self._stop_together("disconnecting", {
+                device_id: driver.disconnect() for device_id, driver in self._devices.items()
+                if bool(getattr(driver, "is_bridge", False)) is bridges
+            })
+
+    async def _stop_together(self, doing: str, steps: dict[str, Awaitable[Any]]) -> None:
+        """Every device's part of one step, at once. One that fails is logged,
+        and the others finish."""
+        ends = await asyncio.gather(
+            *(self._stop_step(device_id, doing, step) for device_id, step in steps.items()),
+            return_exceptions=True,
+        )
+        for device_id, end in zip(steps, ends):
+            if isinstance(end, Exception):
+                log.error(f"Error {doing} '{device_id}'", exc_info=end)
 
     async def _stop_step(self, device_id: str, doing: str, step: Awaitable[Any]) -> None:
         """Await one device's part of the stop, noted for ``stop_waits_on``."""
-        self._stop_waiting = (device_id, doing)
+        if self._stop_waiting is None:
+            self._stop_waiting = {}
+        self._stop_waiting[device_id] = doing
         try:
             await step
         finally:
-            self._stop_waiting = None
+            self._stop_waiting.pop(device_id, None)
 
     def stop_waits_on(self) -> str | None:
-        """The device ``disconnect_all`` is waiting on and what it is doing
+        """A device ``disconnect_all`` is waiting on and what it is doing
         there (``Hall Display (d1) was still disconnecting``), or None."""
-        if self._stop_waiting is None:
+        if not self._stop_waiting:
             return None
-        device_id, doing = self._stop_waiting
+        device_id, doing = next(iter(self._stop_waiting.items()))
         name = (self._device_configs.get(device_id) or {}).get("name") or device_id
         label = device_id if name == device_id else f"{name} ({device_id})"
         return f"{label} was still {doing}"

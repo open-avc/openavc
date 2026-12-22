@@ -95,6 +95,21 @@ async def _retrying(dm) -> _Widget:
     return dm._devices["dev"]
 
 
+async def _overtake_a_reconnect(dm, door) -> int:
+    """Take ``door`` while a Reconnect is still signing in; the dials made by
+    the time both have ended."""
+    await dm.add_device(CONFIG)
+    _Widget.login = 0.05
+    _Widget.closes = [0.01] * 8
+    reconnect = asyncio.ensure_future(dm.reconnect_device("dev"))
+    await asyncio.sleep(0.02)
+    await door("dev")
+    await reconnect
+    dialed = _Widget.dials
+    await asyncio.sleep(0.2)
+    return dialed
+
+
 async def test_a_reconnect_overtaken_by_a_delete_leaves_no_connection(dm):
     await dm.add_device(CONFIG)
     _Widget.closes = [0.05]
@@ -109,15 +124,7 @@ async def test_a_reconnect_overtaken_by_a_delete_leaves_no_connection(dm):
 
 
 async def test_a_pause_during_a_reconnect_keeps_the_device_off(dm):
-    await dm.add_device(CONFIG)
-    _Widget.login = 0.05
-    _Widget.closes = [0.01] * 8
-    reconnect = asyncio.ensure_future(dm.reconnect_device("dev"))
-    await asyncio.sleep(0.02)
-
-    await dm.pause_device("dev")
-    await reconnect
-    await asyncio.sleep(0.2)
+    await _overtake_a_reconnect(dm, dm.pause_device)
 
     assert dm.is_paused("dev")
     assert "dev" not in dm._reconnect_tasks
@@ -125,16 +132,7 @@ async def test_a_pause_during_a_reconnect_keeps_the_device_off(dm):
 
 
 async def test_a_second_reconnect_leaves_one_connection_and_no_retry(dm):
-    await dm.add_device(CONFIG)
-    _Widget.login = 0.05
-    _Widget.closes = [0.01] * 8
-    first = asyncio.ensure_future(dm.reconnect_device("dev"))
-    await asyncio.sleep(0.02)
-
-    await dm.reconnect_device("dev")
-    await first
-    dialed = _Widget.dials
-    await asyncio.sleep(0.2)
+    dialed = await _overtake_a_reconnect(dm, dm.reconnect_device)
 
     assert dm.state.get("device.dev.connected") is True
     assert "dev" not in dm._reconnect_tasks
@@ -202,3 +200,15 @@ async def test_the_clean_up_of_a_drop_leaves_the_next_connection_alone(dm):
     assert driver._session_tasks
     assert heard[-1] == "connected"
     assert _Widget.open == [driver]
+
+
+async def test_a_stop_gives_every_device_its_time_at_once(dm):
+    """One after another, a few slow devices used up the stop's bound and the
+    rest were never signed out."""
+    for i in range(6):
+        await dm.add_device({**CONFIG, "id": f"dev{i}"})
+    _Widget.closes = [0.1] * 6
+
+    await asyncio.wait_for(dm.disconnect_all(), 0.35)
+
+    assert _Widget.open == []
