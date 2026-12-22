@@ -27,7 +27,6 @@ Messages fall into three phases:
 from __future__ import annotations
 
 import copy
-import json
 from datetime import datetime, timezone
 from typing import Any
 
@@ -84,16 +83,6 @@ MESSAGE_SIZE_MARGIN = _limit("message_size_margin")
 # re-rejected on every reconnect forever.
 MAX_EMBED_BYTES = _limit("max_embed_bytes")
 ANSWER_RESULT_MAX_BYTES = _limit("answer_result_max_bytes")  # cloud/answer.py's
-
-# What a message holds besides its payload (its type and time) and the
-# sender's margin does not already cover.
-_ENVELOPE_BYTES = 256
-
-
-def payload_fits(payload: dict[str, Any]) -> bool:
-    """THE check, before a payload is sent, that a message carries it whole
-    (``CloudAgent._envelope`` drops one that does not)."""
-    return len(json.dumps(payload)) + _ENVELOPE_BYTES <= MAX_EMBED_BYTES
 
 # The longest wait between two reconnect attempts.
 RECONNECT_BACKOFF_MAX = _limit("reconnect_backoff_max_seconds")
@@ -757,10 +746,11 @@ def parse_message(raw: str | bytes) -> dict[str, Any]:
     Raises:
         ProtocolError: If the message is not valid JSON or missing 'type'.
     """
+    import json as _json
     try:
         if isinstance(raw, bytes):
             raw = raw.decode("utf-8")
-        msg = json.loads(raw)
+        msg = _json.loads(raw)
     except (ValueError, UnicodeDecodeError) as e:
         raise ProtocolError(f"Invalid JSON: {e}")
 

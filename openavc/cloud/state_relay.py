@@ -39,7 +39,8 @@ import time
 from collections import deque
 from typing import Any, TYPE_CHECKING
 
-from openavc.cloud.protocol import STATE_BATCH, build_state_batch_payload, payload_fits
+from openavc.cloud.message_size import payload_fits
+from openavc.cloud.protocol import STATE_BATCH, build_state_batch_payload
 from openavc.drivers.child_ids import coerce_child_local_id
 from openavc.utils.secret_audience import Exit
 from openavc.utils.secret_exits import state_value_as
@@ -540,8 +541,7 @@ class StateRelay:
         """Send ``changes`` over the agent in ``state_batch_max_size`` chunks.
 
         When ``snapshot=True``, the first chunk carries ``"snapshot": true``
-        so the cloud clears stale state from the previous session. A chunk
-        larger than one message goes out in smaller ones (``_messages``).
+        so the cloud clears stale state from the previous session.
 
         When the total exceeds ``state_batch_pace_threshold``, sleeps
         ``state_batch_pace_delay`` between chunks so a 40k-key burst does
@@ -560,10 +560,8 @@ class StateRelay:
         for i in range(0, len(changes) or 1, max_size):
             if i:
                 await self._pace(len(changes))
-            for message in self._messages(changes[i:i + max_size]):
-                if not await self._send_chunk(message, snapshot):
-                    return changes[i:]
-                snapshot = False
+            if not await self._send_chunk(changes[i:i + max_size], snapshot and i == 0):
+                return changes[i:]
         return None
 
     @classmethod
@@ -587,13 +585,16 @@ class StateRelay:
             await asyncio.sleep(delay)
 
     async def _send_chunk(self, chunk: list[dict[str, Any]], snapshot: bool) -> bool:
-        """Send one batch. False when the cloud's throttle holds it back."""
-        sent = await self._agent.send_message(
-            STATE_BATCH, build_state_batch_payload(chunk, snapshot=snapshot)
-        )
-        if sent is False and self._agent.held_back(STATE_BATCH):
-            return False
-        self._note_sent(chunk)
+        """Send one batch, in smaller ones when one message cannot carry it
+        (``_messages``). False when the cloud's throttle holds it back."""
+        for changes in self._messages(chunk):
+            sent = await self._agent.send_message(
+                STATE_BATCH, build_state_batch_payload(changes, snapshot=snapshot)
+            )
+            if sent is False and self._agent.held_back(STATE_BATCH):
+                return False
+            self._note_sent(changes)
+            snapshot = False
         return True
 
     def _note_sent(self, changes: list[dict[str, Any]]) -> None:

@@ -89,3 +89,17 @@ def swept_key(rule: dict[str, Any]) -> str | None:
         return None
     pattern = rule.get("condition", {}).get("key", "")
     return pattern if isinstance(pattern, str) and pattern else None
+
+
+# The cloud stores alert messages in a String(2000) column. An over-length
+# message (e.g. a device reporting a long string state into a matched key)
+# makes PostgreSQL reject the insert (error 22001) and silently drops the
+# alert — it passes on SQLite but fails in production. Clip before sending.
+_MAX_MESSAGE_LEN = 2000
+
+
+def clip_message(message: str) -> str:
+    """Truncate an alert message to the cloud's column limit."""
+    if len(message) <= _MAX_MESSAGE_LEN:
+        return message
+    return message[: _MAX_MESSAGE_LEN - 1] + "…"

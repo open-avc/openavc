@@ -36,9 +36,9 @@ from typing import Any, Awaitable, Callable
 from openavc.cloud.answer import (
     NOT_FINISHED, STOPPED, TOO_LARGE_TO_SEND, Answer, build_answer_payload,
 )
+from openavc.cloud.message_size import payload_fits
 from openavc.cloud.protocol import (
-    COMMAND_RESULT, REQUEST_ANSWERS, SOFTWARE_UPDATE, UPSTREAM_PAYLOAD_BUILDERS, payload_fits,
-    request_id_of,
+    COMMAND_RESULT, REQUEST_ANSWERS, SOFTWARE_UPDATE, UPSTREAM_PAYLOAD_BUILDERS, request_id_of,
 )
 from openavc.utils.logger import get_logger
 

@@ -45,6 +45,7 @@ from openavc.cloud.handshake import Handshake, HandshakeError
 from openavc.cloud.alert_monitor import read_alert_forget
 from openavc.cloud.answer import STOPPED
 from openavc.cloud.in_flight import ANSWER_TYPES, BUSY, InFlight, sendable
+from openavc.cloud.message_size import message_fits
 from openavc.cloud.protocol import (
     STATE_BATCH,
     PING, ACK, SESSION_ROTATE, SESSION_INVALID,
@@ -56,7 +57,7 @@ from openavc.cloud.protocol import (
     TUNNEL_FAILED, HEARTBEAT, PONG,
     UPSTREAM_PAYLOAD_BUILDERS, CAPABILITIES, CAPABILITY_GATED, REQUEST_ANSWERS,
     FATAL_REFUSAL_REASONS, BUILTIN_ALERT_KEYS, RECONNECT_BACKOFF_MAX,
-    MAX_MESSAGE_BYTES, MESSAGE_SIZE_MARGIN, SUPPORTED_PROTOCOL_VERSIONS,
+    MAX_MESSAGE_BYTES, SUPPORTED_PROTOCOL_VERSIONS,
     build_pong_payload, build_gap_report_payload,
     build_heartbeat_payload, build_tunnel_failed_payload,
     parse_message, is_handshake_message,
@@ -993,7 +994,7 @@ class CloudAgent:
         the last resort for everything else, so it drops rather than raises.
         """
         msg = {"type": msg_type, "ts": _now_iso(), "payload": payload}
-        if len(json.dumps(msg)) + MESSAGE_SIZE_MARGIN > MAX_MESSAGE_BYTES:
+        if not message_fits(msg):
             log.error(
                 "Cloud agent: refusing to send oversize %s message "
                 "(payload exceeds the %d-byte wire limit)",

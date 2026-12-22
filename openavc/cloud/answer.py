@@ -21,11 +21,11 @@ import json
 from dataclasses import dataclass
 from typing import Any, Iterable
 
+from openavc.cloud.message_size import payload_fits
 from openavc.cloud.protocol import (
     ANSWER_RESULT_MAX_BYTES,
     CONFIG_APPLIED,
     build_command_result_payload,
-    payload_fits,
     vocabulary,
 )
 from openavc.utils.logger import get_logger

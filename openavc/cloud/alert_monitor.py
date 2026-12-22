@@ -31,11 +31,11 @@ from collections.abc import Callable
 from fnmatch import fnmatch
 from typing import Any, TYPE_CHECKING
 
-from openavc.cloud.alert_absence import PRESENCE_PROPS, LastHeard, Reports
+from openavc.cloud.alert_absence import PRESENCE_PROPS, LastHeard, Reports, absence_alert
 from openavc.cloud.alert_outbox import AlertOutbox
 from openavc.cloud.alert_quiet import QuietDevices
 from openavc.cloud.alert_rule_shapes import (
-    CONDITION_RULES, condition_problem, duration_of, matches_key_prefix, prefix_of,
+    CONDITION_RULES, clip_message, condition_problem, duration_of, matches_key_prefix, prefix_of,
     swept_key, timeout_of,
 )
 from openavc.cloud.protocol import (
@@ -469,7 +469,7 @@ class AlertMonitor:
             severity=rule.get("severity", "warning"),
             category=rule.get("category", "device"),
             device_id=device_id,
-            message=_clip_message(message),
+            message=clip_message(message),
             detail=detail,
         )
 
@@ -494,7 +494,7 @@ class AlertMonitor:
             severity=rule.get("severity", "warning"),
             category=rule.get("category", "device"),
             device_id=device_id,
-            message=_clip_message(message),
+            message=clip_message(message),
             detail=detail,
         )
 
@@ -581,30 +581,8 @@ class AlertMonitor:
         if quiet_for <= threshold_secs:
             self._close(alert_key, RESOLVED_RECOVERED)
         elif alert_key not in self._active_alerts:
-            self._queue_send(ALERT, self._absence_alert(
-                rule, device_id, int(quiet_for), threshold_secs,
-            ))
-
-    def _absence_alert(
-        self, rule: dict, device_id: str, elapsed: int, threshold_secs: Any,
-    ) -> dict[str, Any]:
-        """Register an absence alert as active and build its payload."""
-        alert_id = str(uuid.uuid4())
-        self._active_alerts[f"rule:{rule['id']}:{device_id}"] = alert_id
-        message, detail = self._quiet.naming_the_pause(
-            device_id,
-            f"{rule['name']}: {device_id} not reporting for {elapsed}s",
-            {"rule_id": rule["id"], "threshold_seconds": threshold_secs},
-        )
-        return build_alert_payload(
-            alert_id=alert_id,
-            rule_id=rule["id"],
-            severity=rule.get("severity", "warning"),
-            category="device",
-            device_id=device_id,
-            message=_clip_message(message),
-            detail=detail,
-        )
+            alert_id = self._active_alerts[alert_key] = str(uuid.uuid4())
+            self._queue_send(ALERT, absence_alert(rule, device_id, alert_id, int(quiet_for), self._quiet))
 
     # --- Send Loop (sends what the outbox has due) ---
 
@@ -816,13 +794,6 @@ class AlertMonitor:
 
 # --- Module-level helpers ---
 
-# The cloud stores alert messages in a String(2000) column. An over-length
-# message (e.g. a device reporting a long string state into a matched key)
-# makes PostgreSQL reject the insert (error 22001) and silently drops the
-# alert — it passes on SQLite but fails in production. Clip before sending.
-_MAX_MESSAGE_LEN = 2000
-
-
 def _reads_as(rule: dict, value: Any) -> str:
     """The value as a person reads it, for a rule that carries a declaration.
 
@@ -842,13 +813,6 @@ def _reads_as(rule: dict, value: Any) -> str:
     if not isinstance(display, dict):
         return str(value)
     return monitor_reading(display, value)
-
-
-def _clip_message(message: str) -> str:
-    """Truncate an alert message to the cloud's column limit."""
-    if len(message) <= _MAX_MESSAGE_LEN:
-        return message
-    return message[: _MAX_MESSAGE_LEN - 1] + "…"
 
 
 def read_alert_forget(msg: dict[str, Any]) -> list[str]:

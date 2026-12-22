@@ -21,6 +21,9 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from openavc.cloud.alert_quiet import QuietDevices
+from openavc.cloud.alert_rule_shapes import clip_message, timeout_of
+from openavc.cloud.protocol import build_alert_payload
 from openavc.drivers.spec import PLATFORM_DEVICE_KEYS
 
 # The keys a device's (or a child's) reachability is published under. A rule
@@ -72,3 +75,24 @@ class LastHeard:
             for device_id, at in self._at.items():
                 self._at[device_id] = max(at, self._reports(device_id) or at)
         return dict(self._at)
+
+
+def absence_alert(
+    rule: dict[str, Any], device_id: str, alert_id: str, elapsed: int, quiet: QuietDevices,
+) -> dict[str, Any]:
+    """The alert an absence rule raises on a device not heard from for
+    ``elapsed`` seconds; one that is paused is said to be."""
+    message, detail = quiet.naming_the_pause(
+        device_id,
+        f"{rule['name']}: {device_id} not reporting for {elapsed}s",
+        {"rule_id": rule["id"], "threshold_seconds": timeout_of(rule)},
+    )
+    return build_alert_payload(
+        alert_id=alert_id,
+        rule_id=rule["id"],
+        severity=rule.get("severity", "warning"),
+        category="device",
+        device_id=device_id,
+        message=clip_message(message),
+        detail=detail,
+    )
