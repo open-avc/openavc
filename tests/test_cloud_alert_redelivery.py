@@ -222,7 +222,7 @@ async def test_the_end_of_a_connection_tells_the_monitor_and_does_not_stop_it():
     monitor = _RecordingMonitor()
     agent._alert_monitor = monitor
     agent._tunnel_handler = agent._state_relay = agent._cert_manager = None
-    agent._ws = None
+    agent._ws = agent._recv_task = agent._heartbeat_task = agent._watchdog_task = None
     await agent._connection_over()
     assert monitor.calls == [("connection_ended",)]
 

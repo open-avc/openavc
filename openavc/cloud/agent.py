@@ -46,6 +46,7 @@ from openavc.cloud.alert_monitor import read_alert_forget
 from openavc.cloud.answer import STOPPED
 from openavc.cloud.in_flight import ANSWER_TYPES, BUSY, InFlight
 from openavc.cloud.protocol import (
+    STATE_BATCH,
     PING, ACK, SESSION_ROTATE, SESSION_INVALID,
     CONFIG_UPDATE, CAPABILITIES_UPDATE, THROTTLE, ERROR,
     COMMAND, CONFIG_PUSH, RESTART, DIAGNOSTIC,
@@ -792,7 +793,11 @@ class CloudAgent:
         (and re-send their initial state) on the next one, and end every
         tunnel, its secret with it. The alert monitor runs on, judging what
         happens while there is no connection; what it sent on this one and
-        the cloud never acknowledged waits for the next."""
+        the cloud never acknowledged waits for the next. Its receive,
+        heartbeat and watchdog loops end first: one left behind by a
+        connection that dropped while it was starting would run on beside the
+        next one's."""
+        await self._end_loops()
         for subsystem in filter(None, (self._tunnel_handler, self._state_relay, self._cert_manager)):
             await subsystem.stop()
         if self._alert_monitor:
@@ -803,6 +808,16 @@ class CloudAgent:
             except (ConnectionClosed, OSError):
                 pass  # Best-effort close during disconnect cleanup
             self._ws = None
+
+    async def _end_loops(self) -> None:
+        """End this connection's receive, heartbeat and watchdog loops."""
+        loops = [
+            task for task in (self._recv_task, self._heartbeat_task, self._watchdog_task)
+            if task is not None and not task.done()
+        ]
+        for task in loops:
+            task.cancel()
+        await asyncio.gather(*loops, return_exceptions=True)
 
     @staticmethod
     async def _await_steady_state(*tasks: asyncio.Task) -> None:
@@ -857,7 +872,7 @@ class CloudAgent:
         """
         if msg_type in ANSWER_TYPES:
             return await self._send_answer(msg_type, payload)
-        if not self._can_send() or self._throttled(msg_type):
+        if not self._can_send() or self.held_back(msg_type):
             return False
         return await self._send_signed(msg_type, payload)
 
@@ -870,7 +885,7 @@ class CloudAgent:
         connection, the cloud has the type backing off, or the connection
         closed under the send; ``NEVER`` when it is too large for the wire.
         """
-        if not self._can_send() or self._throttled(msg_type):
+        if not self._can_send() or self.held_back(msg_type):
             return LATER
         msg = self._envelope(msg_type, payload)
         if msg is None:
@@ -890,7 +905,7 @@ class CloudAgent:
         for it and nothing asks again; True once sequenced, the send's own
         close included."""
         self._in_flight.answered(payload)
-        if not self._can_send() or self._throttled(msg_type):
+        if not self._can_send() or self.held_back(msg_type):
             return self._in_flight.hold(msg_type, payload)
         try:
             return await self._send_signed(msg_type, payload)
@@ -901,7 +916,7 @@ class CloudAgent:
         """Whether there is a connection and a session to send on."""
         return bool(self._connected and self._session and self._ws)
 
-    def _throttled(self, msg_type: str) -> bool:
+    def held_back(self, msg_type: str) -> bool:
         """Whether the cloud's throttle drops this message now.
 
         A heartbeat rides through the GLOBAL gate. It is not something the
@@ -1267,25 +1282,33 @@ class CloudAgent:
         if not self._connected:
             return
         features = self._config.get("features") or {}
+        connecting = await self._listen_for_alerts(features) or new_connection
         if self._state_relay:
             if features.get("state_forwarding"):
                 await self._state_relay.start()
             else:
                 await self._state_relay.stop()
         if self._alert_monitor:
-            await self._sync_alert_monitor(bool(features.get("alerts")), new_connection)
+            await self._settle_alert_monitor(features, connecting)
 
-    async def _sync_alert_monitor(self, alerts_on: bool, new_connection: bool) -> None:
-        """Start or stop the alert monitor; on a new connection, or as alerts
-        turn on, do that connection's work (``connected``)."""
+    async def _settle_alert_monitor(self, features: dict[str, Any], connecting: bool) -> None:
+        """Stop the alert monitor when alerts are off; otherwise, when alerts
+        turned on or this connection is new, do the connection's work."""
+        if not features.get("alerts"):
+            await self._alert_monitor.stop()
+        elif connecting:
+            self._alert_monitor.connected()
+
+    async def _listen_for_alerts(self, features: dict[str, Any]) -> bool:
+        """Start the alert monitor when alerts are on, and say whether that
+        turned it on. Before the relay's snapshot goes out: the cloud sends
+        the alert rules as the session starts, and they arrive during it."""
         monitor = self._alert_monitor
-        if not alerts_on:
-            await monitor.stop()
-            return
-        turning_on = not monitor.running
+        if not monitor or not features.get("alerts"):
+            return False
+        was_running = monitor.running
         await monitor.start()
-        if turning_on or new_connection:
-            monitor.connected()
+        return not was_running
 
     def _handle_capabilities_update(self, msg: dict[str, Any]) -> None:
         """Update enabled capabilities mid-session (e.g. plan change)."""
@@ -1316,6 +1339,9 @@ class CloudAgent:
             f"Cloud agent: throttled on '{limit_type}' — "
             f"backing off for {retry_after}s"
         )
+
+        if self._state_relay and limit_type in (STATE_BATCH, "global"):
+            self._state_relay.refused()
 
         # Create or get the throttle event for this message type
         if limit_type not in self._throttles:

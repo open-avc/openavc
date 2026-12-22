@@ -36,6 +36,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from collections import deque
 from typing import Any, TYPE_CHECKING
 
 from openavc.cloud.protocol import STATE_BATCH, build_state_batch_payload
@@ -64,6 +65,10 @@ _DEFAULT_INTERVAL_LOW = 30
 # so we do not burst dozens of WebSocket frames in one event-loop tick.
 _DEFAULT_PACE_THRESHOLD = 2000
 _DEFAULT_PACE_DELAY = 0.05
+
+# How far back a throttle's refusal reaches. The cloud says that it refused a
+# message, not which: the changes sent in this long before are sent again.
+_REFUSED_WITHIN = 5.0
 
 _TIER_TOP = "top"
 _TIER_CHILD = "child"
@@ -140,6 +145,12 @@ class StateRelay:
         # and can't grow without bound under high child-entity churn.
         self._tier_cache: dict[str, str] = {}
 
+        # The keys sent lately, with when, for a refusal (refused).
+        self._sent_lately: deque[tuple[float, list[str]]] = deque()
+        # The cloud has not taken this connection's snapshot from its start,
+        # which is what clears what it held before.
+        self._snapshot_owed = False
+
         self._flush_tasks: dict[str, asyncio.Task] = {}
         self._sub_id: str | None = None
         self._running = False
@@ -163,6 +174,8 @@ class StateRelay:
         # changed across the disconnect (driver hot-reload, device removed,
         # cloud_priority retagged in a driver update).
         self._tier_cache.clear()
+        self._sent_lately.clear()
+        self._snapshot_owed = False
 
         # Subscribe BEFORE sending the snapshot. The snapshot send contains
         # awaits and paced sleeps, so a state change that lands during that
@@ -174,13 +187,15 @@ class StateRelay:
         # the snapshot ships) then deliver them. A change captured in both the
         # snapshot and a batch is harmless — the cloud applies the same (or a
         # newer) value idempotently.
-        self._sub_id = self._state.subscribe("*", self._on_state_change)
+        sub_id = self._sub_id = self._state.subscribe("*", self._on_state_change)
 
         # Send full state snapshot so the cloud has current values for keys
         # that were set before the relay started (e.g. device.*.connected).
         # The snapshot includes a flag so the cloud clears stale state from
         # a previous session before applying the fresh values.
         await self._send_initial_snapshot()
+        if self._sub_id != sub_id:
+            return  # stopped meanwhile, and perhaps started again
 
         self._flush_tasks = {
             _TIER_TOP: asyncio.create_task(
@@ -255,12 +270,10 @@ class StateRelay:
 
         # Always send the first message with the snapshot flag, even when
         # there are no state keys, so the cloud clears stale data.
-        if not changes:
-            await self._agent.send_message(
-                STATE_BATCH, build_state_batch_payload([], snapshot=True)
-            )
-        else:
-            await self._send_changes_chunked(changes, snapshot=True)
+        unsent = await self._send_changes_chunked(changes, snapshot=True)
+        self._snapshot_owed = unsent is not None and len(unsent) == len(changes)
+        if unsent and not self._snapshot_owed:
+            self._put_back([change["key"] for change in unsent])
 
         log.info("State relay: sent initial snapshot (%d keys)", len(changes))
 
@@ -304,6 +317,19 @@ class StateRelay:
         # next reconnect clears it.
         if entry.get("deleted"):
             self._tier_cache.pop(key, None)
+
+    def refused(self) -> None:
+        """The cloud refused a message it does not name: send again, once its
+        wait is over, what went out just before."""
+        since = time.monotonic() - _REFUSED_WITHIN
+        keys = [key for sent_at, sent in self._sent_lately if sent_at >= since for key in sent]
+        self._sent_lately.clear()
+        self._put_back(keys)
+
+    def _put_back(self, keys: list[str]) -> None:
+        """Queue these keys again, as each reads now."""
+        for key in dict.fromkeys(keys):
+            self._on_state_change(key, None, self._state.get(key), "cloud")
 
     def _key_tier(self, key: str) -> str:
         """Return the relay tier (``"top"``, ``"child"``, or ``"low"``)
@@ -471,7 +497,10 @@ class StateRelay:
             return
 
     async def _flush_bucket(self, bucket: str) -> None:
-        """Drain one priority bucket, dedupe by key, send paced chunks."""
+        """Drain one priority bucket, dedupe by key, send paced chunks. What
+        the cloud's throttle holds back waits here for a later flush."""
+        if self._snapshot_owed:
+            await self._send_initial_snapshot()
         with self._batch_lock:
             entries = self._batches[bucket]
             self._batches[bucket] = []
@@ -498,7 +527,8 @@ class StateRelay:
                 change["deleted"] = True
             changes.append(change)
 
-        await self._send_changes_chunked(changes)
+        unsent = await self._send_changes_chunked(changes)
+        self._put_back([change["key"] for change in unsent or ()])
         log.debug(
             "State relay: flushed %d change(s) on '%s' bucket",
             len(changes), bucket,
@@ -506,7 +536,7 @@ class StateRelay:
 
     async def _send_changes_chunked(
         self, changes: list[dict[str, Any]], snapshot: bool = False
-    ) -> None:
+    ) -> list[dict[str, Any]] | None:
         """Send ``changes`` over the agent in ``state_batch_max_size`` chunks.
 
         When ``snapshot=True``, the first chunk carries ``"snapshot": true``
@@ -515,35 +545,47 @@ class StateRelay:
         When the total exceeds ``state_batch_pace_threshold``, sleeps
         ``state_batch_pace_delay`` between chunks so a 40k-key burst does
         not push 80+ WebSocket frames out in a single event-loop tick.
+
+        Returns None once all are sent, or the changes the cloud's throttle
+        held back: the first one held and everything after it.
         """
-        if not changes:
-            return
-
         max_size = self._agent._config.get("state_batch_max_size", 500)
-        pace_threshold = self._agent._config.get(
-            "state_batch_pace_threshold", _DEFAULT_PACE_THRESHOLD
-        )
-        pace_delay = self._agent._config.get(
-            "state_batch_pace_delay", _DEFAULT_PACE_DELAY
-        )
-
         if len(changes) > max_size:
             log.warning(
                 f"State relay: batch overflow — {len(changes)} keys, "
                 f"sending in chunks of {max_size}"
             )
 
-        paced = len(changes) > pace_threshold
-        # Pre-compute the start index of the last chunk so we do not sleep
-        # after the final send (which would only add latency).
-        last_chunk_start = ((len(changes) - 1) // max_size) * max_size
+        for i in range(0, len(changes) or 1, max_size):
+            if i:
+                await self._pace(len(changes))
+            if not await self._send_chunk(changes[i:i + max_size], snapshot and i == 0):
+                return changes[i:]
+        return None
 
-        for i in range(0, len(changes), max_size):
-            chunk = changes[i:i + max_size]
-            payload = build_state_batch_payload(chunk, snapshot=(snapshot and i == 0))
-            await self._agent.send_message(STATE_BATCH, payload)
-            if paced and i != last_chunk_start and pace_delay > 0:
-                await asyncio.sleep(pace_delay)
+    async def _pace(self, changes: int) -> None:
+        """The wait between two batches of a large send; none for a small one."""
+        config = self._agent._config
+        delay = config.get("state_batch_pace_delay", _DEFAULT_PACE_DELAY)
+        if delay > 0 and changes > config.get("state_batch_pace_threshold", _DEFAULT_PACE_THRESHOLD):
+            await asyncio.sleep(delay)
+
+    async def _send_chunk(self, chunk: list[dict[str, Any]], snapshot: bool) -> bool:
+        """Send one batch. False when the cloud's throttle holds it back."""
+        sent = await self._agent.send_message(
+            STATE_BATCH, build_state_batch_payload(chunk, snapshot=snapshot)
+        )
+        if sent is False and self._agent.held_back(STATE_BATCH):
+            return False
+        self._note_sent(chunk)
+        return True
+
+    def _note_sent(self, changes: list[dict[str, Any]]) -> None:
+        """Keep the keys just sent for as long as a refusal can reach them."""
+        now = time.monotonic()
+        while self._sent_lately and self._sent_lately[0][0] < now - _REFUSED_WITHIN:
+            self._sent_lately.popleft()
+        self._sent_lately.append((now, [change["key"] for change in changes]))
 
     @staticmethod
     def _format_ts(epoch: float) -> str:

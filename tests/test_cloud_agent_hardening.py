@@ -70,6 +70,7 @@ def _bare_agent() -> CloudAgent:
     agent._throttles = {}
     agent._throttle_tasks = {}
     agent._throttle_deadlines = {}
+    agent._state_relay = None
     agent._ai_tool_handler = None
     agent._command_handler = None
     agent._tunnel_handler = None
@@ -413,6 +414,7 @@ async def test_overlapping_throttle_uses_longest_deadline():
     agent._throttles = {}
     agent._throttle_tasks = {}
     agent._throttle_deadlines = {}
+    agent._state_relay = None
 
     # Long throttle first.
     agent._handle_throttle({"payload": {"limit": "state_batch", "retry_after_seconds": 10}})
@@ -445,6 +447,7 @@ async def test_throttle_retry_after_coerced_and_clamped():
     agent._throttles = {}
     agent._throttle_tasks = {}
     agent._throttle_deadlines = {}
+    agent._state_relay = None
 
     # Non-numeric retry_after must not crash; defaults to 30s.
     agent._handle_throttle({"payload": {"limit": "x", "retry_after_seconds": "nope"}})
