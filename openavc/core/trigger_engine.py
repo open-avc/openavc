@@ -19,9 +19,10 @@ from __future__ import annotations
 
 import asyncio
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, NamedTuple, TYPE_CHECKING
 
+from openavc.core.event_bus import detach_emit_chain
 from openavc.core.condition_eval import (
     GUARD,
     STATE_TRIGGER,
@@ -128,6 +129,24 @@ class FireNowEnd(NamedTuple):
         return {**self.end.answer(), "fired_with": self.fired_with}
 
 
+def _came_due(occurrence: datetime) -> datetime:
+    """When a wall-clock occurrence came due, in absolute time. One in the hour
+    the clocks skipped came due as they went forward: read as it stands it is
+    a time still to come, due again at every poll until then."""
+    at = occurrence.astimezone(timezone.utc)
+    if at.astimezone().replace(tzinfo=None) == occurrence.replace(tzinfo=None):
+        return at
+    before = occurrence.replace(fold=1).astimezone(timezone.utc)
+    offset = before.astimezone().utcoffset()
+    while at - before > timedelta(seconds=1):
+        middle = before + (at - before) / 2
+        if middle.astimezone().utcoffset() == offset:
+            before = middle
+        else:
+            at = middle
+    return at
+
+
 class _TriggerState:
     """Runtime state for a single trigger."""
 
@@ -141,12 +160,16 @@ class _TriggerState:
         "delay_task",
         "pending_queue",
         "startup_task",
+        "scheduled_from",
     )
 
     def __init__(self, trigger: dict[str, Any], macro_id: str, macro_name: str):
         self.trigger = trigger
         self.macro_id = macro_id
         self.macro_name = macro_name
+        # The earliest time a schedule here fires for: a schedule written now,
+        # or read at a start, reaches back a minute and no further.
+        self.scheduled_from = datetime.now(timezone.utc) - timedelta(seconds=60)
         # When the trigger last started its macro: the cooldown's baseline
         # (_stamp_cooldown).
         self.last_fired: float = 0
@@ -240,6 +263,11 @@ class TriggerEngine(HeldConnections):
         # reload (stop -> load_triggers -> start) instead of resetting and
         # double-firing a schedule near its scheduled minute.
         self._cron_last_fires: dict[str, datetime] = {}
+        # When the cron loop last looked (absolute time). Kept across a pause,
+        # so a schedule that comes due while the project is being saved, or
+        # between saves closer together than a poll, fires late instead of
+        # never. None after a stop, or with no loop running.
+        self._cron_last_check: datetime | None = None
         # Each (trigger id, cron) whose cron croniter refused, said once.
         self._cron_unreadable: set[tuple[str, str]] = set()
         # In-process monotonic baseline per trigger for the cooldown check,
@@ -311,6 +339,8 @@ class TriggerEngine(HeldConnections):
             before.trigger, before.macro_name = trigger, macro_name
             return before
         ts = _TriggerState(trigger, macro_id, macro_name)
+        if before is not None and before.trigger.get("cron") == trigger.get("cron"):
+            ts.scheduled_from = before.scheduled_from
         ts.last_fired = stamp_of(self.state, trigger["id"])
         ts.last_run = self._last_run.get(trigger["id"])
         return ts
@@ -400,13 +430,7 @@ class TriggerEngine(HeldConnections):
                 if fire_startup:
                     self._begin_startup_fire(ts)
 
-        # Start cron loop if any schedule triggers exist
-        if has_cron and HAS_CRONITER:
-            self._cron_task = asyncio.create_task(self._cron_loop())
-            self._cron_task.add_done_callback(_log_task_exception)
-            log.info("Trigger cron loop started")
-        elif has_cron and not HAS_CRONITER:
-            log.warning("Schedule triggers defined but croniter not installed")
+        self._begin_cron_loop(has_cron)
 
         # A fire whose wait ended during a pause goes on now (_wait_out_a_pause),
         # and a rebuild that settled during it is judged on the triggers as saved.
@@ -457,6 +481,7 @@ class TriggerEngine(HeldConnections):
         # since every waiting fire is cancelled.
         if cancel_waits:
             self._hold_nothing()
+            self._cron_last_check = None
         else:
             self._unpaused.clear()
         await self._end_cron_loop()
@@ -569,13 +594,24 @@ class TriggerEngine(HeldConnections):
             return
         await self._execute_trigger(ts, startup_context())
 
+    def _begin_cron_loop(self, has_schedules: bool) -> None:
+        """Start the cron loop if there is any schedule trigger."""
+        if not has_schedules:
+            self._cron_last_check = None
+        elif not HAS_CRONITER:
+            log.warning("Schedule triggers defined but croniter not installed")
+        else:
+            self._cron_task = asyncio.create_task(self._cron_loop())
+            self._cron_task.add_done_callback(_log_task_exception)
+            log.info("Trigger cron loop started")
+
     async def _cron_loop(self) -> None:
         """Check schedule triggers on a fixed interval, with catch-up.
 
-        ``last_check`` is the time of the previous poll. In steady state a
+        ``_cron_last_check`` is the time of the previous poll. In steady state a
         schedule fires when its most recent occurrence (``prev``) fell after
-        ``last_check`` — so even if the loop falls behind (heavy load, host
-        suspend) a schedule that came due in the gap still fires once
+        it — so even if the loop falls behind (heavy load, host suspend, a
+        project change that had the triggers paused) a schedule that came due in the gap still fires once
         (catch-up), instead of being silently dropped. The cron dedup map is
         instance state (``self._cron_last_fires``) so it survives a hot reload
         and won't double-fire a schedule near its scheduled minute.
@@ -587,11 +623,6 @@ class TriggerEngine(HeldConnections):
         every schedule in the hours it skipped, and the hour the clocks fall
         back would fire its schedules twice.
         """
-        # last_check is reset per start() on purpose: after a fresh start or
-        # reload we treat it like a cold start (don't replay schedules from
-        # before the engine was running). Cross-reload double-fire is guarded
-        # by the instance-scoped dedup map instead.
-        last_check: datetime | None = None
         try:
             while True:
                 await asyncio.sleep(_CRON_POLL_INTERVAL)
@@ -604,10 +635,10 @@ class TriggerEngine(HeldConnections):
                     if t.get("type") != "schedule" or not t.get("enabled", True):
                         continue
                     try:
-                        self._check_schedule(ts, now, last_check)
+                        self._check_schedule(ts, now, self._cron_last_check)
                     except Exception:  # Catch-all: isolates individual trigger evaluation errors
                         log.exception(f"Error checking cron trigger '{t['id']}'")
-                last_check = now_at
+                self._cron_last_check = now_at
         except asyncio.CancelledError:
             return
 
@@ -628,15 +659,16 @@ class TriggerEngine(HeldConnections):
         if not should_fire:
             return
         now_at = now.astimezone(timezone.utc)
-        prev_at = prev.astimezone(timezone.utc)
+        prev_at = _came_due(prev)
         late = (now_at - prev_at).total_seconds()
         if last_check is not None and late > 60:
             log.warning(
                 f"Cron trigger '{t['id']}' caught up a delayed "
                 f"schedule ({late:.0f}s late; poll loop fell behind)"
             )
-        # Prevent duplicate fires (cross-reload safety net)
-        if self._already_fired(t["id"], prev_at):
+        # Prevent duplicate fires (cross-reload safety net), and a schedule
+        # just written from firing for a time before it was.
+        if self._already_fired(t["id"], prev_at) or prev_at < ts.scheduled_from:
             return
         self._cron_last_fires[t["id"]] = now_at
         self._initiate_fire(ts, schedule_context(cron_expr))
@@ -674,7 +706,7 @@ class TriggerEngine(HeldConnections):
         staleness cutoff would have silently dropped.
         """
         prev = croniter(cron_expr, now).get_prev(datetime)
-        prev_at = prev.astimezone(timezone.utc)
+        prev_at = _came_due(prev)
         if last_check is None:
             return prev, (now.astimezone(timezone.utc) - prev_at).total_seconds() <= 60
         return prev, prev_at > last_check
@@ -740,6 +772,7 @@ class TriggerEngine(HeldConnections):
         """Wait for debounce period, then proceed if no new triggers."""
         try:
             await asyncio.sleep(debounce)
+            detach_emit_chain()  # the events that set it off are long over
             await self._wait_out_a_pause()
             if self._running:
                 self._schedule_fire(ts, context)
@@ -776,6 +809,7 @@ class TriggerEngine(HeldConnections):
         """Wait, then re-check conditions before firing."""
         try:
             await asyncio.sleep(delay)
+            detach_emit_chain()  # the events that set it off are long over
             await self._wait_out_a_pause()
             if not self._running:
                 return
@@ -823,7 +857,7 @@ class TriggerEngine(HeldConnections):
 
         # 6. Overlap policy
         overlap = reads_as(TriggerConfig, "overlap", t.get("overlap"))
-        if self.macros.is_macro_running(macro_id):
+        if self._busy(ts, overlap):
             if overlap == "skip":
                 log.debug(f"Trigger {trigger_id} skipped — macro already running")
                 await self._skipped(trigger_id, "macro_running")
@@ -865,7 +899,7 @@ class TriggerEngine(HeldConnections):
                 await self._skipped(trigger_id, "max_depth", limit=_MAX_OVERLAP_ALLOW_DEPTH)
                 return
         elif depth > 0:
-            # skip/queue already handled the running-macro case above; a
+            # skip handled the running-macro case above, and queue waits; a
             # non-zero depth here means this trigger re-fired itself (a
             # circular state/event feedback chain).
             log.warning(
@@ -889,14 +923,16 @@ class TriggerEngine(HeldConnections):
     async def _queued_fire(
         self, ts: _TriggerState, context: dict[str, Any]
     ) -> None:
-        """Wait for running macro to finish, re-check conditions, then fire."""
-        macro_id = ts.macro_id
+        """Wait for its turn, re-check conditions, then fire. Its turn is when
+        the macro is not running and no other fire of this trigger is on its
+        way to it: several that waited together go one after another."""
         # Poll until the macro finishes, giving up after _QUEUE_MAX_WAIT_SECONDS
         # so a wedged macro can't pin the queued fire indefinitely.
         trigger_id = ts.trigger.get("id", "")
         max_polls = max(1, round(_QUEUE_MAX_WAIT_SECONDS / _QUEUE_POLL_INTERVAL))
         for _ in range(max_polls):
             await asyncio.sleep(_QUEUE_POLL_INTERVAL)
+            detach_emit_chain()  # the events that set it off are long over
             await self._wait_out_a_pause()
             if not self._running:
                 return
@@ -904,18 +940,26 @@ class TriggerEngine(HeldConnections):
                 log.debug(f"Trigger {trigger_id} disabled during queue wait — aborting")
                 await self._skipped(trigger_id, "trigger_disabled")
                 return
-            if not self.macros.is_macro_running(macro_id):
+            if self._busy(ts, "queue"):
+                continue
+            if not await self._guards_hold(ts, context, "guard_not_met"):
+                return
+            if not self._busy(ts, "queue"):  # else another took the turn meanwhile
                 break
         else:
             log.warning(f"Trigger {trigger_id} queue timeout — macro still running")
             await self._skipped(trigger_id, "queue_timeout", seconds=_QUEUE_MAX_WAIT_SECONDS)
             return
 
-        # Re-check conditions
-        if not await self._guards_hold(ts, context, "guard_not_met"):
-            return
-
         await self._fire_macro(ts, context)
+
+    def _busy(self, ts: _TriggerState, overlap: str) -> bool:
+        """Whether a fire has to wait or give way (step 6). Under Queue that
+        includes another fire of this trigger still in its ``trigger.fired``
+        listeners, whose macro is not running yet."""
+        if self.macros.is_macro_running(ts.macro_id):
+            return True
+        return overlap == "queue" and self._active_trigger_depth.get(ts.trigger["id"], 0) > 0
 
     async def _wait_out_a_pause(self) -> None:
         """Hold a fire whose wait has ended while a rebuild has the triggers

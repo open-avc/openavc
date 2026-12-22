@@ -4,7 +4,7 @@ import asyncio
 import logging
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
 import pytest
@@ -1649,3 +1649,152 @@ async def test_stop_cancels_and_drains_pending_delayed_fire(
     await trigger_engine.stop()
     assert delay_task.done(), "stop() must drain the tasks it cancels"
     assert state.get("var.fired") is None
+
+
+# --- The hour the clocks skip, and a project saved near the minute ---
+
+
+def _schedule(cron):
+    return [{"id": "m", "name": "M", "steps": [], "triggers": [
+        {"id": "nightly", "type": "schedule", "enabled": True, "cron": cron}]}]
+
+
+@posix_only
+@pytest.mark.parametrize("cron, first", [
+    ("30 2 * * *", "07:00:10"), ("45 2 * * 0", "07:00:10"), ("30 3 * * *", "07:30:10"),
+])
+def test_a_time_the_clocks_skip_fires_once_as_they_go_forward(trigger_engine, process_tz, monkeypatch, cron, first):
+    """02:30 never comes on the night the clocks go forward. Read as a time
+    still ahead it was due again at every poll until 03:30."""
+    pytest.importorskip("croniter")
+    process_tz("EST5EDT,M3.2.0,M11.1.0")
+    trigger_engine.load_triggers(_schedule(cron))
+    ts = trigger_engine._triggers["nightly"]
+    at = ts.scheduled_from = datetime(2026, 3, 8, 6, 50, 10, tzinfo=timezone.utc)
+    fired = []
+    monkeypatch.setattr(trigger_engine, "_initiate_fire", lambda _ts, _c: fired.append(at.strftime("%H:%M:%S")))
+    last = None
+    while at < datetime(2026, 3, 8, 9, 0, tzinfo=timezone.utc):
+        trigger_engine._check_schedule(ts, at.astimezone().replace(tzinfo=None), last)
+        last, at = at, at + timedelta(seconds=30)
+
+    assert fired == [first]
+
+
+class _Clock(datetime):
+    at = datetime(2026, 1, 5, 14, 0, tzinfo=timezone.utc)
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls.at.astimezone(tz) if tz else cls.at.astimezone().replace(tzinfo=None)
+
+
+async def _saves_around_nine(engine, monkeypatch, *, starts_with, saved):
+    """The project saved every 25 seconds from 08:59:10, polls 30 seconds
+    apart, then left alone for a minute. The fires."""
+    monkeypatch.setattr(te, "datetime", _Clock)
+    nine = datetime(2026, 1, 5, 9, 0).astimezone(timezone.utc)
+    _Clock.at = nine - timedelta(seconds=80)
+    fired = []
+    monkeypatch.setattr(engine, "_initiate_fire", lambda _ts, _c: fired.append(_Clock.at - nine))
+    gate = asyncio.Event()
+
+    async def poll(_seconds):
+        await gate.wait()
+        gate.clear()
+
+    async def next_poll():
+        gate.set()
+        await _real_sleep(0.01)
+
+    monkeypatch.setattr(te.asyncio, "sleep", poll)
+    engine.load_triggers(starts_with)
+    await engine.start()
+    await _real_sleep(0.01)
+    _Clock.at += timedelta(seconds=30)
+    await next_poll()
+    for _ in range(4):
+        await engine.pause()
+        engine.load_triggers(saved)
+        await engine.start(fire_startup=False)
+        _Clock.at += timedelta(seconds=25)
+    for _ in range(2):
+        _Clock.at += timedelta(seconds=30)
+        await next_poll()
+    monkeypatch.setattr(te.asyncio, "sleep", _real_sleep)
+    await engine.stop()
+    return fired
+
+
+_real_sleep = asyncio.sleep
+
+
+async def test_saves_closer_together_than_a_poll_do_not_lose_a_schedule(trigger_engine, monkeypatch):
+    pytest.importorskip("croniter")
+    nine = _schedule("0 9 * * *")
+
+    fired = await _saves_around_nine(trigger_engine, monkeypatch, starts_with=nine, saved=nine)
+
+    assert len(fired) == 1
+
+
+async def test_a_schedule_added_after_its_time_waits_for_the_next(trigger_engine, monkeypatch):
+    pytest.importorskip("croniter")
+    fired = await _saves_around_nine(
+        trigger_engine, monkeypatch, starts_with=_schedule("0 3 * * *"), saved=_schedule("0 7 * * *"),
+    )
+
+    assert fired == []
+
+
+# --- Work that waited is a chain of its own; Queue waits its turn ---
+
+
+async def test_a_trigger_that_waits_before_it_fires_can_go_round_for_good(trigger_engine, macro_engine, core):
+    """Each round was charged to the one before, and the fifth was dropped."""
+    events = core[1]
+    rounds = []
+    events.on("macro.completed.m", lambda *_: rounds.append(1))
+    macros = [{"id": "m", "name": "M", "steps": [], "triggers": [{
+        "id": "again", "type": "event", "event_pattern": "macro.completed.m",
+        "enabled": True, "delay_seconds": 0.01}]}]
+    macro_engine.load_macros(macros)
+    trigger_engine.load_triggers(macros)
+    await trigger_engine.start()
+    await macro_engine.execute("m")
+    await asyncio.sleep(0.5)
+    await trigger_engine.stop()
+
+    assert len(rounds) > 8
+
+
+async def test_fires_at_one_moment_under_queue_run_one_after_another(
+    trigger_engine, macro_engine, core, monkeypatch,
+):
+    events = core[1]
+    monkeypatch.setattr(te, "_QUEUE_POLL_INTERVAL", 0.01)
+    running, most, runs, skipped = [0], [0], [0], []
+
+    async def execute(*_a, **_k):
+        running[0] += 1
+        most[0], runs[0] = max(most[0], running[0]), runs[0] + 1
+        await asyncio.sleep(0.03)
+        running[0] -= 1
+        return "completed"
+
+    async def listening(*_):
+        await asyncio.sleep(0.005)
+
+    monkeypatch.setattr(macro_engine, "execute", execute)
+    monkeypatch.setattr(macro_engine, "is_macro_running", lambda _m: running[0] > 0)
+    events.on("trigger.fired", listening)
+    events.on("trigger.skipped", lambda _e, p: skipped.append(p["code"]))
+    trigger_engine.load_triggers(_queue_trigger())
+    await trigger_engine.start()
+    ts = trigger_engine._triggers["trg"]
+    for _ in range(4):
+        trigger_engine._initiate_fire(ts, {})
+    await asyncio.sleep(0.6)
+    await trigger_engine.stop()
+
+    assert (runs[0], most[0], skipped) == (4, 1, [])
