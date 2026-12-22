@@ -44,11 +44,12 @@ import math
 import time
 from collections import deque
 
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import HTTPConnection, Request
 from starlette.responses import Response
+from starlette.types import Message
 
 from openavc import config
+from openavc.middleware.response_layer import OnStart, ResponseLayer
 from openavc.utils.logger import get_logger
 from openavc.utils.request_origin import (
     LOOPBACK_HOSTS,
@@ -551,18 +552,18 @@ def _make_429(retry_after: float) -> Response:
     )
 
 
-class RateLimitMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
+class RateLimitMiddleware(ResponseLayer):
+    def layer(self, request: Request) -> Response | OnStart | None:
         if not config.RATE_LIMIT_ENABLED:
-            return await call_next(request)
+            return None
 
         # Don't rate-limit CORS preflight
         if request.method == "OPTIONS":
-            return await call_next(request)
+            return None
 
         tier = _classify(request.method, request.url.path)
         if tier == "skip":
-            return await call_next(request)
+            return None
 
         now = time.monotonic()
         _cleanup(now)
@@ -573,7 +574,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         # local. Tunneled and forwarded traffic never is: _client_key has
         # already given it a key of its own.
         if exempt:
-            return await call_next(request)
+            return None
         buckets = _buckets_for(client_ip, now)
 
         window = buckets.get_window(tier)
@@ -595,15 +596,20 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         # Counted as it is let in, so requests sent together share one budget.
         window.record(now)
-        response = await call_next(request)
+        return _counting_a_refused_login(request, buckets, tier, now)
 
-        if response.status_code == 401:
-            # Auth failure feeds the brute-force counter, not the tier window.
-            window.take_back(now)
+
+def _counting_a_refused_login(request: Request, buckets: _IPBuckets, tier: str, now: float) -> OnStart:
+    """Moves a request answered 401 off its tier's window, where it was counted
+    at ``now``, and onto the brute-force counter."""
+
+    def count(start: Message) -> None:
+        if start["status"] == 401:
+            buckets.get_window(tier).take_back(now)
             if not request.scope.get(GUESS_COUNTED):
                 buckets.auth_fail.record(time.monotonic())
 
-        return response
+    return count
 
 
 def _log_limited(ip: str, tier: str, path: str, now: float) -> None:

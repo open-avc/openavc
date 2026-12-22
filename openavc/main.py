@@ -72,6 +72,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import MutableHeaders
 
 from openavc import config, listen, listen_sockets, restart, runtime_flags, start_retry, status_folder
 from openavc.api import rest, ws, isc_ws, discovery as discovery_api, plugins as plugins_api, assets as assets_api, themes as themes_api, ai_proxy as ai_proxy_api, ir_learn_ws
@@ -586,6 +587,7 @@ from openavc.middleware.rate_limit import RateLimitMiddleware
 app.add_middleware(RateLimitMiddleware)
 
 # Served while the engine initializes.
+from openavc.middleware.response_layer import ResponseLayer
 from openavc.middleware.startup_splash import (
     FAILED, RunState, StartupSplashMiddleware, say_stopping,
 )
@@ -649,15 +651,22 @@ def frame_header(path: str, content_type: str) -> str | None:
     return " ".join(["frame-ancestors 'self'", *config.CORS_ORIGINS])
 
 
-@app.middleware("http")
-async def _page_headers(request, call_next):
-    response = await call_next(request)
-    content_type = response.headers.get("content-type", "")
-    for name, rule in (("Cache-Control", revalidate_header), ("Content-Security-Policy", frame_header)):
-        value = rule(request.url.path, content_type)
-        if value:
-            response.headers[name] = value
-    return response
+class PageHeadersMiddleware(ResponseLayer):
+    """Puts ``revalidate_header`` and ``frame_header`` on the pages they name."""
+
+    def layer(self, request):
+        def add_the_headers(start) -> None:
+            headers = MutableHeaders(scope=start)
+            content_type = headers.get("content-type", "")
+            for name, rule in (("Cache-Control", revalidate_header), ("Content-Security-Policy", frame_header)):
+                value = rule(request.url.path, content_type)
+                if value:
+                    headers[name] = value
+
+        return add_the_headers
+
+
+app.add_middleware(PageHeadersMiddleware)
 
 # Serve Programmer UI static files (Vite build output)
 programmer_dir = WEB_PROGRAMMER_DIR

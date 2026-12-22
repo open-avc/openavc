@@ -105,6 +105,8 @@ made since then by anyone are removed. The current project is backed up first.
 
 Click the square button beside the message box. An action that is already running finishes, no
 more are started, and what it had already changed stays. Click **Undo** under the reply to put it back.
+Before OpenAVC 0.43.0, a reply stopped while its text was arriving could go on in the background and
+make more changes. Wait a minute, then check the project.
 
 A reply can also end early when the connection drops. From OpenAVC 0.43.0, the reply stays in the
 chat with the reason, and **Undo** if it changed something. On an earlier release the message is

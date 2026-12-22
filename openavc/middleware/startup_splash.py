@@ -63,11 +63,12 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
 
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse, Response
 
 from openavc.core.start_stages import StartProblem, StartRun
+from openavc.middleware.response_layer import OnStart, ResponseLayer
 from openavc.transport.http_listener import PUSH_PREFIX
 from openavc.utils.logger import get_logger
 from openavc.utils.system_names import is_own_name
@@ -292,18 +293,17 @@ def _host_name(host: str) -> str:
         return ""
 
 
-def _open_to_this_network(request: Request, response):
-    """``response`` (the status) readable by the page that asked, when
+def _open_to_this_network(request: Request, headers: MutableHeaders) -> None:
+    """The status' answer readable by the page that asked, when
     ``readable_from`` says it may, with no credentials offered: the status is
     open, and the app's CORS layer adds Allow-Credentials to every answer."""
     origin = request.headers.get("origin")
     if origin and readable_from(origin, request.headers.get("host", "")):
-        response.headers["Access-Control-Allow-Origin"] = origin
-        if "origin" not in response.headers.get("vary", "").lower():
-            response.headers.add_vary_header("Origin")
-        if "access-control-allow-credentials" in response.headers:
-            del response.headers["access-control-allow-credentials"]
-    return response
+        headers["Access-Control-Allow-Origin"] = origin
+        if "origin" not in headers.get("vary", "").lower():
+            headers.add_vary_header("Origin")
+        if "access-control-allow-credentials" in headers:
+            del headers["access-control-allow-credentials"]
 
 
 _STARTUP_PAGE = """\
@@ -451,25 +451,32 @@ _STARTUP_PAGE = """\
 """
 
 
-class StartupSplashMiddleware(BaseHTTPMiddleware):
+class StartupSplashMiddleware(ResponseLayer):
     """Serves a loading page for UI routes while the engine is initializing,
     and ``/api/health``'s 503 whenever the server is not ready."""
 
-    async def dispatch(self, request: Request, call_next):
+    def layer(self, request: Request) -> Response | OnStart | None:
         record = _record(request.app)
         if record is None:
-            return await call_next(request)
+            return None
 
         path = request.url.path
         if path == "/api/health" and not record.ready:
             return JSONResponse(record.health_answer(), status_code=503)
         if path == STATUS_PATH:
-            # From here until the start has finished, then from its route.
-            answer = await call_next(request) if record.serving else JSONResponse(record.answer())
-            return _open_to_this_network(request, answer)
+            return _the_status(request, record)
         if record.serving:
-            return await call_next(request)
-        return await _before_the_start_finishes(request, call_next, record)
+            return None
+        return _before_the_start_finishes(request, record)
+
+
+def _the_status(request: Request, record: RunState) -> Response | OnStart:
+    """The status, from here until the start has finished, then from its route."""
+    if record.serving:
+        return lambda start: _open_to_this_network(request, MutableHeaders(scope=start))
+    answer = JSONResponse(record.answer())
+    _open_to_this_network(request, answer.headers)
+    return answer
 
 
 # What the rest of the API answers in each phase before the start has
@@ -482,21 +489,22 @@ _NOT_SERVING = {
 }
 
 
-async def _before_the_start_finishes(request: Request, call_next, record: RunState):
-    """The answer to anything else asked before the start has finished."""
+def _before_the_start_finishes(request: Request, record: RunState) -> Response | None:
+    """The answer to anything else asked before the start has finished; None
+    for what the app answers itself."""
     path = request.url.path
     # Start again, reached before the start has finished: it answers only a
     # failed start.
     if path == START_AGAIN_PATH and request.method == "POST":
-        return await call_next(request)
+        return None
     # A device's push, answered by the push registry whatever the phase.
     if path.startswith(PUSH_PREFIX):
-        return await call_next(request)
+        return None
     # Block API routes during startup (engine.project is None, etc.)
     if path.startswith("/api/"):
         return JSONResponse({"detail": _NOT_SERVING[record.phase]}, status_code=503)
     if panel_file(path):
-        return await call_next(request)
+        return None
     # Serve splash page for all UI routes
     return HTMLResponse(_STARTUP_PAGE, status_code=503)
 
