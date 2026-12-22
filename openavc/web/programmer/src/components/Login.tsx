@@ -60,7 +60,7 @@ export function Login({ onSuccess, expired, nowRequired, unsavedWork }: LoginPro
       } else if (res.status === 429) {
         setError("Too many attempts. Wait a minute and try again.");
       } else {
-        setError(`Login failed (${res.status}).`);
+        setError(res.why ?? `Login failed (${res.status}).`);
       }
     } catch {
       setError("Could not reach the server.");

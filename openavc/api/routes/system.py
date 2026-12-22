@@ -1018,6 +1018,18 @@ def _arm_or_disarm(cfg: Any, request: Request, choice: Any, adapters: list) -> d
     return listen_safety_net.status(cfg.data_dir)
 
 
+@router.post("/system/settings-recovery/dismiss")
+async def dismiss_settings_notice() -> dict[str, Any]:
+    """Clear the notice of a system.json that could not be read at startup
+    and was put right from the last save. One that still cannot be read keeps
+    its notice."""
+    from openavc.core import settings_notice
+    from openavc.system_config import get_system_config
+
+    cleared = settings_notice.dismiss(_get_engine().state, get_system_config())
+    return {"status": "dismissed", "cleared": cleared}
+
+
 @router.post("/system/restart")
 async def restart_system(request: Request) -> dict[str, Any]:
     """Restart OpenAVC.

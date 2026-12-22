@@ -321,17 +321,17 @@ class TestASetupThatCannotBeSaved:
         """The disk full until the returned switch says it has room."""
         import errno
 
-        from openavc import system_config
+        from openavc import settings_file
 
         disk = {"full": True}
-        real = system_config.atomic_write_bytes
+        real = settings_file.atomic_write_bytes
 
         def write(*args, **kwargs):
             if disk["full"]:
                 raise OSError(errno.ENOSPC, "No space left on device")
             return real(*args, **kwargs)
 
-        monkeypatch.setattr(system_config, "atomic_write_bytes", write)
+        monkeypatch.setattr(settings_file, "atomic_write_bytes", write)
         return disk
 
     def test_it_says_so_and_leaves_the_system_unclaimed(self, client, monkeypatch):

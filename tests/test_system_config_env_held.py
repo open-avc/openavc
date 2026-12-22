@@ -259,18 +259,18 @@ class TestFirstRunUsername:
         the next save to write."""
         import errno
 
-        from openavc import system_config
+        from openavc import settings_file
 
         c, cfg = client(OPENAVC_PROGRAMMER_USERNAME="integrator")
         disk = {"full": True}
-        real = system_config.atomic_write_bytes
+        real = settings_file.atomic_write_bytes
 
         def write(*args, **kwargs):
             if disk["full"]:
                 raise OSError(errno.ENOSPC, "No space left on device")
             return real(*args, **kwargs)
 
-        monkeypatch.setattr(system_config, "atomic_write_bytes", write)
+        monkeypatch.setattr(settings_file, "atomic_write_bytes", write)
         assert c.post("/api/auth/setup", json={"username": "", "password": "commission123"}).status_code == 500
         disk["full"] = False
 

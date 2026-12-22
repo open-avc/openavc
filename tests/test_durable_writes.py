@@ -34,6 +34,9 @@ RENAMES_ALLOWED: dict[str, tuple[int, str]] = {
     "core/plugin_update.py": (4, "whole plugin folders swapped aside and back"),
     "updater/backup.py": (7, "whole trees and links moved back at a rollback"),
     "core/state_persister.py": (1, "an unreadable state.json moved aside: a file already on disk"),
+    "settings_file.py": (
+        2, "a system.json that cannot be read moved aside, and back when the new one cannot be written",
+    ),
     "transport/ssh_identity.py": (
         1, "the key's fallback claim: flushed before it takes the name, the folder after",
     ),

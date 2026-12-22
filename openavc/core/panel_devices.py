@@ -152,6 +152,8 @@ def settle_access_default(config: Any, instance_id_file: Path) -> str | None:
     """
     if config.persisted_has("panels", "access"):
         return None
+    if config.locked:
+        return None  # a file nobody can read is not one with nothing decided
     existing = instance_id_file.exists() or bool(
         config.persisted_get("auth", "programmer_password") or ""
     )

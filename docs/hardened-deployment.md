@@ -59,6 +59,8 @@ Stop the service before editing the file and start it again afterwards. A change
 | macOS | `sudo launchctl bootout system/com.openavc.server` | `sudo launchctl bootstrap system /Library/LaunchDaemons/com.openavc.server.plist` |
 | Docker | `docker compose stop` | `docker compose start` |
 
+If OpenAVC cannot read `system.json` when it starts (a missing comma, for example), it runs with the settings from its last save, keeps the file it could not read as `system.json.unreadable`, and writes a readable `system.json` in its place. The Dashboard and the server log give the reason, with the line number for a typing mistake. To use your edit, correct it and make it again. The last saved settings are in `system.json.last-good`, which OpenAVC updates with every save. If that copy cannot be read either, OpenAVC starts with default settings, admits approved panels only, and accepts no sign-in until the file is corrected or the [Programmer login is reset](getting-started.md#forgot-the-programmer-password).
+
 Most of these settings are also in the Programmer under **Settings**, and changing them there needs no file edit.
 
 | Setting | Value | In the Programmer | What it does |

@@ -81,7 +81,7 @@ export function getAuthSubprotocols(): string[] | undefined {
 export async function loginWithPassword(
   user: string,
   pass: string,
-): Promise<{ ok: boolean; status: number }> {
+): Promise<{ ok: boolean; status: number; why?: string }> {
   const res = await fetch(`${getTunnelPrefix()}/api/auth/session`, {
     method: "POST",
     headers: {
@@ -89,13 +89,21 @@ export async function loginWithPassword(
         "Basic " + btoa(unescape(encodeURIComponent(`${user}:${pass}`))),
     },
   });
-  if (!res.ok) return { ok: false, status: res.status };
+  if (!res.ok) return { ok: false, status: res.status, why: await whyNobodyCanSignIn(res) };
   const data = await res.json();
   if (typeof data?.token !== "string" || !data.token) {
     return { ok: false, status: res.status };
   }
   setSessionToken(data.token);
   return { ok: true, status: res.status };
+}
+
+/** The server's sentence when it cannot read its settings file, so no
+ *  password would work; undefined for any other refusal. */
+async function whyNobodyCanSignIn(res: Response): Promise<string | undefined> {
+  if (res.status !== 503) return undefined;
+  const body = await res.json().catch(() => null);
+  return body?.code === "settings_unreadable" ? body.detail : undefined;
 }
 
 /** Revoke the session server-side, then forget it locally. */

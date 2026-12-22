@@ -546,6 +546,8 @@ def apply_reset_request() -> bool:
     A value the environment supplies is left alone (it would come back at the
     next start anyway) and the log says which. The file is removed only once
     the cleared config is saved, so a failed save is retried at the next start.
+    A system.json that cannot be read, with no copy of it that can, is replaced
+    by the defaults here and kept beside them (settings_file.py).
     """
     cfg = get_system_config()
     requests = [cfg.data_dir / name for name in RESET_REQUEST_NAMES]
@@ -553,6 +555,7 @@ def apply_reset_request() -> bool:
     if not found:
         return False
     held = []
+    cfg.start_over_from_defaults()
     for key, env_var in _RESET_KEYS:
         if cfg.env_override("auth", key):
             held.append(env_var)

@@ -49,6 +49,16 @@ describe("Login", () => {
     expect(document.activeElement).toBe(user);
   });
 
+  it("says why nobody can sign in when the server says so", async () => {
+    render(<Login onSuccess={() => {}} />);
+    const why = "This system could not read its settings file (system.json), so nobody can sign in.";
+    loginWithPassword.mockResolvedValueOnce({ ok: false, status: 503, why });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "the right one" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
+
+    expect(await screen.findByText(why)).toBeInTheDocument();
+  });
+
   it("says the unsaved work is still there when there is some", () => {
     render(<Login onSuccess={() => {}} expired unsavedWork />);
 

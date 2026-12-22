@@ -667,6 +667,11 @@ export async function restartSystem(
   });
 }
 
+/** Clear the notice of a settings file that could not be read at startup. */
+export async function dismissSettingsNotice(): Promise<{ status: string; cleared: boolean }> {
+  return request("/system/settings-recovery/dismiss", { method: "POST" });
+}
+
 // --- HTTPS / TLS ---
 
 export interface TlsCertInfo {

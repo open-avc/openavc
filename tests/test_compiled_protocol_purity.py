@@ -94,6 +94,8 @@ ALLOWED = {
     # How system_config reads and writes a field whose saved form changed
     # between releases. Standard library only (copy, typing).
     "openavc.settings_across_releases",
+    # How system_config reads system.json, and a file that cannot be read.
+    "openavc.settings_file",
     # THE durable file write, which system_config saves system.json through.
     # Standard library only.
     "openavc.utils.fileio",

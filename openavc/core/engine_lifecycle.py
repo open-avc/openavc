@@ -144,6 +144,12 @@ async def _close_simulator_proxy() -> None:
 # fails is logged and the start goes on.
 
 
+def _put_settings_file_right(sys_config, project_dir: Path) -> None:
+    # A system.json that could not be read, answered from its last good copy
+    # (settings_file.py): written again before anything else reads it.
+    sys_config.put_file_right()
+
+
 def _settle_panel_access(sys_config, project_dir: Path) -> None:
     # Decide Panel access for a system that has never had it written down,
     # BEFORE anything can save system.json on this release: a save writes the
@@ -202,6 +208,12 @@ def _hash_api_key(sys_config, project_dir: Path) -> None:
     sys_config.migrate_api_key()
 
 
+def _keep_good_settings_copy(sys_config, project_dir: Path) -> None:
+    # A system.json edited by hand and read whole becomes the last good copy.
+    # After the two conversions, so the copy never holds a login as typed.
+    sys_config.keep_good_copy()
+
+
 def _warn_if_only_an_api_key(sys_config, project_dir: Path) -> None:
     # An API key with no password beside it leaves this box unopenable in any
     # browser. PATCH /api/system/config refuses to create that state, but
@@ -256,6 +268,7 @@ def _make_reports_owner_only(sys_config, project_dir: Path) -> None:
 # Each with the line the log gets when it fails, in the order they run.
 # system.json is made sure of between the two lists.
 _BEFORE_SYSTEM_JSON = (
+    (_put_settings_file_right, "Could not write a readable system.json"),
     (_settle_panel_access, "Could not settle the Panel access default"),
     (_settle_who_can_connect, "Could not settle who can connect"),
     (_save_who_can_connect, "Could not save who can connect"),
@@ -264,6 +277,7 @@ _AFTER_SYSTEM_JSON = (
     (_apply_login_reset, "Could not apply the Programmer login reset"),
     (_hash_admin_password, "Could not convert the stored admin password to a hash"),
     (_hash_api_key, "Could not convert the stored API key to a hash"),
+    (_keep_good_settings_copy, "Could not keep a copy of the settings"),
     (_warn_if_only_an_api_key, "Could not check the admin credential posture"),
     (_move_legacy_repos, "migrate_legacy_repos failed"),
     (_move_legacy_project_dir, "migrate_legacy_project_dir failed"),
@@ -542,8 +556,10 @@ class EngineLifecycleMixin:
         # Whatever that had to do to get a project, say so. Published from the
         # record on disk rather than from this boot, so a notice nobody has
         # dismissed survives the restart that would otherwise bury it.
-        from openavc.core import project_recovery, project_update
+        from openavc.core import project_recovery, project_update, settings_notice
+        from openavc.system_config import get_system_config
         project_recovery.publish(self.state, self.project_path.parent)
+        settings_notice.publish(self.state, get_system_config())
         project_update.publish(self.state, self.project_path.parent)
         self._apply_project_settings()
         self.state.set("system.project_name", self.project.project.name, source="system")

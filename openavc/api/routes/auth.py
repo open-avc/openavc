@@ -10,10 +10,19 @@ this module is only the HTTP door onto it.
 from typing import Any
 
 from openavc.api import security_log
+from openavc.api.errors import StructuredApiError
 from openavc.api.host_policy import PublicProgrammerRoute
 from fastapi import APIRouter, HTTPException, Request
 
+from openavc.system_config import get_system_config
+
 open_router = APIRouter(route_class=PublicProgrammerRoute)
+
+#: Sign-in on a server that cannot read its settings file (settings_file.py).
+SETTINGS_UNREADABLE = (
+    "This system could not read its settings file (system.json), so nobody can sign in. "
+    "Correct the file, then restart OpenAVC. The server log says what is wrong with it."
+)
 
 
 @open_router.get("/auth/required")
@@ -108,7 +117,9 @@ async def create_auth_session(request: Request) -> dict[str, Any]:
     Requires HTTP Basic against the configured password. The 401 carries no
     `WWW-Authenticate` header on purpose — this is a JSON exchange for the
     SPA's login form, and the browser's native Basic dialog must never pop.
-    Open instances (no password) have no sessions to mint: 401.
+    Open instances (no password) have no sessions to mint: 401. A server that
+    cannot read its settings file has no password anybody knows, and says so:
+    503 with ``code: "settings_unreadable"``.
     """
     from openavc.api.auth import (
         _check_credentials,
@@ -129,6 +140,8 @@ async def create_auth_session(request: Request) -> dict[str, Any]:
             return {"token": token, "expires_in": expires_in}
         count_wrong_credential(request)
         security_log.sign_in_failed(request, security_log.PROGRAMMER, [security_log.PASSWORD])
+        if get_system_config().locked:
+            raise StructuredApiError(503, SETTINGS_UNREADABLE, code="settings_unreadable")
     raise too_many_guesses(request) or HTTPException(
         status_code=401, detail="Wrong username or password.",
     )

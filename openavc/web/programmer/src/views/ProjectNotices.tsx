@@ -13,6 +13,7 @@ import { useConnectionStore } from "../store/connectionStore";
 import { useNavigationStore } from "../store/navigationStore";
 import { showError } from "../store/toastStore";
 import { recoveryNotice, type RecoveryNotice as RecoveryNoticeCopy } from "./recoveryNotice";
+import { SettingsNotice } from "./SettingsNotice";
 import { UpdateNotice } from "./UpdateNotice";
 
 /** A backup's name in the notice, as the Backups list shows it. */
@@ -24,13 +25,14 @@ const BACKUP_NAME_STYLE = {
   wordBreak: "break-all",
 } as const;
 
-/** The recovery notice, then the update notice; each draws nothing when it
- *  has nothing to say. */
+/** The settings file's notice, the recovery notice, then the update notice;
+ *  each draws nothing when it has nothing to say. */
 export function ProjectNotices() {
   const liveState = useConnectionStore((s) => s.liveState);
   const recovery = recoveryNotice(liveState);
   return (
     <>
+      <SettingsNotice />
       {recovery.show && <RecoveryNotice notice={recovery} />}
       <UpdateNotice />
     </>
