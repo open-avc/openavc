@@ -377,3 +377,37 @@ async def test_a_definition_may_have_a_name_a_python_driver_may_not(driver_repo,
     await uninstall_driver(name)
 
     assert list(driver_repo.iterdir()) == []
+
+
+_YAML = "id: acme_widget\nname: Acme Widget\ntransport: tcp\n"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("served_by", ["acme_widget.avcdriver", "renamed.avcdriver", "renamed.py"])
+@pytest.mark.parametrize("new_id", ["acme_widget", "acme_other"])
+async def test_new_driver_never_takes_an_id_another_file_serves(driver_repo, served_by, new_id):
+    """The new file would serve the id over the installed driver, whose devices
+    would be on it from then on. The id in the source counts as well as the
+    one typed."""
+    body = _YAML if served_by.endswith(".avcdriver") else _source("installed")
+    (driver_repo / served_by).write_text(body, encoding="utf-8")
+
+    with pytest.raises(HTTPException) as refused:
+        await create_python_driver(PythonDriverCreateRequest(id=new_id, source=_source("new")))
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409, 'Another driver named "acme_widget" already exists. Choose a different ID.'
+    )
+    assert [p.name for p in driver_repo.iterdir()] == [served_by]
+
+
+@pytest.mark.asyncio
+async def test_a_file_that_does_not_load_keeps_no_id_from_a_new_driver(driver_repo):
+    (driver_repo / "acme_widget.avcdriver").write_text("id: acme_widget\n", encoding="utf-8")
+
+    created = await create_python_driver(
+        PythonDriverCreateRequest(id="acme_widget", source=_source("new"))
+    )
+
+    assert created == {"status": "created", "driver_id": "acme_widget"}
+    assert _py_files(driver_repo) == ["acme_widget.py"]

@@ -61,6 +61,7 @@ from openavc.drivers.driver_loader import (
     python_driver_file,
     require_mutable_driver_file,
     restore_driver_registration,
+    serving_file,
 )
 from openavc.utils.fileio import atomic_write_bytes, sync_folder
 from openavc.utils.logger import get_logger
@@ -335,10 +336,12 @@ async def _create_python_driver(body: PythonDriverCreateRequest) -> dict:
     from openavc.system_config import DRIVER_REPO_DIR
 
     data = _source_bytes(body.source)
-    _refuse_a_new_id(body.id, declared_driver_info(f"{body.id}.py", data).get("id"))
+    declared_id = declared_driver_info(f"{body.id}.py", data).get("id")
+    _refuse_a_new_id(body.id, declared_id)
     require_mutable_driver(body.id)
     filepath = _safe_driver_path(body.id)
     require_mutable_driver_file(filepath.name, data)
+    _refuse_an_id_already_served(body.id, declared_id)
 
     # Ensure driver_repo/ exists
     DRIVER_REPO_DIR.mkdir(parents=True, exist_ok=True)
@@ -384,6 +387,21 @@ def _refuse_a_new_id(file_id: str, declared_id: Any) -> None:
     unsavable = driver_name_refusal(f"{file_id}.py")
     if unsavable:
         raise HTTPException(status_code=400, detail=unsavable)
+
+
+def _refuse_an_id_already_served(*driver_ids: Any) -> None:
+    """New Driver never takes an id another driver file serves, a definition
+    or a Python driver under another name: the new file would serve it from
+    then on, with the devices on it. The Driver Builder's create refuses it in
+    the same words."""
+    from openavc.system_config import DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR
+
+    for driver_id in filter(None, driver_ids):
+        if serving_file([DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR], driver_id) is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=f'Another driver named "{driver_id}" already exists. Choose a different ID.',
+            )
 
 
 def _register_created(driver_class: type, filepath: Path) -> None:
