@@ -189,3 +189,119 @@ def isc(state, events):
     )
     manager._running = True
     return manager
+
+
+class _Socket:
+    """An inbound socket that answers the challenge as the peer would."""
+
+    def __init__(self):
+        self.sent = []
+
+    async def send_text(self, text):
+        self.sent.append(json.loads(text))
+
+    async def receive_text(self):
+        from openavc.core.isc import _client_proof
+        return json.dumps({"type": "isc.auth", "response": _client_proof("testkey", self.sent[-1]["nonce"])})
+
+    async def close(self):
+        pass
+
+
+async def test_a_peer_only_it_can_dial_is_taken(isc):
+    """A firewall on the peer's side: our dial never gets there, and its own
+    was turned away as a duplicate of ours for as long as ours went on."""
+    peer = _UnreachablePeer(isc)
+    try:
+        isc._handle_beacon(_beacon(), ("192.0.2.10", 51000))
+        await _until(lambda: PEER_ID in isc._unreached)
+
+        taken = await isc.accept_inbound(_Socket(), {
+            "type": "isc.hello", "instance_id": PEER_ID, "name": "Room B"})
+
+        assert taken == PEER_ID
+        assert isc._connections[PEER_ID].direction == "inbound"
+        assert PEER_ID not in isc._connect_tasks
+        assert len(peer.dials) == 1
+    finally:
+        await _stop(isc)
+
+
+async def test_a_peer_whose_dial_ended_is_dialed_again_at_its_next_beacon(isc):
+    """Turned away once as a duplicate, it was never dialed again."""
+    dials = []
+
+    async def turned_away(*args):
+        dials.append(args)
+        raise ConnectionRefusedError("duplicate")
+
+    isc._outbound_connect = turned_away
+    try:
+        isc._handle_beacon(_beacon(), ("192.0.2.10", 51000))
+        await _until(lambda: dials and PEER_ID not in isc._connect_tasks)
+        isc._beacon_rate.clear()
+        isc._handle_beacon(_beacon(), ("192.0.2.10", 51000))
+        await _until(lambda: len(dials) == 2)
+    finally:
+        await _stop(isc)
+
+
+async def test_a_script_can_ask_the_peer_whose_event_it_is_answering(isc):
+    """The answer comes in on the loop that was waiting for the script."""
+    from openavc.core.isc import PeerConnection
+
+    asked, answers = [], []
+
+    class _Peer:
+        async def send_text(self, text):
+            asked.append(json.loads(text))
+
+    async def answer_with_a_command(_event, _payload):
+        answers.append(await isc.send_command(PEER_ID, "projector", "power_on"))
+
+    isc._running = True
+    isc._peers[PEER_ID] = PeerInfo(instance_id=PEER_ID, name="Room B", host="", port=0, connected=True)
+    isc._connections[PEER_ID] = PeerConnection(_Peer(), "inbound")
+    isc.events.on(f"isc.{PEER_ID}.call", answer_with_a_command)
+    try:
+        await isc.take_message(PEER_ID, {"type": "isc.event", "event": "call", "payload": {}})
+        await _until(lambda: asked)
+        await isc.take_message(PEER_ID, {
+            "type": "isc.command_result", "id": asked[0]["id"], "success": True, "result": "on"})
+        await _until(lambda: answers)
+    finally:
+        await _stop(isc)
+
+    assert answers == ["on"]
+    await _until(isc._lines.idle)
+
+
+async def test_a_dial_under_way_after_a_failed_one_still_counts(isc):
+    """The peer was restarting; now both dial at once. Giving way here while
+    the peer gives way there would end both connections."""
+    under_way, ends = asyncio.Event(), asyncio.Event()
+    dials = []
+
+    async def second_gets_through(*args):
+        dials.append(args)
+        if len(dials) == 1:
+            raise OSError("host is down")
+        under_way.set()
+        await ends.wait()
+
+    isc._outbound_connect = second_gets_through
+    try:
+        isc._handle_beacon(_beacon(), ("192.0.2.10", 51000))
+        await _until(lambda: PEER_ID in isc._unreached)
+        isc._reconnect_wakeups[PEER_ID].set()
+        await asyncio.wait_for(under_way.wait(), 2)
+
+        taken = await isc.accept_inbound(_Socket(), {
+            "type": "isc.hello", "instance_id": PEER_ID, "name": "Room B"})
+
+        assert taken is None
+        assert PEER_ID in isc._connect_tasks
+    finally:
+        isc._running = False
+        ends.set()
+        await _stop(isc)

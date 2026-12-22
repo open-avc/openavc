@@ -36,6 +36,7 @@ from pathlib import Path
 from time import time
 from typing import Any, TYPE_CHECKING
 
+from openavc.core.isc_lines import LINED_UP, PeerLines
 from openavc.core.project_unit import INSTANCE_ID_FILE
 from openavc.core.supervision import (
     GIVEN_UP, NEEDS_A_RESTART, RETRYING, RUNNING, Fault, Listener, Schedule, Supervisor,
@@ -394,6 +395,10 @@ class ISCManager:
         # Background tasks
         self._tasks: list[asyncio.Task] = []
         self._connect_tasks: dict[str, asyncio.Task] = {}
+        # The peers our last dial did not get through to, until the next one
+        # starts (_makes_way_for).
+        self._unreached: set[str] = set()
+        self._lines = PeerLines(lambda *each: self.handle_message(*each), lambda: self._running)
         # One event per live outbound loop, set to cut its reconnect wait
         # short. See _wake_reconnects.
         self._reconnect_wakeups: dict[str, asyncio.Event] = {}
@@ -851,34 +856,13 @@ class ISCManager:
         # as a duplicate — otherwise a simultaneous bidirectional connect
         # leaves both sides with an orphan socket per peer (A54).
         async with self._peer_lock:
-            existing = self._connections.get(peer_id)
-            has_outbound_task = peer_id in self._connect_tasks
-
-            if existing is not None or has_outbound_task:
-                if self.instance_id < peer_id:
-                    # Our id is smaller — the outbound direction is canonical;
-                    # reject this inbound. Lock released by context manager on
-                    # the return below.
-                    await _ws_reject(ws, "duplicate")
-                    log.debug(
-                        f"ISC: Rejected inbound from {peer_id[:8]} "
-                        f"(outbound direction is canonical)"
-                    )
-                    return None
-
-                # Their id is smaller — the inbound direction is canonical.
-                # Close any existing connection (identity-safe: we hold the
-                # lock and pop+close in one step).
-                if existing is not None:
-                    self._connections.pop(peer_id, None)
-                    await existing.close()
-                # Cancel any in-flight outbound attempt. Pop first so a fresh
-                # _schedule_connect() can run again if needed; cancel() is
-                # non-blocking so it's safe inside the lock.
-                if has_outbound_task:
-                    task = self._connect_tasks.pop(peer_id, None)
-                    if task is not None and not task.done():
-                        task.cancel()
+            if not await self._makes_way_for(peer_id):
+                await _ws_reject(ws, "duplicate")
+                log.debug(
+                    f"ISC: Rejected inbound from {peer_id[:8]} "
+                    f"(outbound direction is canonical)"
+                )
+                return None
 
             log.info(f"ISC: Accepted inbound peer «{peer_name}» ({peer_id[:8]})")
 
@@ -926,6 +910,38 @@ class ISCManager:
             await self._close_peer(peer_id, emit=False, conn=conn)
             return None
         return peer_id
+
+    async def _makes_way_for(self, peer_id: str) -> bool:
+        """Settle an authenticated inbound against the connection, or the dial
+        in flight, this peer already has. False when ours is the canonical
+        direction (the smaller id dials) and the inbound is a duplicate. True
+        otherwise, with ours closed. Under ``_peer_lock``, which the caller
+        holds until the inbound is registered."""
+        existing = self._connections.get(peer_id)
+        # A dial that cannot reach this peer (a firewall on its side) holds
+        # nothing: it reached us, so its direction is the only one there is.
+        dials = self._connect_tasks.keys() - self._unreached
+        holds_ours = existing is not None or peer_id in dials
+        if holds_ours and self.instance_id < peer_id:
+            return False
+        if existing is not None:
+            self._connections.pop(peer_id, None)
+            await existing.close()
+        # Popped first, so a fresh _schedule_connect() can run again if
+        # needed; cancel() is non-blocking so it's safe inside the lock, and
+        # does nothing to a dial that has ended.
+        task = self._connect_tasks.pop(peer_id, None)
+        if task is not None:
+            task.cancel()
+        return True
+
+    async def take_message(self, peer_id: str, msg: dict[str, Any]) -> None:
+        """A connection's read loop hands each message here: events and
+        commands wait their turn (core/isc_lines.py), the rest is handled now."""
+        if msg.get("type") in LINED_UP:
+            await self._lines.join(peer_id, msg)
+        else:
+            await self.handle_message(peer_id, msg)
 
     async def handle_message(self, peer_id: str, msg: dict[str, Any]) -> None:
         """Process a message from a connected peer (either direction)."""
@@ -1156,17 +1172,10 @@ class ISCManager:
             # restart on another port, HTTPS turned on): its reconnect loop
             # dials whatever is recorded here, so record it and cut the wait.
             existing.last_seen = time()
-            endpoint = (host, peer_port, peer_scheme)
-            if (existing.host, existing.port, existing.scheme) != endpoint:
-                log.debug(
-                    f"ISC: «{existing.name}» ({peer_id[:8]}) is now at "
-                    f"{peer_scheme}://{host}:{peer_port}"
-                )
-                existing.host, existing.port, existing.scheme = endpoint
-                wake = self._reconnect_wakeups.get(peer_id)
-                if wake is not None:
-                    wake.set()
-                self._push_isc_update()
+            self._take_endpoint(existing, (host, peer_port, peer_scheme))
+            # A dial that ended (turned away as a duplicate, or given up for
+            # the peer's own, which has dropped since) begins again.
+            self._schedule_connect(peer_id, host, peer_port, peer_scheme)
             return
 
         log.info(f"ISC: Discovered «{peer_name}» ({peer_id[:8]}) at {peer_scheme}://{host}:{peer_port}")
@@ -1181,6 +1190,19 @@ class ISCManager:
         # Connect if not already connected
         if peer_id not in self._connections:
             self._schedule_connect(peer_id, host, peer_port, peer_scheme)
+
+    def _take_endpoint(self, peer: PeerInfo, endpoint: tuple[str, int, str]) -> None:
+        """Record where a peer can be reached now, and cut its reconnect's
+        wait when that has changed."""
+        if (peer.host, peer.port, peer.scheme) == endpoint:
+            return
+        host, port, scheme = endpoint
+        log.debug(f"ISC: «{peer.name}» ({peer.instance_id[:8]}) is now at {scheme}://{host}:{port}")
+        peer.host, peer.port, peer.scheme = endpoint
+        wake = self._reconnect_wakeups.get(peer.instance_id)
+        if wake is not None:
+            wake.set()
+        self._push_isc_update()
 
     # ------------------------------------------------------------------
     # Outbound connections
@@ -1337,6 +1359,7 @@ class ISCManager:
         warned = False  # the first key refusal since a fresh start is a warning
         while self._running:
             host, port, scheme = self._dial_endpoint(peer_id, host, port, scheme)
+            self._unreached.discard(peer_id)  # this one may get through
             try:
                 await self._outbound_connect(peer_id, host, port, scheme)
                 warned = False
@@ -1361,9 +1384,11 @@ class ISCManager:
                     log.debug(f"ISC: Peer {peer_id[:8]} already connected (duplicate), stopping outbound")
                     return
                 log.debug(f"ISC: Outbound to {peer_id[:8]} refused: {e}")
+                self._unreached.add(peer_id)
                 cause = e
             except Exception as e:
                 log.debug(f"ISC: Outbound to {peer_id[:8]} failed: {e}")
+                self._unreached.add(peer_id)
                 cause = e
 
             if not self._running:
@@ -1557,7 +1582,7 @@ class ISCManager:
                     if not self._running:
                         break
                     msg = json.loads(raw)
-                    await self.handle_message(peer_id, msg)
+                    await self.take_message(peer_id, msg)
             finally:
                 await self._close_peer(peer_id, emit=True, conn=conn)
 

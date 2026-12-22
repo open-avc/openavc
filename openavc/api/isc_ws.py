@@ -124,7 +124,7 @@ async def isc_websocket_endpoint(ws: WebSocket) -> None:
             times.append(now)
 
             msg = json.loads(text)
-            await _isc_manager.handle_message(peer_id, msg)
+            await _isc_manager.take_message(peer_id, msg)
     except WebSocketDisconnect:
         pass
     except json.JSONDecodeError:
