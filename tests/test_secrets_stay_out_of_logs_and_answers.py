@@ -32,11 +32,11 @@ from openavc.utils.log_redaction import (
     REDACTED,
     collect_secret_values,
     get_secret_registry,
-    mask_typed_login,
     register_config_secrets,
 )
 from openavc.utils.secret_audience import Exit
 from openavc.utils.secret_exits import state_value_as
+from openavc.utils.typed_login import mask_typed_login
 
 PASSWORD = "Lobby-7731"
 

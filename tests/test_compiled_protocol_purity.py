@@ -82,10 +82,16 @@ ALLOWED = {
     # installs on every handler. Stdlib-only (logging + re), so it does not
     # widen what the simulator or the validator has to be able to import.
     "openavc.utils.log_redaction",
+    # A login written into an address, which log_redaction reads passwords
+    # from. Standard library only (re).
+    "openavc.utils.typed_login",
     # Asked by log_redaction (which exits may carry a secret). Stdlib only
     # (enum), so it widens nothing either.
     "openavc.utils.secret_audience",
     "openavc.system_config",
+    # What system_config does about its file. Standard library and
+    # settings_file only.
+    "openavc.settings_keeping",
     # The default cloud, which system_config's defaults take from THE cloud
     # address rule. Standard library only (urllib.parse); the package's own
     # __init__ is a docstring.

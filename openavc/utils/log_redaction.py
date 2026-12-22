@@ -105,6 +105,7 @@ from urllib.parse import quote, quote_plus
 
 from openavc.drivers.spec import PASSWORD_FIELD, secret_settings
 from openavc.utils.secret_audience import Exit, may_carry_secret
+from openavc.utils.typed_login import REDACTED, URL_PASSWORD, passwords_in_address
 
 # Field names that look like a credential's: the outbound redactors' net
 # (module docstring, "The name rule"), never what makes a value a secret.
@@ -131,7 +132,6 @@ SECRET_KEY_SUBSTRINGS = (
 # and it is one constant so every door draws the same line.
 MIN_SECRET_LEN = 4
 
-REDACTED = "***"
 
 _WORD_EDGE = re.compile(r"\w")
 
@@ -169,51 +169,6 @@ def redact_config(config: dict[str, Any]) -> dict[str, Any]:
     return redacted
 
 
-# The password in a URL written scheme://user:password@host. The username stays.
-_URL_PASSWORD = re.compile(
-    r"(?P<head>\b[a-z][a-z0-9+.\-]*://[^\s/@:]*:)(?P<password>[^\s/@]+)(?=@)",
-    re.IGNORECASE,
-)
-
-
-# The scheme typed in front of an address (``http://``), when there is one.
-_SCHEME = re.compile(r"\s*[a-z][a-z0-9+.\-]*://", re.IGNORECASE)
-
-
-def _typed_password_span(host: str) -> tuple[int, int] | None:
-    """Where the password of a login typed into ``host`` starts and ends:
-    everything between the first colon after the scheme and the last ``@``,
-    so one holding an ``@`` or a ``/`` is taken whole. None for a host with
-    no ``@`` after its first colon (a port, an IPv6 address, ``user@host``)."""
-    scheme = _SCHEME.match(host)
-    colon = host.find(":", scheme.end() if scheme else 0)
-    at = host.rfind("@")
-    return None if colon < 0 or at <= colon + 1 else (colon + 1, at)
-
-
-def mask_typed_login(host: str) -> str:
-    """``host`` with the password of a login typed into it shown as
-    :data:`REDACTED`: ``admin:secret@10.0.0.5`` and
-    ``http://admin:secret@cam.local`` keep the username and the address. An
-    HTTP device dials such a host with that login."""
-    span = _typed_password_span(host)
-    return host if span is None else host[:span[0]] + REDACTED + host[span[1]:]
-
-
-# The connection field an address is typed into, with or without a scheme.
-HOST_FIELD = "host"
-
-
-def _passwords_in_address(name: str, value: Any) -> set[str]:
-    """The passwords of the logins typed into the config field ``name``: of
-    any URL in its text, and of a host's own (:func:`mask_typed_login`)."""
-    if not isinstance(value, str) or "@" not in value:
-        return set()
-    found = {match.group("password") for match in _URL_PASSWORD.finditer(value)}
-    span = _typed_password_span(value) if name == HOST_FIELD else None
-    return found if span is None else found | {value[slice(*span)]}
-
-
 def _named_secret(key: Any) -> bool:
     return is_secret_key(key) and str(key).lower() not in IDENTITY_KEYS
 
@@ -222,7 +177,7 @@ def mask_url_password(text: str) -> str:
     """``text`` with the password of every URL written
     ``scheme://user:password@host`` shown as :data:`REDACTED`; the username and
     the rest of the address stay."""
-    return _URL_PASSWORD.sub(lambda m: m.group("head") + REDACTED, text)
+    return URL_PASSWORD.sub(lambda m: m.group("head") + REDACTED, text)
 
 
 def mask_secrets_by_name(value: Any, _secret: bool = False) -> Any:
@@ -345,7 +300,7 @@ class _Keeper:
     def _address(self, incoming: str, path: str) -> str:
         """An address whose password came back as ``***`` around a changed
         address: the saved one cannot be known to belong to it."""
-        if any(m.group("password") == REDACTED for m in _URL_PASSWORD.finditer(incoming)):
+        if any(m.group("password") == REDACTED for m in URL_PASSWORD.finditer(incoming)):
             self.unresolved.append(path)
         return incoming
 
@@ -388,11 +343,11 @@ def typed_secrets(
         return found
     if isinstance(incoming, str):
         before = {
-            m.group("password") for m in _URL_PASSWORD.finditer(stored)
+            m.group("password") for m in URL_PASSWORD.finditer(stored)
         } if isinstance(stored, str) else set()
         if any(
             m.group("password") not in (REDACTED, *before)
-            for m in _URL_PASSWORD.finditer(incoming)
+            for m in URL_PASSWORD.finditer(incoming)
         ):
             found.append(_path)
     return found
@@ -468,7 +423,7 @@ def secret_values(
         if isinstance(value, dict):
             values |= secret_values(value, floor=floor, usernames=usernames)
             continue
-        found = {_collected(str(key), value, declared, usernames), *_passwords_in_address(str(key), value)}
+        found = {_collected(str(key), value, declared, usernames), *passwords_in_address(str(key), value)}
         values |= {text for text in found if text is not None and len(text) >= max(floor, 1)}
     return values
 

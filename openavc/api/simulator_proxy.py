@@ -41,11 +41,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
 from fastapi.responses import RedirectResponse, Response
 
 from openavc.api.auth import (
-    authenticate_websocket,
     get_ws_auth_subprotocol,
     require_programmer_auth,
 )
-from openavc.api.panel_access import another_page_refused
+from openavc.api.panel_access import programmer_socket_refused
 from openavc.core.simulation import active_simulator_ui_port
 from openavc.utils.logger import get_logger
 
@@ -262,7 +261,7 @@ async def _forward(path: str, request: Request) -> Response:
 @endpoint_policy(EndpointPolicy(HostCategory.PROGRAMMER))
 async def simulator_ws_proxy(ws: WebSocket) -> None:
     """Pump the simulator's live feed (state, protocol log) through this origin."""
-    if not authenticate_websocket(ws) or another_page_refused(ws, authenticated=True):
+    if programmer_socket_refused(ws):
         await ws.close(code=4401)
         return
 

@@ -26,22 +26,15 @@ from openavc.core.plugin_errors import (  # noqa: F401  (re-exported: the path a
 )
 from openavc.core.plugin_extension_rules import plugin_namespace
 from openavc.core.plugin_own_save import OwnSave
+from openavc.core.plugin_proxy import proxied
 from openavc.core.state_store import is_flat_primitive
 from openavc.utils.logger import get_logger
-from openavc.utils.net_safety import assert_safe_outbound_url
 
 log = get_logger(__name__)
 
 # Sentinel for "key absent" so variable_set can tell a missing key apart from
 # one explicitly set to None.
 _MISSING = object()
-
-# Hop-by-hop headers that must not be forwarded across a proxy boundary
-# (RFC 7230 §6.1). Stripped in both directions by PluginAPI.proxy_to.
-_HOP_BY_HOP = frozenset({
-    "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
-    "te", "trailers", "transfer-encoding", "upgrade",
-})
 
 # The three answers `viewer_access` gives. Plain strings because a plugin
 # imports nothing from `openavc` — it compares the value it gets back.
@@ -530,56 +523,7 @@ class PluginAPI:
         auditable opt-in) — a ``ValueError`` is raised otherwise.
         """
         self._require("proxy_to")
-        import httpx
-        from starlette.responses import Response
-
-        await assert_safe_outbound_url(url, allow_internal=allow_internal)
-
-        from openavc.api.plugin_ext import PLUGIN_TOKEN_HEADER, PLUGIN_TOKEN_QUERY
-        from openavc.utils.request_origin import CLOUD_SESSION_HEADER, TUNNEL_HEADER
-
-        kept_here = {
-            "authorization", "cookie", "x-api-key",
-            PLUGIN_TOKEN_HEADER, CLOUD_SESSION_HEADER.lower(), TUNNEL_HEADER.lower(),
-        }
-        body = await request.body()
-        fwd_headers = {
-            k: v
-            for k, v in request.headers.items()
-            if k.lower() not in _HOP_BY_HOP
-            and k.lower() not in ("host", "content-length")
-            and k.lower() not in kept_here
-        }
-        # An internet service: the OS certificate store and the environment's
-        # proxy. A sidecar on this computer or the local network: directly.
-        from urllib.parse import urlsplit
-
-        from openavc.utils.outbound import internet_client, is_local_destination
-
-        client_cm = (
-            httpx.AsyncClient(timeout=timeout, trust_env=False)
-            if is_local_destination(urlsplit(url).hostname)
-            else internet_client(timeout=timeout)
-        )
-        async with client_cm as client:
-            upstream = await client.request(
-                request.method,
-                url,
-                content=body,
-                headers=fwd_headers,
-                params={k: v for k, v in request.query_params.items() if k != PLUGIN_TOKEN_QUERY},
-            )
-        resp_headers = {
-            k: v
-            for k, v in upstream.headers.items()
-            if k.lower() not in _HOP_BY_HOP
-            and k.lower() not in ("content-length", "content-encoding", "set-cookie")
-        }
-        return Response(
-            content=upstream.content,
-            status_code=upstream.status_code,
-            headers=resp_headers,
-        )
+        return await proxied(url, request, timeout=timeout, allow_internal=allow_internal)
 
     def viewer_access(self, request, capability: str) -> str:
         """Where this viewer is, and whether a cloud-gated feature may reach them.

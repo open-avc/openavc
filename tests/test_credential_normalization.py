@@ -25,7 +25,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from openavc.api import auth
+from openavc.api import auth, password_rules
 
 from tests.helpers import SYSTEM_URL
 
@@ -218,10 +218,10 @@ class TestTheLengthFloor:
     """
 
     def test_the_rule(self):
-        assert auth.PASSWORD_MIN_LENGTH == 8
-        assert auth.password_too_short("") is True
-        assert auth.password_too_short("abc1234") is True
-        assert auth.password_too_short("abc12345") is False
+        assert password_rules.PASSWORD_MIN_LENGTH == 8
+        assert password_rules.password_too_short("") is True
+        assert password_rules.password_too_short("abc1234") is True
+        assert password_rules.password_too_short("abc12345") is False
 
     def test_a_short_password_is_refused_at_settings(self, client):
         c, _cfg = client
@@ -229,7 +229,7 @@ class TestTheLengthFloor:
             "/api/system/config", json={"auth": {"programmer_password": "a"}}
         )
         assert resp.status_code == 400
-        assert resp.json()["detail"] == auth.PASSWORD_TOO_SHORT
+        assert resp.json()["detail"] == password_rules.PASSWORD_TOO_SHORT
 
     def test_the_refused_password_is_not_stored(self, client):
         c, _cfg = client
@@ -289,12 +289,12 @@ class TestTheLengthFloor:
             / "openavc/web/programmer/src/api/auth.ts"
         ).read_text(encoding="utf-8")
         length = re.search(r"export const PASSWORD_MIN_LENGTH = (\d+);", ts)
-        assert length and int(length.group(1)) == auth.PASSWORD_MIN_LENGTH
+        assert length and int(length.group(1)) == password_rules.PASSWORD_MIN_LENGTH
         sentence = re.search(r"export const PASSWORD_TOO_SHORT = `([^`]*)`;", ts)
         assert sentence
         assert sentence.group(1).replace(
-            "${PASSWORD_MIN_LENGTH}", str(auth.PASSWORD_MIN_LENGTH)
-        ) == auth.PASSWORD_TOO_SHORT
+            "${PASSWORD_MIN_LENGTH}", str(password_rules.PASSWORD_MIN_LENGTH)
+        ) == password_rules.PASSWORD_TOO_SHORT
 
     @pytest.mark.parametrize("typed", ["good pass\nroot:other pass", "good\x00password", "good\tpassword"])
     def test_a_password_no_sign_in_box_takes_is_refused_at_both_doors(self, client, typed):
@@ -302,14 +302,14 @@ class TestTheLengthFloor:
         Raspberry Pi's own account the same password."""
         http, cfg = client
         saved = http.patch("/api/system/config", json={"auth": {"programmer_password": typed}})
-        assert (saved.status_code, saved.json()["detail"]) == (400, auth.PASSWORD_CANNOT_BE_TYPED)
+        assert (saved.status_code, saved.json()["detail"]) == (400, password_rules.PASSWORD_CANNOT_BE_TYPED)
         cfg.set("auth", "programmer_password", "")
         set_up = http.post("/api/auth/setup", json={"password": typed})
-        assert (set_up.status_code, set_up.json()["detail"]) == (400, auth.PASSWORD_CANNOT_BE_TYPED)
+        assert (set_up.status_code, set_up.json()["detail"]) == (400, password_rules.PASSWORD_CANNOT_BE_TYPED)
         assert cfg.get("auth", "programmer_password") == ""
 
     def test_a_password_in_any_language_is_taken(self, client):
-        assert not auth.password_cannot_be_typed("contraseña ünïcode 会議室 \U0001f511")
+        assert not password_rules.password_cannot_be_typed("contraseña ünïcode 会議室 \U0001f511")
 
     def test_a_short_password_already_stored_still_works(self, client):
         """The rule is about writing one, never about holding one. A box that

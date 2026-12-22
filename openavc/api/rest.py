@@ -34,6 +34,7 @@ from openavc.api.routes import python_drivers as _python_drivers_routes
 from openavc.api.routes import saved_params as _saved_params_routes
 from openavc.api.routes import push as _push_routes
 from openavc.api.routes import scripts as _scripts_routes
+from openavc.api.routes import settings_notice as _settings_notice_routes
 from openavc.api.routes import setup as _setup_routes
 from openavc.api.routes import simulation as _simulation_routes
 from openavc.api.routes import system as _system_routes
@@ -82,6 +83,7 @@ router.include_router(_cloud_routes.router)
 router.include_router(_cloud_backup_files_routes.router)
 router.include_router(_cloud_backup_logins_routes.router)
 router.include_router(_system_routes.router)
+router.include_router(_settings_notice_routes.router)
 router.include_router(_tls_routes.router)
 router.include_router(_host_routes.router)
 router.include_router(_updates_routes.router)

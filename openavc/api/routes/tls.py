@@ -19,6 +19,7 @@ then points at.
 
 from typing import Any
 
+from openavc import cert_pair
 from openavc.api import security_log
 from openavc.api.host_policy import ProgrammerRoute, PublicProgrammerRoute
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
@@ -267,7 +268,7 @@ async def upload_tls_cert(
       * Key parses as a passphrase-free PEM private key.
       * Cert and key public-key DER bytes match.
 
-    Written through ``tls.install_user_cert``: each file whole, and the key
+    Written through ``cert_pair.install_user_cert``: each file whole, and the key
     ``0600`` from the start on POSIX hosts.
     """
     from cryptography import x509
@@ -314,7 +315,7 @@ async def upload_tls_cert(
     from openavc import tls as tls_module
 
     try:
-        matches = tls_module.key_matches(cert_bytes, key_bytes)
+        matches = cert_pair.key_matches(cert_bytes, key_bytes)
     except (ValueError, TypeError) as exc:
         raise HTTPException(
             status_code=400,
@@ -328,7 +329,7 @@ async def upload_tls_cert(
 
     sys_cfg = get_system_config()
     try:
-        cert_path, key_path = tls_module.install_user_cert(sys_cfg.data_dir, cert_bytes, key_bytes)
+        cert_path, key_path = cert_pair.install_user_cert(sys_cfg.data_dir, cert_bytes, key_bytes)
     except OSError as exc:
         raise _api_error(500, "Could not write the certificate files.", exc) from None
 

@@ -5,14 +5,12 @@
  * figures below either may be describing other settings than the ones whoever
  * is reading this last saved.
  */
-import { useCallback, useState } from "react";
-import { AlertTriangle, ArrowRight, X } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import * as api from "../api/restClient";
-import { parseApiError } from "../api/errors";
 import { useConnectionStore } from "../store/connectionStore";
 import { useNavigationStore } from "../store/navigationStore";
-import { showError } from "../store/toastStore";
 import { recoveryNotice, type RecoveryNotice as RecoveryNoticeCopy } from "./recoveryNotice";
+import { NoticeCard } from "./NoticeCard";
 import { SettingsNotice } from "./SettingsNotice";
 import { UpdateNotice } from "./UpdateNotice";
 
@@ -47,90 +45,44 @@ export function ProjectNotices() {
  *  survives restarts, and dismissing here is the only thing that clears it.
  */
 function RecoveryNotice({ notice }: { notice: RecoveryNoticeCopy }) {
-  const [dismissing, setDismissing] = useState(false);
-  const tone = notice.severe ? "var(--color-error)" : "#f59e0b";
-
-  const dismiss = useCallback(() => {
-    setDismissing(true);
-    api.dismissRecoveryNotice()
-      .catch((e) => showError(`Could not dismiss the notice: ${parseApiError(e)}`))
-      .finally(() => setDismissing(false));
-  }, []);
-
   return (
-    <div
-      style={{
-        background: "var(--bg-surface)",
-        border: "1px solid " + tone,
-        borderLeft: "3px solid " + tone,
-        borderRadius: "var(--border-radius)",
-        padding: "var(--space-lg)",
-        marginBottom: "var(--space-lg)",
-        display: "flex",
-        alignItems: "flex-start",
-        gap: "var(--space-md)",
-      }}
-    >
-      <AlertTriangle size={18} style={{ color: tone, flexShrink: 0, marginTop: 2 }} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 600, fontSize: "var(--font-size-sm)" }}>{notice.title}</div>
-        <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 4 }}>
-          {notice.body}
+    <NoticeCard notice={notice} dismiss={api.dismissRecoveryNotice}>
+      {!!notice.backupFile && (
+        <code style={{ ...BACKUP_NAME_STYLE, marginTop: 6 }}>
+          {notice.backupFile}
+        </code>
+      )}
+      {notice.triedFiles.length > 0 && (
+        <div style={{ marginTop: 6 }}>
+          <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{notice.triedHeading}</div>
+          {notice.triedFiles.map((name) => (
+            <code key={name} style={{ ...BACKUP_NAME_STYLE, marginTop: 2 }}>{name}</code>
+          ))}
+          {!!notice.triedMore && (
+            <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>{notice.triedMore}</div>
+          )}
         </div>
-        {!!notice.backupFile && (
-          <code style={{ ...BACKUP_NAME_STYLE, marginTop: 6 }}>
-            {notice.backupFile}
-          </code>
-        )}
-        {notice.triedFiles.length > 0 && (
-          <div style={{ marginTop: 6 }}>
-            <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{notice.triedHeading}</div>
-            {notice.triedFiles.map((name) => (
-              <code key={name} style={{ ...BACKUP_NAME_STYLE, marginTop: 2 }}>{name}</code>
-            ))}
-            {!!notice.triedMore && (
-              <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>{notice.triedMore}</div>
-            )}
-          </div>
-        )}
-        <button
-          type="button"
-          onClick={() => useNavigationStore.getState().navigateTo("project", { type: "backups", id: "" })}
-          style={{
-            marginTop: "var(--space-md)",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            background: "var(--bg-hover)",
-            border: "1px solid var(--border-color)",
-            color: "var(--text-primary)",
-            borderRadius: "var(--border-radius)",
-            padding: "6px 12px",
-            cursor: "pointer",
-            fontSize: "var(--font-size-sm)",
-          }}
-        >
-          {notice.action}
-          <ArrowRight size={13} />
-        </button>
-      </div>
+      )}
       <button
         type="button"
-        onClick={dismiss}
-        disabled={dismissing}
-        title="Dismiss"
-        aria-label="Dismiss"
+        onClick={() => useNavigationStore.getState().navigateTo("project", { type: "backups", id: "" })}
         style={{
-          background: "none",
-          border: "none",
-          color: "var(--text-muted)",
-          cursor: dismissing ? "default" : "pointer",
-          padding: 4,
-          flexShrink: 0,
+          marginTop: "var(--space-md)",
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 6,
+          background: "var(--bg-hover)",
+          border: "1px solid var(--border-color)",
+          color: "var(--text-primary)",
+          borderRadius: "var(--border-radius)",
+          padding: "6px 12px",
+          cursor: "pointer",
+          fontSize: "var(--font-size-sm)",
         }}
       >
-        <X size={15} />
+        {notice.action}
+        <ArrowRight size={13} />
       </button>
-    </div>
+    </NoticeCard>
   );
 }

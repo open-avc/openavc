@@ -14,6 +14,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from openavc.api.host_policy import EndpointPolicy, endpoint_policy
 from openavc.core.host_policy import HostCategory
+from openavc.core.isc_strangers import is_message
 from openavc.middleware.startup_splash import turn_away_until_ready
 from openavc.utils.logger import get_logger
 
@@ -84,7 +85,7 @@ async def isc_websocket_endpoint(ws: WebSocket) -> None:
         await ws.close(code=4001, reason="Invalid hello message")
         return
 
-    if not isinstance(hello, dict) or hello.get("type") != "isc.hello":
+    if not is_message(hello, "isc.hello"):
         await ws.close(code=4002, reason="Expected isc.hello")
         return
 

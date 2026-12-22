@@ -34,6 +34,7 @@ from openavc.cloud.protocol import (
     CERT_RENEW_DUE, CERT_REQUEST, CERT_RESULT, CERT_STATUS, CERTIFICATE_NAMES,
     build_cert_request_payload, build_cert_status_payload, read_as,
 )
+from openavc.cert_pair import key_matches
 from openavc.core.runtime_services import OFF
 from openavc.core.supervision import RETRYING, RUNNING, Fault, Listener, Schedule, Supervisor
 from openavc.utils.background import in_background
@@ -472,7 +473,7 @@ class CertificateManager:
             return True, "no certificate installed"
         try:
             cert = x509.load_pem_x509_certificate(cert_path.read_bytes())
-            if not tls.key_matches(cert_path.read_bytes(), key_path.read_bytes()):
+            if not key_matches(cert_path.read_bytes(), key_path.read_bytes()):
                 return True, "installed certificate has another one's key"
         except (ValueError, OSError) as exc:
             return True, f"installed certificate unreadable ({exc})"

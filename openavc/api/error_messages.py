@@ -25,7 +25,6 @@ from typing import TYPE_CHECKING, Any, Callable, Iterable
 import httpx
 
 from openavc.drivers.command_outcome import CommandOutcomeError
-from openavc.settings_file import SettingsFileUnreadable
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -602,9 +601,6 @@ _WORDED: tuple[tuple[Any, Callable[[Exception, str, str, bool], str | None]], ..
 _SAVE_FAILED = "Could not save the project."
 _SAVE_REFUSED = "Permission denied. Ensure the project directory has write permissions."
 _SAVE_UNWORDED = "Check disk space and directory permissions."
-_SETTINGS_UNREADABLE = (
-    "The settings file (system.json) could not be read at startup. Correct it, then restart OpenAVC."
-)
 
 #: Why a save failed, worded without the operating system's own text, by errno.
 _SAVE_FAILURES = {
@@ -641,8 +637,6 @@ def _save_why(exc: Exception) -> str:
 
 
 def _worded_save_why(exc: Exception) -> str | None:
-    if isinstance(exc, SettingsFileUnreadable):
-        return _SETTINGS_UNREADABLE
     if isinstance(exc, PermissionError):
         return _SAVE_REFUSED
     return worded_write_failure(exc)

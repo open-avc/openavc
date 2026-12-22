@@ -7,8 +7,7 @@ and asking the process to restart. The neighbouring modules own the rest —
 ``updates.py``, ``simulation.py``.
 """
 
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from typing import Any
 
 from openavc.api.host_policy import EndpointPolicy, endpoint_policy, ProgrammerRoute, PublicProgrammerRoute
@@ -19,6 +18,7 @@ from openavc import restart, start_retry
 from openavc.api import security_log
 from openavc.api._engine import _get_engine
 from openavc.api.errors import failed_write_answered, json_object
+from openavc.api.settings_save import safety_net_put_back_on_failure, set_settings
 from openavc.api.system_plugins import refuse_list_change
 from openavc.core.device_records import DISABLED, ORPHANED
 from openavc.core.host_policy import HostCategory
@@ -740,24 +740,20 @@ async def update_system_config(request: Request) -> dict[str, Any]:
     from openavc.api.auth import (
         API_KEY_NEEDS_PASSWORD,
         API_KEY_ONLY_WHITESPACE,
-        PASSWORD_CANNOT_BE_TYPED,
         PASSWORD_ONLY_WHITESPACE,
-        PASSWORD_TOO_SHORT,
         api_key_would_be_sole_credential,
         normalize_credential,
-        password_cannot_be_typed,
-        password_too_short,
     )
+    from openavc.api.password_rules import PASSWORD_REFUSALS, password_refusal
 
     new_password: str | None = None
     if isinstance(body.get("auth"), dict) and "programmer_password" in body["auth"]:
         new_password = normalize_credential(body["auth"].pop("programmer_password"))
         if new_password is None:
             raise HTTPException(status_code=400, detail=PASSWORD_ONLY_WHITESPACE)
-        if new_password and password_too_short(new_password):
-            raise HTTPException(status_code=400, detail=PASSWORD_TOO_SHORT)
-        if password_cannot_be_typed(new_password):
-            raise HTTPException(status_code=400, detail=PASSWORD_CANNOT_BE_TYPED)
+        refusal = password_refusal(new_password) if new_password else None
+        if refusal:
+            raise HTTPException(status_code=400, detail=PASSWORD_REFUSALS[refusal])
 
     # Same for the API key, for the same reason: it is a digest now, so the
     # typed value's only destination is the hash.
@@ -788,8 +784,8 @@ async def update_system_config(request: Request) -> dict[str, Any]:
     before = cfg.to_dict()
     safety_net = None
     with synchronous_response_commit(request), failed_write_answered(SETTINGS_NOT_SAVED):
-        with _safety_net_put_back_on_failure(cfg), cfg.saved_or_put_back():
-            updated_sections = _set_settings(cfg, body, new_password, new_api_key)
+        with safety_net_put_back_on_failure(cfg), cfg.saved_or_put_back():
+            updated_sections = set_settings(cfg, body, new_password, new_api_key)
             if listen_choice is not None:
                 listen.refresh_mirror(cfg)
                 safety_net = _arm_or_disarm(cfg, request, listen_choice, listen_adapters)
@@ -814,45 +810,6 @@ async def update_system_config(request: Request) -> dict[str, Any]:
     if listen_choice is not None:
         result["safety_net"] = safety_net
     return result
-
-
-def _set_settings(
-    cfg: Any, body: dict[str, Any], new_password: str | None, new_api_key: str | None,
-) -> list[str]:
-    """Each setting ``body`` names that this server has, set, and the two
-    credentials in their stored form. The sections touched."""
-    from openavc.api.auth import store_admin_password, store_api_key
-
-    touched = []
-    for section_name, section_data in body.items():
-        current = cfg.section(section_name) if isinstance(section_data, dict) else None
-        if not current:
-            continue
-        for key, value in section_data.items():
-            if key in current:
-                cfg.set(section_name, key, value)
-        touched.append(section_name)
-    for store, value in ((store_admin_password, new_password), (store_api_key, new_api_key)):
-        if value is None:
-            continue
-        store(value)
-        if "auth" not in touched:
-            touched.append("auth")
-    return touched
-
-
-@contextmanager
-def _safety_net_put_back_on_failure(cfg: Any) -> Iterator[None]:
-    """The way back from a change of who can connect, armed before the save
-    so there is never one without the other, as it was when that save fails."""
-    from openavc import listen_safety_net
-
-    armed = listen_safety_net.read(cfg.data_dir)
-    try:
-        yield
-    except BaseException:
-        listen_safety_net.put_back(cfg.data_dir, armed)
-        raise
 
 
 def _sent(body: dict[str, Any], section: str, keys: tuple[str, ...]) -> bool:
@@ -1039,18 +996,6 @@ def _arm_or_disarm(cfg: Any, request: Request, choice: Any, adapters: list) -> d
         new_name=new_plan.adapter_name,
     )
     return listen_safety_net.status(cfg.data_dir)
-
-
-@router.post("/system/settings-recovery/dismiss")
-async def dismiss_settings_notice() -> dict[str, Any]:
-    """Clear the notice of a system.json that could not be read at startup
-    and was put right from the last save. One that still cannot be read keeps
-    its notice."""
-    from openavc.core import settings_notice
-    from openavc.system_config import get_system_config
-
-    cleared = settings_notice.dismiss(_get_engine().state, get_system_config())
-    return {"status": "dismissed", "cleared": cleared}
 
 
 @router.post("/system/restart")

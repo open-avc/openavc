@@ -72,11 +72,10 @@ async def auth_setup(request: Request) -> dict[str, Any]:
     name to this system's address would otherwise set the password. A page at
     another address is refused (403) for the same reason.
     """
-    from openavc.api.auth import (
-        PASSWORD_CANNOT_BE_TYPED, PASSWORD_TOO_SHORT, auth_state, claim_instance,
-        refuse_another_pages_write, refuse_at_another_name,
-    )
+    from openavc.api.auth import auth_state, claim_instance, refuse_at_another_name
     from openavc.api.errors import failed_write_answered
+    from openavc.api.password_rules import PASSWORD_REFUSALS
+    from openavc.api.refusals import refuse_another_pages_write
     refuse_at_another_name(request)
     refuse_another_pages_write(request)
     try:
@@ -103,10 +102,7 @@ async def auth_setup(request: Request) -> dict[str, Any]:
                     "server's environment. Enter the username it holds."
                 ),
             )
-        raise HTTPException(
-            status_code=400,
-            detail=PASSWORD_CANNOT_BE_TYPED if reason == "untypable_password" else PASSWORD_TOO_SHORT,
-        )
+        raise HTTPException(status_code=400, detail=PASSWORD_REFUSALS[reason])
     security_log.password_set_at_setup(request)
     return {"status": "claimed", "state": auth_state()}
 
@@ -129,30 +125,32 @@ async def create_auth_session(request: Request) -> dict[str, Any]:
     cannot read its settings file has no password anybody knows, and says so:
     503 with ``code: "settings_unreadable"``.
     """
-    from openavc.api.auth import (
-        _check_credentials,
-        _decode_basic_header,
-        _get_password,
-        credential_fingerprint,
-        too_many_guesses,
-    )
+    from openavc.api.auth import _check_credentials, _decode_basic_header, _get_password, credential_fingerprint
+    from openavc.api.refusals import wrong_password
     from openavc.api.session_tokens import store
-    from openavc.middleware.rate_limit import count_wrong_credential, may_check_credential
+    from openavc.middleware.rate_limit import may_check_credential
 
-    decoded = _decode_basic_header(request.headers.get("authorization", ""))
-    if _get_password() and decoded is not None and may_check_credential(request):
-        user, password = decoded
-        if _check_credentials(user, password):
-            token, expires_in = store.issue(credential_fingerprint())
-            security_log.signed_in(request, security_log.PROGRAMMER, security_log.PASSWORD)
-            return {"token": token, "expires_in": expires_in}
-        count_wrong_credential(request)
-        security_log.sign_in_failed(request, security_log.PROGRAMMER, [security_log.PASSWORD])
-        if get_system_config().locked:
-            raise StructuredApiError(503, SETTINGS_UNREADABLE, code="settings_unreadable")
-    raise too_many_guesses(request) or HTTPException(
-        status_code=401, detail="Wrong username or password.",
-    )
+    refused = "Wrong username or password."
+    login = _decode_basic_header(request.headers.get("authorization", "")) if _get_password() else None
+    if login is None or not may_check_credential(request):
+        raise wrong_password(request, refused)
+    if not _check_credentials(*login):
+        _count_failed_sign_in(request)
+        raise wrong_password(request, refused)
+    token, expires_in = store.issue(credential_fingerprint())
+    security_log.signed_in(request, security_log.PROGRAMMER, security_log.PASSWORD)
+    return {"token": token, "expires_in": expires_in}
+
+
+def _count_failed_sign_in(request: Request) -> None:
+    """A wrong password counted and logged; 503 on a server that cannot read
+    its settings file, where every password is wrong."""
+    from openavc.middleware.rate_limit import count_wrong_credential
+
+    count_wrong_credential(request)
+    security_log.sign_in_failed(request, security_log.PROGRAMMER, [security_log.PASSWORD])
+    if get_system_config().locked:
+        raise StructuredApiError(503, SETTINGS_UNREADABLE, code="settings_unreadable")
 
 
 @open_router.delete("/auth/session")

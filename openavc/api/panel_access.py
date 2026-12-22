@@ -83,11 +83,12 @@ from openavc.api.errors import failed_write_answered
 from openavc.api.auth import (
     _basic,
     _get_username,
+    authenticate_websocket,
     get_ws_auth_subprotocol,
     is_claimed,
     programmer_auth_satisfied,
-    too_many_guesses,
 )
+from openavc.api.refusals import wrong_password
 from openavc.api.models import (
     PanelClaimRequest,
     PanelDeviceApproveRequest,
@@ -160,6 +161,12 @@ def another_page_refused(conn: HTTPConnection, *, authenticated: bool) -> bool:
     if not made_by_another_page(conn) or is_tunneled_request(conn):
         return False
     return not _presented_by_the_page(conn, authenticated)
+
+
+def programmer_socket_refused(ws: HTTPConnection) -> bool:
+    """Whether a socket for the Programmer alone is turned away: no sign-in,
+    or a page at another address."""
+    return not authenticate_websocket(ws) or another_page_refused(ws, authenticated=True)
 
 
 def _presented_by_the_page(conn: HTTPConnection, authenticated: bool) -> bool:
@@ -435,7 +442,7 @@ async def panel_access_claim(
     if not programmer_auth_satisfied(request, credentials):
         if not is_claimed():
             raise HTTPException(status_code=409, detail=CLAIM_UNCLAIMED)
-        raise too_many_guesses(request) or HTTPException(status_code=401, detail=CLAIM_WRONG_PASSWORD)
+        raise wrong_password(request, CLAIM_WRONG_PASSWORD)
     if open_to(request):
         return {"access": "open"}
 

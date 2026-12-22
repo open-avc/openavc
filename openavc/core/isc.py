@@ -30,13 +30,13 @@ import logging
 import secrets
 import socket
 import uuid
-from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from pathlib import Path
 from time import time
 from typing import Any, TYPE_CHECKING
 
 from openavc.core.isc_lines import LINED_UP, PeerLines
+from openavc.core.isc_strangers import PeerInfo, is_message, no_room_for_another, read_beacon, texts_of
 from openavc.core.project_unit import INSTANCE_ID_FILE
 from openavc.core.supervision import (
     GIVEN_UP, NEEDS_A_RESTART, RETRYING, RUNNING, Fault, Listener, Schedule, Supervisor,
@@ -129,12 +129,6 @@ PING_TIMEOUT = 20.0
 # LAN memory-growth vector. The map is only a log-dedupe aid, not security
 # state, so it's safe to drop wholesale once the cap is hit.
 MAX_AUTH_FAIL_ENTRIES = 1024
-
-# The most systems found by their announcements that are listed at once. Each
-# one is dialed for as long as it is listed, and an announcement is believed
-# before the system proves it holds the key, so without a limit a computer on
-# the network making up systems would add one, and its dialing, for each.
-MAX_DISCOVERED_PEERS = 500
 
 # Cap on concurrently-executing remote device commands (all peers combined).
 # Each accepted isc.command awaits DeviceManager.send_command; without a cap,
@@ -291,51 +285,6 @@ def _parse_peer_address(addr: str) -> tuple[str, int]:
 # ---------------------------------------------------------------------------
 # Data classes
 # ---------------------------------------------------------------------------
-
-@dataclass
-class PeerInfo:
-    """Information about a discovered or configured peer instance.
-
-    ``scheme`` is "http" or "https" — derived from the peer's beacon. Older
-    peers without scheme info default to "http" (backward compatible).
-    """
-    instance_id: str
-    name: str
-    host: str
-    port: int
-    version: str = ""
-    connected: bool = False
-    discovered_at: float = field(default_factory=time)
-    last_seen: float = field(default_factory=time)
-    source: str = "discovered"  # "discovered", "manual", "inbound"
-    scheme: str = "http"  # set to "https" when the peer advertises TLS
-
-
-def _read_beacon(data: bytes, host: str) -> PeerInfo | None:
-    """The system an announcement from ``host`` names, or None for anything
-    that is not one: it is read before its sender has proved anything.
-
-    A system serving HTTPS says so with ``scheme`` and its ``tls_port``, and is
-    dialed at wss://host:tls_port: a socket does not follow a redirect.
-    """
-    try:
-        payload = json.loads(data)
-    except (ValueError, RecursionError):
-        return None
-    if not isinstance(payload, dict):
-        return None
-    peer_id, name, version = (
-        value if isinstance(value := payload.get(key), str) else ""
-        for key in ("instance_id", "name", "version")
-    )
-    scheme = "https" if payload.get("scheme") == "https" else "http"
-    port = payload.get("port", 8443 if scheme == "https" else 8080)
-    if scheme == "https":
-        port = payload.get("tls_port") or port
-    if not peer_id or type(port) is not int or not 0 < port < 65536:
-        return None
-    return PeerInfo(instance_id=peer_id, name=name, host=host, port=port, version=version, scheme=scheme)
-
 
 class PeerConnection:
     """Normalised wrapper around a peer WebSocket (inbound or outbound)."""
@@ -823,10 +772,7 @@ class ISCManager:
         Returns the peer's ``instance_id`` on success, or ``None`` if rejected
         (the WebSocket is closed with a reject message in that case).
         """
-        peer_id, peer_name, peer_version = (
-            value if isinstance(value := hello.get(key), str) else ""
-            for key in ("instance_id", "name", "version")
-        )
+        peer_id, peer_name, peer_version = texts_of(hello, "instance_id", "name", "version")
 
         if not peer_id:
             await _ws_reject(ws, "missing instance_id")
@@ -870,7 +816,7 @@ class ISCManager:
             self._log_inbound_auth_fail(peer_id, "peer closed during the challenge")
             return None
 
-        if not isinstance(auth_msg, dict) or auth_msg.get("type") != "isc.auth":
+        if not is_message(auth_msg, "isc.auth"):
             await _ws_reject(ws, "expected isc.auth")
             return None
 
@@ -1174,7 +1120,7 @@ class ISCManager:
             return
 
         # Reached at the sender's address, whatever the announcement says.
-        announced = _read_beacon(data[len(DISCOVERY_MAGIC):], source_ip)
+        announced = read_beacon(data[len(DISCOVERY_MAGIC):], source_ip)
         if announced is None or announced.instance_id == self.instance_id:
             return  # Not an announcement, or our own
         peer_id, endpoint = announced.instance_id, (announced.host, announced.port, announced.scheme)
@@ -1197,8 +1143,8 @@ class ISCManager:
             self._schedule_connect(peer_id, *endpoint)
             return
 
-        if existing is None and self._discovered_count() >= MAX_DISCOVERED_PEERS:
-            log.debug("ISC: %d systems are listed already; %s is not added", MAX_DISCOVERED_PEERS, source_ip)
+        if existing is None and no_room_for_another(self._peers.values()):
+            log.debug("ISC: as many systems as are kept are listed already; %s is not added", source_ip)
             return
 
         log.info(
@@ -1212,9 +1158,6 @@ class ISCManager:
         # Connect if not already connected
         if peer_id not in self._connections:
             self._schedule_connect(peer_id, *endpoint)
-
-    def _discovered_count(self) -> int:
-        return sum(1 for peer in self._peers.values() if peer.source == "discovered")
 
     def _take_endpoint(self, peer: PeerInfo, endpoint: tuple[str, int, str]) -> None:
         """Record where a peer can be reached now, and cut its reconnect's

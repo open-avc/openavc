@@ -52,7 +52,10 @@ class FileProblem:
 
 class SettingsFileUnreadable(OSError):
     """A save refused: system.json cannot be read and no copy of it can, so
-    writing the settings in use would replace it with defaults."""
+    writing the settings in use would replace it with defaults. ``sentence``
+    is what the door that was saving answers (api/errors)."""
+
+    sentence = "The settings file (system.json) could not be read at startup. Correct it, then restart OpenAVC."
 
 
 def good_copy(path: Path) -> Path:

@@ -288,25 +288,30 @@ class TestTheDoorCensus:
         assert auth._get_api_key() == ""
 
     def test_store_api_key_is_the_only_writer(self):
-        """`PATCH /api/system/config` is its only caller, so guarding that one
-        route covers every save. If a second caller appears, it asks the rule
-        too — this is the tripwire that says one showed up."""
+        """`PATCH /api/system/config` is its only caller, through
+        `set_settings`, so guarding that one route covers every save. If a
+        second caller of either appears, it asks the rule too — this is the
+        tripwire that says one showed up."""
+        assert self._files_calling("store_api_key") == {"openavc/api/settings_save.py"}
+        assert self._files_calling("set_settings") == {"openavc/api/routes/system.py"}
+
+    @staticmethod
+    def _files_calling(name: str) -> set[str]:
         import subprocess
 
         out = subprocess.run(
-            ["git", "grep", "-n", "store_api_key", "--", "openavc/"],
+            ["git", "grep", "-nw", name, "--", "openavc/"],
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             cwd=_repo_root(),
         ).stdout
-        callers = {
+        return {
             line.split(":")[0]
             for line in out.splitlines()
-            if "def store_api_key" not in line and "store_api_key`" not in line
+            if f"def {name}" not in line and f"{name}`" not in line
         }
-        assert callers == {"openavc/api/routes/system.py"}, out
 
 
 class TestTheStartupWarning:

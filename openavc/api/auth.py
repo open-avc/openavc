@@ -46,7 +46,6 @@ import base64
 import binascii
 import hashlib
 import secrets
-import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -57,13 +56,13 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from starlette.requests import HTTPConnection
 
 from openavc.api import security_log
+from openavc.api.password_rules import password_refusal
+from openavc.api.refusals import refuse_another_pages_write, too_many_guesses, written_by_another_page
 from openavc.middleware.rate_limit import (
-    TOO_MANY_REQUESTS,
     UNMETERED,
     GuessMeter,
     count_wrong_credential,
     may_check_credential,
-    unchecked_guess_wait,
 )
 from openavc.system_config import get_system_config
 from openavc.utils.logger import get_logger
@@ -76,8 +75,6 @@ from openavc.utils.password_hash import (
 from openavc.utils.request_origin import (
     cloud_session_secret,
     is_local_console_request,
-    is_tunneled_request,
-    made_by_another_page,
 )
 from openavc.utils.system_names import first_name_not_its_own, reached_at_its_own_name
 
@@ -302,36 +299,6 @@ def not_its_name_message(conn: HTTPConnection) -> str:
     )
 
 
-ANOTHER_PAGES_WRITE = (
-    "This request came from a page at another address. Open the Programmer at this "
-    "system's own address and try again there."
-)
-
-_READS = frozenset({"GET", "HEAD", "OPTIONS"})
-
-
-def written_by_another_page(conn: HTTPConnection) -> bool:
-    """Whether ``conn`` is a change that a browser page at another address
-    sent. A page can send one to any address its reader's browser reaches,
-    with no answer it can read, and the browser adds what it carries for this
-    system by itself: the sign-in an open instance gives every caller, and a
-    name and password typed into the browser's own dialog. So neither signs
-    in a change from such a page, and it cannot set up a new system. What a
-    page has to know (a session token, an API key) is its own to present; a
-    cloud tunnel's pages are at the cloud's address, and the tunnel is judged
-    by its session."""
-    return (
-        conn.scope.get("method", "GET") not in _READS
-        and made_by_another_page(conn)
-        and not is_tunneled_request(conn)
-    )
-
-
-def refuse_another_pages_write(conn: HTTPConnection) -> None:
-    if written_by_another_page(conn):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ANOTHER_PAGES_WRITE)
-
-
 def request_is_cloud_session(request: Request) -> bool:
     """Whether this request arrived on a live cloud-authorized session."""
     return _is_cloud_session(cloud_session_secret(request))
@@ -368,40 +335,6 @@ API_KEY_ONLY_WHITESPACE = (
     "An API key can't be only spaces. Paste one, or clear the field to remove "
     "the key."
 )
-
-PASSWORD_MIN_LENGTH = 8
-
-PASSWORD_TOO_SHORT = f"Password must be at least {PASSWORD_MIN_LENGTH} characters."
-
-PASSWORD_CANNOT_BE_TYPED = "A password can't contain a line break or another control character."
-
-
-def password_too_short(password: str) -> bool:
-    """THE admin-password floor, asked by both doors that set one: first-run
-    setup (``claim_instance``) and the Settings save (``PATCH
-    /api/system/config``). Before it was shared, the same password was refused
-    on the first-run screen and accepted a minute later in Settings.
-
-    Pass the trimmed value, which is what gets stored. The empty string counts
-    as too short, so a door where empty means *clear the credential* (Settings)
-    asks only about a non-empty value.
-
-    A write-time rule only. A password already stored under the floor (set
-    before the rule reached Settings, or written into ``system.json`` or the
-    environment by hand) keeps signing in: refusing it at startup or at sign-in
-    would lock the room out rather than protect it.
-    """
-    return len(password) < PASSWORD_MIN_LENGTH
-
-
-def password_cannot_be_typed(password: str) -> bool:
-    """Whether a new password holds a character no sign-in box takes, a line
-    break first among them. The browser's box drops one, so the password would
-    open nothing, and on a Raspberry Pi the same password becomes the system
-    account's through a tool that reads one account a line. Asked by the two
-    doors ``password_too_short`` is, of a new password only."""
-    return any(unicodedata.category(character) == "Cc" for character in password)
-
 
 def normalize_credential(raw: Any) -> str | None:
     """The typed form of a credential as it should be stored, or None when the
@@ -508,13 +441,22 @@ def warn_if_api_key_is_sole_credential() -> bool:
     return True
 
 
+def _username_to_store(cfg: Any, username: str) -> str:
+    """``username`` as system.json is to hold it: empty for the one the
+    environment holds, which already runs and is not copied into the file."""
+    if not (username and cfg.env_override("auth", "programmer_username")):
+        return username
+    if username != cfg.get("auth", "programmer_username"):
+        raise ValueError("username_held")
+    return ""
+
+
 def claim_instance(password: str, username: str = "") -> None:
     """Set the initial admin credential on an unclaimed instance, and persist it.
 
     Raises ValueError("already_claimed") if a credential already exists,
-    ValueError("weak_password") if the password is under the floor
-    (``password_too_short``), ValueError("untypable_password") if it holds a
-    control character (``password_cannot_be_typed``), or
+    ValueError("weak_password") or ValueError("untypable_password") if the
+    password breaks a rule (``password_rules.password_refusal``), or
     ValueError("username_held") for a username
     other than the one ``OPENAVC_PROGRAMMER_USERNAME`` holds: the environment
     wins at every start, so the typed one would stop signing in after the next
@@ -525,16 +467,11 @@ def claim_instance(password: str, username: str = "") -> None:
     if is_claimed():
         raise ValueError("already_claimed")
     password = (password or "").strip()
-    if password_too_short(password):
-        raise ValueError("weak_password")
-    if password_cannot_be_typed(password):
-        raise ValueError("untypable_password")
+    refusal = password_refusal(password)
+    if refusal:
+        raise ValueError(refusal)
     cfg = get_system_config()
-    username = (username or "").strip()
-    if username and cfg.env_override("auth", "programmer_username"):
-        if username != cfg.get("auth", "programmer_username"):
-            raise ValueError("username_held")
-        username = ""  # already what runs; not copied into system.json
+    username = _username_to_store(cfg, (username or "").strip())
     with cfg.saved_or_put_back():
         if username:
             cfg.set("auth", "programmer_username", username)
@@ -568,6 +505,12 @@ _RESET_KEYS = (
 )
 
 
+def _clear_login(cfg: Any, held: list[str]) -> None:
+    for key, env_var in _RESET_KEYS:
+        if env_var not in held:
+            cfg.set("auth", key, "")
+
+
 def apply_reset_request() -> bool:
     """Clear the Programmer login when a reset file is in the data folder.
 
@@ -590,9 +533,7 @@ def apply_reset_request() -> bool:
     cfg.start_over_from_defaults()
     try:
         with cfg.saved_or_put_back():
-            for key, env_var in _RESET_KEYS:
-                if env_var not in held:
-                    cfg.set("auth", key, "")
+            _clear_login(cfg, held)
     except Exception:  # noqa: BLE001 -- retried at the next start
         log.exception(
             "Could not save the Programmer login reset. It will be tried again "
@@ -698,6 +639,20 @@ def _key_authority() -> Callable[[], bool]:
     return lambda: secrets.compare_digest(_get_api_key().encode(), key.encode())
 
 
+def _to_check(
+    request: Request, credentials: HTTPBasicCredentials | None,
+) -> tuple[str, HTTPBasicCredentials | None]:
+    """The API key and the password ``request`` presents that are to be
+    checked: against a credential this system has, a password not from a page
+    at another address, and neither once the caller's brute-force budget is
+    spent (``may_check_credential``)."""
+    key = request.headers.get("x-api-key", "") if _get_api_key() else ""
+    basic = credentials if _get_password() and not written_by_another_page(request) else None
+    if (key or basic) and not may_check_credential(request):
+        return "", None
+    return key, basic
+
+
 def programmer_authority(
     request: HTTPConnection, credentials: HTTPBasicCredentials | None, *,
     allow_cloud_session: bool = True, refresh_session: bool = True,
@@ -708,21 +663,14 @@ def programmer_authority(
     Polling checks token expiry without extending it and compares already-verified
     password/key identities without repeatedly running the password hash.
 
-    A password or key is checked only while the caller's brute-force budget
-    lasts (``may_check_credential``); past it neither is, and a session token
-    still is.
+    ``_to_check`` says which of a password and a key is looked at.
     """
     secret = cloud_session_secret(request)
     if allow_cloud_session and _is_cloud_session(secret):
         return lambda: _is_cloud_session(secret)
-    pw, api_key = _get_password(), _get_api_key()
-    from_another_page = written_by_another_page(request)
-    if not pw and not api_key:
-        return None if from_another_page else _anonymous_grant(request)
-    provided_key = request.headers.get("x-api-key", "") if api_key else ""
-    basic = credentials if pw and not from_another_page else None
-    if (provided_key or basic) and not may_check_credential(request):
-        provided_key, basic = "", None
+    if not is_claimed():
+        return None if written_by_another_page(request) else _anonymous_grant(request)
+    provided_key, basic = _to_check(request, credentials)
     if provided_key and _check_api_key(provided_key):
         security_log.signed_in(request, security_log.REST_API, security_log.API_KEY)
         return _key_authority()
@@ -790,20 +738,6 @@ def _challenge_headers(request: Request) -> dict[str, str]:
     if "text/html" in accept.lower():
         return {"WWW-Authenticate": "Basic"}
     return {}
-
-
-def too_many_guesses(request: HTTPConnection) -> HTTPException | None:
-    """429 with how long to wait, for a caller whose password or key was not
-    checked because it had spent its guesses (``may_check_credential``): a 401
-    would call a password wrong that was never looked at. None for any other."""
-    wait = unchecked_guess_wait(request)
-    if wait is None:
-        return None
-    return HTTPException(
-        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-        detail=TOO_MANY_REQUESTS,
-        headers={"Retry-After": str(wait)},
-    )
 
 
 def _not_signed_in(request: Request) -> HTTPException:

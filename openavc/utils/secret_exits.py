@@ -134,3 +134,10 @@ def _leaf_as(where: Any, value: Any) -> Any:
     if isinstance(value, _JSON_SCALARS):
         return value
     return text_as(where, str(value))
+
+
+def addresses_as(where: Any, info: dict) -> dict:
+    """A device's listing, details or connection test with where it connects,
+    and the links built from its address, as the exit ``where`` may carry them:
+    a login typed into the address keeps its username, its password masked."""
+    return {**info, **{key: message_as(where, info[key]) for key in ("connection", "actions") if key in info}}

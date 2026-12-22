@@ -30,7 +30,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from openavc.utils.fileio import atomic_write_bytes, replace_durably
+from openavc.cert_pair import key_matches
+from openavc.utils.fileio import atomic_write_bytes
 
 log = logging.getLogger(__name__)
 
@@ -370,23 +371,6 @@ def _extract_sans(cert: x509.Certificate) -> list[str]:
     return sans
 
 
-def key_matches(cert_pem: bytes, key_pem: bytes) -> bool:
-    """Whether the private key in ``key_pem`` is the one ``cert_pem``'s first
-    certificate was made for. A pair is written one file at a time, so a power
-    cut between them leaves two that do not belong together, and a server
-    given those cannot start. Raises ValueError or TypeError when either does
-    not parse."""
-    ours = serialization.load_pem_private_key(key_pem, password=None).public_key()
-    return _public_der(ours) == _public_der(x509.load_pem_x509_certificate(cert_pem).public_key())
-
-
-def _public_der(key: Any) -> bytes:
-    return key.public_bytes(
-        encoding=serialization.Encoding.DER,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    )
-
-
 def read_cert_info(cert_path: Path) -> CertInfo:
     """Inspect a PEM cert and return UI-friendly facts.
 
@@ -488,17 +472,7 @@ def load_or_generate(config: Any, data_dir: Path) -> tuple[Path, Path]:
     return _load_or_generate_auto(data_dir, addresses)
 
 
-def _load_provided(cert_path: Path, key_path: Path) -> tuple[Path, Path]:
-    if not cert_path.exists():
-        raise TLSConfigError(f"User-provided cert not found: {cert_path}")
-    if not key_path.exists():
-        raise TLSConfigError(f"User-provided key not found: {key_path}")
-    try:
-        cert = _read_cert(cert_path)
-    except (ValueError, OSError) as exc:
-        raise TLSConfigError(
-            f"User-provided cert at {cert_path} is unreadable: {exc}",
-        ) from exc
+def _refuse_another_ones_key(cert_path: Path, key_path: Path) -> None:
     try:
         matches = key_matches(cert_path.read_bytes(), key_path.read_bytes())
     except (ValueError, TypeError, OSError) as exc:
@@ -510,6 +484,20 @@ def _load_provided(cert_path: Path, key_path: Path) -> tuple[Path, Path]:
             f"The key at {key_path} does not belong to the certificate at {cert_path}. "
             "Put a matching certificate and key there.",
         )
+
+
+def _load_provided(cert_path: Path, key_path: Path) -> tuple[Path, Path]:
+    if not cert_path.exists():
+        raise TLSConfigError(f"User-provided cert not found: {cert_path}")
+    if not key_path.exists():
+        raise TLSConfigError(f"User-provided key not found: {key_path}")
+    try:
+        cert = _read_cert(cert_path)
+    except (ValueError, OSError) as exc:
+        raise TLSConfigError(
+            f"User-provided cert at {cert_path} is unreadable: {exc}",
+        ) from exc
+    _refuse_another_ones_key(cert_path, key_path)
 
     now = _dt.datetime.now(_dt.timezone.utc)
     if cert.not_valid_after_utc < now:
@@ -779,26 +767,6 @@ def _write_atomic(path: Path, data: bytes, *, private: bool = False) -> None:
     """Write bytes to ``path`` whole (utils/fileio). 0600 from birth on POSIX
     when ``private`` (Windows inherits the directory ACL)."""
     atomic_write_bytes(path, data, 0o600 if private else _PUBLIC)
-
-
-def install_user_cert(data_dir: Path, cert_pem: bytes, key_pem: bytes) -> tuple[Path, Path]:
-    """An uploaded certificate and its key in ``data_dir/tls/``, each written
-    whole beside its place before either is moved into it, and the key readable
-    by this account only from the start. Raises OSError with the pair that was
-    there untouched when they cannot be written."""
-    tls_dir = data_dir / "tls"
-    tls_dir.mkdir(parents=True, exist_ok=True)
-    cert_path, key_path = tls_dir / "user-cert.pem", tls_dir / "user-key.pem"
-    cert_new, key_new = tls_dir / "user-cert.pem.tmp", tls_dir / "user-key.pem.tmp"
-    try:
-        _write_atomic(cert_new, cert_pem)
-        _write_atomic(key_new, key_pem, private=True)
-        replace_durably(cert_new, cert_path)
-        replace_durably(key_new, key_path)
-    finally:
-        cert_new.unlink(missing_ok=True)
-        key_new.unlink(missing_ok=True)
-    return cert_path, key_path
 
 
 def install_cloud_cert(

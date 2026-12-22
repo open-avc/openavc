@@ -19,6 +19,7 @@
  */
 
 import { CLIENT_HEADER, CLIENT_ID } from "./clientId";
+import { whyNobodyCanSignIn } from "./signInRefusal";
 import { getTunnelPrefix } from "./base";
 
 /** A panel the UI Builder embeds reads this same key and sends the same two
@@ -98,14 +99,6 @@ export async function loginWithPassword(
   return { ok: true, status: res.status };
 }
 
-/** The server's sentence when it cannot read its settings file, so no
- *  password would work; undefined for any other refusal. */
-async function whyNobodyCanSignIn(res: Response): Promise<string | undefined> {
-  if (res.status !== 503) return undefined;
-  const body = await res.json().catch(() => null);
-  return body?.code === "settings_unreadable" ? body.detail : undefined;
-}
-
 /** Revoke the session server-side, then forget it locally. */
 export async function logout(): Promise<void> {
   const header = getAuthHeader();
@@ -124,7 +117,7 @@ export async function logout(): Promise<void> {
 
 /**
  * The admin-password floor, mirrored from `password_too_short` in
- * `openavc/api/auth.py`, which is the authority: first-run setup and the
+ * `openavc/api/password_rules.py`, which is the authority: first-run setup and the
  * Settings save both refuse a shorter password with this sentence. The copy
  * here only lets a form say so before it sends.
  */

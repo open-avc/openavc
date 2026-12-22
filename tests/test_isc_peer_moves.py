@@ -320,7 +320,7 @@ def test_an_announcement_that_is_not_one_is_ignored(isc, extra):
 def test_made_up_systems_are_listed_only_to_a_limit(isc, monkeypatch):
     """Each listed system is dialed for as long as it is listed, before it has
     proved anything."""
-    monkeypatch.setattr("openavc.core.isc.MAX_DISCOVERED_PEERS", 3)
+    monkeypatch.setattr("openavc.core.isc_strangers.MAX_DISCOVERED_PEERS", 3)
     dialed = []
     monkeypatch.setattr(isc, "_schedule_connect", lambda peer_id, *where: dialed.append(peer_id))
     for n in range(6):

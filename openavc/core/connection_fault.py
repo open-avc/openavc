@@ -37,7 +37,7 @@ from typing import Any
 from openavc.drivers.spec import (
     CHILD_NOT_FITTED, CHILD_NOT_RESPONDING, CHILD_PARENT_OFFLINE, CHILD_SERVICE_FAULT,
 )
-from openavc.utils.log_redaction import mask_typed_login
+from openavc.utils.typed_login import mask_typed_login
 
 # --- Stable offline_reason codes -------------------------------------------
 # These strings are a contract: triggers, scripts, and panels match on them,
@@ -747,7 +747,7 @@ def _endpoint(host: str, port: object) -> str:
     space typed into a device's settings is trimmed before it is dialed
     (``core.typed_fields``); an address that still carries one came from
     somewhere that rule does not reach. The one change is a login typed into
-    the host, whose password is masked (``log_redaction.mask_typed_login``): the sentence
+    the host, whose password is masked (``typed_login.mask_typed_login``): the sentence
     is published to everything that reads the device's state.
     """
     host = _shown_host(host or "")

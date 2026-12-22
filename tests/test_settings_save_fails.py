@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from openavc import listen_safety_net, settings_file, tls
+from openavc.cert_pair import key_matches
 from openavc.api import auth
 from openavc.main import app
 from openavc.system_config import get_system_config
@@ -187,7 +188,7 @@ def test_a_certificate_with_another_ones_key_is_never_served(tmp_path, monkeypat
             tls.load_or_generate(config, folder.parent)
         return
     cert_path, key_path = tls.load_or_generate(config, folder.parent)
-    assert tls.key_matches(cert_path.read_bytes(), key_path.read_bytes())
+    assert key_matches(cert_path.read_bytes(), key_path.read_bytes())
 
 
 def test_an_uploaded_key_is_never_readable_by_another_account(client, cfg, tmp_path, monkeypatch):
