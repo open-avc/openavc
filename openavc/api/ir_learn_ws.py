@@ -39,6 +39,7 @@ from openavc.core.host_policy import HostCategory
 
 from openavc.api._engine import get_engine_optional
 from openavc.api.auth import authenticate_websocket, get_ws_auth_subprotocol
+from openavc.api.panel_access import another_page_refused
 from openavc.utils.logger import get_logger
 
 router = APIRouter()
@@ -64,7 +65,7 @@ async def ir_learn_endpoint(bridge_id: str, ws: WebSocket) -> None:
 
     # Learning drives hardware — require programmer auth, same gate as the
     # Programmer WebSocket.
-    if not authenticate_websocket(ws):
+    if not authenticate_websocket(ws) or another_page_refused(ws, authenticated=True):
         await ws.close(code=4001, reason="Authentication required")
         return
 

@@ -31,12 +31,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 
 import httpx
 import websockets
 from openavc.api.host_policy import EndpointPolicy, ProgrammerRoute, PublicProgrammerRoute, endpoint_policy
 from openavc.core.host_policy import HostCategory
-from fastapi import APIRouter, Depends, Request, WebSocket
+from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
 from fastapi.responses import RedirectResponse, Response
 
 from openavc.api.auth import (
@@ -44,6 +45,7 @@ from openavc.api.auth import (
     get_ws_auth_subprotocol,
     require_programmer_auth,
 )
+from openavc.api.panel_access import another_page_refused
 from openavc.core.simulation import active_simulator_ui_port
 from openavc.utils.logger import get_logger
 
@@ -103,6 +105,18 @@ _UNAVAILABLE = (
 )
 
 
+# What the open rule serves: the UI's own files, by plain names. A path the
+# simulator would read another way than this server did (a doubled slash, a
+# dot segment, an escape inside an escape) could name its API, which needs a
+# sign-in, so nothing but these names is passed on.
+_SHELL_PATH = re.compile(r"(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*(?:[A-Za-z0-9_-][A-Za-z0-9._-]*)?")
+_NOT_THE_SHELL = frozenset({"api", "ws"})
+
+
+def _is_shell_path(path: str) -> bool:
+    return _SHELL_PATH.fullmatch(path) is not None and path.split("/")[0] not in _NOT_THE_SHELL
+
+
 def _target(path: str) -> str:
     """The loopback URL for a path below the mount point."""
     return f"http://127.0.0.1:{active_simulator_ui_port()}/{path.lstrip('/')}"
@@ -133,9 +147,12 @@ async def simulator_api_proxy(path: str, request: Request) -> Response:
 async def simulator_shell_proxy(path: str, request: Request) -> Response:
     """The UI shell: index.html and the built assets.
 
-    GET and HEAD only. Nothing reachable here changes anything -- every action
-    the UI offers goes through the authenticated API above.
+    GET and HEAD only, and the UI's files only (``_is_shell_path``): what the
+    simulator knows and every action the UI offers go through the
+    authenticated API above.
     """
+    if not _is_shell_path(path):
+        raise HTTPException(status_code=404, detail="Not Found")
     return await _forward(path, request)
 
 
@@ -245,7 +262,7 @@ async def _forward(path: str, request: Request) -> Response:
 @endpoint_policy(EndpointPolicy(HostCategory.PROGRAMMER))
 async def simulator_ws_proxy(ws: WebSocket) -> None:
     """Pump the simulator's live feed (state, protocol log) through this origin."""
-    if not authenticate_websocket(ws):
+    if not authenticate_websocket(ws) or another_page_refused(ws, authenticated=True):
         await ws.close(code=4401)
         return
 

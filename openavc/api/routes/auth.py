@@ -69,11 +69,15 @@ async def auth_setup(request: Request) -> dict[str, Any]:
     only while unclaimed — once a credential exists it returns 409 and the
     caller must log in and change it through the authenticated path. Only at
     one of this system's own names (403 at another): a site that rebinds its
-    name to this system's address would otherwise set the password.
+    name to this system's address would otherwise set the password. A page at
+    another address is refused (403) for the same reason.
     """
-    from openavc.api.auth import PASSWORD_TOO_SHORT, auth_state, claim_instance, refuse_at_another_name
+    from openavc.api.auth import (
+        PASSWORD_TOO_SHORT, auth_state, claim_instance, refuse_another_pages_write, refuse_at_another_name,
+    )
     from openavc.api.errors import failed_write_answered
     refuse_at_another_name(request)
+    refuse_another_pages_write(request)
     try:
         body = await request.json()
     except (ValueError, TypeError):

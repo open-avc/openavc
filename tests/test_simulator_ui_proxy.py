@@ -169,3 +169,42 @@ def test_the_open_shell_is_read_only():
         assert set(route.methods) <= {"GET", "HEAD"}, (
             f"{route.path} is served without a credential and accepts {route.methods}"
         )
+
+
+@pytest.mark.parametrize("path", [
+    "/simulator//api/devices",
+    "/simulator//api/devices/projector_1/log",
+    "/simulator/./api/devices",
+    "/simulator/x/../api/devices",
+    "/simulator/%2e%2e/api/devices",
+    "/simulator/%2Fapi/devices",
+    "/simulator/%2561pi/devices",
+    "/simulator/assets//../../api/devices",
+    "/simulator/ws",
+])
+def test_no_spelling_of_the_api_is_served_without_a_sign_in(monkeypatch, path):
+    """The open rule serves the UI's files. The simulator holds the devices'
+    addresses and everything their drivers sent, logins included."""
+    asked = []
+
+    async def forward(target, request):
+        asked.append(target)
+        return None
+
+    monkeypatch.setattr(simulator_proxy, "_forward", forward)
+    app = FastAPI()
+    app.include_router(simulator_proxy.open_router)
+    scope_path = path.split("/simulator/", 1)[1]
+    from urllib.parse import unquote
+
+    # The path as the server decodes it: a test client would tidy the dots away.
+    async def as_sent(scope, receive, send):
+        await app({**scope, "path": "/simulator/" + unquote(scope_path)}, receive, send)
+
+    assert TestClient(as_sent).get("/simulator/").status_code == 404
+    assert asked == []
+
+
+@pytest.mark.parametrize("path", ["", "index.html", "favicon.svg", "logo-square.png", "assets/index-B_x-1a2.js"])
+def test_the_uis_own_files_are(path):
+    assert simulator_proxy._is_shell_path(path)

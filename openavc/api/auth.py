@@ -75,6 +75,8 @@ from openavc.utils.password_hash import (
 from openavc.utils.request_origin import (
     cloud_session_secret,
     is_local_console_request,
+    is_tunneled_request,
+    made_by_another_page,
 )
 from openavc.utils.system_names import first_name_not_its_own, reached_at_its_own_name
 
@@ -297,6 +299,36 @@ def not_its_name_message(conn: HTTPConnection) -> str:
         f"name or a name under Settings > Access > Names for this system, not {at}. "
         f"Open it at one of those, or set a password there to open it at any name."
     )
+
+
+ANOTHER_PAGES_WRITE = (
+    "This request came from a page at another address. Open the Programmer at this "
+    "system's own address and try again there."
+)
+
+_READS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def written_by_another_page(conn: HTTPConnection) -> bool:
+    """Whether ``conn`` is a change that a browser page at another address
+    sent. A page can send one to any address its reader's browser reaches,
+    with no answer it can read, and the browser adds what it carries for this
+    system by itself: the sign-in an open instance gives every caller, and a
+    name and password typed into the browser's own dialog. So neither signs
+    in a change from such a page, and it cannot set up a new system. What a
+    page has to know (a session token, an API key) is its own to present; a
+    cloud tunnel's pages are at the cloud's address, and the tunnel is judged
+    by its session."""
+    return (
+        conn.scope.get("method", "GET") not in _READS
+        and made_by_another_page(conn)
+        and not is_tunneled_request(conn)
+    )
+
+
+def refuse_another_pages_write(conn: HTTPConnection) -> None:
+    if written_by_another_page(conn):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ANOTHER_PAGES_WRITE)
 
 
 def request_is_cloud_session(request: Request) -> bool:
@@ -668,10 +700,11 @@ def programmer_authority(
     if allow_cloud_session and _is_cloud_session(secret):
         return lambda: _is_cloud_session(secret)
     pw, api_key = _get_password(), _get_api_key()
+    from_another_page = written_by_another_page(request)
     if not pw and not api_key:
-        return _anonymous_grant(request)
+        return None if from_another_page else _anonymous_grant(request)
     provided_key = request.headers.get("x-api-key", "") if api_key else ""
-    basic = credentials if pw else None
+    basic = credentials if pw and not from_another_page else None
     if (provided_key or basic) and not may_check_credential(request):
         provided_key, basic = "", None
     if provided_key and _check_api_key(provided_key):
@@ -759,6 +792,9 @@ def too_many_guesses(request: HTTPConnection) -> HTTPException | None:
 
 def _not_signed_in(request: Request) -> HTTPException:
     """What a guard answers a caller it did not let in."""
+    presented = request.headers.get("x-api-key") or _extract_bearer(request.headers.get("authorization", ""))
+    if not presented:
+        refuse_another_pages_write(request)
     return too_many_guesses(request) or HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Authentication required",
