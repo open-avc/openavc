@@ -314,11 +314,15 @@ async def test_a_running_setup_action_writes_nothing(tmp_path, acme_widget):
 
 
 async def _connected_without_reports(tmp_path, acme_widget):
+    """The engine and the widget's driver, once a value it reports is queued
+    at once. tests/test_learned_reference_persistence.py starts here too, and
+    holds the wait to a watch that starts late."""
     acme_widget.REPORT = {}
     eng, _ = _engine(tmp_path)
     await _add(eng)
     # The watch starts on the device.connected event, which is heard after
-    # the connected state is set: a value reported before it is not seen.
+    # the connected state is set: a value reported before it is queued only
+    # once the watch starts.
     await wait_for_condition(
         lambda: "device.w1.model" in eng.learned_config._watched,
         message="the learned settings were never watched",

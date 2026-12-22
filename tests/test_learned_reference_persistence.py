@@ -10,25 +10,10 @@ from openavc.core.learned_config import LearnedConfig
 from openavc.core.project_diff import ProjectOrigin
 from tests.helpers import wait_for_condition
 from tests.test_learned_config import (
-    _add,
+    _connected_without_reports as ready,
     _disk_config,
-    _engine,
     acme_widget as acme_widget,
 )
-
-
-async def ready(tmp_path, acme_widget):
-    """The engine and the widget's driver, once its reports are watched: the
-    watch starts in the connected event's handler, after `connected` reads
-    true, and a report made before it is queued only when the watch starts."""
-    acme_widget.REPORT = {}
-    engine, _ = _engine(tmp_path)
-    await _add(engine)
-    await wait_for_condition(
-        lambda: 'device.w1.model' in engine.learned_config._watched,
-        message="the widget's model is never watched",
-    )
-    return engine, engine.devices.get_driver('w1')
 
 
 @pytest.mark.asyncio
