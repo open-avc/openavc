@@ -276,47 +276,79 @@ _SYSTEM_TREES = ("driver_repo", "plugin_repo")
 _DATA_ROOT_FILES = ("system.json", "panel_devices.json", "device_logins.json")
 
 
+#: A file a backup holds and its name in the archive.
+_Member = tuple[Path, str]
+
+
 def _write_update_archive(
     zf: zipfile.ZipFile, data_dir: Path, backup_dir: Path, project_path: Path | None,
 ) -> None:
-    """Every member of an update's backup (``create_backup``), written into
+    """Every member of an update's backup (``_update_members``), written into
     ``zf``, with the links each project tree holds recorded last."""
-    links = {"projects": _write_projects_tree(zf, data_dir, backup_dir)}
-    _write_system_files(zf, data_dir)
+    members, links = _update_members(data_dir, backup_dir, project_path)
+    for file_path, name in members:
+        zf.write(file_path, name)
+    if links:
+        zf.writestr(LINKS_MEMBER, json.dumps(links, indent=2, sort_keys=True))
+
+
+def most_a_backup_takes(data_dir: Path, project_path: Path | None) -> int:
+    """The most bytes the backup before an update can take on the disk: the
+    files it holds, before the archive makes them smaller. A file that goes
+    while they are read counts as nothing."""
+    members, _links = _update_members(data_dir, data_dir / "backups", project_path)
+    total = 0
+    for file_path, _name in members:
+        try:
+            total += file_path.stat().st_size
+        except OSError:
+            continue
+    return total
+
+
+def _update_members(
+    data_dir: Path, backup_dir: Path, project_path: Path | None,
+) -> tuple[list[_Member], dict[str, dict[str, str]]]:
+    """THE list of what an update's backup holds (``create_backup``), and the
+    links each project tree holds, by the tree's name in the archive."""
+    members, projects_links = _projects_members(data_dir, backup_dir)
+    links = {"projects": projects_links}
+    members += _system_members(data_dir)
     # Projects outside data_dir, and directly at its root, are not reached by
     # the projects/ walk. The data-root case selects only project entries,
     # never the supervisor, update cache or backups.
     if project_path is not None and project_path.exists():
-        links[UPDATE_BACKUP_PROJECT] = _backup_extra_project(zf, project_path, data_dir)
-    recorded = {tree: found for tree, found in links.items() if found}
-    if recorded:
-        zf.writestr(LINKS_MEMBER, json.dumps(recorded, indent=2, sort_keys=True))
+        extra, links[UPDATE_BACKUP_PROJECT] = _extra_project_members(project_path, data_dir)
+        members += extra
+    return members, {tree: found for tree, found in links.items() if found}
 
 
-def _write_projects_tree(zf: zipfile.ZipFile, data_dir: Path, backup_dir: Path) -> dict[str, str]:
-    """The ``projects/`` tree, links followed; returns the links it holds.
+def _projects_members(data_dir: Path, backup_dir: Path) -> tuple[list[_Member], dict[str, str]]:
+    """The ``projects/`` tree, links followed, and the links it holds.
     User backups (backup_manager writes {project_dir}/backups/ inside it) are
     skipped: embedding up to 15 already-compressed backup zips per update
     multiplies disk and CPU cost for zero restore value."""
     projects_dir = data_dir / "projects"
     if not projects_dir.exists():
-        return {}
+        return [], {}
     files, links = _project_files(projects_dir, backup_dir)
-    for file_path in files:
-        if not _in_user_backups(file_path, projects_dir):
-            zf.write(file_path, file_path.relative_to(data_dir).as_posix())
-    return links
+    return [
+        (file_path, file_path.relative_to(data_dir).as_posix())
+        for file_path in files if not _in_user_backups(file_path, projects_dir)
+    ], links
 
 
-def _write_system_files(zf: zipfile.ZipFile, data_dir: Path) -> None:
+def _system_members(data_dir: Path) -> list[_Member]:
     """The community drivers and the plugins, without following a link: a
     rollback never restores these, and a linked plugin or driver is
     somebody's working copy that is kept elsewhere. Then the files at the
     data root."""
     trees = [files_below(data_dir / tree) for tree in _SYSTEM_TREES]
     root_files = [data_dir / name for name in _DATA_ROOT_FILES if (data_dir / name).exists()]
-    for file_path in [*itertools.chain.from_iterable(trees), *root_files]:
-        zf.write(file_path, file_path.relative_to(data_dir).as_posix())
+    return [
+        (file_path, file_path.relative_to(data_dir).as_posix())
+        for file_path in [*itertools.chain.from_iterable(trees), *root_files]
+    ]
 
 
 def _in_user_backups(file_path: Path, root: Path) -> bool:
@@ -432,17 +464,16 @@ def _extra_project_tree(
     return None, None
 
 
-def _backup_extra_project(zf: zipfile.ZipFile, project_path: Path, data_dir: Path) -> dict[str, str]:
-    """Archive the selected extra project tree and return its recorded links."""
+def _extra_project_members(project_path: Path, data_dir: Path) -> tuple[list[_Member], dict[str, str]]:
+    """The selected extra project tree's files and its recorded links."""
     root, root_names = _extra_project_tree(project_path, data_dir)
     if root is None:
-        return {}
+        return [], {}
     files, links = _project_files(root, data_dir / "backups", root_names)
-    for path in files:
-        if not _in_user_backups(path, root):
-            rel = path.relative_to(root).as_posix()
-            zf.write(path, f"{UPDATE_BACKUP_PROJECT}/{rel}")
-    return links
+    return [
+        (path, f"{UPDATE_BACKUP_PROJECT}/{path.relative_to(root).as_posix()}")
+        for path in files if not _in_user_backups(path, root)
+    ], links
 
 
 def _selected_external_members(members: list, root_names: set[str] | None) -> list:
