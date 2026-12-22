@@ -915,8 +915,7 @@ class UIEventRuntime:
 
         val = float(raw_value)
         if getattr(element, "scale_to_full", None) is False or output_min == output_max:
-            low, high = sorted((output_min, output_max))
-            result = max(low, min(high, val))
+            result = sorted((output_min, val, output_max))[1]  # the middle one, whichever end is larger
         else:
             display_range = display_max - display_min
             frac = (val - display_min) / display_range if display_range else 0.0
