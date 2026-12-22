@@ -261,7 +261,18 @@ These are set where the control or the page is, so they have no switch here:
 - The highlight on the current page's button: the button's **Style**
 - Idle return, the PIN and page transitions: **Panel Settings > General**
 
-The screens for approving a panel, starting up and ending a remote session cannot be changed.
+The PIN screen shows only when the project has a PIN. It follows the theme, and the stylesheet can change it with `.lock-overlay`, `.lock-icon`, `.lock-title`, `.lock-input`, `.lock-submit` and `.lock-error`, which do not change between versions either. This one has its own words:
+
+```css
+.lock-icon { display: none; }
+.lock-title { font-size: 0; }
+.lock-title::before {
+  content: "Staff only";
+  font-size: 2rem;
+}
+```
+
+The screens for approving a panel, starting up and ending a remote session cannot be changed, and neither can the one the panel app shows when it cannot reach the system.
 
 ## See Also
 

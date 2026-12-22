@@ -96,6 +96,9 @@ def test_the_names_promised_to_a_stylesheet_are_ones_the_panel_writes() -> None:
         written = name.lstrip(".")
         in_js = "dataset." + re.sub(r"-(\w)", lambda m: m[1].upper(), written.removeprefix("data-"))
         assert f"'{written}'" in source or in_js in source, name
+    lock = (PANEL / "modules" / "lock.js").read_text(encoding="utf-8")
+    for name in re.findall(r"`\.(lock-[a-z]+)`", DOCS):
+        assert f'class="{name}"' in lock or f"'{name}'" in lock, name
     offered = set(re.findall(r'\{ name: "([.\[-][^"]+)"', ROWS))
     assert offered <= {f"[{name}]" if name.startswith("data-") else name for name in promised}
 
