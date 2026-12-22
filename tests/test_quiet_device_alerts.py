@@ -309,10 +309,10 @@ async def test_a_device_still_connecting_long_after_its_pause_ended_is_judged(dm
     await dm.pause_device("mixer")
     dm._end_pause("mixer")
     assert dm.state.get("device.mixer.presence") == "connecting"
-    await mon._run_periodic_checks(time.time())
+    await mon._run_periodic_checks(time.monotonic())
     assert await _alerts(mon) == []
     mon._quiet._coming_back["mixer"] -= COMING_BACK_SECONDS
-    await mon._run_periodic_checks(time.time())
+    await mon._run_periodic_checks(time.monotonic())
     assert await _alerts(mon) == EVERY_KEY
 
 
@@ -330,8 +330,8 @@ async def test_within_the_hour_a_tick_raises_nothing(dm):
     mon = _monitor(dm)
     await dm.pause_device("mixer")
     _back_date(dm, PAUSE_ON_PURPOSE_SECONDS - 60)
-    mon._last_state_times["mixer"] = time.time() - 600
-    await mon._run_periodic_checks(time.time())
+    mon._last_state_times["mixer"] = time.monotonic() - 600
+    await mon._run_periodic_checks(time.monotonic())
     assert await _alerts(mon) == []
 
 
@@ -339,23 +339,23 @@ async def test_past_the_hour_the_rules_apply_again_and_name_the_pause(dm):
     mon = _monitor(dm)
     await dm.pause_device("mixer")
     _back_date(dm, PAUSE_ON_PURPOSE_SECONDS + 1)
-    await mon._run_periodic_checks(time.time())
+    await mon._run_periodic_checks(time.monotonic())
     assert await _alerts(mon) == EVERY_KEY
     words = f"paused for Live Test since {_since(dm)}"
     for _, payload in mon._queued:
         assert payload["message"].endswith(f", {words}")
         assert payload["detail"]["pause"] == words
     # An alert already raised is not raised again on the next tick.
-    await mon._run_periodic_checks(time.time())
+    await mon._run_periodic_checks(time.monotonic())
     assert len(mon._queued) == 3
 
 
 async def test_past_the_hour_an_absence_rule_names_the_pause(dm):
     mon = _monitor(dm)
     await dm.pause_device("mixer", purpose=PAUSED_FOR_AUDIT)
-    mon._last_state_times["mixer"] = time.time() - 600
+    mon._last_state_times["mixer"] = time.monotonic() - 600
     _back_date(dm, PAUSE_ON_PURPOSE_SECONDS + 1)
-    await mon._run_periodic_checks(time.time())
+    await mon._run_periodic_checks(time.monotonic())
     absence = [p for t, p in mon._queued if p["rule_id"] == "silent"]
     assert [p["message"] for p in absence] == [
         f"Not reporting: mixer not reporting for 600s, paused for a Device Audit since {_since(dm)}"
@@ -371,7 +371,7 @@ async def test_paused_inside_a_restart_alerts_past_the_hour(dm):
     assert dm.state.get("device.mixer.presence") == "restarting"
     assert await _alerts(mon) == []
     _back_date(dm, PAUSE_ON_PURPOSE_SECONDS + 1)
-    await mon._run_periodic_checks(time.time())
+    await mon._run_periodic_checks(time.monotonic())
     assert await _alerts(mon) == EVERY_KEY
 
 
@@ -383,6 +383,6 @@ async def test_paused_while_asleep_stays_quiet_past_the_hour(dm):
     dm._set_offline_reason("mixer", driver, exc=ConnectionFaultError("", code=UNREACHABLE))
     await dm.pause_device("mixer")
     _back_date(dm, PAUSE_ON_PURPOSE_SECONDS + 1)
-    await mon._run_periodic_checks(time.time())
+    await mon._run_periodic_checks(time.monotonic())
     assert dm.state.get("device.mixer.presence") == "asleep"
     assert await _alerts(mon) == []

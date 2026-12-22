@@ -455,7 +455,7 @@ async def test_pattern_alert_includes_rule_id():
         monitor._pattern_timers[key] -= 10
 
     import time as _t
-    await monitor._run_periodic_checks(now=_t.time())
+    await monitor._run_periodic_checks(now=_t.monotonic())
     await monitor._drain()
 
     assert len(alerts(agent)) == 1
@@ -488,7 +488,7 @@ async def test_absence_alert_includes_rule_id():
     # absence threshold (60s) but not so far back that the 24-hour stale
     # prune drops it before the absence check runs.
     import time as _t
-    now = _t.time()
+    now = _t.monotonic()
     state.set("device.projector1.power", "on")
     monitor._last_state_times["projector1"] = now - 120  # 2 minutes stale
 
@@ -744,7 +744,7 @@ async def test_absence_default_key_prefix_fires():
     })
 
     import time as _t
-    now = _t.time()
+    now = _t.monotonic()
     monitor._last_state_times["projector1"] = now - 120  # 2 min stale
 
     await monitor._run_periodic_checks(now=now)
@@ -777,7 +777,7 @@ async def test_absence_threshold_beyond_24h_fires():
     })
 
     import time as _t
-    now = _t.time()
+    now = _t.monotonic()
     # Stale just past the 25h threshold. The old 24h prune evicted this entry
     # before the absence check could ever see it.
     monitor._last_state_times["projector1"] = now - 90030
@@ -1054,12 +1054,12 @@ async def test_a_value_leaving_the_normal_set_fires_after_the_duration():
     assert len(monitor._pattern_timers) == 1
 
     # Not long enough yet...
-    await monitor._run_periodic_checks(time.time() + 60)
+    await monitor._run_periodic_checks(time.monotonic() + 60)
     await monitor._drain()
     assert alerts(agent) == []
 
     # ...and now it has held.
-    await monitor._run_periodic_checks(time.time() + 700)
+    await monitor._run_periodic_checks(time.monotonic() + 700)
     await monitor._drain()
     assert len(alerts(agent)) == 1
     assert alerts(agent)[0][1]["rule_id"] == "monitor.device.amp.fault"
@@ -1091,7 +1091,7 @@ async def test_a_number_outside_its_range_also_honours_the_duration():
     await _drain(monitor, agent)
     assert alerts(agent) == []
 
-    await monitor._run_periodic_checks(time.time() + 400)
+    await monitor._run_periodic_checks(time.monotonic() + 400)
     await monitor._drain()
     assert len(alerts(agent)) == 1
     # The value is read live at fire time, so the alert states what is true now.
@@ -1495,7 +1495,7 @@ async def test_the_sweep_arms_a_duration_rather_than_firing_through_it():
     assert alerts(agent) == []
     assert active_alert_sets(agent)[-1] == {"alert_ids": []}
 
-    await monitor._run_periodic_checks(time.time() + 400)
+    await monitor._run_periodic_checks(time.monotonic() + 400)
     await monitor._drain()
     assert len(alerts(agent)) == 1
 
@@ -1667,7 +1667,7 @@ async def test_a_duration_rule_is_stamped_when_it_fired_not_when_it_armed(wire_c
         )]
     })
 
-    armed = time.time()
+    armed = time.monotonic()
     state.set("device.projector1.status", "error")
     await _drain(monitor, agent)
     assert alerts(agent) == []
@@ -1735,12 +1735,12 @@ async def test_a_device_reporting_again_is_a_recovery():
         )]
     })
     state.set("device.proj.power", "on")
-    await monitor._run_periodic_checks(time.time() + 120)
+    await monitor._run_periodic_checks(time.monotonic() + 120)
     await monitor._drain()
     assert alerts(agent)[-1][0] == "alert"
 
     state.set("device.proj.power", "off")
-    await monitor._run_periodic_checks(time.time())
+    await monitor._run_periodic_checks(time.monotonic())
     await monitor._drain()
 
     msg_type, payload = alerts(agent)[-1]
@@ -1939,15 +1939,15 @@ async def test_an_empty_reading_disarms_an_armed_hold():
     state.set("device.proj.power", "off")
     assert len(monitor._pattern_timers) == 1
     state.set("device.proj.power", None)
-    await monitor._run_periodic_checks(time.time() + 700)
+    await monitor._run_periodic_checks(time.monotonic() + 700)
     await monitor._drain()
     assert alerts(agent) == []
 
     state.set("device.proj.power", "off")
-    await monitor._run_periodic_checks(time.time() + 60)
+    await monitor._run_periodic_checks(time.monotonic() + 60)
     await monitor._drain()
     assert alerts(agent) == []
-    await monitor._run_periodic_checks(time.time() + 700)
+    await monitor._run_periodic_checks(time.monotonic() + 700)
     await monitor._drain()
     assert [t for t, _ in alerts(agent)] == ["alert"]
     await monitor.stop()
@@ -2047,7 +2047,7 @@ async def test_an_absence_rule_whose_timeout_is_no_number_is_set_aside():
     assert [r["id"] for r in monitor._all_rules() if r.get("rule_type") == "absence"] == ["spelled"]
 
     import time as _t
-    now = _t.time()
+    now = _t.monotonic()
     monitor._last_state_times["projector1"] = now - 120
 
     await monitor._run_periodic_checks(now=now)

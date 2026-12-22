@@ -109,7 +109,8 @@ class AlertMonitor:
         # anybody. That is what _send_active_alert_set closes, on every connect.
         self._active_alerts: dict[str, str] = {}
 
-        # Pattern rule timers: alert_key -> first_match_epoch
+        # Pattern rule timers: alert_key -> when it first matched (monotonic, like
+        # every wait here: a clock put right after a start is no time passing)
         self._pattern_timers: dict[str, float] = {}
 
         # Device activity tracking for absence rules
@@ -171,7 +172,7 @@ class AlertMonitor:
         was held, and the set of open alerts last. The sweep comes BEFORE the
         set, or the cloud resolves a fault that is still happening."""
         self._queue_send(MONITORS, build_monitors_payload(self._read_monitors()))
-        self._restart_host_holds(time.time())
+        self._restart_host_holds(time.monotonic())
         self._reload_project_rules()
         self._raise_what_is_already_wrong(self._rules)
         self._send_active_alert_set()
@@ -282,7 +283,7 @@ class AlertMonitor:
         if key.startswith("device."):
             parts = key.split(".")
             if len(parts) >= 2:
-                self._last_state_times[parts[1]] = time.time()
+                self._last_state_times[parts[1]] = time.monotonic()
             # The device's quiet just ended (it woke, a restart window ended,
             # a pause was lifted and the dial has its answer): its presence
             # keys are judged again with the values they hold, so a wake that
@@ -341,7 +342,7 @@ class AlertMonitor:
         if alert_key in self._active_alerts:
             return
         if duration_of(rule) > 0:
-            self._pattern_timers.setdefault(alert_key, time.time())
+            self._pattern_timers.setdefault(alert_key, time.monotonic())
             return
         self._pattern_timers.pop(alert_key, None)
         self._queue_send(ALERT, self._condition_alert(rule, key, value, 0))
@@ -475,7 +476,7 @@ class AlertMonitor:
         while self._running:
             try:
                 await asyncio.sleep(30)
-                await self._run_periodic_checks(time.time())
+                await self._run_periodic_checks(time.monotonic())
             except asyncio.CancelledError:
                 return
             except Exception:

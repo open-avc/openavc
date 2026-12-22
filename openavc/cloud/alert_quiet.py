@@ -52,7 +52,8 @@ class QuietDevices:
     def __init__(self, state: StateStore) -> None:
         self._state = state
         self._pauses: Callable[[str], HeldPause | None] | None = None
-        # Device id -> since when its word has read connecting after a quiet.
+        # Device id -> since when its word has read connecting after a quiet
+        # (monotonic, as the tick that asks `due` is).
         self._coming_back: dict[str, float] = {}
 
     def read_pauses_from(self, pauses: Callable[[str], HeldPause | None]) -> None:
@@ -84,7 +85,7 @@ class QuietDevices:
         device_id = parts[1]
         was_quiet = old in AWAY_ON_PURPOSE or device_id in self._coming_back
         if new == CONNECTING and was_quiet:
-            self._coming_back.setdefault(device_id, time.time())
+            self._coming_back.setdefault(device_id, time.monotonic())
             return False
         self._coming_back.pop(device_id, None)
         return was_quiet and _judged(new)

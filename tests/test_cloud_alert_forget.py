@@ -118,17 +118,17 @@ async def test_a_hold_starts_again_and_fires_after_its_duration_not_at_the_next_
     monitor, state = await _monitor(agent, rule)
     try:
         state.set(KEY, 1600)
-        monitor._pattern_timers[f"rule:r1:{KEY}"] = time.time() - 120
-        monitor._fire_what_has_held(time.time())
+        monitor._pattern_timers[f"rule:r1:{KEY}"] = time.monotonic() - 120
+        monitor._fire_what_has_held(time.monotonic())
         first = _open_id(monitor)
         assert first is not None
 
         monitor.forget([first])
         assert _open_id(monitor) is None
         armed = monitor._pattern_timers[f"rule:r1:{KEY}"]
-        assert armed >= time.time() - 5
+        assert armed >= time.monotonic() - 5
 
-        monitor._fire_what_has_held(time.time() + 1)
+        monitor._fire_what_has_held(time.monotonic() + 1)
         assert _open_id(monitor) is None
         monitor._fire_what_has_held(armed + 61)
         assert _open_id(monitor) not in (None, first)
@@ -212,7 +212,7 @@ async def test_an_absence_alert_is_raised_again_at_the_next_periodic_check():
     monitor, state = await _monitor(agent, rule)
     try:
         state.set(KEY, 1)
-        now = time.time()
+        now = time.monotonic()
         await monitor._run_periodic_checks(now + 120)
         first = _open_id(monitor, "rule:r2:acme1")
         assert first is not None

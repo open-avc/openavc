@@ -108,7 +108,7 @@ async def test_a_hold_is_never_armed_on_a_reading_the_cloud_never_gets(key):
         state, cloud_rules=[_limit_rule(key, duration_seconds=60)],
     )
     try:
-        await monitor._run_periodic_checks(time.time() + 120)
+        await monitor._run_periodic_checks(time.monotonic() + 120)
         await monitor._drain()
         assert _raised(agent) == []
     finally:
