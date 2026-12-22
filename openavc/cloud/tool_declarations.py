@@ -157,6 +157,7 @@ ELEMENT_FIELDS: dict[str, dict[str, Any]] = {
     "custom_file": nullable(STRING), "custom_config": OBJECT,
     "grant": nullable(OBJECT), "parent": nullable(STRING),
     "aspect_lock": nullable(NUMBER), "css_class": nullable(STRING),
+    "automatic": nullable(OBJECT),
     "tag": nullable(STRING), "locked": BOOLEAN,
     "style": OBJECT, "bindings": OBJECT,
 }

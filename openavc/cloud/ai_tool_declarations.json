@@ -827,6 +827,12 @@
               "null"
             ]
           },
+          "automatic": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "bindings": {
             "type": "object"
           },
@@ -1339,6 +1345,12 @@
               "null"
             ]
           },
+          "automatic": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "bindings": {
             "type": "object"
           },
@@ -1840,6 +1852,12 @@
           "auto_send_delay_ms": {
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "automatic": {
+            "type": [
+              "object",
               "null"
             ]
           },

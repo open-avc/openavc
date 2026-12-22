@@ -61,6 +61,10 @@ KNOWN_UNDEFINED: frozenset[str] = frozenset(
 # to resolve on its own side. Defining them here would be the actual mistake.
 PANEL_NAMESPACE = "--panel-"
 
+# What the panel sets on a control for a project's stylesheet to read, in the
+# example stylesheets the IDE adds to a project.
+PANEL_SETS = frozenset({"--macro-progress"})
+
 
 def _defined_tokens() -> set[str]:
     return set(DEFINITION.findall(TOKENS.read_text(encoding="utf-8")))
@@ -89,7 +93,7 @@ def test_every_token_the_ide_reads_is_one_the_ide_defines() -> None:
         for name in REFERENCE.findall(path.read_text(encoding="utf-8")):
             if name.startswith(PANEL_NAMESPACE) or name in defined:
                 continue
-            if name in KNOWN_UNDEFINED:
+            if name in KNOWN_UNDEFINED | PANEL_SETS:
                 continue
             missing.setdefault(name, []).append(
                 str(path.relative_to(PROGRAMMER.parents[2]))
