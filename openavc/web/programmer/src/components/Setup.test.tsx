@@ -35,6 +35,14 @@ describe("First-run setup", () => {
     expect(done).not.toHaveBeenCalled();
   });
 
+  it("shows the server's reason for refusing the password", async () => {
+    answer(400, { detail: "A password can't contain a line break or another control character." });
+    render(<Setup onComplete={vi.fn()} />);
+    await submit();
+    expect(await screen.findByText(/can't contain a line break/)).toBeInTheDocument();
+    expect(screen.queryByText(/at least 8 characters/)).toBeNull();
+  });
+
   it("still says someone else set it up on a 409", async () => {
     answer(409, { detail: "This controller is already set up. Log in instead." });
     render(<Setup onComplete={vi.fn()} />);

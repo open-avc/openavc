@@ -149,8 +149,15 @@ def _get_api_key() -> str:
 
 
 def _check_password(provided: str) -> bool:
-    """Timing-safe check against the configured programmer password."""
-    return verify_password(provided, _get_password())
+    """Timing-safe check against the configured programmer password, as typed
+    and then without the spaces around it: both doors that store one trim it
+    (``normalize_credential``), so the person who set it with a space at the
+    end still signs in the way they typed it."""
+    stored = _get_password()
+    if verify_password(provided, stored):
+        return True
+    trimmed = provided.strip()
+    return trimmed not in ("", provided) and verify_password(trimmed, stored)
 
 
 def _check_username(provided: str) -> bool:
@@ -166,9 +173,11 @@ def _check_username(provided: str) -> bool:
     # that are not both ASCII. A username is never hashed, so this is the only
     # comparison it ever gets, and `björn` used to 500 the request rather than
     # sign anybody in. Same rule as `utils/password_hash`.
-    return secrets.compare_digest(
-        provided.encode("utf-8"), expected.encode("utf-8")
-    )
+    # As typed, or without the spaces around it, as the password is.
+    return any([
+        secrets.compare_digest(typed.encode("utf-8"), expected.encode("utf-8"))
+        for typed in (provided, provided.strip())
+    ])
 
 
 def _check_api_key(provided: str) -> bool:

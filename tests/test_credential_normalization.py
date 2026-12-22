@@ -199,6 +199,37 @@ class TestTheTwoDoorsAgree:
         assert resp.status_code == 200
         assert auth._check_password("commission123") is True
 
+    @pytest.mark.parametrize("typed", ["commission123 ", " commission123", "  commission123  "])
+    def test_the_padded_password_opens_what_it_set(self, client, typed):
+        """The person who set it knows it as they typed it, spaces and all:
+        a tablet's keyboard adds one after a word nobody sees. Both ways of
+        typing it sign in, whichever door stored it."""
+        c, _cfg = client
+        assert c.post("/api/auth/setup", json={"password": typed, "username": "av "}).status_code == 200
+        for password in (typed, "commission123"):
+            for username in ("av ", "av"):
+                assert c.post("/api/auth/session", auth=(username, password)).status_code == 200
+        assert c.post("/api/auth/session", auth=("av", "commission 123")).status_code == 401
+        assert c.post("/api/auth/session", auth=("a v", typed)).status_code == 401
+
+    def test_a_password_the_environment_pads_is_still_matched_as_it_stands(self, client, monkeypatch):
+        monkeypatch.setattr(auth, "_get_password", lambda: " held by the environment ")
+        assert auth._check_password(" held by the environment ") is True
+        assert auth._check_password("held by the environment") is False
+
+    def test_spaces_never_match_a_missing_password(self, client, monkeypatch):
+        monkeypatch.setattr(auth, "_get_password", lambda: "")
+        assert auth._check_password("   ") is False
+
+    @pytest.mark.parametrize("sent", [12345678, ["commission123"], {"a": 1}, True])
+    @pytest.mark.parametrize("field", ["password", "username"])
+    def test_setup_refuses_what_is_not_text(self, client, field, sent):
+        c, _cfg = client
+        resp = c.post("/api/auth/setup", json={"password": "commission123", "username": "av", field: sent})
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == f"Send the {field} as text."
+        assert auth.is_claimed() is False
+
     def test_setup_also_refuses_whitespace_only(self, client):
         """Through its length floor rather than this sentence — setup is the
         stricter door, which is the right direction for the two to differ in."""

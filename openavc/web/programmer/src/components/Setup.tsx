@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { loginWithPassword, PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT } from "../api/auth";
+import { loginWithPassword, PASSWORD_MIN_LENGTH } from "../api/auth";
 import { getTunnelPrefix } from "../api/base";
 
 interface SetupProps {
@@ -54,11 +54,10 @@ export function Setup({ onComplete }: SetupProps) {
       }
       if (res.status === 409) {
         setError("This controller was just set up by someone else. Reload to log in.");
-      } else if (res.status === 400) {
-        setError(PASSWORD_TOO_SHORT);
       } else {
-        // The server's own sentence: the username is set by the environment
-        // (422), or the password could not be saved and why (500).
+        // The server's own sentence: which rule the password breaks (400), the
+        // username is set by the environment (422), or the password could not
+        // be saved and why (500).
         const body = await res.json().catch(() => null);
         setError(typeof body?.detail === "string" ? body.detail : `Setup failed (${res.status}).`);
       }

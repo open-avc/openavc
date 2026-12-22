@@ -86,7 +86,7 @@ async def auth_setup(request: Request) -> dict[str, Any]:
         body = {}
     try:
         with failed_write_answered("The password could not be saved, so this controller is still not set up."):
-            claim_instance(body.get("password", ""), body.get("username", ""))
+            claim_instance(_typed_text(body, "password"), _typed_text(body, "username"))
     except ValueError as e:
         reason = str(e)
         if reason == "already_claimed":
@@ -105,6 +105,17 @@ async def auth_setup(request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=PASSWORD_REFUSALS[reason])
     security_log.password_set_at_setup(request)
     return {"status": "claimed", "state": auth_state()}
+
+
+def _typed_text(body: dict[str, Any], field: str) -> str:
+    """A field of the setup request as text, ``""`` when it was left out.
+    Anything but text is refused: nobody could type it at a sign-in."""
+    value = body.get(field)
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise HTTPException(status_code=400, detail=f"Send the {field} as text.")
+    return value
 
 
 @open_router.post("/auth/session")
