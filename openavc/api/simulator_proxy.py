@@ -108,12 +108,18 @@ _UNAVAILABLE = (
 # simulator would read another way than this server did (a doubled slash, a
 # dot segment, an escape inside an escape) could name its API, which needs a
 # sign-in, so nothing but these names is passed on.
-_SHELL_PATH = re.compile(r"(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*(?:[A-Za-z0-9_-][A-Za-z0-9._-]*)?")
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
 _NOT_THE_SHELL = frozenset({"api", "ws"})
 
 
 def _is_shell_path(path: str) -> bool:
-    return _SHELL_PATH.fullmatch(path) is not None and path.split("/")[0] not in _NOT_THE_SHELL
+    """Plain folder names, then a file's plain name or nothing (the folder)."""
+    names = path.split("/")
+    if names[0] in _NOT_THE_SHELL:
+        return False
+    if names[-1] == "":
+        names.pop()
+    return all(_PLAIN_NAME.fullmatch(name) for name in names)
 
 
 def _target(path: str) -> str:
