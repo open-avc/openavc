@@ -56,7 +56,7 @@ describe("the assistant's availability", () => {
     });
     cloud.getAIStatus.mockResolvedValue(OUTDATED);
 
-    useAIChatStore.getState().sendMessage("Add a projector", "sys-1", null);
+    useAIChatStore.getState().sendMessage("Add a projector", "sys-1");
 
     await vi.waitFor(() => expect(useAIChatStore.getState().unavailableState).toBe("outdated"));
     expect(useAIChatStore.getState().neededRelease).toBe("0.42.0");
@@ -68,7 +68,7 @@ describe("the assistant's availability", () => {
       return new AbortController();
     });
 
-    useAIChatStore.getState().sendMessage("Add a projector", "sys-1", null);
+    useAIChatStore.getState().sendMessage("Add a projector", "sys-1");
 
     await vi.waitFor(() => expect(useAIChatStore.getState().sending).toBe(false));
     expect(cloud.getAIStatus).not.toHaveBeenCalled();

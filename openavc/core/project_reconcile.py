@@ -338,7 +338,9 @@ class ProjectReconcileMixin:
         replacing the running one with its files (``core/project_replace``)
         hands in the values its state.json holds (``_values_coming_in``):
         every variable starts from them or its default, as at a start, and
-        before the stages after this one (the triggers) run."""
+        before the stages after this one (the triggers) run. The running
+        project going back to a copy of itself hands in that copy's
+        (``_values_coming_back``), for a variable that has no value now."""
         persister = self.persister
         run.variables_before = (
             self.state.get_namespace("var."),
@@ -346,6 +348,8 @@ class ProjectReconcileMixin:
         )
         if self._values_coming_in is not None:
             self._init_variable_values(self._values_coming_in)
+        if self._values_coming_back is not None:
+            self._seed_absent_variables(self._values_coming_back)
         self._reconcile_variables()
 
     async def _restore_variables(self, run: ReconcileRun) -> None:

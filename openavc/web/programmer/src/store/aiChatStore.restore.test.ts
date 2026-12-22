@@ -1,19 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ProjectConfig } from "../api/types";
 
-// The assistant's Undo (and Revert all) writes back the project as it was
-// before a reply, then reloads the tab's copy from the server. An edit the
-// tab has not saved yet is not in that write, so the reload would throw it
-// away without a word. The restore stops at it instead: nothing is written,
-// and the chat says why.
+// The assistant's Undo (and Revert all) has the system put back the copy of
+// the project it kept before a reply, files included, then reloads the tab's
+// copy from the server. An edit the tab has not saved yet is in neither, so
+// the reload would throw it away without a word. The Undo stops at it instead:
+// nothing is asked of the system, and the chat says why.
 
-const { getProject, saveProject, reloadProject } = vi.hoisted(() => ({
+const { getProject, restoreUndoPoint } = vi.hoisted(() => ({
   getProject: vi.fn(),
-  saveProject: vi.fn(),
-  reloadProject: vi.fn(),
+  restoreUndoPoint: vi.fn(),
 }));
 
-vi.mock("../api/restClient", () => ({ getProject, saveProject, reloadProject }));
+vi.mock("../api/restClient", () => ({ getProject, restoreUndoPoint }));
 
 const { useAIChatStore, RESTORE_STOPPED_AT_UNSAVED } = await import("./aiChatStore");
 const { useProjectStore } = await import("./projectStore");
@@ -21,7 +20,6 @@ const { useProjectStore } = await import("./projectStore");
 const named = (name: string) =>
   ({ openavc_version: "0.17.0", project: { name } }) as unknown as ProjectConfig;
 
-const BEFORE_THE_REPLY = { ...named("Before the reply"), _etag: '"r1"' };
 const ON_THE_SERVER = named("After the reply");
 const EDITED_IN_THE_TAB = named("Edited in the tab");
 
@@ -29,7 +27,7 @@ const MESSAGES = [
   { id: "u1", role: "user" as const, content: "Add a projector", createdAt: "" },
   { id: "a1", role: "assistant" as const, content: "Added it", createdAt: "" },
 ];
-const UNDO_STACK = [{ messageId: "a1", snapshot: BEFORE_THE_REPLY }];
+const UNDO_STACK = [{ messageId: "a1", point: { id: "copy-1" } }];
 
 const CLEAN = {
   dirty: false,
@@ -52,11 +50,9 @@ const UNSAVED = {
 
 beforeEach(() => {
   getProject.mockReset();
-  saveProject.mockReset();
-  reloadProject.mockReset();
+  restoreUndoPoint.mockReset();
   getProject.mockResolvedValue({ ...ON_THE_SERVER, _etag: '"r7"' });
-  saveProject.mockResolvedValue({ status: "saved", etag: '"r8"' });
-  reloadProject.mockResolvedValue({ status: "reloaded" });
+  restoreUndoPoint.mockResolvedValue(undefined);
   useProjectStore.setState({
     ...CLEAN,
     project: ON_THE_SERVER,
@@ -73,13 +69,12 @@ const restores = {
 };
 
 describe.each(Object.entries(restores))("the assistant's %s", (_name, restore) => {
-  it.each(Object.entries(UNSAVED))("stops at an edit %s, writing nothing", async (_stage, unsaved) => {
+  it.each(Object.entries(UNSAVED))("stops at an edit %s, changing nothing", async (_stage, unsaved) => {
     useProjectStore.setState({ project: EDITED_IN_THE_TAB, ...unsaved });
 
     await restore();
 
-    expect(saveProject).not.toHaveBeenCalled();
-    expect(reloadProject).not.toHaveBeenCalled();
+    expect(restoreUndoPoint).not.toHaveBeenCalled();
     expect(useProjectStore.getState().project).toEqual(EDITED_IN_THE_TAB);
     expect(useProjectStore.getState().dirty).toBe(true);
     expect(useAIChatStore.getState().undoStack).toEqual(UNDO_STACK);
@@ -87,31 +82,38 @@ describe.each(Object.entries(restores))("the assistant's %s", (_name, restore) =
     expect(useAIChatStore.getState().error).toBe(RESTORE_STOPPED_AT_UNSAVED);
   });
 
-  it("writes the project back and loads it when nothing is unsaved", async () => {
+  it("has the system put its copy back, and loads that, when nothing is unsaved", async () => {
     await restore();
 
-    const { _etag: _ignored, ...body } = BEFORE_THE_REPLY;
-    expect(saveProject).toHaveBeenCalledWith(body, '"r7"');
-    expect(reloadProject).toHaveBeenCalled();
+    expect(restoreUndoPoint).toHaveBeenCalledExactlyOnceWith({ id: "copy-1" }, '"r7"');
     expect(getProject).toHaveBeenCalledTimes(2);
     expect(useProjectStore.getState().etag).toBe('"r7"');
     expect(useAIChatStore.getState().undoStack).toEqual([]);
     expect(useAIChatStore.getState().error).toBeNull();
   });
 
-  it("keeps an edit made while the write was on its way, rather than reloading over it", async () => {
-    saveProject.mockImplementation(async () => {
+  it("says why when the system refuses, and keeps the reply and its Undo", async () => {
+    restoreUndoPoint.mockRejectedValue(new Error("Another project has been opened."));
+
+    await restore();
+
+    expect(useAIChatStore.getState().error).toContain("Another project has been opened.");
+    expect(useAIChatStore.getState().undoStack).toEqual(UNDO_STACK);
+    expect(useAIChatStore.getState().messages).toEqual(MESSAGES);
+  });
+
+  it("keeps an edit made while the project was going back, rather than reloading over it", async () => {
+    restoreUndoPoint.mockImplementation(async () => {
       useProjectStore.setState({ project: EDITED_IN_THE_TAB, dirty: true, savePending: true });
-      return { status: "saved", etag: '"r8"' };
     });
 
     await restore();
 
-    expect(saveProject).toHaveBeenCalledTimes(1);
+    expect(restoreUndoPoint).toHaveBeenCalledTimes(1);
     expect(getProject).toHaveBeenCalledTimes(1);
     expect(useProjectStore.getState().project).toEqual(EDITED_IN_THE_TAB);
     expect(useProjectStore.getState().dirty).toBe(true);
-    // The write went out: the reply is undone on the server whatever the tab
+    // The system went back: the reply is undone on the server whatever the tab
     // does next, and the edit's own save then meets it as a conflict.
     expect(useAIChatStore.getState().undoStack).toEqual([]);
   });

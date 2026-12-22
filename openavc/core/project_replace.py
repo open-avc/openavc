@@ -1,7 +1,9 @@
 """THE replace of the running project by another whole project, its files
 included: a restore (of a backup on this system, ``from_backup``, or of a
 whole cloud backup, ``from_whole_copy``), opening a copy from the library, a
-blank project, an import of a project file on its own.
+blank project, an import of a project file on its own, and the running
+project taken back to a copy of itself (``going_back``: the AI Assistant's
+Undo, ``core/ai_undo``).
 
 A door prepares what comes in (``PreparedProject``): the project migrated and
 checked as a load reads it, before anything is written, so one this system
@@ -28,7 +30,8 @@ project file (a ``fill`` for the swap); and the logins it brings. Then
    put the backup back (``core/project_recovery``);
 5. the project file loaded and applied as a load is, with one announcement,
    its variables seeded from its state.json (or their defaults) by the
-   load's variables stage, before its triggers run, as at a start. When
+   load's variables stage, before its triggers run, as at a start (or kept
+   as they are, for the running project going back). When
    that fails, the files before it are swapped back under the marker and
    the project before it loaded again, the variables back as they were,
    and the failure is raised as ``ProjectNotAppliedError``. Any replace
@@ -62,7 +65,7 @@ import shutil
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from pydantic import ValidationError
 
@@ -93,7 +96,12 @@ class PreparedProject:
     beside it stay (``kept_files``: True when they did, None for a door
     whose project always brings its own). Once the replace has backed up
     the project it replaces, ``taken`` is that backup's path (None when there
-    was no project to back up), for a door that names it in its answer."""
+    was no project to back up), for a door that names it in its answer.
+    ``going_back`` is for a copy of the running project made earlier, whose
+    saved variable values it is: the variables keep the values they have,
+    and only one the project no longer has takes its value from here; the
+    backup is of a change to the project, not of a project replaced; and the
+    notices about it, and the sealed logins waiting for a passphrase, stay."""
 
     project: ProjectConfig
     notes: MigrationNotes
@@ -106,6 +114,12 @@ class PreparedProject:
     settle: Callable[[PreparedProject, ProjectConfig | None], None] | None = None
     kept_files: bool | None = None
     taken: Path | None = None
+    going_back: dict[str, Any] | None = None
+
+    @property
+    def backup_kind(self) -> str:
+        """What the backup the replace takes is (``backup_manager.KIND_*``)."""
+        return backup_manager.KIND_REPLACE if self.going_back is None else backup_manager.KIND_CHANGE
 
     def staged_beside(self, project_file: Path) -> project_swap.Staged:
         """This project staged beside ``project_file`` for a swap, its
@@ -352,6 +366,12 @@ class ProjectReplaceMixin:
         self._file_readers = 0
         self._no_file_readers = asyncio.Event()
         self._no_file_readers.set()
+        # The saved values of a whole project replacing the running one,
+        # while it loads: the variables stage seeds from them.
+        self._values_coming_in: dict | None = None
+        # The saved values of the running project going back to a copy of
+        # itself, while it loads: only a variable with no value takes one.
+        self._values_coming_back: dict | None = None
 
     async def read_project_files(
         self, read: Callable[[], Awaitable[T]], *, wait_at_most: float | None = None,
@@ -406,9 +426,10 @@ class ProjectReplaceMixin:
         one that kept the files beside the project announces none."""
         async with self._lock_for_a_change():
             outcome = await self._replace_locked(prepared, expected_revision)
-        # Another project arrived: a restored cloud backup's sealed logins
-        # waiting for their passphrase belonged to the one it replaced.
-        self.backup_logins.drop_restored()
+        if prepared.going_back is None:
+            # Another project arrived: a restored cloud backup's sealed logins
+            # waiting for their passphrase belonged to the one it replaced.
+            self.backup_logins.drop_restored()
         if prepared.beside:
             await file_news.trees_changed(self)
         return outcome
@@ -424,7 +445,7 @@ class ProjectReplaceMixin:
         from openavc.core.project_changes import ProjectNotAppliedError
 
         taken = await backup_manager.capture(
-            self.project_path, prepared.backup_reason, kind=backup_manager.KIND_REPLACE, spare=prepared.spare,
+            self.project_path, prepared.backup_reason, kind=prepared.backup_kind, spare=prepared.spare,
         )
         prepared.taken = taken
         try:
@@ -477,8 +498,8 @@ class ProjectReplaceMixin:
             self._swap_under_marker(staged, staged.swap_in, backup)
             if prepared.after_swap is not None:
                 prepared.after_swap(self.project_path)
-            outcome = await self._load_replaced(staged, backup)
-            self.keep_update_notes(prepared.notes, replace=True)
+            outcome = await self._load_replaced(staged, backup, prepared.going_back)
+            self.keep_update_notes(prepared.notes, replace=prepared.going_back is None)
             project_recovery.publish(self.state, project_dir)
             if prepared.on_replaced is not None:
                 prepared.on_replaced()
@@ -508,31 +529,36 @@ class ProjectReplaceMixin:
             log.error(f"The project's files were not replaced: {error}")
             raise ProjectNotAppliedError(ProjectSaveError(error)) from error
 
-    async def _load_replaced(self, staged: project_swap.Staged, backup: str | None):
+    async def _load_replaced(
+        self, staged: project_swap.Staged, backup: str | None, going_back: dict[str, Any] | None,
+    ):
         """The swapped-in project file loaded and applied as a load is, its
-        variables seeded from the state.json swapped in (the variables
-        stage, before the triggers run), announced once. When that fails,
+        variables seeded from the state.json swapped in, or kept as they are
+        when ``going_back`` (``PreparedProject``; the variables stage, before
+        the triggers run), announced once. When that fails,
         the files before it are swapped back and the project before it
         loaded again, so what runs is what the files hold, and the first
         failure is raised. A cancel is one, raised on as itself."""
         from openavc.core.project_changes import ProjectNotAppliedError
         from openavc.core.project_diff import ProjectOrigin
 
-        self._values_coming_in = self.persister.load() if self.persister else {}
+        if going_back is None:
+            self._values_coming_in = self.persister.load() if self.persister else {}
+        self._values_coming_back = going_back
         try:
             running = self.project.project if self.project else None
             incoming = load_project(self.project_path, running=running)
             return await self._apply_project_locked(incoming, ProjectOrigin.LOAD, persist=False)
         except (Exception, asyncio.CancelledError) as failure:
             log.error("The replacing project could not be loaded; putting the previous one back", exc_info=True)
-            self._values_coming_in = None
+            self._values_coming_in = self._values_coming_back = None
             self._swap_under_marker(staged, staged.swap_back, backup)
             await self._reload_after_failed_replace()
             if isinstance(failure, (ProjectNotAppliedError, asyncio.CancelledError)):
                 raise
             raise ProjectNotAppliedError(failure) from failure
         finally:
-            self._values_coming_in = None
+            self._values_coming_in = self._values_coming_back = None
 
     async def _reload_after_failed_replace(self) -> None:
         """The project before a replace that failed, loaded from its files

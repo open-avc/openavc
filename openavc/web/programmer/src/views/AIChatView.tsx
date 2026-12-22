@@ -6,7 +6,7 @@ import { ChatInput } from "../components/ai/ChatInput";
 import { PromptCards, SuggestionChips } from "../components/ai/SuggestedPrompts";
 import { AssistantUnavailable } from "../components/ai/AssistantUnavailable";
 import { useAIChatStore } from "../store/aiChatStore";
-import { getCloudStatus, getProject } from "../api/restClient";
+import { createUndoPoint, getCloudStatus } from "../api/restClient";
 
 const listItemStyle: React.CSSProperties = {
   padding: "var(--space-sm) var(--space-md)",
@@ -113,14 +113,10 @@ export function AIChatView() {
   const handleSend = useCallback(
     async (text: string) => {
       setAutoScroll(true);
-      // Capture project snapshot before sending (for per-message undo)
-      let snap: unknown = null;
-      try {
-        snap = await getProject();
-      } catch {
-        // Continue without snapshot
-      }
-      sendMessage(text, systemId || undefined, snap);
+      // Keep a copy of the project before sending (for per-message undo).
+      // Without one the message still goes, and its reply says it has no Undo.
+      const undoPoint = await createUndoPoint().catch(() => undefined);
+      sendMessage(text, systemId || undefined, undoPoint);
     },
     [sendMessage, systemId]
   );
@@ -152,7 +148,7 @@ export function AIChatView() {
     <ViewContainer
       title="AI Assistant"
       actions={
-        undoStack.length > 0 ? (
+        undoStack.length > 0 && !sending ? (
           <button
             onClick={handleRevertAll}
             style={{
@@ -363,7 +359,9 @@ export function AIChatView() {
               <PromptCards onSelect={handleSend} />
             )}
             {messages.map((msg) => {
-              const hasUndo = msg.role === "assistant" && !msg.streaming
+              // Not while a reply is running: it would go on changing the
+              // project that Undo had just put back.
+              const hasUndo = msg.role === "assistant" && !sending
                 && undoStack.some((e) => e.messageId === msg.id);
               return (
                 <ChatMessageComponent

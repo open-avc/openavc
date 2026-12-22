@@ -271,6 +271,27 @@ export async function restoreBackup(
   return request(`/backups/${encodeURIComponent(filename)}/restore`, { method: "POST" });
 }
 
+// --- The AI Assistant's Undo ---
+
+/** A copy of the project the system keeps for the assistant's Undo. */
+export interface UndoPoint {
+  id: string;
+}
+
+/** Keep a copy of the project as it is now, its files included, for the AI
+ *  Assistant's Undo. */
+export async function createUndoPoint(): Promise<UndoPoint> {
+  return request("/project/undo-points", { method: "POST" });
+}
+
+/** Take the project back to a copy `createUndoPoint` kept. `etag` is the
+ *  revision it is made against: refused when the project has moved on. */
+export async function restoreUndoPoint(point: UndoPoint, etag?: string): Promise<void> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (etag) headers["If-Match"] = etag;
+  await request(`/project/undo-points/${encodeURIComponent(point.id)}/restore`, { method: "POST", headers });
+}
+
 // --- Project Library ---
 
 export async function listLibrary(): Promise<LibraryProject[]> {

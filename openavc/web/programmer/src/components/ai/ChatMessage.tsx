@@ -151,7 +151,7 @@ function ReplyFooter({ message, canUndo, onUndo }: Pick<ChatMessageProps, "messa
       {message.undoUnavailable && (
         <span
           style={{ fontSize: 10, color: "var(--text-muted)", fontStyle: "italic" }}
-          title="A project snapshot couldn't be captured before this response, so its changes can't be rolled back here."
+          title="The project couldn't be copied before this message, so its changes can't be undone here."
         >
           Undo unavailable
         </span>

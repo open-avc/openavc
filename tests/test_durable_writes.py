@@ -31,6 +31,9 @@ RENAMES_ALLOWED: dict[str, tuple[int, str]] = {
     "core/project_swap.py": (
         1, "a whole project's swap: what it staged is flushed first (fileio.flush_tree), the folder after",
     ),
+    "core/ai_undo.py": (
+        1, "a finished copy of the project, a folder: flushed first (fileio.flush_tree), the folder after",
+    ),
     "core/plugin_update.py": (4, "whole plugin folders swapped aside and back"),
     "updater/backup.py": (7, "whole trees and links moved back at a rollback"),
     "core/state_persister.py": (1, "an unreadable state.json moved aside: a file already on disk"),

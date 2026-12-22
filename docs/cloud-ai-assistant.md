@@ -84,18 +84,22 @@ simulator.
 
 | To go back to | Use | What it puts back |
 |---------------|-----|-------------------|
-| Before one reply | **Undo** under that reply | The project: devices, macros, pages, variables and plugin settings. Later replies are removed from the chat too. |
+| Before one reply | **Undo** under that reply | The project: devices, macros, pages, variables, plugin settings, script code and custom controls, and any image or sound it deleted. Later replies are removed from the chat too. |
 | Before this chat's changes | **Revert all** at the top | The same, back to the oldest reply that still has **Undo** |
-| Before the assistant started | The **Before AI changes** backup, in **Backups** at the bottom of the **Program** view | The project and its files, script code and custom controls included |
+| Before the assistant started | The **Before AI changes** backup, in **Backups** at the bottom of the **Program** view | The project and its files, and the saved variable values |
 
 **Undo** and **Revert all**:
 
-- Do not restore the code of a script or a custom control the assistant edited or deleted. Restore
-  the backup for those.
 - Do not reverse what was sent to equipment. A projector it turned on stays on.
+- Do not change the value a variable has now.
 - Do not remove a driver or plugin it installed.
-- Also remove any change someone else saved after that message.
+- Also remove any change someone else saved after that message, except an image, sound or theme they
+  added or changed. The project as it was is kept in **Backups** as **Before undoing AI changes**.
 - Cover the last 10 replies, until you open another conversation, start a new one or reload the page.
+- Are not offered while a reply is running. Stop it first, or wait for it to finish.
+
+Before OpenAVC 0.43.0, **Undo** and **Revert all** do not restore the code of a script or a custom
+control the assistant edited or deleted. Restore the **Before AI changes** backup for those.
 
 A **Before AI changes** backup is taken before the assistant's first change, and again when it makes
 a change after five minutes without one. Restoring a backup replaces the whole project, so changes

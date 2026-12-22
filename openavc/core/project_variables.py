@@ -153,6 +153,14 @@ class ProjectVariablesMixin:
                 self.state.set(key, var.default, source="system")
         return persistent_var_keys(self.project.variables)
 
+    def _seed_absent_variables(self, values: dict[str, Any]) -> None:
+        """Each variable that persists and has no value now, set to the one
+        ``values`` holds for it; ``_reconcile_variables`` gives the rest
+        their defaults."""
+        for key in persistent_var_keys(self.project.variables):
+            if self.state.get(key) is None and key in values:
+                self.state.set(key, coerce_flat_primitive(values[key])[0], source="system")
+
     def _reconcile_variables(self) -> None:
         """After a variables edit: seed the new variables' defaults, delete
         the ``var.*`` keys of variables that left, and hand the persister the

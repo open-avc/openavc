@@ -6,11 +6,12 @@ import { create } from "zustand";
 import * as cloud from "../api/cloudClient";
 import { friendlyAIError } from "../api/aiErrors";
 import { parseApiError } from "../api/errors";
+import type { UndoPoint } from "../api/projectClient";
 import { messagesFromConversation } from "./aiChatHistory";
 import { STOPPED, afterFailure, endedEarly } from "./interruptedReply";
 
 // Optimistic message ids. Date.now() alone collides when two sends land in
-// the same millisecond (the pre-send project snapshot await leaves a window
+// the same millisecond (the copy of the project made before a send leaves a window
 // where a second Enter isn't blocked) — a collision makes both assistant
 // bubbles receive the same stream deltas. The counter keeps every id unique.
 let localIdCounter = 0;
@@ -43,7 +44,7 @@ export interface Message {
   contentBlocks?: ContentBlock[];
   inputTokens?: number;
   outputTokens?: number;
-  // True when the pre-send project snapshot couldn't be captured, so this
+  // True when the project couldn't be copied before the message, so this
   // response's edits can't be rolled back — surfaced in the message footer.
   undoUnavailable?: boolean;
   // Set on a user message that never reached the assistant, to the reason it
@@ -85,8 +86,9 @@ export interface AIChatStore {
   // Suggestions
   suggestions: string[];
 
-  // Undo
-  undoStack: { messageId: string; snapshot: unknown }[];
+  // Undo: the replies that have it, each with the copy of the project the
+  // system kept before the message.
+  undoStack: { messageId: string; point: UndoPoint }[];
 
   // Actions
   checkAvailability: () => Promise<void>;
@@ -94,11 +96,10 @@ export interface AIChatStore {
   selectConversation: (id: string) => Promise<void>;
   newConversation: () => void;
   deleteConversation: (id: string) => Promise<void>;
-  sendMessage: (text: string, systemId?: string, snapshot?: unknown) => void;
+  sendMessage: (text: string, systemId?: string, undoPoint?: UndoPoint) => void;
   discardMessage: (messageId: string) => void;
   stopGeneration: () => void;
   setError: (error: string | null) => void;
-  pushSnapshot: (messageId: string, snapshot: unknown) => void;
   undoMessage: (messageId: string) => Promise<void>;
   revertAll: () => Promise<void>;
 }
@@ -179,9 +180,9 @@ export const useAIChatStore = create<AIChatStore>((set, get) => ({
     }
   },
 
-  sendMessage: (text: string, systemId?: string, snapshot?: unknown) => {
+  sendMessage: (text: string, systemId?: string, undoPoint?: UndoPoint) => {
     const { activeConversationId: convId, sending } = get();
-    // A second send fired during the pre-send snapshot await would race the
+    // A second send fired while the project was being copied would race the
     // first (the input only disables once sending flips); drop it here.
     if (sending) return;
 
@@ -194,9 +195,9 @@ export const useAIChatStore = create<AIChatStore>((set, get) => ({
     };
 
     // Add placeholder assistant message for streaming. handleSend always
-    // attempts a project snapshot first; a falsy snapshot here means that
-    // capture failed, so this response's edits can't be rolled back — flag
-    // it so the footer tells the user instead of silently dropping undo.
+    // asks for a copy of the project first; none here means it could not be
+    // made, so this response's edits can't be rolled back — flag it so the
+    // footer tells the user instead of silently dropping undo.
     const assistantMsg: Message = {
       id: localMessageId("stream"),
       role: "assistant",
@@ -204,14 +205,14 @@ export const useAIChatStore = create<AIChatStore>((set, get) => ({
       createdAt: new Date().toISOString(),
       streaming: true,
       liveToolCalls: [],
-      undoUnavailable: !snapshot,
+      undoUnavailable: !undoPoint,
     };
 
     const assistantId = assistantMsg.id;
 
     set((s) => {
-      const undoStack = snapshot
-        ? [...s.undoStack, { messageId: assistantId, snapshot }].slice(-10)
+      const undoStack = undoPoint
+        ? [...s.undoStack, { messageId: assistantId, point: undoPoint }].slice(-10)
         : s.undoStack;
       return {
         messages: [...s.messages, userMsg, assistantMsg],
@@ -389,15 +390,6 @@ export const useAIChatStore = create<AIChatStore>((set, get) => ({
 
   setError: (error) => set({ error }),
 
-  pushSnapshot: (messageId, snapshot) => {
-    set((s) => {
-      const stack = [...s.undoStack, { messageId, snapshot }];
-      // Limit to 10 entries
-      if (stack.length > 10) stack.shift();
-      return { undoStack: stack };
-    });
-  },
-
   undoMessage: async (messageId) => {
     const { undoStack } = get();
     const idx = undoStack.findIndex((e) => e.messageId === messageId);
@@ -405,7 +397,7 @@ export const useAIChatStore = create<AIChatStore>((set, get) => ({
 
     const entry = undoStack[idx];
     try {
-      if (!(await restoreSnapshot(entry.snapshot))) {
+      if (!(await goBackTo(entry.point))) {
         set({ error: RESTORE_STOPPED_AT_UNSAVED });
         return;
       }
@@ -434,7 +426,7 @@ export const useAIChatStore = create<AIChatStore>((set, get) => ({
 
     const oldest = undoStack[0];
     try {
-      if (!(await restoreSnapshot(oldest.snapshot))) {
+      if (!(await goBackTo(oldest.point))) {
         set({ error: RESTORE_STOPPED_AT_UNSAVED });
         return;
       }
@@ -451,33 +443,29 @@ export const RESTORE_STOPPED_AT_UNSAVED =
   "Nothing was undone: the project has a change that is not saved yet. Try again once it has saved.";
 
 /**
- * Write an undo snapshot back as the live project and bring every editor
- * surface along. Answers false, having written nothing, while the tab holds
- * an edit the server does not have yet (store/saveState.ts): the snapshot
- * does not carry it, and the reload after the write would drop it unsaved.
+ * Take the project back to the copy the system kept before a message, its
+ * scripts and custom controls included, and bring every editor surface along.
+ * Answers false, having changed nothing, while the tab holds an edit the
+ * server does not have yet (store/saveState.ts): the copy does not carry it,
+ * and the reload after would drop it unsaved.
  *
- * The save carries the server's current ETag (fetched just before the write;
- * the editor's own ETag can be stale, since the WS project.reloaded refetch
- * is suppressed while dirty) so a concurrent edit from another session 409s
+ * The request carries the server's current ETag (fetched just before; the
+ * editor's own ETag can be stale, since the WS project.reloaded refetch is
+ * suppressed while dirty) so a concurrent edit from another session 409s
  * instead of being clobbered. The project store force-reloads after, so the
  * Project editor doesn't keep showing the pre-undo project with a stale
- * ETag. An edit made while the write was on its way is the exception: the
+ * ETag. An edit made while the project was going back is the exception: the
  * reload would drop it, so it is kept, and its own save meets the restored
  * revision as a version conflict, whose banner offers the reload.
  */
-async function restoreSnapshot(snapshot: unknown): Promise<boolean> {
-  const { getProject, saveProject, reloadProject } = await import("../api/restClient");
+async function goBackTo(point: UndoPoint): Promise<boolean> {
+  const { getProject, restoreUndoPoint } = await import("../api/restClient");
   const { useProjectStore } = await import("./projectStore");
   const { holdsUnsavedEdit } = await import("./saveState");
   const current = (await getProject()) as { _etag?: string };
-  // Asked after the ETag's read, so an edit made during it stops the write too.
+  // Asked after the ETag's read, so an edit made during it stops this too.
   if (holdsUnsavedEdit(useProjectStore.getState())) return false;
-  // Snapshots come from getProject(), which embeds the transport-level
-  // _etag marker — don't let it leak into the saved project body.
-  const body = { ...(snapshot as Record<string, unknown>) };
-  delete body._etag;
-  await saveProject(body as unknown as Parameters<typeof saveProject>[0], current._etag);
-  await reloadProject();
+  await restoreUndoPoint(point, current._etag);
   if (!holdsUnsavedEdit(useProjectStore.getState())) await useProjectStore.getState().forceReload();
   return true;
 }

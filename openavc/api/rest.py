@@ -12,6 +12,7 @@ import openavc.api._engine as _engine_mod
 from openavc.api import panel_access as _panel_access
 from openavc.api.auth import require_programmer_auth
 
+from openavc.api.routes import ai_undo as _ai_undo_routes
 from openavc.api.routes import audit as _audit_routes
 from openavc.api.routes import auth as _auth_routes
 from openavc.api.routes import cloud as _cloud_routes
@@ -77,6 +78,7 @@ router.include_router(_driver_test_routes.router)
 router.include_router(_python_drivers_routes.router)
 router.include_router(_ir_db_routes.router)
 router.include_router(_project_routes.router)
+router.include_router(_ai_undo_routes.router)
 router.include_router(_page_issues_routes.router)
 router.include_router(_isc_routes.router)
 router.include_router(_cloud_routes.router)

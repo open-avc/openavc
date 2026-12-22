@@ -1,10 +1,14 @@
-"""The assistant's Undo writes nothing while the tab holds an edit not saved yet.
+"""The assistant's Undo puts back the project's files too, and does nothing
+while the tab holds an edit not saved yet.
 
-Undo puts back the project as it was before a reply, then reloads the tab's
-copy from the server. An edit still on its way to the server is in neither,
-so the reload used to drop it with nothing said. The run sends a message (the
-cloud is not there, so its routes are answered in the browser), makes an
-edit in the UI Builder whose save is held, then clicks Undo on the reply.
+Undo puts back the copy of the project the system kept before a reply, then
+reloads the tab's copy from the server. It used to put back the project file
+alone, so a script the reply rewrote kept the reply's code. An edit still on
+its way to the server is in neither copy, so the reload used to drop it with
+nothing said.
+
+The cloud is not there, so its routes are answered in the browser, and what
+the assistant's tools change is changed on disk as they change it.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ import pytest
 
 pytest.importorskip("playwright.sync_api")
 
-from playwright.sync_api import Page, Route, expect  # noqa: E402
+from playwright.sync_api import Locator, Page, Route, expect  # noqa: E402
 
 from tests.e2e._held_saves import HeldSaves  # noqa: E402
 
@@ -69,21 +73,61 @@ def _open(page: Page, view: str) -> None:
     page.locator(f'nav button[aria-label="{view}"]').click()
 
 
-def test_undo_on_a_reply_stops_at_an_edit_still_saving(server_factory, page: Page) -> None:
-    handle = server_factory(project_overrides=_project())
+def _programmer(page: Page, base_url: str) -> None:
     page.set_viewport_size({"width": 1600, "height": 1000})
     page.route("**/api/ai/**", _answer)
-    saves = HeldSaves(page)
-
-    page.goto(f"{handle.base_url}/programmer/", wait_until="domcontentloaded")
+    page.goto(f"{base_url}/programmer/", wait_until="domcontentloaded")
     page.locator("nav button").first.wait_for(state="visible", timeout=RAIL_TIMEOUT)
 
+
+def _ask(page: Page, replies: int = 1) -> Locator:
+    """A message sent, and the Undo of the reply it got."""
     _open(page, "AI Assistant")
     page.locator("textarea").last.fill("Add a projector")
     page.locator("textarea").last.press("Enter")
-    expect(page.get_by_text(REPLY)).to_be_visible(timeout=EXPECT_TIMEOUT)
+    expect(page.get_by_text(REPLY)).to_have_count(replies, timeout=EXPECT_TIMEOUT)
     undo = page.get_by_role("button", name="Undo", exact=True)
-    expect(undo).to_be_visible()
+    expect(undo).to_have_count(replies)
+    return undo.last
+
+
+def test_undo_and_revert_all_put_back_a_scripts_code(server_factory, page: Page) -> None:
+    project = {**_project(), "scripts": [{"id": "main", "file": "main.py"}]}
+    handle = server_factory(project_overrides=project)
+    folder = handle.project_path.parent
+    script, control = folder / "scripts" / "main.py", folder / "ui" / "dial" / "index.html"
+    for path in (script, control):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# version 1\n", encoding="utf-8")
+    _programmer(page, handle.base_url)
+
+    _ask(page)
+    script.write_text("# version 2\n", encoding="utf-8")
+    undo = _ask(page, replies=2)
+    script.write_text("# version 3\n", encoding="utf-8")
+    control.unlink()
+
+    undo.click()
+    expect(page.get_by_text(REPLY)).to_have_count(1, timeout=EXPECT_TIMEOUT)
+    assert script.read_text(encoding="utf-8") == "# version 2\n"
+    assert control.read_text(encoding="utf-8") == "# version 1\n"
+
+    page.on("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Revert all").click()
+    expect(page.get_by_text(REPLY)).to_have_count(0, timeout=EXPECT_TIMEOUT)
+    assert script.read_text(encoding="utf-8") == "# version 1\n"
+
+    _open(page, "Program")
+    expect(page.get_by_text("Before undoing AI changes")).to_have_count(2, timeout=EXPECT_TIMEOUT)
+
+
+def test_undo_on_a_reply_stops_at_an_edit_still_saving(server_factory, page: Page) -> None:
+    handle = server_factory(project_overrides=_project())
+    saves = HeldSaves(page)
+    restores: list[str] = []
+    page.on("request", lambda sent: restores.append(sent.url) if "/undo-points/" in sent.url else None)
+    _programmer(page, handle.base_url)
+    undo = _ask(page)
 
     _open(page, "UI Builder")
     control = page.locator('[data-canvas-element="btn"]')
@@ -99,8 +143,9 @@ def test_undo_on_a_reply_stops_at_an_edit_still_saving(server_factory, page: Pag
     expect(page.get_by_text(STOPPED)).to_be_visible(timeout=EXPECT_TIMEOUT)
     expect(page.get_by_text(REPLY)).to_be_visible()
     expect(undo).to_be_visible()
-    # Undo sent nothing of its own: the one save is the Builder's.
+    # Undo asked nothing of the system: the one save is the Builder's.
     page.wait_for_timeout(500)
+    assert restores == []
     assert len(saves.routes) == 1
 
     saves.release()

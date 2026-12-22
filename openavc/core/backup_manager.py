@@ -65,6 +65,9 @@ log = get_logger(__name__)
 
 MAX_BACKUPS = 15
 
+#: The folder of a project's backups, beside its project file.
+BACKUPS_DIR = "backups"
+
 # The project file's name inside a backup ZIP, whatever it is called on disk.
 ARCHIVE_PROJECT = "project.avc"
 
@@ -194,7 +197,7 @@ def named_backup(project_dir: Path, filename: str) -> Path:
 
 def _backup_dir(project_dir: Path) -> Path:
     """Return the backups subdirectory, creating it if needed."""
-    d = project_dir / "backups"
+    d = project_dir / BACKUPS_DIR
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -225,11 +228,20 @@ def _text(meta: dict, key: str) -> str:
 def _write_archive(zf: zipfile.ZipFile, project_file: Path, meta: dict, logins: str | None) -> None:
     """Every member of a project backup, written into ``zf``: the project
     file (none when it is missing: ``set_aside``), the meta, what sits
-    beside the project file (``_beside_members``) and the sealed logins."""
+    beside the project file and the sealed logins."""
     if project_file.exists():
         zf.write(project_file, ARCHIVE_PROJECT)
     zf.writestr(_ARCHIVE_META, json.dumps(meta, indent=2))
-    for archive_path, f in _beside_members(project_file.parent):
+    _write_beside(zf, project_file.parent, logins)
+
+
+def _write_beside(
+    zf: zipfile.ZipFile, project_dir: Path, logins: str | None,
+    trees: Collection[str] = project_unit.FILE_TREES,
+) -> None:
+    """What sits beside the project file (``_beside_members``) and the
+    sealed logins, written into ``zf``."""
+    for archive_path, f in _beside_members(project_dir, trees):
         zf.write(f, archive_path)
     if logins is not None:
         zf.writestr(ARCHIVE_LOGINS, logins)
@@ -244,10 +256,12 @@ _TREE_ENTRIES: dict[str, Callable[[Path], list[tuple[str, Path]]]] = {
 }
 
 
-def _beside_members(project_dir: Path) -> Iterator[tuple[str, Path]]:
+def _beside_members(
+    project_dir: Path, trees: Collection[str] = project_unit.FILE_TREES,
+) -> Iterator[tuple[str, Path]]:
     """(archive path, file) for what a backup carries from beside the
-    project file (``core/project_unit``): the scripts, each tree with its
-    folders intact, state.json.
+    project file (``core/project_unit``): the scripts, each of ``trees``
+    with its folders intact, state.json.
 
     Assets used to be a non-recursive iterdir(), so a nested one was not
     flattened but absent from the backup, the one failure a backup must not
@@ -256,7 +270,7 @@ def _beside_members(project_dir: Path) -> Iterator[tuple[str, Path]]:
     scripts = project_unit.SCRIPTS_DIR
     for f in (project_dir / scripts).glob("*.py"):
         yield f"{scripts}/{f.name}", f
-    for tree in project_unit.FILE_TREES:
+    for tree in trees:
         yield from _TREE_ENTRIES[tree](project_dir / tree)
     state_file = project_dir / project_unit.STATE_FILE
     if state_file.is_file():
@@ -301,6 +315,22 @@ def create_backup(
         log.debug(f"No project file to back up at {project_file}")
         return None
     return _take(project_file, _Held(project_file, reason, kind), spare=() if spare is None else (spare,))
+
+
+def write_project_zip(project_file: Path, folder: Path, name: str, *, trees: Collection[str]) -> Path:
+    """The project at ``project_file`` as a backup holds it, but with only
+    ``trees`` of its file trees, written to ``folder / name``: not a backup,
+    so it is neither listed nor rotated (``core/ai_undo`` keeps it, with the
+    other trees beside it). ``backup_filler`` and ``archived_project`` read
+    it. Raises the ``OSError`` that stopped it."""
+    data, _section = _read_project(project_file)
+    logins = _logins_copy(data) if data is not None else None
+
+    def fill(zf: zipfile.ZipFile) -> None:
+        zf.write(project_file, ARCHIVE_PROJECT)
+        _write_beside(zf, project_file.parent, logins, trees)
+
+    return write_zip(folder, name, fill)
 
 
 def set_aside(
@@ -539,7 +569,7 @@ def list_backups(project_file: Path) -> list[BackupInfo]:
     results: list[BackupInfo] = []
 
     # New ZIP backups
-    backup_d = project_dir / "backups"
+    backup_d = project_dir / BACKUPS_DIR
     if backup_d.is_dir():
         for f in backup_d.glob("backup_*.zip"):
             try:

@@ -6,7 +6,7 @@ import type { StreamCallbacks } from "../api/cloudClient";
 
 const cloud = vi.hoisted(() => ({ streamChatMessage: vi.fn(), listConversations: vi.fn(async () => []) }));
 vi.mock("../api/cloudClient", () => cloud);
-vi.mock("../api/restClient", () => ({ getProject: vi.fn(), saveProject: vi.fn(), reloadProject: vi.fn() }));
+vi.mock("../api/restClient", () => ({ getProject: vi.fn(), restoreUndoPoint: vi.fn() }));
 
 const { useAIChatStore } = await import("./aiChatStore");
 const { STOPPED } = await import("./interruptedReply");
@@ -14,7 +14,7 @@ const store = () => useAIChatStore.getState();
 
 /** Send a message and hand back its stream's callbacks. */
 function send(): StreamCallbacks {
-  store().sendMessage("Add a projector", "sys-1", { name: "before" });
+  store().sendMessage("Add a projector", "sys-1", { id: "copy-1" });
   return cloud.streamChatMessage.mock.lastCall![1];
 }
 

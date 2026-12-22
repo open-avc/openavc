@@ -1,15 +1,6 @@
 """Regression tests for the AI chat store (aiChatStore.ts).
 
-The AI chat undo path had a cross-store desync: undoMessage/revertAll
-saved the snapshot with no If-Match ETag (skipping optimistic concurrency
-— a concurrent edit from another session could be clobbered) and never
-updated useProjectStore, so the Project editor kept showing the pre-undo
-project with a stale ETag; the next manual save then 409'd, and when the
-editor was dirty the WS project.reloaded refetch was suppressed, leaving
-the divergence in place silently. Restores now save against the server's
-current ETag and force-reload the project store.
-
-Also covered: a failed (onError) send left a dangling undo entry that
+A failed (onError) send left a dangling undo entry that
 inflated the "Revert all N" count; it also deleted the user's own message,
 so a prompt someone spent minutes typing was gone the moment the request
 failed; optimistic message ids used bare Date.now() (a sub-ms double-send
@@ -108,20 +99,8 @@ def test_friendly_ai_error_scenarios(helper_results: dict, scenario: str) -> Non
 # ── Source-level pins ──────────────────────────────────────────────────────
 
 
-def test_undo_saves_with_current_etag_and_resyncs_project_store() -> None:
-    """Undo/revert must not skip optimistic concurrency or leave the
-    Project editor on the pre-undo project + stale ETag."""
-    src = STORE_TS.read_text(encoding="utf-8")
-    assert "restoreSnapshot" in src
-    assert re.search(r"saveProject\([^)]*current\._etag\)", src), (
-        "the undo write must carry the server's current ETag (If-Match)"
-    )
-    assert "forceReload()" in src, (
-        "after a restore the project store must refetch (project + ETag)"
-    )
-    # Both restore paths go through the shared helper.
-    assert src.count("await restoreSnapshot(") == 2
-
+# Undo and Revert all are run, not read, in aiChatStore.restore.test.ts: the
+# ETag they send, the reload after, and the unsaved edit they stop at.
 
 # What a failed or stopped reply leaves behind is run, not read, in
 # aiChatStore.interrupted.test.ts.
