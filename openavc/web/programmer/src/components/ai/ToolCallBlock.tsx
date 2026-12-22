@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, Wrench, Check, X, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Wrench, Check, X, Loader2, Square } from "lucide-react";
 import type { LiveToolCall } from "../../store/aiChatStore";
 
 interface ToolCallBlockProps {
@@ -23,12 +23,14 @@ export function ToolCallBlock({ toolCall }: ToolCallBlockProps) {
       <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} />
     ) : status === "error" ? (
       <X size={12} />
+    ) : status === "stopped" ? (
+      <Square size={10} />
     ) : (
       <Check size={12} />
     );
 
   const statusColor =
-    status === "running"
+    status === "running" || status === "stopped"
       ? "var(--text-secondary)"
       : status === "error"
         ? "var(--status-error, #f44336)"

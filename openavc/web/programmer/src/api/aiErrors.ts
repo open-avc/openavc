@@ -11,8 +11,8 @@
 // body that is not JSON at all.
 
 const RELAYED_FALLBACKS: Record<number, string> = {
-  429: "AI request limit reached. Please try again later or upgrade your plan.",
-  402: "AI features require an active subscription.",
+  429: "AI request limit reached. Try again in a few minutes.",
+  402: "The AI assistant is not available on this account.",
   503: "AI is not available. Make sure this system is paired and connected to the cloud.",
 };
 

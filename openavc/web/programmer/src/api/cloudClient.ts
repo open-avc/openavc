@@ -115,7 +115,8 @@ export async function sendChatMessage(req: ChatRequest): Promise<ChatResponse> {
 // --- SSE streaming chat ---
 
 export interface StreamCallbacks {
-  onStatus?: (phase: string) => void;
+  /** The first status of a reply also names the conversation it is in. */
+  onStatus?: (phase: string, conversationId?: string) => void;
   onTextDelta?: (text: string) => void;
   onToolUseStart?: (id: string, name: string) => void;
   onToolResult?: (data: {
@@ -162,17 +163,17 @@ const ENDING_EVENTS = new Set(["done", "error"]);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Deliver = (data: any, callbacks: StreamCallbacks) => void;
 const DELIVER: Record<string, Deliver> = {
-  status: (data, c) => c.onStatus?.(data.phase),
+  status: (data, c) => c.onStatus?.(data.phase, textOrNone(data.conversation_id)),
   text_delta: (data, c) => c.onTextDelta?.(data.text),
   tool_use_start: (data, c) => c.onToolUseStart?.(data.id, data.name),
   tool_result: (data, c) => c.onToolResult?.(data),
   round: (data, c) => c.onRound?.(data.current, data.max),
   done: (data, c) => c.onDone?.(data),
-  error: (data, c) => c.onError?.(data.message || "Unknown error", releaseNamed(data.needs_release)),
+  error: (data, c) => c.onError?.(data.message || "Unknown error", textOrNone(data.needs_release)),
 };
 
-/** A refusal's release to install, when it sent one. */
-function releaseNamed(value: unknown): string | undefined {
+/** A field an event may leave out (an older cloud does). */
+function textOrNone(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 

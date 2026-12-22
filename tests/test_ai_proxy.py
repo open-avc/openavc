@@ -185,7 +185,7 @@ class TestErrorJson:
 
     def test_402_message(self):
         result = json.loads(_error_json(402, b"payment required"))
-        assert "subscription" in result["message"]
+        assert "not available on this account" in result["message"]
 
     def test_503_message(self):
         result = json.loads(_error_json(503, b"unavailable"))
@@ -207,7 +207,7 @@ class TestErrorMessage:
 
     def test_maps_known_statuses(self):
         assert "limit reached" in _error_message(429, b"whatever")
-        assert "subscription" in _error_message(402, b"whatever")
+        assert "not available on this account" in _error_message(402, b"whatever")
         assert "not available" in _error_message(503, b"whatever")
 
     def test_extracts_json_detail(self):

@@ -41,7 +41,7 @@ describe("aiMessageForStatus", () => {
 
   it("falls back to fixed copy when the refusal carried no sentence", () => {
     expect(aiMessageForStatus(503, "<html>503</html>", "fb")).toContain("not available");
-    expect(aiMessageForStatus(402, "", "fb")).toContain("subscription");
+    expect(aiMessageForStatus(402, "", "fb")).toContain("not available on this account");
     expect(aiMessageForStatus(429, "nope", "fb")).toContain("limit reached");
   });
 

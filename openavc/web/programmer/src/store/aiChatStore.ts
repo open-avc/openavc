@@ -19,7 +19,9 @@ export interface LiveToolCall {
   id: string;
   name: string;
   input?: Record<string, unknown>;
-  status: "running" | "success" | "error";
+  // "stopped": it was still running when the reply ended, so whether it
+  // finished is not known.
+  status: "running" | "success" | "error" | "stopped";
   summary?: string;
   durationMs?: number;
 }
@@ -48,6 +50,54 @@ export interface Message {
   // what someone typed is theirs, and a prompt that took two minutes to write
   // should not be destroyed by a timeout that took thirty seconds to happen.
   failed?: string;
+  // Set on a reply that ended part way, to why. What it did stays drawn, with
+  // its Undo: the changes it had made are in the project.
+  interrupted?: string;
+}
+
+/** What a reply ended by the Stop button says. */
+export const STOPPED = "Stopped.";
+
+/** Whether a reply had said or done anything. */
+const hasBegun = (m: Message) => (m.contentBlocks?.length ?? 0) > 0;
+
+/** A reply that ended part way, for ``why``, with what it had said and done. */
+function endedEarly(m: Message, why: string): Message {
+  return {
+    ...m,
+    streaming: false,
+    interrupted: why,
+    liveToolCalls: undefined,
+    contentBlocks: m.contentBlocks?.map((b) =>
+      b.type === "tool" && b.toolCall.status === "running"
+        ? { type: "tool" as const, toolCall: { ...b.toolCall, status: "stopped" as const } }
+        : b
+    ),
+  };
+}
+
+/** The transcript and undo entries after a send failed with ``message``.
+ *
+ *  A reply that had begun is kept, marked with why it ended, and its undo
+ *  entry with it. One that had not goes, with its undo entry (a phantom one
+ *  inflates "Revert all"), and the prompt stays, marked as not sent: the
+ *  textarea cleared on send, so it is the only copy left to retry from. */
+function afterFailure(
+  s: Pick<AIChatStore, "messages" | "undoStack">, userId: string, assistantId: string, message: string,
+): Pick<AIChatStore, "messages" | "undoStack"> {
+  const reply = s.messages.find((m) => m.id === assistantId);
+  if (reply && hasBegun(reply)) {
+    return {
+      messages: s.messages.map((m) => (m.id === assistantId ? endedEarly(m, message) : m)),
+      undoStack: s.undoStack,
+    };
+  }
+  return {
+    messages: s.messages
+      .filter((m) => m.id !== assistantId)
+      .map((m) => (m.id === userId ? { ...m, failed: message } : m)),
+    undoStack: s.undoStack.filter((e) => e.messageId !== assistantId),
+  };
 }
 
 interface AIChatStore {
@@ -229,8 +279,12 @@ export const useAIChatStore = create<AIChatStore>((set, get) => ({
         system_id: systemId,
       },
       {
-        onStatus: (phase) => {
-          set({ streamingPhase: phase });
+        onStatus: (phase, conversationId) => {
+          // Known from the reply's start, so a reply that is stopped or fails
+          // leaves the next message in the same conversation.
+          set(conversationId
+            ? { streamingPhase: phase, activeConversationId: conversationId }
+            : { streamingPhase: phase });
           // Refresh conversation list on first event for new conversations
           if (!refreshedList) {
             refreshedList = true;
@@ -339,24 +393,8 @@ export const useAIChatStore = create<AIChatStore>((set, get) => ({
         },
 
         onError: (message, needsRelease) => {
-          // The user's message stays, marked with what went wrong and
-          // offering Retry and Copy. It used to be deleted along with the
-          // placeholder, which meant a tunnel timeout, a rate limit or a
-          // version mismatch took the prompt with it — the textarea had
-          // already cleared on send, so there was nothing left to copy and
-          // nothing to retry from.
-          //
-          // The empty assistant placeholder does go, and so does the undo
-          // entry pushed for this send: a phantom entry inflates the
-          // "Revert all N" count and points at a message that never landed.
-          //
-          // The reason rides on the message rather than the banner at the
-          // bottom of the view, so it sits next to the prompt it belongs to.
           set((s) => ({
-            messages: s.messages
-              .filter((m) => m.id !== assistantId)
-              .map((m) => (m.id === userMsg.id ? { ...m, failed: message } : m)),
-            undoStack: s.undoStack.filter((e) => e.messageId !== assistantId),
+            ...afterFailure(s, userMsg.id, assistantId, message),
             sending: false,
             streamingAbort: null,
             streamingPhase: null,
@@ -389,15 +427,7 @@ export const useAIChatStore = create<AIChatStore>((set, get) => ({
       streamingAbort: null,
       streamingPhase: null,
       currentRound: null,
-      messages: s.messages.map((m) =>
-        m.streaming
-          ? {
-              ...m,
-              streaming: false,
-              content: m.content + "\n\n[Stopped by user]",
-            }
-          : m
-      ),
+      messages: s.messages.map((m) => (m.streaming ? endedEarly(m, STOPPED) : m)),
     }));
   },
 

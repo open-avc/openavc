@@ -118,6 +118,20 @@ function FailedFooter({ message, onRetry }: { message: Message; onRetry?: () => 
   );
 }
 
+/** Under a reply that ended part way: why, and that its changes stand. */
+function InterruptedNote({ message }: { message: Message }) {
+  const changed = message.contentBlocks?.some((b) => b.type === "tool");
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: "var(--font-size-xs)", color: "var(--text-secondary)" }}>
+      <AlertCircle size={12} style={{ flexShrink: 0 }} />
+      <span>
+        {message.interrupted}
+        {changed && " Anything it had already changed is still changed."}
+      </span>
+    </div>
+  );
+}
+
 export function ChatMessage({ message, canUndo, onUndo, onRetry }: ChatMessageProps) {
   const isUser = message.role === "user";
   const blocks = message.contentBlocks;
@@ -152,7 +166,7 @@ export function ChatMessage({ message, canUndo, onUndo, onRetry }: ChatMessagePr
         {/* Interleaved content blocks (assistant with blocks) */}
         {!isUser && hasBlocks ? (
           renderBlocks(blocks, message.streaming)
-        ) : (
+        ) : message.interrupted ? null : (
           /* Fallback: single bubble (user messages, or assistant without blocks) */
           <div
             style={
@@ -176,6 +190,8 @@ export function ChatMessage({ message, canUndo, onUndo, onRetry }: ChatMessagePr
 
         {/* Why it didn't send, and what to do about it */}
         {failed && <FailedFooter message={message} onRetry={onRetry} />}
+
+        {message.interrupted && <InterruptedNote message={message} />}
 
         {/* Token count + undo (after streaming completes) */}
         {!isUser && !message.streaming && (

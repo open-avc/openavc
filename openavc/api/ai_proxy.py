@@ -380,8 +380,8 @@ async def ai_get_usage():
 # What the browser is told for a refusal the cloud sent no sentence with —
 # an intermediary's HTML 503, a body that isn't JSON, an empty detail.
 _STATUS_FALLBACKS = {
-    429: "AI request limit reached. Please try again later or upgrade your plan.",
-    402: "AI features require an active subscription.",
+    429: "AI request limit reached. Try again in a few minutes.",
+    402: "The AI assistant is not available on this account.",
     503: "AI service is not available.",
 }
 

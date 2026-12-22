@@ -32,7 +32,7 @@ const FB = "Couldn't load conversations.";
 results.limit_429 = friendlyAIError(new Error("AI API 429: rate limited"), FB)
   .includes("request limit");
 results.subscription_402 = friendlyAIError(new Error("AI API 402: "), FB)
-  .includes("subscription");
+  .includes("not available on this account");
 results.unavailable_503 = friendlyAIError(new Error("AI API 503: down"), FB)
   .includes("paired and connected");
 
