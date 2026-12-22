@@ -3117,6 +3117,8 @@ To test an SNMP driver without hardware, pair it with a `_sim.py` that subclasse
 
 The computer OpenAVC runs on can have digital inputs and outputs of its own: a Raspberry Pi's 40-pin header, or an industrial computer's contact-closure inputs and relay outputs. A Python driver reaches them with `"transport": "gpio"`, and the device works like any other: each input is a state value a trigger can watch, and each output is a command a macro can call.
 
+The **Local GPIO** driver in the driver library already does this for contact inputs, relays and other on/off outputs, with no code. Write a driver of your own for a board that needs more than that.
+
 GPIO is a **Python-only transport**, and it works only when OpenAVC runs on Linux. The connection opens one GPIO chip, `/dev/gpiochip0` unless the device's `chip` setting names another. The driver then claims the lines it uses, usually in `_post_connect()`, which runs again after a reconnect:
 
 ```python
