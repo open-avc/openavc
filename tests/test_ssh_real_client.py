@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import os
 import shutil
+import socket
 import struct
 
 import pytest
@@ -111,3 +112,19 @@ async def test_an_option_the_client_will_not_take_is_named(old_device, tmp_path)
     assert "command-line" in said
     assert "acme-unknown-type" in said
     assert _fault(said, old_device).code == INVALID_CONFIG
+
+
+async def test_a_closed_port_is_never_read_as_signed_in(tmp_path):
+    # A window this short ends with ssh still starting up, on any system.
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    transport = await SSHTransport.create(
+        "127.0.0.1", port, "admin", lambda data: None, lambda: None,
+        known_hosts_path=str(tmp_path / "known_hosts"),
+    )
+    try:
+        assert await transport.verify(timeout=0.001) is False
+        assert "refused" in transport.last_error
+    finally:
+        await transport.close()

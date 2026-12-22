@@ -46,11 +46,13 @@ BANNER = "If you are not authorized to access this system, disconnect now."
 _CLIENT = textwrap.dedent(
     '''
     import socket
+    import subprocess
     import sys
+    import time
 
     RANKS = {"QUIET": 0, "FATAL": 1, "ERROR": 2, "INFO": 3, "VERBOSE": 4}
     args = sys.argv[1:]
-    log_path, level, port = None, None, 22
+    log_path, level, port, on_sign_in = None, None, 22, None
     i = 0
     while i < len(args):
         if args[i] == "-E":
@@ -59,6 +61,8 @@ _CLIENT = textwrap.dedent(
             port = int(args[i + 1])
         elif args[i] == "-o" and args[i + 1].startswith("LogLevel=") and level is None:
             level = args[i + 1].split("=", 1)[1]
+        elif args[i] == "-o" and args[i + 1].startswith("LocalCommand="):
+            on_sign_in = args[i + 1].split("=", 1)[1]
         elif args[i] == "-o" and args[i + 1].startswith("Ciphers=+acme"):
             # A cipher it does not have: refused on stderr while it reads its
             # arguments, before it opens the log or dials.
@@ -113,6 +117,21 @@ _CLIENT = textwrap.dedent(
     if level >= RANKS["INFO"]:
         sys.stderr.write("BANNER\\n")
         sys.stderr.flush()
+    if greeting.startswith("SSH-2.0-AcmeShell"):
+        # Signs in after the seconds the greeting names, running LocalCommand
+        # before the session opens, as ssh does, unless the greeting says this
+        # client cannot run one; then stays up until it is stopped.
+        _, seconds, sign = greeting.split("_")
+        time.sleep(float(seconds))
+        if sign == "sign":
+            subprocess.run(on_sign_in, shell=True)
+        sys.stdout.write("acme> ")
+        sys.stdout.flush()
+        time.sleep(60)
+    if greeting == "SSH-2.0-AcmeLateRefusal":
+        time.sleep(1.0)
+        log(f"ssh: connect to host {host} port {port}: Connection refused")
+        sys.exit(255)
     sys.stdout.write("acme> ")
     sys.stdout.flush()
     log(f"Timeout, server {host} not responding.")
@@ -280,6 +299,80 @@ async def test_the_log_file_is_removed_when_the_session_closes(
     assert transport.last_error.endswith("Connection refused")
 
 
+# --- The verify step: signed in, not merely still running ---------------------
+
+
+async def _verified(port: int, tmp_path, *, window: float, **options) -> tuple[bool, float]:
+    """What verify says of a session against the port, and how long it took."""
+    transport = await SSHTransport.create(
+        "127.0.0.1", port, "admin", lambda data: None, lambda: None,
+        known_hosts_path=str(tmp_path / "known_hosts"), **options,
+    )
+    try:
+        loop = asyncio.get_running_loop()
+        began = loop.time()
+        return await transport.verify(timeout=window), loop.time() - began
+    finally:
+        await transport.close()
+
+
+async def test_a_refusal_after_the_window_is_not_a_sign_in(stand_in, tmp_path, greeter):
+    # Windows reports a refused port two seconds after the dial, so a client
+    # slow to start is still running when the window ends.
+    port = await greeter(b"SSH-2.0-AcmeLateRefusal")
+    verified, _ = await _verified(port, tmp_path, window=0.1)
+    assert verified is False
+
+
+async def test_a_refusal_reported_as_the_dial_gives_up_is_not_a_sign_in(
+    stand_in, tmp_path, greeter,
+):
+    # The client Windows 10 ships reports a refused port only once its connect
+    # timeout has run out, and exits a moment after that.
+    port = await greeter(b"SSH-2.0-AcmeLateRefusal")
+    verified, _ = await _verified(port, tmp_path, window=0.1, connect_timeout=0.5)
+    assert verified is False
+
+
+async def test_a_sign_in_after_the_window_is_waited_for(stand_in, tmp_path, greeter):
+    port = await greeter(b"SSH-2.0-AcmeShell_1.0_sign")
+    # The limit is an hour, so only the sign can end the wait.
+    verified, took = await asyncio.wait_for(
+        _verified(port, tmp_path, window=0.1, connect_timeout=3600), 60,
+    )
+    assert verified is True
+    assert took >= 0.9
+
+
+async def test_a_sign_in_inside_the_window_still_waits_the_window_out(
+    stand_in, tmp_path, greeter,
+):
+    # A driver that sends as soon as it is connected has always had the window
+    # for the device's prompt to arrive.
+    port = await greeter(b"SSH-2.0-AcmeShell_0_sign")
+    verified, took = await _verified(port, tmp_path, window=2.0, connect_timeout=30)
+    assert verified is True
+    assert took >= 1.9
+
+
+async def test_a_client_that_gives_no_sign_is_taken_as_signed_in_at_the_limit(
+    stand_in, tmp_path, greeter, monkeypatch,
+):
+    monkeypatch.setattr("openavc.transport.ssh._DIAL_END_MARGIN_S", 0.2)
+    port = await greeter(b"SSH-2.0-AcmeShell_0_nosign")
+    verified, took = await _verified(port, tmp_path, window=0.1, connect_timeout=1)
+    assert verified is True
+    assert took >= 1.0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="ssh runs it through cmd there")
+def test_the_sign_does_not_depend_on_the_accounts_shell(monkeypatch):
+    # ssh runs it with $SHELL, and a service account's is often nologin.
+    monkeypatch.setenv("SHELL", "/usr/sbin/nologin")
+    transport = SSHTransport("192.0.2.1", 22, "admin", lambda data: None, lambda: None)
+    assert transport.build_env()["SHELL"] == "/bin/sh"
+
+
 # --- On a device card ----------------------------------------------------------
 
 
@@ -355,12 +448,6 @@ async def test_a_closed_ssh_port_reads_refused_from_the_first_attempt(
             **driver.DRIVER_INFO["default_config"],
             "host": "127.0.0.1", "port": port,
             "known_hosts_path": str(tmp_path / "known_hosts"),
-            # Windows refuses a closed port two seconds after the dial, and
-            # the client here is a Python process, so the default three-second
-            # verify can end first and read a refused device as connected.
-            # Verify returns the moment the client exits, so this only bounds
-            # a client that never does.
-            "verify_timeout": 60,
         },
     })
     # The refusal is read when the ssh client exits, which a slow machine

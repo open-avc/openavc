@@ -53,6 +53,11 @@ given (a device's SSH options, or an algorithm the client no longer has):
 ssh writes that while it reads its arguments, before it opens the log and
 before it dials, so no banner can be one. The log is read once ssh has
 exited: Windows' client holds it open, unreadable, until then.
+
+That a session signed in is a line on stderr too, one this transport wrote:
+ssh logs nothing about it at INFO, but runs LocalCommand after the sign-in
+and before the session opens, so it is given an ``echo`` of a word made up
+for this connection, which no banner can hold. ``verify`` waits for it.
 """
 
 from __future__ import annotations
@@ -60,6 +65,7 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import secrets
 import shutil
 import stat
 import sys
@@ -123,6 +129,12 @@ LEGACY_SSH_ALGORITHMS: tuple[str, ...] = (
 # 0: Bad SSH2 cipher spec '+x'." (OpenSSH 10.2; the same build also writes
 # "command-line: line 0: Bad configuration option: x").
 _OPTION_REFUSED = re.compile(r"^command-line:? line \d+: ")
+
+# How long after its ConnectTimeout ssh has to report a dial that failed and
+# exit (SSHTransport.verify). The client Windows 10 ships (8.1) waits the
+# whole timeout out on a refused port and exited 0.1 s after it; a loaded
+# computer starts it late as well.
+_DIAL_END_MARGIN_S = 5.0
 
 # The settings a device's own SSH options may carry: how the connection is
 # negotiated, kept up and signed in to. Nothing that runs a program
@@ -240,6 +252,10 @@ class SSHTransport:
         self._log_read = False
         # ssh's refusal of an option it was given (stderr, _OPTION_REFUSED).
         self._option_refused = ""
+        # The word ssh echoes on stderr once it has signed in (LocalCommand),
+        # and whether it has.
+        self._sign_in_word = f"openavc-signed-in-{secrets.token_hex(8)}"
+        self._signed_in = asyncio.Event()
         # A typed fault the classifier should prefer over matching the log —
         # set when the failure already knows its own code (a stalled write).
         # Cleared on every connect so a healed link can't report it.
@@ -359,6 +375,8 @@ class SSHTransport:
             "-o", "ServerAliveInterval=15",
             "-o", "ServerAliveCountMax=3",
             "-o", "LogLevel=INFO",
+            "-o", "PermitLocalCommand=yes",
+            "-o", f"LocalCommand=echo {self._sign_in_word} >&2",
         ]
         if self._log_path:
             argv += ["-E", self._log_path]
@@ -393,8 +411,13 @@ class SSHTransport:
         return argv
 
     def build_env(self) -> dict[str, str]:
-        """Environment for the ``ssh`` subprocess (askpass wiring for password)."""
+        """Environment for the ``ssh`` subprocess (askpass wiring for password).
+
+        ssh runs LocalCommand with ``$SHELL``, which for a service account is
+        often one that runs nothing (nologin), so it is given the system's."""
         env = dict(os.environ)
+        if sys.platform != "win32":
+            env["SHELL"] = "/bin/sh"
         if self._auth_method == "password":
             self._askpass_path = _write_askpass_helper()
             env["SSH_ASKPASS"] = self._askpass_path
@@ -413,6 +436,7 @@ class SSHTransport:
         self._log_tail = ""
         self._log_read = False
         self._option_refused = ""
+        self._signed_in.clear()
         try:
             fd, self._log_path = tempfile.mkstemp(prefix="openavc-ssh-", suffix=".log")
             os.close(fd)
@@ -475,20 +499,25 @@ class SSHTransport:
     async def _stderr_loop(self) -> None:
         """Drain ssh's stderr: the device's pre-login banner and ssh's own
         closing lines, logged at debug and never read as a failure's cause,
-        except ssh refusing an option it was given, which is kept."""
+        except ssh refusing an option it was given, which is kept. The word it
+        echoes as it signs in is noted instead (_sign_in_word)."""
         assert self._proc is not None and self._proc.stderr is not None
         try:
             while True:
                 line = await self._proc.stderr.readline()
                 if not line:
                     break
-                text = line.decode("utf-8", errors="replace").rstrip()
-                if text:
-                    log.debug(f"[{self._name}] ssh (stderr): {text}")
-                    if _OPTION_REFUSED.match(text) and not self._option_refused:
-                        self._option_refused = text
+                self._read_stderr_line(line.decode("utf-8", errors="replace").rstrip())
         except (asyncio.CancelledError, ConnectionError, OSError):
             return
+
+    def _read_stderr_line(self, text: str) -> None:
+        if text == self._sign_in_word:
+            self._signed_in.set()
+        elif text:
+            log.debug(f"[{self._name}] ssh (stderr): {text}")
+            if _OPTION_REFUSED.match(text) and not self._option_refused:
+                self._option_refused = text
 
     async def _await_stderr(self, timeout: float) -> None:
         """Once ssh has exited, let the stderr drain reach the end, so an
@@ -569,22 +598,46 @@ class SSHTransport:
                 raise
 
     async def verify(self, timeout: float = 3.0) -> bool:
-        """Best-effort liveness check used by the generic connect() path.
+        """Whether ssh signed in, for the generic connect() path.
 
-        A bad password / refused connection makes ``ssh`` exit almost
-        immediately, so a short settle that finds the process still running is a
-        reasonable "authenticated" signal. CLI drivers that override connect()
-        confirm readiness by reading the device prompt instead and don't rely
-        on this.
+        False as soon as ssh exits, which is how it reports a refused port, a
+        dead address or a bad login. An ssh still running is not a sign-in by
+        itself: Windows reports a refused port two seconds after the dial (its
+        older client, only after ``connect_timeout``), and an address nothing
+        answers is dialed for ``connect_timeout``. So past ``timeout`` this
+        waits for ssh's own sign that it is in (_sign_in_word), for up to
+        another ``connect_timeout`` and _DIAL_END_MARGIN_S, by when any dial
+        has ended. A client that is up and gave no sign by then is taken
+        as signed in, rather than cut off a device that is slow to let it in.
+
+        A sign-in inside ``timeout`` still waits it out, since a driver that
+        sends as soon as it is connected has always had that long for the
+        device's prompt to arrive. CLI drivers confirm readiness by reading
+        that prompt themselves.
         """
-        try:
-            await asyncio.wait_for(self._proc.wait(), timeout=timeout)  # type: ignore[union-attr]
-            await self._await_stderr(1.0)
-            return False  # process exited within the window -> failed
-        except asyncio.TimeoutError:
-            return self.connected  # still running -> good
-        except (AttributeError, ProcessLookupError):
+        proc = self._proc
+        if proc is None:
             return False
+        await self._await_exit(timeout)
+        if proc.returncode is None and not self._signed_in.is_set():
+            await self._await_sign_in_or_exit(
+                proc, self._connect_timeout + _DIAL_END_MARGIN_S,
+            )
+        if proc.returncode is not None:
+            await self._await_stderr(1.0)
+        return self.connected
+
+    async def _await_sign_in_or_exit(
+        self, proc: asyncio.subprocess.Process, timeout: float,
+    ) -> None:
+        waits = [
+            asyncio.ensure_future(self._signed_in.wait()), asyncio.ensure_future(proc.wait()),
+        ]
+        try:
+            await asyncio.wait(waits, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for wait in waits:
+                wait.cancel()
 
     async def close(self) -> None:
         """Terminate the ssh process and clean up."""
