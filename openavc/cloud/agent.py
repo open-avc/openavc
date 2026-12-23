@@ -1373,11 +1373,15 @@ class CloudAgent:
     def _take_delivery_news(self, msg: dict[str, Any]) -> None:
         """What the cloud says of what this agent sent: an ack, which reaches
         the alert monitor's outbox every time, even one the sequencer has
-        already seen (cloud/alert_outbox.py), or a not_taken."""
+        already seen (cloud/alert_outbox.py), and confirms each help request
+        it covers; or a not_taken."""
         if msg.get("type") == NOT_TAKEN:
             self._handle_not_taken(msg)
             return
-        self._sequencer.handle_ack(msg)
+        taken = self._sequencer.handle_ack(msg)
+        if self._help_requests is not None:
+            for help_id in filter(None, map(_help_request_of, taken)):
+                self._help_requests.confirmed(help_id)
         if self._alert_monitor:
             self._alert_monitor.outbox.acknowledged(read_as(ACK, msg)["last_seq"])
 
@@ -1403,6 +1407,14 @@ class CloudAgent:
         log.warning(f"Cloud agent: the cloud did not take {dropped.get('type')} message {seq}")
         if help_id and self._help_requests is not None:
             self._help_requests.not_taken(help_id)
+
+    def withdraw_help_request(self, help_id: str) -> None:
+        """Send a help request the cloud never confirmed no more: the panel
+        has told the person nobody has it, so it must not arrive with the
+        next connection."""
+        for msg in self._sequencer.get_unacked_messages():
+            if _help_request_of(msg) == help_id:
+                self._sequencer.withdraw(msg["seq"])
 
     async def _unthrottle(self, limit_type: str, delay: float) -> None:
         """Release a throttle after the specified delay, then clean up."""

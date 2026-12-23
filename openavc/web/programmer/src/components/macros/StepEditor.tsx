@@ -954,9 +954,11 @@ function AskForHelpEditor({
         <code style={codeStyle}>system.help_state</code> so a panel can show what
         happened. Bind a label to{" "}
         <code style={codeStyle}>system.help_acknowledged_by</code> and the room
-        finds out when someone picks it up. Nothing is queued: if the cloud
-        cannot be reached the state says <strong>unreachable</strong> rather
-        than pretending help is on the way.
+        finds out when someone picks it up. The state says{" "}
+        <strong>sending</strong> until OpenAVC Cloud confirms it has the
+        request, then <strong>requested</strong>. With no confirmation in about
+        10 seconds it says <strong>unreachable</strong>, and the request is not
+        sent later.
       </HelpText>
       <div style={rowStyle}>
         <label htmlFor={`${ids}-message`} style={labelStyle}>Message</label>

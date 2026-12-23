@@ -28,8 +28,9 @@ class Sequencer:
     - Assigns monotonically increasing sequence numbers starting at 1.
     - Retains sent messages in a buffer until acknowledged by the server.
     - On buffer overflow, drops lowest-priority messages first.
-    - A message dropped before the cloud acknowledged it (an eviction, or
-      the whole buffer when a resume is refused) keeps its number as a hole
+    - A message dropped before the cloud acknowledged it (an eviction, one
+      its sender withdrew, or the whole buffer when a resume is refused) keeps
+      its number as a hole
       until an ack passes it. A new session renumbers what is held from 1 in
       its old order with each hole in its place, so the cloud, which counts
       each connection from 1, logs the gap. A number ``number`` gave a
@@ -131,7 +132,14 @@ class Sequencer:
             self._holes.discard(seq)
         return entry[0] if entry else None
 
-    def handle_ack(self, msg: dict[str, Any]) -> None:
+    def withdraw(self, seq: int) -> None:
+        """Drop the buffered message sent under ``seq``, which its sender no
+        longer wants delivered, leaving its number as a hole."""
+        with self._lock:
+            if self._send_buffer.pop(seq, None) is not None:
+                self._add_hole(seq)
+
+    def handle_ack(self, msg: dict[str, Any]) -> list[dict[str, Any]]:
         """
         Process an ack message from the server.
 
@@ -140,20 +148,22 @@ class Sequencer:
 
         Args:
             msg: The ack message dict.
+
+        Returns:
+            The messages removed, which the cloud now has.
         """
         payload = read_as(ACK, msg)
         acked_seq = payload["last_seq"]
 
         if acked_seq <= self._last_ack_seq:
-            return  # Already processed this ack or older
+            return []  # Already processed this ack or older
 
         with self._lock:
             self._last_ack_seq = acked_seq
 
             # Remove acked messages from buffer
             seqs_to_remove = [s for s in self._send_buffer if s <= acked_seq]
-            for s in seqs_to_remove:
-                del self._send_buffer[s]
+            taken = [self._send_buffer.pop(s)[0] for s in seqs_to_remove]
             # The cloud has taken a message past each of these, so it has
             # seen the gap, or taken the one dropped here before the drop.
             self._holes = {s for s in self._holes if s > acked_seq}
@@ -164,6 +174,7 @@ class Sequencer:
                 f"removed {len(seqs_to_remove)} from buffer, "
                 f"{len(self._send_buffer)} remaining"
             )
+        return taken
 
     def validate_downstream_seq(self, seq: int) -> bool:
         """

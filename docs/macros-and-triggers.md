@@ -204,7 +204,7 @@ The step sets state you can bind to a label, so a panel can answer the person wh
 
 | Key | What it holds |
 |-----|---------------|
-| `system.help_state` | `idle`, `requested`, `acknowledged`, or `unreachable` |
+| `system.help_state` | `idle`, `sending`, `requested`, `acknowledged`, or `unreachable` |
 | `system.help_message` | The message that was sent |
 | `system.help_requested_at` | When it was raised |
 | `system.help_acknowledged_at` | When someone picked it up |
@@ -212,7 +212,9 @@ The step sets state you can bind to a label, so a panel can answer the person wh
 
 Bind a label to these and the room can say "Help requested 9:02. Ben acknowledged 9:04." A button that does nothing visible gets pressed four more times, so it is worth showing something back even if it is only "requested".
 
-**If the request does not reach the cloud**, `system.help_state` becomes `unreachable` rather than `requested`. That happens when the system is not connected to the cloud, and when the cloud is not taking alerts from it for a short time because too many were sent at once (a burst of alerts, for example). Nothing is held and sent later: a help request that arrives forty minutes on is a message about a class that already ended. Show the difference on the panel so nobody stands waiting for help that never left the building.
+`system.help_state` is `sending` from the press until the cloud confirms it has the request, usually within a few seconds, and then `requested`.
+
+**If the request does not reach the cloud**, `system.help_state` becomes `unreachable` instead. That happens when the system is not connected to the cloud, when the cloud does not take the request, and when nothing confirms it within about 10 seconds because the connection dropped. Nothing is held and sent later: a help request that arrives forty minutes on is a message about a class that already ended. Show each one on the panel ("Sending", "Help requested", "Could not send. Please call.") so nobody stands waiting for help that never left the building.
 
 ### Putting the space back to idle
 

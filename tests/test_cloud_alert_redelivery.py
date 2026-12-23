@@ -26,7 +26,7 @@ from openavc.cloud.protocol import (
 )
 from openavc.cloud.sequencer import Sequencer
 from openavc.core.event_bus import EventBus
-from openavc.core.help_requests import REQUESTED, UNREACHABLE, KEY_STATE, HelpRequests
+from openavc.core.help_requests import SENDING, UNREACHABLE, KEY_STATE, HelpRequests
 from openavc.core.state_store import StateStore
 
 
@@ -252,9 +252,9 @@ async def test_a_help_request_the_cloud_did_not_take_reads_unreachable():
 
     engine.cloud_agent = _Agent()
     result = await helps.raise_request(message="Projector will not start")
-    assert engine.state.get(KEY_STATE) == REQUESTED
+    assert engine.state.get(KEY_STATE) == SENDING
     helps.not_taken("someone-elses")
-    assert engine.state.get(KEY_STATE) == REQUESTED
+    assert engine.state.get(KEY_STATE) == SENDING
     helps.not_taken(result["help_id"])
     assert engine.state.get(KEY_STATE) == UNREACHABLE
 

@@ -27,7 +27,7 @@ from openavc.core.help_requests import (
     KEY_MESSAGE,
     KEY_REQUESTED_AT,
     KEY_STATE,
-    REQUESTED,
+    SENDING,
     UNREACHABLE,
     HelpRequests,
 )
@@ -53,6 +53,9 @@ class _FakeAgent:
         self.sent.append((msg_type, payload))
         return True
 
+    def withdraw_help_request(self, help_id):
+        pass
+
 
 @pytest.fixture
 def engine():
@@ -77,7 +80,7 @@ async def test_raising_sets_the_room_state_before_anything_else(engine, help_req
     result = await help_requests.raise_request(message="Projector will not start")
 
     assert result["raised"] is True
-    assert engine.state.get(KEY_STATE) == REQUESTED
+    assert engine.state.get(KEY_STATE) == SENDING
     assert engine.state.get(KEY_MESSAGE) == "Projector will not start"
     assert engine.state.get(KEY_REQUESTED_AT)
 
@@ -124,7 +127,7 @@ async def test_an_unreachable_cloud_is_said_out_loud(help_requests):
 
     result = await h.raise_request(message="anyone?")
 
-    assert result["delivered"] is False
+    assert result["sent"] is False
     assert engine.state.get(KEY_STATE) == UNREACHABLE
     # The local half still happened: a local macro can respond to this.
     assert engine.state.get(KEY_MESSAGE) == "anyone?"
@@ -137,7 +140,7 @@ async def test_a_cloud_that_throws_does_not_take_the_room_with_it(engine, help_r
     result = await help_requests.raise_request(message="still pressed")
 
     assert result["raised"] is True
-    assert result["delivered"] is False
+    assert result["sent"] is False
     assert engine.state.get(KEY_STATE) == UNREACHABLE
 
 
@@ -186,7 +189,7 @@ async def test_a_throttled_send_is_not_called_delivered(throttled):
     result = await h.raise_request(message="Lecture Hall 2 needs someone")
 
     assert engine.cloud_agent._ws.sent == []
-    assert result["delivered"] is False
+    assert result["sent"] is False
     assert engine.state.get(KEY_STATE) == UNREACHABLE
 
 
@@ -200,8 +203,8 @@ async def test_an_unthrottled_send_is_delivered():
     result = await h.raise_request(message="Lecture Hall 2 needs someone")
 
     assert len(engine.cloud_agent._ws.sent) == 1
-    assert result["delivered"] is True
-    assert engine.state.get(KEY_STATE) == REQUESTED
+    assert result["sent"] is True
+    assert engine.state.get(KEY_STATE) == SENDING
 
 
 @pytest.mark.asyncio
@@ -383,7 +386,7 @@ async def test_a_stale_acknowledgement_cannot_overwrite_a_newer_request(
         "help_id": first["help_id"], "acknowledged_by": "someone",
     })
 
-    assert engine.state.get(KEY_STATE) == REQUESTED
+    assert engine.state.get(KEY_STATE) == SENDING
     assert engine.state.get(KEY_ACKNOWLEDGED_BY) is None
 
 
@@ -516,7 +519,7 @@ async def test_clearing_ends_the_cooldown(engine, help_requests):
 
     assert result["raised"] is True
     assert len(engine.cloud_agent.sent) == 2
-    assert engine.state.get(KEY_STATE) == REQUESTED
+    assert engine.state.get(KEY_STATE) == SENDING
 
 
 @pytest.mark.asyncio

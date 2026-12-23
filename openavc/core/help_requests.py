@@ -10,13 +10,18 @@ three times can ask before anyone thinks to.
 
 **Local first, and honest about the rest.** The state keys and the local event
 happen the instant the step runs, so a local macro can respond and the panel
-reacts with no round trip. The cloud relay is a separate best-effort step: if
-it fails the state says ``unreachable`` rather than staying at ``requested``,
-because a panel claiming help is coming when nothing left the building is worse
-than one saying it could not reach the cloud.
+reacts with no round trip. The cloud relay is a separate best-effort step: the
+state says ``sending`` until the cloud confirms it has the request
+(:meth:`HelpRequests.confirmed`, from its acknowledgement of the message), and
+only then ``requested``. With no confirmation in ``CONFIRM_WITHIN_SECONDS``, or
+the cloud's word that it did not take it, the state says ``unreachable``,
+because a panel claiming help is coming when nobody was told is worse than one
+saying it could not reach the cloud.
 
 **Nothing is queued.** A help request that arrives forty minutes late arrives
-after the class ended, and without the context that made it true.
+after the class ended, and without the context that made it true. A connection
+that drops and is back within the wait still gets the request through; once the
+wait is over the agent sends it no more.
 
 **The cooldown is not an abuse guard.** A wall panel being leaned on is the
 programmer's problem to gate, and that is settled: they own the page. What
@@ -37,6 +42,7 @@ cloud until somebody there closes it.
 
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 from datetime import datetime, timezone
@@ -44,6 +50,7 @@ from typing import Any, TYPE_CHECKING
 
 from openavc.core.macro_text import skip_reason
 from openavc.core.macro_validation import step_field
+from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -61,6 +68,7 @@ KEY_ACKNOWLEDGED_BY = "system.help_acknowledged_by"
 
 # system.help_state values.
 IDLE = "idle"
+SENDING = "sending"
 REQUESTED = "requested"
 ACKNOWLEDGED = "acknowledged"
 UNREACHABLE = "unreachable"
@@ -78,6 +86,11 @@ _MESSAGE = step_field("help.request", "message")
 DEFAULT_COOLDOWN_SECONDS = step_field("help.request", "cooldown").default
 DEFAULT_MESSAGE = _MESSAGE.default
 MAX_MESSAGE_LEN = _MESSAGE.most
+
+# The longest a request waits for the cloud to confirm it. The cloud
+# acknowledges what it has stored at least every 5 seconds, and a connection
+# that drops is tried again after about 5.
+CONFIRM_WITHIN_SECONDS = 10.0
 
 # The event a local macro or script can listen for. Fires on every raise,
 # including one the cloud never receives, because the local half is what the
@@ -110,6 +123,8 @@ class HelpRequests:
         # id, so an acknowledgement that arrives after the clear can be told
         # apart from one for a request raised before a restart (no id at all).
         self._cleared: bool = False
+        # Each request the cloud has not answered for yet, with its wait.
+        self._unconfirmed: dict[str, asyncio.Task] = {}
 
     def declare_keys(self) -> None:
         """Publish the idle state at startup so a bound label draws something.
@@ -130,9 +145,11 @@ class HelpRequests:
         severity: str = "warning",
         cooldown: Any = None,
     ) -> dict[str, Any]:
-        """Ask for help. Returns what happened: ``raised``, and for a request
-        the cooldown held back the reason (``macro_text.skip_reason``'s
-        ``code`` and ``message``), which the step announces as skipped.
+        """Ask for help. Returns what happened: ``raised``, with ``sent``
+        (whether it is on its way to the cloud, not yet that the cloud has
+        it), and for a request the cooldown held back the reason
+        (``macro_text.skip_reason``'s ``code`` and ``message``), which the
+        step announces as skipped.
 
         ``cooldown`` of 0 disables the guard, which a room that genuinely needs
         to shout twice should be able to do; one that reads as no number is
@@ -158,7 +175,7 @@ class HelpRequests:
         raised_at = datetime.now(timezone.utc).isoformat()
 
         state = self._engine.state
-        state.set(KEY_STATE, REQUESTED)
+        state.set(KEY_STATE, SENDING)
         state.set(KEY_MESSAGE, text)
         state.set(KEY_REQUESTED_AT, raised_at)
         state.set(KEY_ACKNOWLEDGED_AT, None)
@@ -172,22 +189,41 @@ class HelpRequests:
         })
         log.info("Help requested: %s", text)
 
-        delivered = await self._relay(request_id, text, severity, raised_at)
-        if not delivered:
-            self._unreachable(request_id)
+        agent = getattr(self._engine, "cloud_agent", None)
+        self._unconfirmed[request_id] = in_background(
+            self._give_up_unconfirmed(agent, request_id), log,
+            "Help request: the wait for the cloud's confirmation failed",
+        )
+        sent = await self._relay(agent, request_id, text, severity, raised_at)
+        if not sent:
+            self._answered(request_id, UNREACHABLE)
 
-        return {"raised": True, "help_id": request_id, "delivered": delivered}
+        return {"raised": True, "help_id": request_id, "sent": sent}
+
+    async def _give_up_unconfirmed(self, agent: Any, request_id: str) -> None:
+        """The end of a request's wait: the agent sends it no more, and the
+        room is told nobody has it."""
+        await asyncio.sleep(CONFIRM_WITHIN_SECONDS)
+        if agent is not None:
+            agent.withdraw_help_request(request_id)
+        log.warning(
+            "The cloud did not confirm help request %s within %g seconds, so "
+            "the panel says it could not be sent.",
+            request_id, CONFIRM_WITHIN_SECONDS,
+        )
+        self._answered(request_id, UNREACHABLE)
 
     async def _relay(
-        self, request_id: str, message: str, severity: str, raised_at: str
+        self, agent: Any, request_id: str, message: str, severity: str, raised_at: str
     ) -> bool:
         """Hand the request to the cloud. Never raises; the room comes first.
+        True once it is on its way: sent, or held by the agent because the
+        connection closed under it, to go again if it is back in time.
 
         ``raised_at`` is the same instant the panel reads back from
         ``system.help_requested_at``, handed over rather than re-taken, so the
         portal and the room agree on when the button was pressed.
         """
-        agent = getattr(self._engine, "cloud_agent", None)
         if agent is None or not getattr(agent, "connected", False):
             log.warning(
                 "Help request %s was raised locally but the cloud is not "
@@ -195,6 +231,8 @@ class HelpRequests:
                 request_id,
             )
             return False
+        from websockets.exceptions import ConnectionClosed
+
         try:
             from openavc.cloud.protocol import ALERT, build_alert_payload
             sent = await agent.send_message(ALERT, build_alert_payload(
@@ -221,6 +259,8 @@ class HelpRequests:
                     request_id,
                 )
             return bool(sent)
+        except ConnectionClosed:
+            return True
         except Exception:
             log.warning(
                 "Help request %s could not be sent to the cloud.",
@@ -228,24 +268,32 @@ class HelpRequests:
             )
             return False
 
+    def confirmed(self, help_id: str) -> None:
+        """The cloud has this request: it acknowledged the message."""
+        self._answered(help_id, REQUESTED)
+
     def not_taken(self, help_id: str) -> None:
         """The cloud did not take this request: it had more alerts from this
-        system than it takes at once. Nothing is queued for a help request, so
-        the panel says nobody outside the room was told, as it does for a
-        request the agent could not send."""
+        system than it takes at once, or could not store it. Nothing is queued
+        for a help request, so the panel says nobody outside the room was
+        told, as it does for a request the agent could not send."""
         log.warning(
             "Help request %s did not reach the cloud, so nobody outside the room has been told.",
             help_id,
         )
-        self._unreachable(help_id)
+        self._answered(help_id, UNREACHABLE)
 
-    def _unreachable(self, request_id: str) -> None:
-        """Say this request did not reach the cloud, if it is still the one
-        the room shows as requested: an acknowledgement that came first, or a
-        newer request, must not be overwritten."""
+    def _answered(self, request_id: str, now: str) -> None:
+        """What became of a request being sent, ``REQUESTED`` or
+        ``UNREACHABLE``: its wait is over, and the room is told if this is
+        still the request it shows as sending. An acknowledgement that came
+        first, a clear or a newer request must not be overwritten."""
+        wait = self._unconfirmed.pop(request_id, None)
+        if wait is not None and wait is not asyncio.current_task():
+            wait.cancel()
         state = self._engine.state
-        if state.get(KEY_STATE) == REQUESTED and self._current_id == request_id:
-            state.set(KEY_STATE, UNREACHABLE)
+        if state.get(KEY_STATE) == SENDING and self._current_id == request_id:
+            state.set(KEY_STATE, now)
 
     async def handle_acknowledged(self, payload: dict[str, Any]) -> None:
         """A person in the cloud said they are on it. Tell the room.

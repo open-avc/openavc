@@ -360,7 +360,7 @@ async def test_sig_failure_count_resets_on_success():
     agent._sequencer = Sequencer()
     agent._enabled_capabilities = []
     agent._sig_failure_count = 0
-    agent._alert_monitor = None
+    agent._alert_monitor = agent._help_requests = None
 
     agent._session = _FailVerifySession()
     await agent._handle_message({"type": "ack", "payload": {}})  # fails verify
