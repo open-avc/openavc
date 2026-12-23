@@ -477,6 +477,9 @@ def _fake_panel_software(monkeypatch):
         async def start(self):
             pass
 
+        async def check(self):
+            return ""
+
     monkeypatch.setattr(panel_software, "PanelSoftwareUpdates", FakeUpdates)
 
 
@@ -492,6 +495,7 @@ async def test_panel_software_is_handed_to_a_running_cloud_agent(tmp_path, monke
 
     assert eng.panel_software is not None
     assert handed == [eng.panel_software]
+    assert eng.update_manager.check_panel_software == eng.panel_software.check
 
 
 @pytest.mark.asyncio

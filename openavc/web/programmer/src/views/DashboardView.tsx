@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Cpu, Zap, Cloud, FileCode, AlertTriangle, Clock, ArrowRight, ArrowUpCircle, Monitor, Copy, Check, ExternalLink, QrCode, Printer, Tablet, Moon } from "lucide-react";
+import { Cpu, Zap, Cloud, FileCode, AlertTriangle, Clock, ArrowRight, Monitor, Copy, Check, ExternalLink, QrCode, Printer, Tablet, Moon } from "lucide-react";
 import qrcode from "qrcode-generator";
 import { ViewContainer } from "../components/layout/ViewContainer";
 import { DeviceStatusDot } from "../components/shared/DeviceStatusDot";
@@ -24,6 +24,7 @@ import * as api from "../api/restClient";
 import type { CloudStatus, PanelDevice, TlsStatus } from "../api/restClient";
 import { panelAccess } from "./panelAccessUrls";
 import { ProjectNotices } from "./ProjectNotices";
+import { UpdateAvailableCard } from "./UpdateAvailableCard";
 import { DashboardServices } from "./DashboardServices";
 import type { MonitorConfig } from "../api/types";
 import {
@@ -1023,34 +1024,7 @@ export function DashboardView() {
 
           <CloudUpgradeNotice style={{ marginBottom: "var(--space-xl)" }} />
 
-          {/* Update available card */}
-          {!!liveState["system.update_available"] && (
-            <div
-              onClick={() => useNavigationStore.getState().navigateTo("updates")}
-              style={{
-                ...cardStyle,
-                marginBottom: "var(--space-xl)",
-                borderColor: "rgba(138,180,147,0.3)",
-                display: "flex",
-                alignItems: "center",
-                gap: "var(--space-md)",
-                cursor: "pointer",
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = "var(--bg-hover)")}
-              onMouseLeave={(e) => (e.currentTarget.style.background = "var(--bg-surface)")}
-            >
-              <ArrowUpCircle size={20} style={{ color: "var(--accent)", flexShrink: 0 }} />
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 500, fontSize: "var(--font-size-sm)" }}>
-                  {"OpenAVC v" + String(liveState["system.update_available"]) + " available"}
-                </div>
-                <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
-                  View changelog and install
-                </div>
-              </div>
-              <ArrowRight size={14} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
-            </div>
-          )}
+          <UpdateAvailableCard liveState={liveState} />
 
           {/* Getting Started — shown when project is empty */}
           {devices.length === 0 && macros.length === 0 && (

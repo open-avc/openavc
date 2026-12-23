@@ -8,14 +8,9 @@ supervisor said to and, when asked, writes the request that tells it to
 install. The supervisor decides WHETHER a file is fit (its own name, its own
 signing key, strictly newer); this server decides WHEN to ask.
 
-THE DECLARATION. A supervisor that takes updates this way writes
-``supervisor/supervisor.json`` in the data directory at every start: a flat
-JSON object with its version, the one file it installs from, the file that
-asks for an install, and the result of its last attempt. Every path comes
-from that file and nothing here names one; a declared file anywhere but the
-declaration's own folder is refused, so a damaged declaration cannot aim a
-download at a project or a login file. No declaration means no supervisor,
-and then nothing here says anything anywhere: no state key, no log line.
+THE DECLARATION (``panel_software_declaration``) names every file used here.
+None means no supervisor, and then nothing here says anything anywhere: no
+state key, no log line.
 
 THE ORDER, which the supervisor relies on. Any old request is removed first,
 the download lands beside the update file and is renamed over it only once
@@ -45,7 +40,6 @@ import hashlib
 import json
 import logging
 import os
-import re
 import shutil
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -54,26 +48,25 @@ from typing import Any, Callable
 
 from openavc.core.runtime_services import OFF as _OFF
 from openavc.core.supervision import RETRYING, RUNNING, Listener, stopped_until_restart
+from openavc.updater.panel_software_check import PanelSoftwareCheck
+from openavc.updater.panel_software_declaration import (
+    HEX64, PARTIAL_SUFFIX, Declaration, DeclarationError, one_line, positive_int, read_declaration, signer_set,
+)
+from openavc.updater.panel_software_offer import Offer, OfferFailed
 from urllib.parse import urlparse
 
 from openavc.utils.background import in_background
 from openavc.utils.fileio import atomic_write_text, replace_durably
-from openavc.utils.paths import is_link, plain_file_in
 
 log = logging.getLogger(__name__)
 
-# The supervisor's folder and declaration, relative to the data directory.
-# The only names this module knows; everything else comes from the declaration.
+# The supervisor's folder, relative to the data directory. The only name this
+# module knows; everything else comes from the declaration in it.
 SUPERVISOR_DIR = "supervisor"
-DECLARATION_NAME = "supervisor.json"
-DECLARATION_SCHEMA = 1
 
 # This server's own note of what it staged. Beside the supervisor's folder,
 # not in it: that folder is the supervisor's.
 RECORD_NAME = "panel-software-staged.json"
-
-# The suffix a download is written under until its hash matches.
-PARTIAL_SUFFIX = ".partial"
 
 STATE_PREFIX = "system.panel_software."
 STATE_FIELDS = (
@@ -87,6 +80,9 @@ STATE_FIELDS = (
     "pending_version_code",
     "pending_install",
     "install_idle_seconds",
+    "available_version",
+    "available_version_code",
+    "check_error",
 )
 
 # What `install` may ask for. At the panel: staged, and somebody standing at
@@ -107,41 +103,6 @@ STOPPED_ON_AN_ERROR = "Panel software updates stopped on an error. The server lo
 # a panel's storage by accident.
 MAX_UPDATE_BYTES = 256 * 1024 * 1024
 MIN_FREE_BYTES = 64 * 1024 * 1024
-DEFAULT_IDLE_SECONDS = 600
-
-_HEX64 = re.compile(r"^[0-9a-f]{64}$")
-_TEXT_LIMIT = 500
-
-
-class DeclarationError(ValueError):
-    """A declaration exists but cannot be used."""
-
-
-@dataclass(frozen=True)
-class Declaration:
-    """What the supervisor says about itself (schema 1)."""
-
-    version: str
-    version_code: int
-    signers: frozenset[str]
-    update_file: str
-    request_file: str
-    idle_seconds: int
-    last_result: str
-    last_result_version: str
-    last_result_message: str
-    last_result_at: str
-
-    def targets(self, folder: Path) -> tuple[Path, Path] | None:
-        """The update file and the request file, when both are files directly
-        in ``folder`` and neither is a link; None otherwise."""
-        update = _declared_file(folder, self.update_file)
-        request = _declared_file(folder, self.request_file)
-        if update is None or request is None:
-            return None
-        if update.name == request.name:
-            return None
-        return update, request
 
 
 @dataclass(frozen=True)
@@ -152,118 +113,14 @@ class StageOutcome:
     code: str = ""
 
 
-def _text(value: Any) -> str:
-    if value is None:
-        return ""
-    return str(value).replace("\r", " ").replace("\n", " ")[:_TEXT_LIMIT]
-
-
-def _positive_int(value: Any) -> int | None:
-    # A bool is an int to Python, and never a count.
-    if isinstance(value, bool) or not isinstance(value, int):
-        return None
-    return value if value > 0 else None
-
-
-def _signer_set(value: Any) -> frozenset[str]:
-    """A comma-joined list of lowercase hex SHA-256 values. Anything else is
-    an unknown signer, which is never a match."""
-    if not isinstance(value, str) or not value.strip():
-        return frozenset()
-    parts = {p.strip().lower() for p in value.split(",") if p.strip()}
-    if not parts or not all(_HEX64.fullmatch(p) for p in parts):
-        return frozenset()
-    return frozenset(parts)
-
-
-def _reserved_name(name: str) -> bool:
-    """The declaration's own name, or a name a file has only while it is written."""
-    return name == DECLARATION_NAME or name.endswith((PARTIAL_SUFFIX, ".tmp"))
-
-
-def _absolute_path(raw: str) -> Path | None:
-    if not raw:
-        return None
-    declared = Path(raw)
-    return declared if declared.is_absolute() else None
-
-
-def _directly_in(folder: Path, declared: Path) -> bool:
-    try:
-        return declared.parent.resolve() == folder.resolve()
-    except OSError:
-        return False
-
-
-def _declared_file(folder: Path, raw: str) -> Path | None:
-    declared = _absolute_path(raw)
-    if declared is None:
-        return None
-    name = declared.name
-    if _reserved_name(name) or plain_file_in(folder, name) is None:
-        return None
-    if not _directly_in(folder, declared):
-        return None
-    target = folder / name
-    if is_link(folder) or is_link(target):
-        return None
-    return target
+NO_PANEL_SOFTWARE = StageOutcome(
+    False, "This system has no panel software that can be updated remotely.", "no_panel_software"
+)
 
 
 def _partial(update_file: Path) -> Path:
     """Where a download is written until its hash matches."""
     return update_file.with_name(update_file.name + PARTIAL_SUFFIX)
-
-
-def _json_object(text: str) -> dict:
-    try:
-        data = json.loads(text)
-    except ValueError as e:
-        raise DeclarationError("is not valid JSON") from e
-    if not isinstance(data, dict):
-        raise DeclarationError("is not a JSON object")
-    return data
-
-
-def _path_field(data: dict, key: str) -> str:
-    """A declared path as written, or "" when it is not text."""
-    value = data.get(key)
-    return value if isinstance(value, str) else ""
-
-
-def parse_declaration(text: str) -> Declaration:
-    """Read a declaration's text. Raises DeclarationError when it cannot be used."""
-    data = _json_object(text)
-    if data.get("schema") != DECLARATION_SCHEMA:
-        raise DeclarationError(
-            f"has schema {data.get('schema')!r}; this version reads schema {DECLARATION_SCHEMA}"
-        )
-    code = _positive_int(data.get("version_code"))
-    if code is None:
-        raise DeclarationError("has no usable version_code")
-    return Declaration(
-        version=_text(data.get("version")),
-        version_code=code,
-        signers=_signer_set(data.get("signer_sha256")),
-        update_file=_path_field(data, "update_file"),
-        request_file=_path_field(data, "request_file"),
-        idle_seconds=_positive_int(data.get("auto_install_idle_seconds")) or DEFAULT_IDLE_SECONDS,
-        last_result=_text(data.get("last_result")),
-        last_result_version=_text(data.get("last_result_version")),
-        last_result_message=_text(data.get("last_result_message")),
-        last_result_at=_text(data.get("last_result_at")),
-    )
-
-
-def read_declaration(folder: Path) -> Declaration | None:
-    """The declaration in ``folder``, or None when there is none."""
-    try:
-        text = (folder / DECLARATION_NAME).read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return None
-    except OSError as e:
-        raise DeclarationError(f"could not be read: {e}") from e
-    return parse_declaration(text)
 
 
 def panel_software_summary(state) -> dict[str, str] | None:
@@ -298,17 +155,17 @@ class _Record:
         try:
             record = cls(
                 sha256=str(data["sha256"]),
-                version=_text(data.get("version")),
+                version=one_line(data.get("version")),
                 version_code=int(data["version_code"]),
                 install=str(data["install"]),
                 size=int(data["size"]),
                 mtime_ns=int(data["mtime_ns"]),
-                staged_at=_text(data.get("staged_at")),
+                staged_at=one_line(data.get("staged_at")),
                 requested=bool(data.get("requested", False)),
             )
         except (KeyError, TypeError, ValueError):
             return None
-        if not _HEX64.fullmatch(record.sha256) or record.install not in INSTALL_MODES:
+        if not HEX64.fullmatch(record.sha256) or record.install not in INSTALL_MODES:
             return None
         return record
 
@@ -388,11 +245,11 @@ class _Request:
 
     @property
     def version_code(self) -> int | None:
-        return _positive_int(self.target_version_code)
+        return positive_int(self.target_version_code)
 
     @property
     def version(self) -> str:
-        return _text(self.target_version)[:64]
+        return one_line(self.target_version)[:64]
 
     @property
     def label(self) -> str:
@@ -404,14 +261,14 @@ class _Request:
 
     @property
     def signers(self) -> frozenset[str]:
-        return _signer_set(self.signer_sha256) if self.signer_sha256 else frozenset()
+        return signer_set(self.signer_sha256) if self.signer_sha256 else frozenset()
 
     def refusal(self) -> StageOutcome | None:
         """Why this update cannot be staged on any panel, or None."""
         scheme = urlparse(self.url).scheme
         if scheme != "https":
             return _invalid(f"Refusing a download address that is not HTTPS ({scheme or 'none'}).")
-        if not _HEX64.fullmatch(self.sha256):
+        if not HEX64.fullmatch(self.sha256):
             return _invalid("The update has no valid SHA-256 checksum, so nothing was staged.")
         if self.version_code is None:
             return _invalid("The update has no valid version code, so nothing was staged.")
@@ -511,6 +368,9 @@ class PanelSoftwareUpdates:
         self._warned: str | None = None
         self._refresh_fault: str | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._found = PanelSoftwareCheck(
+            self._data_dir, on_panel=self._on_panel, install=self._install, refresh=self._safe_refresh,
+        )
 
     # ---- lifecycle ------------------------------------------------------
 
@@ -528,6 +388,7 @@ class PanelSoftwareUpdates:
             )
 
     async def stop(self) -> None:
+        await self._found.stop()
         task, self._task = self._task, None
         if task is not None and not task.done():
             task.cancel()
@@ -648,7 +509,7 @@ class PanelSoftwareUpdates:
         if decl is None:
             self._unpublish()
             return
-        values = _state_values(decl, record, held)
+        values = {**_state_values(decl, record, held), **self._found.state_values(decl, record)}
         self._state.set_batch({STATE_PREFIX + k: v for k, v in values.items()}, source="system")
         self._published = True
 
@@ -658,6 +519,42 @@ class PanelSoftwareUpdates:
         for field in STATE_FIELDS:
             self._state.delete(STATE_PREFIX + field, source="system")
         self._published = False
+
+    # ---- looking for an update ------------------------------------------
+
+    async def check(self) -> str:
+        """Look for newer panel software (``PanelSoftwareCheck.look``): the
+        version an Install would install, "" for none."""
+        return await self._found.look()
+
+    def _on_panel(self) -> tuple[Declaration | None, _Record | None]:
+        """The panel software this server may update, and what it staged for it."""
+        decl = self._declaration() if _firmware_host() is None else None
+        return decl, self._read_record() if decl is not None else None
+
+    async def install_available(self) -> StageOutcome:
+        """Put the release offered now on this panel, to install once nobody
+        is using it. Asks for it again, since a download link lasts an hour."""
+        if _firmware_host() is None and self._declaration() is None:
+            return NO_PANEL_SOFTWARE
+        try:
+            offer = await self._found.ask()
+        except OfferFailed as e:
+            return StageOutcome(False, str(e), "offer_failed")
+        if offer is None:
+            self._safe_refresh()
+            return StageOutcome(False, "There is no newer panel software to install.", "nothing_offered")
+        return await self._install(offer)
+
+    async def _install(self, offer: Offer) -> StageOutcome:
+        return await self.stage(
+            update_url=offer.update_url,
+            checksum_sha256=offer.checksum_sha256,
+            target_version=offer.version,
+            target_version_code=offer.version_code,
+            signer_sha256=offer.signer_sha256 or None,
+            install=INSTALL_WHEN_IDLE,
+        )
 
     # ---- the space in use -----------------------------------------------
 
@@ -784,7 +681,7 @@ class PanelSoftwareUpdates:
         except DeclarationError as e:
             return StageOutcome(False, f"The panel software's declaration {e}, so nothing was staged.", "declaration_invalid")
         if decl is None:
-            return StageOutcome(False, "This system has no panel software that can be updated remotely.", "no_panel_software")
+            return NO_PANEL_SOFTWARE
         targets = decl.targets(self._folder)
         if targets is None:
             return StageOutcome(

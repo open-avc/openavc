@@ -144,17 +144,54 @@ export interface PanelSoftwareDisplay {
   pending: string | null;
   /** The last install attempt, or null when there has been none. */
   lastResult: { ok: boolean; text: string; at: string } | null;
+  /** The newer version an Install would install, "" for none. */
+  available: string;
+  /** What pressing Install does, for the line beside it. */
+  whenInstalled: string;
+  /** Why the last check for a newer version got no answer, "" when it did. */
+  checkError: string;
+}
+
+/** The updates this system has found: OpenAVC's own (`openavc`), its panel
+ *  software's on appliance hardware, and both as one line, "" for none. */
+export function availableUpdates(update: unknown, panelSoftware: unknown): { openavc: string; text: string } {
+  const openavc = String(update ?? "");
+  const panel = String(panelSoftware ?? "");
+  const found = [openavc && "OpenAVC v" + openavc, panel && (openavc ? "panel software " : "Panel software ") + panel]
+    .filter(Boolean);
+  return { openavc, text: found.length ? found.join(" and ") + " available" : "" };
 }
 
 export function panelSoftwareDisplay(state: Record<string, unknown>): PanelSoftwareDisplay | null {
-  const version = panelText(state, "version");
+  const text = panelTexts(state);
+  const version = text("version");
   if (!version) return null;
-  return { version, pending: pendingSentence(state), lastResult: lastResultDisplay(state) };
+  return {
+    version,
+    pending: pendingSentence(state),
+    lastResult: lastResultDisplay(state),
+    available: text("available_version"),
+    whenInstalled: "Installs once " + untouchedFor(state) + ". The screen restarts for a few seconds.",
+    checkError: text("check_error"),
+  };
 }
 
-/** One `system.panel_software.*` value as text, "" when it is not set. */
-function panelText(state: Record<string, unknown>, key: string): string {
-  return String(state["system.panel_software." + key] ?? "");
+/** Whether a check that got its answer found nothing to install. A system
+ *  its product's firmware updates is not told it is up to date: it did not look. */
+export function foundNothing(result: {
+  update_available: boolean; panel_software_available?: string; update_owner?: string;
+}): boolean {
+  return !result.update_available && !result.panel_software_available && result.update_owner !== "firmware";
+}
+
+/** What the Updates page says when OpenAVC itself has nothing newer. */
+export function upToDateWords(state: Record<string, unknown>): string {
+  return panelTexts(state)("available_version") ? "OpenAVC is up to date" : "You're up to date";
+}
+
+/** Reads one `system.panel_software.*` value as text, "" when it is not set. */
+function panelTexts(state: Record<string, unknown>) {
+  return (key: string) => String(state["system.panel_software." + key] ?? "");
 }
 
 /** "nobody has touched the panel for N minutes", from the panel's own idle window. */
@@ -165,8 +202,9 @@ function untouchedFor(state: Record<string, unknown>): string {
 }
 
 function pendingSentence(state: Record<string, unknown>): string | null {
-  const pendingInstall = panelText(state, "pending_install");
-  const ready = "Panel software " + (panelText(state, "pending_version") || "update") + " is ready.";
+  const text = panelTexts(state);
+  const pendingInstall = text("pending_install");
+  const ready = "Panel software " + (text("pending_version") || "update") + " is ready.";
   if (pendingInstall === "when_idle") {
     return ready + " It installs by itself once " + untouchedFor(state) + ".";
   }
@@ -180,10 +218,11 @@ function pendingSentence(state: Record<string, unknown>): string | null {
 }
 
 function lastResultDisplay(state: Record<string, unknown>): PanelSoftwareDisplay["lastResult"] {
-  const result = panelText(state, "last_result");
-  const message = panelText(state, "last_result_message");
-  const at = panelText(state, "last_result_at");
-  const resultVersion = panelText(state, "last_result_version");
+  const text = panelTexts(state);
+  const result = text("last_result");
+  const message = text("last_result_message");
+  const at = text("last_result_at");
+  const resultVersion = text("last_result_version");
   const target = resultVersion ? " to " + resultVersion : "";
   if (result === "installed") {
     return { ok: true, text: "Updated" + target, at };

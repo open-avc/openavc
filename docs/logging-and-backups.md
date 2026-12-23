@@ -86,6 +86,8 @@ The OpenAVC server sends no usage analytics, crash reports or telemetry. The Pro
 
 On a system that is not paired with OpenAVC Cloud, the one connection OpenAVC makes to the internet without someone asking for it is the update check: 30 seconds after the server starts, then once a day, a request to `api.github.com` for the list of OpenAVC releases. GitHub sees the system's public address and, in the request's `User-Agent`, its OpenAVC version. Turn it off with **Settings > Updates > Check for updates**.
 
+Appliance hardware makes one more from OpenAVC 0.43.0, at the same times and with the same switch: a request to `cloud.openavc.com` for the newest version of its panel software. It carries the key the panel shipped with, which says only that it is an OpenAVC panel. OpenAVC Cloud sees the panel's public address, which stays in its request log for 30 days, and keeps no other record of the request. A panel shipped without a key does not make it.
+
 Everything else goes out only when someone uses the feature: browsing or installing drivers and plugins, installing an update, a discovery scan or device audit refreshing the driver catalog, searching IR codes, and sending a report ([Internet access](it-network-guide.md#internet-access-optional)). On the local network, the system announces itself over mDNS so the OpenAVC Panel app can find it; turn that off with **Settings > Network > Advertise on the network**.
 
 A plugin is code that runs on the server, and can open connections of its own. Its card in **Browse** lists what its author declares it does ([Integrity of downloaded code](it-network-guide.md#integrity-of-downloaded-code)).

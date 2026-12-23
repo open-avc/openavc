@@ -224,6 +224,8 @@ export interface UpdateCheckResult {
   /** How to update this deployment without internet access. Set only when
    *  the check itself failed, which is all an isolated system ever sees. */
   offline_instructions?: string;
+  /** Newer panel software the same check found, "" for none (appliance hardware only). */
+  panel_software_available?: string;
 }
 
 export interface UpdateHistoryEntry {
@@ -243,6 +245,11 @@ export async function checkForUpdates(): Promise<UpdateCheckResult> {
 
 export async function applyUpdate(): Promise<{ success: boolean; message?: string; error?: string }> {
   return request("/system/updates/apply", { method: "POST" });
+}
+
+/** Put the panel software on offer on this panel. Answers when its download has finished. */
+export async function installPanelSoftware(): Promise<{ success: boolean; message?: string; error?: string }> {
+  return request("/system/updates/panel-software/install", { method: "POST" });
 }
 
 export async function rollbackUpdate(): Promise<{ success: boolean; message?: string; error?: string }> {
@@ -514,7 +521,11 @@ export interface SystemConfig {
   auth: { programmer_username: string; programmer_password: string; api_key: string };
   isc: { enabled: boolean };
   logging: { level: string; file_enabled: boolean; max_size_mb: number; max_files: number };
-  updates: { check_enabled: boolean; channel: string; auto_check_interval_hours: number; notify_only: boolean };
+  updates: {
+    check_enabled: boolean; channel: string; auto_check_interval_hours: number; notify_only: boolean;
+    /** Appliance hardware only: install panel software a check finds. */
+    panel_software_auto_install?: boolean;
+  };
   cloud: { enabled: boolean; endpoint: string; system_key: string; system_id: string };
   kiosk: { enabled: boolean; target_url: string; cursor_visible: boolean };
   tls: { enabled: boolean; port: number; auto_generate: boolean; cert_file: string; key_file: string; redirect_http: boolean; cloud_cert: boolean };

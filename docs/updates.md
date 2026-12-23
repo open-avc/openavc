@@ -385,17 +385,32 @@ stayed behind.
 ### Panel software on appliance hardware
 
 Appliance hardware runs its own panel software beside OpenAVC, and it updates
-separately, from OpenAVC Cloud only. The Updates view shows its version under
-**Panel Software**, the result of its last update, and any update waiting on the
-panel. An update from the cloud installs either by itself, once nobody has touched
-the panel for ten minutes, or when somebody starts it at the panel. While the value
-chosen in **Settings > Panel Display > Stay bright while** is on, an update that
-would install by itself waits until it goes off. A panel that is not connected to
-OpenAVC Cloud cannot take panel software updates remotely.
+separately. The Updates view shows its version under **Panel Software**, the result
+of its last update, and any update waiting on the panel.
+
+From OpenAVC 0.43.0, the panel looks for new panel software each time it checks for
+updates. When there is some, click **Install**. The panel downloads it, then installs
+it once nobody has touched the panel for ten minutes. The screen restarts for a few
+seconds. Panel software cannot be rolled back.
+
+To have new panel software installed without clicking **Install**, turn on
+**Install panel software automatically** in **Settings > Updates**. It is off until
+you turn it on, and **Notify only** overrides it.
+
+A panel shipped before OpenAVC 0.43.0 looks for new panel software only while it is
+paired with OpenAVC Cloud.
+
+You can also send panel software from OpenAVC Cloud
+([Panel software on appliance hardware](cloud-updates.md#panel-software-on-appliance-hardware)).
+It installs once nobody has touched the panel for ten minutes, or when somebody starts
+it at the panel, as you chose there.
+
+While the value chosen in **Settings > Panel Display > Stay bright while** is on, an
+update that would install by itself waits until it goes off.
 
 ## Disabling Automatic Checks
 
-To disable the background update check (the system will never check GitHub on its own):
+To disable the background update check (the system will never check GitHub on its own, or OpenAVC Cloud for panel software):
 
 Set `updates.check_enabled` to `false` in system.json, or set the environment variable `OPENAVC_UPDATE_CHECK=false`.
 

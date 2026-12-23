@@ -122,13 +122,15 @@ export function NumberBox({ id, value, fallback, onChange, min, max, style = inp
 }
 
 /** An on/off setting: its name and help line, then the switch. */
-export function SwitchRow({ title, help, helpTestId, label, held, checked, onChange }: {
+export function SwitchRow({ title, help, helpTestId, label, held, disabled, checked, onChange }: {
   title: string;
   help: ReactNode;
   helpTestId?: string;
   /** The switch's own name, for a reader that finds it without its row. */
   label?: string;
   held?: HeldSetting;
+  /** Another setting on this screen decides this one; its help line says which. */
+  disabled?: boolean;
   checked: boolean;
   onChange: (v: boolean) => void;
 }) {
@@ -140,7 +142,9 @@ export function SwitchRow({ title, help, helpTestId, label, held, checked, onCha
         <div style={{ fontSize: 12, color: "var(--text-muted)" }} data-testid={helpTestId}>{help}</div>
         {held && <HeldNote hold={held.hold} variable={held.variable} />}
       </div>
-      {held ? <EnvLock held={held.locked} style={{ flexShrink: 0 }}>{toggle}</EnvLock> : toggle}
+      {held || disabled
+        ? <EnvLock held={held?.locked || (disabled ? title : undefined)} style={{ flexShrink: 0 }}>{toggle}</EnvLock>
+        : toggle}
     </div>
   );
 }

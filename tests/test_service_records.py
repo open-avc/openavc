@@ -1114,12 +1114,12 @@ class _Asyncio:
 
 async def test_update_checks_whose_loop_ends_on_an_error_read_stopped(
         state, tmp_path, monkeypatch, caplog):
-    from openavc.updater import manager as manager_module
+    from openavc.updater import check_schedule
     from openavc.updater.manager import UpdateManager
 
     monkeypatch.setattr(UpdateManager, "_firmware_host", None)
     boom = RuntimeError("acme interval broke")
-    monkeypatch.setattr(manager_module, "asyncio", _Asyncio(boom))
+    monkeypatch.setattr(check_schedule, "asyncio", _Asyncio(boom))
     manager = UpdateManager(
         state_store=state, data_dir=tmp_path, tell=ServiceRecord(state, "update_checks").mark,
     )

@@ -15,6 +15,7 @@ vi.mock("../components/shared/VariableKeyPicker", () => ({ VariableKeyPicker: ()
 
 import { SystemSettingsView } from "./SystemSettingsView";
 import { ApiError } from "../api/errors";
+import { useConnectionStore } from "../store/connectionStore";
 import { api, clipboard, renderLoaded, resetHarness, saveButton, served, toast } from "../test/settingsHarness";
 
 /** The switch on the row that says `text`. */
@@ -119,6 +120,35 @@ describe("Each plain field writes its setting", () => {
     expect(switchBeside("Check for updates").getAttribute("aria-checked")).toBe("false");
     expect(switchBeside("Notify only").getAttribute("aria-checked")).toBe("true");
     expect(switchBeside("Short URLs (port 80 redirect)").getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("Panel software", () => {
+  const ROW = "Install panel software automatically";
+  afterEach(() => useConnectionStore.setState({ liveState: {} }));
+
+  it("has no switch on a system without panel software", async () => {
+    await renderLoaded(<SystemSettingsView />);
+    await screen.findByText("Notify only");
+    expect(screen.queryByText(ROW)).toBeNull();
+  });
+
+  it("is off until it is switched on", async () => {
+    useConnectionStore.setState({ liveState: { "system.panel_software.version": "0.3.27" } });
+    await renderLoaded(<SystemSettingsView />);
+    await screen.findByText(ROW);
+    expect(switchBeside(ROW).getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(switchBeside(ROW));
+    expect(await saved()).toEqual({ updates: { panel_software_auto_install: true } });
+  });
+
+  it("cannot be switched on while the system only notifies", async () => {
+    useConnectionStore.setState({ liveState: { "system.panel_software.version": "0.3.27" } });
+    served.config.updates = { ...served.config.updates, notify_only: true, panel_software_auto_install: true };
+    await renderLoaded(<SystemSettingsView />);
+    await screen.findByText("Notify only is on, so panel software waits for you to install it.");
+    expect(switchBeside(ROW).getAttribute("aria-checked")).toBe("false");
+    expect(switchBeside(ROW)).toBeDisabled();
   });
 });
 

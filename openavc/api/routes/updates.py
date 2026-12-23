@@ -15,7 +15,7 @@ from openavc.api.host_policy import ProgrammerRoute
 from fastapi import APIRouter, HTTPException
 
 from openavc.api._engine import _get_engine
-from openavc.core.runtime_services import UPDATES_DID_NOT_START
+from openavc.core.runtime_services import DID_NOT_START, UPDATES_DID_NOT_START
 
 router = APIRouter(route_class=ProgrammerRoute)
 
@@ -30,9 +30,21 @@ def _get_update_manager():
 
 @router.get("/system/updates/check")
 async def check_for_updates() -> dict[str, Any]:
-    """Check GitHub for available updates."""
+    """Check for a newer OpenAVC release and, on appliance hardware, newer panel software."""
     mgr = _get_update_manager()
-    return await mgr.check_for_updates()
+    return await mgr.check_everything()
+
+
+@router.post("/system/updates/panel-software/install")
+async def install_panel_software() -> dict[str, Any]:
+    """Download the panel software on offer to this panel, which installs it
+    once nobody is using it. Answers when the download has finished."""
+    _get_update_manager()
+    panel = _get_engine().panel_software
+    if panel is None:
+        raise HTTPException(status_code=503, detail=DID_NOT_START["panel_software"])
+    outcome = await panel.install_available()
+    return {"success": outcome.success, ("message" if outcome.success else "error"): outcome.message}
 
 
 @router.post("/system/updates/apply")

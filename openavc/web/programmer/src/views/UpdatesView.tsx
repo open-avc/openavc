@@ -7,7 +7,7 @@ import { useConnectionStore } from "../store/connectionStore";
 import { showError, showSuccess } from "../store/toastStore";
 import * as api from "../api/restClient";
 import type { UpdateStatus, UpdateCheckResult, UpdateHistoryEntry } from "../api/restClient";
-import { deploymentLabel, updateCompletionOutcome, healthProbeOutcome, historyEntryDisplay } from "./updatesHelpers";
+import { deploymentLabel, foundNothing, updateCompletionOutcome, upToDateWords, healthProbeOutcome, historyEntryDisplay } from "./updatesHelpers";
 import { RollbackSection } from "./RollbackSection";
 import { sameVersionRestartSentence } from "./updateRunEnd";
 import { cardStyle, primaryBtn, secondaryBtn, sectionTitle } from "./updatesStyles";
@@ -212,7 +212,7 @@ export function UpdatesView() {
         // "no update available" is not the same claim as "you're up to date".
         // An isolated system would otherwise be told it was current forever.
         showError("Could not check for updates: " + result.error);
-      } else if (!result.update_available && result.update_owner !== "firmware") {
+      } else if (foundNothing(result)) {
         showSuccess("You're up to date.");
       }
       // Refresh status
@@ -348,7 +348,7 @@ export function UpdatesView() {
           <div style={{ ...cardStyle, marginBottom: "var(--space-xl)", display: "flex", alignItems: "center", gap: "var(--space-md)" }}>
             <CheckCircle size={20} style={{ color: "var(--color-success)", flexShrink: 0 }} />
             <div>
-              <div style={{ fontWeight: 500, fontSize: "var(--font-size-sm)" }}>You're up to date</div>
+              <div style={{ fontWeight: 500, fontSize: "var(--font-size-sm)" }}>{upToDateWords(liveState)}</div>
               <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>{"Running OpenAVC v" + currentVersion}</div>
             </div>
           </div>

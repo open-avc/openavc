@@ -139,7 +139,8 @@ System-level configuration controls the server itself: networking, authenticatio
         "check_enabled": true,
         "channel": "stable",
         "auto_check_interval_hours": 24,
-        "notify_only": false
+        "notify_only": false,
+        "panel_software_auto_install": false
     },
     "cloud": {
         "enabled": false,

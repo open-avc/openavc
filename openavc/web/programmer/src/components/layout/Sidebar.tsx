@@ -29,6 +29,7 @@ import { usePluginStore } from "../../store/pluginStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { useProjectStore } from "../../store/projectStore";
 import { showError } from "../../store/toastStore";
+import { availableUpdates } from "../../views/updatesHelpers";
 import styles from "../../styles/sidebar.module.css";
 
 // Inline splash shown in the simulator tab while the subprocess is starting.
@@ -128,7 +129,10 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
     [plugins],
   );
   const connected = useConnectionStore((s) => s.connected);
-  const updateAvailable = String(useConnectionStore((s) => s.liveState["system.update_available"]) ?? "");
+  const updateAvailable = availableUpdates(
+    useConnectionStore((s) => s.liveState["system.update_available"]),
+    useConnectionStore((s) => s.liveState["system.panel_software.available_version"]),
+  ).text;
   const dirty = useProjectStore((s) => s.dirty);
   const simulationActive = Boolean(useConnectionStore((s) => s.liveState["system.simulation_active"]));
   const simulatorPath =
@@ -359,7 +363,7 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
       <button
         className={`${styles.navItem} ${activeView === "updates" ? styles.active : ""}`}
         onClick={() => onViewChange("updates")}
-        aria-label={updateAvailable ? "Update available: v" + updateAvailable : "Updates"}
+        aria-label={updateAvailable || "Updates"}
         style={{
           background: updateAvailable && activeView !== "updates" ? "rgba(33, 150, 243, 0.1)" : undefined,
           color: updateAvailable ? "var(--accent)" : undefined,
@@ -367,7 +371,7 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
         }}
       >
         <ArrowUpCircle size={20} />
-        <span className={styles.tooltip}>{updateAvailable ? "Update available: v" + updateAvailable : "Updates"}</span>
+        <span className={styles.tooltip}>{updateAvailable || "Updates"}</span>
       </button>
       {hasSession() && (
         <button

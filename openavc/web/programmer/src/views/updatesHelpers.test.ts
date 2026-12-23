@@ -5,9 +5,12 @@ import {
   deploymentLabel,
   healthProbeOutcome,
   historyEntryDisplay,
+  availableUpdates,
+  foundNothing,
   panelSoftwareDisplay,
   sameVersion,
   updateCompletionOutcome,
+  upToDateWords,
   semverLt,
 } from "./updatesHelpers";
 
@@ -209,7 +212,22 @@ describe("panelSoftwareDisplay", () => {
   });
 
   it("shows the version with nothing waiting and no history", () => {
-    expect(panelSoftwareDisplay(base)).toEqual({ version: "0.3.27", pending: null, lastResult: null });
+    expect(panelSoftwareDisplay(base)).toMatchObject({
+      version: "0.3.27", pending: null, lastResult: null, available: "", checkError: "",
+    });
+  });
+
+  it("shows the version an Install would install and why a check got no answer", () => {
+    const shown = panelSoftwareDisplay({
+      ...base,
+      "system.panel_software.available_version": "0.3.28",
+      "system.panel_software.check_error": "OpenAVC Cloud could not be reached.",
+    });
+    expect(shown).toMatchObject({
+      available: "0.3.28",
+      whenInstalled: "Installs once nobody has touched the panel for 10 minutes. The screen restarts for a few seconds.",
+      checkError: "OpenAVC Cloud could not be reached.",
+    });
   });
 
   it("says how each waiting update installs", () => {
@@ -270,5 +288,32 @@ describe("deploymentLabel", () => {
 
   it("shows a type it does not know as the server sent it", () => {
     expect(deploymentLabel("something_new")).toBe("something_new");
+  });
+});
+
+describe("availableUpdates", () => {
+  it.each([
+    [undefined, undefined, ""],
+    ["0.43.0", "", "OpenAVC v0.43.0 available"],
+    ["", "0.3.28", "Panel software 0.3.28 available"],
+    ["0.43.0", "0.3.28", "OpenAVC v0.43.0 and panel software 0.3.28 available"],
+  ])("%s and %s read %j", (openavc, panel, text) => {
+    expect(availableUpdates(openavc, panel).text).toBe(text);
+  });
+});
+
+describe("a check that found nothing", () => {
+  it("is only one that looked and found neither kind of update", () => {
+    expect(foundNothing({ update_available: false })).toBe(true);
+    expect(foundNothing({ update_available: false, panel_software_available: "" })).toBe(true);
+    expect(foundNothing({ update_available: true })).toBe(false);
+    expect(foundNothing({ update_available: false, panel_software_available: "0.3.50" })).toBe(false);
+    expect(foundNothing({ update_available: false, update_owner: "firmware" })).toBe(false);
+  });
+
+  it("speaks for OpenAVC alone while there is panel software to install", () => {
+    expect(upToDateWords({})).toBe("You're up to date");
+    expect(upToDateWords({ "system.panel_software.available_version": "" })).toBe("You're up to date");
+    expect(upToDateWords({ "system.panel_software.available_version": "0.3.50" })).toBe("OpenAVC is up to date");
   });
 });

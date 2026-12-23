@@ -154,6 +154,9 @@ def test_the_declaration_is_published_as_state(tmp_path):
         "pending_version_code": None,
         "pending_install": "",
         "install_idle_seconds": 600,
+        "available_version": "",
+        "available_version_code": None,
+        "check_error": "",
     }
 
 

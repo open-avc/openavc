@@ -320,6 +320,10 @@ DEFAULTS: dict[str, Any] = {
         # this is on. An update somebody presses -- here or from the cloud --
         # still installs; "automatically" is what this setting is about.
         "notify_only": False,
+        # Appliance hardware only: install newer panel software a check finds
+        # without an Install being pressed (updater/panel_software.py). Never
+        # while notify_only is on.
+        "panel_software_auto_install": False,
     },
     "cloud": {
         "enabled": False,
@@ -464,6 +468,7 @@ APPLIES: dict[tuple[str, str], str] = {
     ("updates", "auto_check_interval_hours"): LIVE,
     ("updates", "channel"): LIVE,
     ("updates", "notify_only"): LIVE,
+    ("updates", "panel_software_auto_install"): LIVE,
     # The pairing a start reads (cloud/config.py); pairing and unpairing
     # never write here.
     ("cloud", "enabled"): RESTART,

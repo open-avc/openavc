@@ -74,7 +74,7 @@ Most of these settings are also in the Programmer under **Settings**, and changi
 | `discovery.advertise` | `false` | Settings > Network > **Advertise on the network** | Stops the mDNS announcements on UDP 5353, which use the IPv4 interfaces where the web server listens. Leave it on only where the OpenAVC Panel app's list of systems is used; a panel can always connect by address or by QR code. |
 | `isc.enabled` | `false` | None | Turns inter-system communication off for the whole machine, whatever the project says: no UDP 19872 traffic and no peer connections. If several OpenAVC systems do need to share state, leave it on and set a long random key under **Inter-System > Authentication** in each project, and keep the **Remote Command Allowlist** to the commands peers need. |
 | `cloud.enabled` | `false` | The **Cloud** page | No connection to OpenAVC Cloud. Pairing a system turns this on, and gives the cloud administrator-level control of it: see [What the cloud can do](it-network-guide.md#what-the-cloud-can-do). |
-| `updates.check_enabled` | `true` | Settings > Updates > **Check for updates** | Checks GitHub (`api.github.com`, HTTPS) for new releases once a day. Turn it off where outbound internet is blocked, and install updates from a file instead ([System Updates](updates.md)). |
+| `updates.check_enabled` | `true` | Settings > Updates > **Check for updates** | Checks GitHub (`api.github.com`, HTTPS) for new releases once a day, and on appliance hardware OpenAVC Cloud (`cloud.openavc.com`, HTTPS) for new panel software. Turn it off where outbound internet is blocked, and install updates from a file instead ([System Updates](updates.md)). |
 
 Two more depend on the site:
 

@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any
 
 import openavc.config as cfg
+from openavc.cloud.address import api_url, endpoint_is_encrypted
 from openavc.core.project_unit import CLOUD_PAIRING_FILE
 from openavc.system_config import get_system_config
 from openavc.utils.fileio import atomic_write_text, TempName
@@ -215,6 +216,13 @@ def _configured_pairing() -> HeldPairing | None:
     return HeldPairing(*(
         str(syscfg.get("cloud", key) or "") for key in ("system_id", "endpoint", "system_key")
     ))
+
+
+def configured_cloud_url() -> str:
+    """The HTTP address of the cloud the system config names, paired or not,
+    or "" for one that is not encrypted, where no key may be sent."""
+    endpoint = str(get_system_config().get("cloud", "endpoint") or "")
+    return api_url(endpoint).rstrip("/") if endpoint_is_encrypted(endpoint) else ""
 
 
 def pairing_state(agent: Any | None) -> PairingState:

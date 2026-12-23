@@ -34,7 +34,7 @@ from openavc.updater.checker import (
     same_version,
     still_an_update,
 )
-from openavc.updater import update_run
+from openavc.updater import check_schedule, update_run
 from openavc.updater.history import note_an_older_version
 from openavc.updater.host_files import kept_host_files
 from openavc.updater.set_aside import read_set_aside
@@ -109,6 +109,8 @@ class UpdateManager:
         self._tell = tell
         self._checker = UpdateChecker()
         self._deployment_type = detect_deployment_type()
+        # PanelSoftwareUpdates.check, handed over by the engine.
+        self.check_panel_software: Callable[[], Awaitable[str]] | None = None
         self._auto_check_task: asyncio.Task | None = None
         self._maintenance_task: asyncio.Task | None = None
         self._maintenance_window: tuple | None = None  # the one that task runs on
@@ -580,6 +582,11 @@ class UpdateManager:
         if self._firmware_host:
             return self._firmware_host.refusal()
         return self.busy_refusal()
+
+    async def check_everything(self) -> dict[str, Any]:
+        """The check on the schedule and the Updates page's: OpenAVC's own
+        release and, on appliance hardware, its panel software."""
+        return await check_schedule.everything(self.check_for_updates, self.check_panel_software)
 
     async def apply_update(self) -> dict[str, Any]:
         """Install what an Install installs (``_install_version``, published
@@ -1236,36 +1243,9 @@ class UpdateManager:
             self._say(OFF)
             return
 
-        # Coerce + bound the configured interval: a string (e.g. "12" from
-        # hand-edited system.json) would crash asyncio.sleep and stop checks
-        # forever; 0/negative would turn the loop into a busy spin.
-        raw_interval = cfg.get("updates", "auto_check_interval_hours", interval_hours)
-        try:
-            interval_hours = int(raw_interval)
-        except (TypeError, ValueError):
-            log.warning("Invalid auto_check_interval_hours %r; using 24", raw_interval)
-            interval_hours = 24
-        if interval_hours <= 0:
-            log.warning("auto_check_interval_hours must be positive (got %r); using 24", raw_interval)
-            interval_hours = 24
-
-        async def _periodic_check():
-            # Check shortly after startup
-            await asyncio.sleep(30)
-            try:
-                await self.check_for_updates()
-            except Exception as e:
-                log.warning("Update check failed: %s", e)
-
-            while True:
-                await asyncio.sleep(interval_hours * 3600)
-                try:
-                    await self.check_for_updates()
-                except Exception as e:
-                    log.warning("Update check failed: %s", e)
-
+        interval_hours = check_schedule.hours_between(cfg.get("updates", "auto_check_interval_hours", interval_hours))
         self._auto_check_task = in_background(
-            _periodic_check(), log, "Automatic update checks stopped",
+            check_schedule.check_every(interval_hours, self.check_everything), log, "Automatic update checks stopped",
             then=stopped_until_restart(self._say),
         )
         self._say(RUNNING)

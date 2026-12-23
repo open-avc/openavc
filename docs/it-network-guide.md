@@ -379,6 +379,7 @@ The following features require outbound internet access if enabled:
 | `cdn.jsdelivr.net` | 443 | HTTPS | IR code database search (only while searching in the IR Codes editor) | Yes (feature is only used on demand) |
 | `pypi.org`, `files.pythonhosted.org` | 443 | HTTPS | Python packages a plugin needs, when that plugin is installed. A plugin that needs a system library downloads it from the address the plugin gives, or installs it with the host's package manager. | Yes (the plugin is still installed, and marked Needs Attention until its packages can be installed) |
 | `cloud.openavc.com` | 443 | WSS | Cloud management platform (see below) | Yes (disabled by default) |
+| `cloud.openavc.com` | 443 | HTTPS | Appliance hardware only, from OpenAVC 0.43.0: check for new panel software, and download it when it is installed | Yes (`updates.check_enabled: false` stops the checks) |
 | `cloud.openavc.com` | 443 | HTTPS | Problem reports and device audit reports, only when someone presses Send to OpenAVC; the browser of the person pressing it may send it instead | Nothing is sent unless someone presses Send; with the host blocked, Download still works |
 
 **Reports.** Report a problem on a device's page, and the Device Audit's last step, offer **Send to OpenAVC**. One press sends one zip file to `https://cloud.openavc.com/api/v1/reports`, paired or not: the device's settings with passwords hidden, its address, its recent messages and log lines, and its driver file, as the [problem report](devices-and-drivers.md#reporting-a-problem) and [device audit](device-audit.md#privacy) pages describe. The OpenAVC host sends it first, through a proxy only when one is set in the service's environment (`HTTPS_PROXY`). When that fails to connect, the browser of the person who pressed Send posts the same file, using its own proxy settings and certificate store. A paired system signs its request so the cloud can tell which system sent it. Nothing is sent on a schedule, on an error, or without that press.
@@ -559,6 +560,7 @@ From OpenAVC releases after 0.42.1, a request that needs no credential is also l
 | Approved panels | `panel_devices.json` | Medium. One record per approved panel: its name, the kind of device, its address, when it was approved and by whom, and a salted hash of its secret, never the secret itself. Readable only by the account the service runs as; carried by the pre-update backup. Devices still waiting, and denied ones, are held in memory only. |
 | Application logs | The log folder: `logs\` in the data folder on Windows, `/var/log/openavc` on Linux, `/Library/Logs/OpenAVC` on macOS, `/data/logs` on Docker. The service's console output, warnings and errors only, is kept by the service manager | Low. Info level and above, with saved logins shown as `***`, and the web server's request log. Device protocol traffic (which can include device credentials) is held in memory only, visible in the Programmer behind its sign-in; on v0.42.1 and earlier, the Debug log level writes it to the console output. The log file rotates at 50 MB and keeps five older files ([Logging, Telemetry and Backups](logging-and-backups.md#logs)). |
 | Cloud pairing data | `cloud.json` | High. Contains system key for cloud authentication. Protect with filesystem permissions. |
+| Panel key | `panel-software.key` (appliance hardware only) | Low. Lets the panel ask OpenAVC Cloud for panel software and download it, and nothing else. Readable only by the account the service runs as. Carried by no backup or export. |
 | Backups | `backups/` in the data directory (taken before each update) and `backups/` beside the project (taken by OpenAVC and on request) | Medium to high. A pre-update backup carries `system.json`, the saved logins file (never its key) and, on a system paired with OpenAVC Cloud, `cloud.json`. A project backup carries the project with its logins sealed, so they open only on this system. On Linux and macOS OpenAVC writes each backup zip readable only by the account the service runs as, and keeps the data directory's `backups/` folder the same way; on Windows the data folder is restricted as for `system.json`. |
 
 ### What is NOT stored
@@ -724,6 +726,7 @@ Add to the minimum rules:
 | Device push notifications (event stream) | Outbound | OpenAVC host | Device | Device's API port | Drivers that declare an SSE push channel hold the device's existing HTTP(S) control connection open — no new port, no inbound listener |
 | Device push notifications (HTTP callback) | Inbound | AV device IPs | OpenAVC host | 8080/tcp (the web port) | Drivers that declare an HTTP-listener push channel register a callback URL on the device; the device posts to `/api/push/` on the existing web port — no new port, accepted only from the device's own address |
 | Update checks | Outbound | OpenAVC host | api.github.com | 443/tcp | HTTPS |
+| Panel software checks and downloads (appliance hardware) | Outbound | OpenAVC host | cloud.openavc.com | 443/tcp | HTTPS |
 | Update downloads | Outbound | OpenAVC host | github.com, release-assets.githubusercontent.com | 443/tcp | HTTPS, when an update is installed |
 | Drivers and plugins | Outbound | OpenAVC host | raw.githubusercontent.com, github.com, api.github.com | 443/tcp | HTTPS, when someone browses or installs them |
 | Plugin packages | Outbound | OpenAVC host | pypi.org, files.pythonhosted.org | 443/tcp | HTTPS, only when a plugin that needs Python packages is installed |
@@ -817,7 +820,7 @@ To point it at real equipment, add devices by IP in the Programmer; OpenAVC then
 No. OpenAVC uses a simple password for the configuration interface and optional API keys for automation. There is no user database or directory integration.
 
 **Does it phone home?**
-Not by default. Update checks (to GitHub's public API) can be enabled or disabled. Cloud connectivity is a separate opt-in feature that is off by default.
+Not by default. Update checks (to GitHub's public API, and on appliance hardware to OpenAVC Cloud for panel software) can be enabled or disabled. Cloud connectivity is a separate opt-in feature that is off by default.
 
 **Does it need a database server?**
 No. All data is stored in JSON files on the local filesystem. There is no PostgreSQL, MySQL, Redis, or any external data store.

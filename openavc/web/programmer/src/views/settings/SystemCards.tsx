@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { heldSetting, type EnvHold } from "../../components/system/EnvHeldNote";
 import { cardStyle, inputStyle, selectStyle } from "../../components/system/settingsStyles";
+import { useConnectionStore } from "../../store/connectionStore";
 import { FieldRow, NumberBox, SwitchRow } from "./settingsControls";
 import type { SettingsDraft } from "./settingsDraft";
 
@@ -98,10 +99,13 @@ export function UpdatesCard({ draft, hold, guidance }: { draft: SettingsDraft; h
 function UpdateSettings({ draft, hold }: { draft: SettingsDraft; hold: EnvHold }) {
   const { update } = draft;
   const upd = draft.merged("updates");
+  const hasPanelSoftware = useConnectionStore((s) => !!s.liveState["system.panel_software.version"]);
   return <>
     <SwitchRow
       title="Check for updates"
-      help="Periodically check GitHub for new releases."
+      help={hasPanelSoftware
+        ? "Periodically check GitHub for new releases, and OpenAVC Cloud for new panel software."
+        : "Periodically check GitHub for new releases."}
       held={heldSetting(hold, "updates", "check_enabled")}
       checked={upd.check_enabled}
       onChange={(v) => update("updates", "check_enabled", v)}
@@ -129,6 +133,17 @@ function UpdateSettings({ draft, hold }: { draft: SettingsDraft; hold: EnvHold }
       checked={upd.notify_only}
       onChange={(v) => update("updates", "notify_only", v)}
     />
+    {hasPanelSoftware && (
+      <SwitchRow
+        title="Install panel software automatically"
+        help={upd.notify_only
+          ? "Notify only is on, so panel software waits for you to install it."
+          : "Install new panel software once nobody is using the panel. It cannot be rolled back."}
+        disabled={upd.notify_only}
+        checked={!!upd.panel_software_auto_install && !upd.notify_only}
+        onChange={(v) => update("updates", "panel_software_auto_install", v)}
+      />
+    )}
   </>;
 }
 

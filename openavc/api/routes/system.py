@@ -921,7 +921,7 @@ async def _apply_live(cfg: Any, body: dict[str, Any]) -> None:
     if _changes_who_the_panel_admits(body):
         await _panel_access_changed()
     _apply_logging(cfg, body)
-    if _sent(body, "updates", ("check_enabled", "auto_check_interval_hours")):
+    if _sent(body, "updates", ("check_enabled", "auto_check_interval_hours", "panel_software_auto_install")):
         await _restart_update_checks()
     if _sent(body, "updates", ("channel",)):
         _mirror_update_channel(cfg)

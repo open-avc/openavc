@@ -65,6 +65,9 @@ class _PanelSoftware:
     async def stop(self) -> None:
         return None
 
+    async def check(self) -> str:
+        return ""
+
 
 class _Agent:
     """A running cloud agent: what the engine hands it."""

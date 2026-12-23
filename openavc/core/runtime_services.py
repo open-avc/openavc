@@ -403,6 +403,7 @@ class RuntimeServicesMixin:
                 tell=self.service_records["panel_software"].mark,
             )
             await self.panel_software.start()
+            self.update_manager.check_panel_software = self.panel_software.check
             if self.cloud_agent is not None:
                 self.cloud_agent.hand_panel_software(self.panel_software)
         except Exception:
