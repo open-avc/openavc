@@ -58,7 +58,7 @@ export const ELEMENT_TYPES: ElementTypeInfo[] = [
   { type: "clock", label: "Clock", category: "display", description: "Live clock, date, countdown, or meeting timer" },
   { type: "group", label: "Container", category: "display", description: "A real container: elements dropped inside move, resize and hide with it" },
   { type: "gauge", label: "Gauge", category: "data", description: "Circular dial for displaying a single value (temperature, level)" },
-  { type: "level_meter", label: "Level Meter", category: "data", description: "Bar for an audio level or macro progress" },
+  { type: "level_meter", label: "Level Meter", category: "data", description: "Bar for audio or macro progress" },
   { type: "matrix", label: "Matrix", category: "data", description: "Audio/video routing crosspoint grid or dropdown list" },
   { type: "list", label: "List", category: "controls", description: "Scrollable list of items (sources, presets, zones)" },
   { type: "page_nav", label: "Page Nav", category: "navigation", description: "Button that navigates to another page or overlay" },
