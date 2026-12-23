@@ -43,6 +43,23 @@ def test_categorize_device_drivers():
     assert _categorize_source("openavc.drivers.pjlink", "") == "device"
 
 
+def test_an_installed_python_driver_s_own_lines_are_the_device_s(tmp_path):
+    """Its logger is the module it is imported as, outside openavc.drivers, and
+    its lines were filed under System, so its device's page lost them once the
+    shared log had turned over."""
+    from openavc.drivers.python_modules import module_name
+
+    name = module_name(tmp_path / "acme_widget.py")
+    buffer = LogBuffer(maxlen=2)
+    handler = BufferHandler(buffer)
+    handler.handle(logging.LogRecord(name, logging.INFO, __file__, 1, "[acme_1] Lamp is warming up", None, None))
+    for n in range(3):
+        handler.handle(logging.LogRecord("openavc.core.engine", logging.INFO, __file__, 1, f"line {n}", None, None))
+
+    (kept,) = buffer.get_recent(10, device="acme_1")
+    assert (kept["category"], kept["device"], kept["message"]) == ("device", "acme_1", "[acme_1] Lamp is warming up")
+
+
 def test_categorize_device_manager():
     assert _categorize_source("openavc.core.device_manager", "") == "device"
 

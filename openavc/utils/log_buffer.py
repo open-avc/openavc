@@ -83,18 +83,34 @@ def _names_device(entry: LogEntry, device_id: str, mention: re.Pattern[str]) -> 
 USER_SCRIPT_NAMESPACE = "openavc_user_scripts"
 
 
+#: What an installed ``.py`` driver is imported under: this and its file's name
+#: (drivers/python_modules.py), so what a driver that calls
+#: ``get_logger(__name__)`` logs under. Here for the reason above.
+PYTHON_DRIVER_PREFIX = "openavc_driver_"
+
+_DEVICE_SOURCES = (
+    "openavc.drivers",
+    PYTHON_DRIVER_PREFIX,
+    "openavc.core.device_manager",
+    "openavc.transport",
+)
+
+
+def is_device_source(name: str) -> bool:
+    """Whether a logger's lines are a device's own: its driver's, its
+    connection's (what it sent and received) and the device manager's. THE
+    rule, for the log's Device category and for what the log file may hold
+    (utils/logger.py)."""
+    # error_messages: a failed device command, worded for the reader; the raw
+    # text is logged there under the device's id, and the answer points here.
+    return name.startswith(_DEVICE_SOURCES) or name == "openavc.api.error_messages"
+
+
 def _categorize_source(name: str, message: str) -> str:
     """Derive a category from the logger name and message content."""
     if name.startswith("openavc.core.macro_engine"):
         return "macro"
-    if (
-        name.startswith("openavc.drivers")
-        or name.startswith("openavc.core.device_manager")
-        or name.startswith("openavc.transport")
-        # A failed device command, worded for the reader; the raw text is
-        # logged there under the device's id, and the answer points here.
-        or name == "openavc.api.error_messages"
-    ):
+    if is_device_source(name):
         return "device"
     # Order matters: every platform logger now starts with "openavc" too, so the
     # script test has to be the user-script namespace and the script_api module,

@@ -53,6 +53,7 @@ from typing import Any
 from openavc.drivers import refused_files
 from openavc.drivers.python_info import check_python_driver_info
 from openavc.drivers.registry import register_driver, unregister_driver
+from openavc.utils.log_buffer import PYTHON_DRIVER_PREFIX
 from openavc.utils.logger import get_logger
 
 log = get_logger("openavc.drivers.driver_loader")
@@ -65,19 +66,16 @@ _TRIAL_PREFIX = "_openavc_driver_validate_"
 _RETIRED_ROOTS = ("server", "simulator")
 
 
-_MODULE_PREFIX = "openavc_driver_"
-
-
 def module_name(filepath: Path) -> str:
     """The name a driver file is imported under."""
-    return f"{_MODULE_PREFIX}{filepath.stem}"
+    return f"{PYTHON_DRIVER_PREFIX}{filepath.stem}"
 
 
 def forget_class_module(driver_class: type | None) -> None:
     """Drop the module a Python driver class was imported from, once the
     class serves nothing. A class built from a definition has none."""
     name = getattr(driver_class, "__module__", "")
-    if name.startswith(_MODULE_PREFIX):
+    if name.startswith(PYTHON_DRIVER_PREFIX):
         sys.modules.pop(name, None)
 
 
