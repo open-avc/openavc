@@ -1,6 +1,7 @@
 import type { UIElement, Placement } from "../../../api/types";
 import { touchTargetWarning, isTouchable, TOUCH_MIN_MM } from "../touchTarget";
 import type { ElementDefaults } from "../controlMinimums";
+import { aspectLockOf, heightFor, pixelRatio, widthFor } from "../gestureBoxes";
 import { FloorWarning } from "./FloorWarning";
 import { NumericInput } from "../../shared/NumericInput";
 
@@ -54,22 +55,13 @@ export function LayoutProperties({
   onChangeParent,
   hidden,
 }: LayoutPropertiesProps) {
-  const lock =
-    typeof element.aspect_lock === "number" && element.aspect_lock > 0
-      ? element.aspect_lock
-      : null;
+  const lock = aspectLockOf(element);
 
   const handleChange = (field: keyof Placement, value: number) => {
     const next: Placement = { ...placement, [field]: value };
     // An aspect-locked element keeps its ratio when you type into either box.
-    // The ratio is in pixels, so it goes through the reference proportions.
-    if (lock && (field === "w" || field === "h")) {
-      if (field === "w") {
-        next.h = round((((next.w / 100) * parentPx.width) / lock / parentPx.height) * 100);
-      } else {
-        next.w = round(((((next.h / 100) * parentPx.height) * lock) / parentPx.width) * 100);
-      }
-    }
+    if (lock && field === "w") next.h = round(heightFor(next.w, lock, parentPx));
+    if (lock && field === "h") next.w = round(widthFor(next.h, lock, parentPx));
     onChangePlacement(next);
   };
 
@@ -144,12 +136,7 @@ export function LayoutProperties({
             checked={lock !== null}
             onChange={(e) =>
               onChange({
-                aspect_lock: e.target.checked
-                  ? round(
-                      ((placement.w / 100) * parentPx.width) /
-                        Math.max(0.0001, (placement.h / 100) * parentPx.height),
-                    )
-                  : null,
+                aspect_lock: e.target.checked ? round(pixelRatio(placement, parentPx)) : null,
               })
             }
           />

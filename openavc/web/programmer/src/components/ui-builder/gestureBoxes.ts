@@ -317,8 +317,18 @@ function draggedEdges(start: Placement, direction: string, travel: Travel): Plac
 }
 
 /** A box's width over its height, in the frame's pixels. */
-function pixelRatio(box: Placement, frame: Travel["frame"]): number {
-  return ((box.w / 100) * frame.width) / ((box.h / 100) * frame.height);
+export function pixelRatio(box: Placement, frame: Travel["frame"]): number {
+  return ((box.w / 100) * frame.width) / Math.max(0.0001, (box.h / 100) * frame.height);
+}
+
+/** The height, in percent, a width gives through a ratio in this frame. */
+export function heightFor(w: number, ratio: number, frame: Travel["frame"]): number {
+  return (((w / 100) * frame.width) / ratio / frame.height) * 100;
+}
+
+/** The width, in percent, a height gives through a ratio in this frame. */
+export function widthFor(h: number, ratio: number, frame: Travel["frame"]): number {
+  return ((((h / 100) * frame.height) * ratio) / frame.width) * 100;
 }
 
 /**
@@ -330,12 +340,10 @@ function pixelRatio(box: Placement, frame: Travel["frame"]): number {
  */
 function keptRatio(box: Placement, direction: string, ratio: number, frame: Travel["frame"]): Placement {
   if (direction.includes("e") || direction.includes("w")) {
-    const hPx = ((box.w / 100) * frame.width) / ratio;
-    const [y, h] = following(box.y, box.h, (hPx / frame.height) * 100, direction.includes("n"));
+    const [y, h] = following(box.y, box.h, heightFor(box.w, ratio, frame), direction.includes("n"));
     return { ...box, y, h };
   }
-  const wPx = ((box.h / 100) * frame.height) * ratio;
-  return { ...box, w: Math.max(MIN_ELEMENT_SIZE, (wPx / frame.width) * 100) };
+  return { ...box, w: Math.max(MIN_ELEMENT_SIZE, widthFor(box.h, ratio, frame)) };
 }
 
 /** The height's top and size once it takes `size`: the top moves only when the
