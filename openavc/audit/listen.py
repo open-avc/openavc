@@ -259,9 +259,10 @@ class ListenPass:
         self.connected_at: float | None = None
         self.first_tx_at: float | None = None
         self.first_rx_at: float | None = None
-        # The sandbox's write number when the first reply arrived: a write
-        # numbered after it came after the reply, where two timestamps from a
-        # clock that ticks every 15.6 ms can be equal.
+        # The sandbox's write number when the first reply that can report a
+        # value arrived (not the connect check's answer): a write numbered
+        # after it came after the reply, where two timestamps from a clock
+        # that ticks every 15.6 ms can be equal.
         self.first_rx_seq: int | None = None
         self.ends_at: float | None = None
         self.finished_at: float | None = None
@@ -559,11 +560,12 @@ class ListenPass:
                     "listen.first_tx",
                     f"Sent the first bytes, {self._since(entry.t)} after starting.",
                 )
-            elif entry.direction == RX and self.first_rx_at is None:
-                self.first_rx_at = entry.t
+            if entry.reports and self.first_rx_seq is None:
                 # Recorded inline, before the driver is handed the reply, so
                 # every write the reply causes is numbered after this.
                 self.first_rx_seq = self.sandbox.state.seq
+            if entry.answers and self.first_rx_at is None:
+                self.first_rx_at = entry.t
                 self._timeline(
                     "listen.first_rx",
                     f"The device answered, {self._since(entry.t)} after starting.",
@@ -662,10 +664,10 @@ class ListenPass:
     def _note_reported(self, prop: str, shown: str, now: float) -> None:
         """The timeline's line for a declared value's first report."""
         shown = shown or "an empty value"
-        if self.first_rx_at is not None:
+        if self.first_rx_seq is not None:
             text = f"{self._label(prop)} reported: {shown}"
         elif self.first_tx_at is not None:
-            text = f"{self._label(prop)} set by the driver before the device answered: {shown}"
+            text = f"{self._label(prop)} set by the driver before the device reported anything: {shown}"
         else:
             text = f"{self._label(prop)}: {shown}"
         self._timeline(
@@ -744,8 +746,9 @@ class ListenPass:
 
     def from_device(self, prop: str) -> bool:
         """The device reported ``prop``: its latest value was written after the
-        device's first reply. A value the driver wrote before any reply (its
-        own bookkeeping, a value from its config) is the driver's, not the
+        device's first reply (the connect check's answer reports nothing, so
+        it is not one). A value the driver wrote before any reply (its own
+        bookkeeping, a value from its config) is the driver's, not the
         device's. With no traffic captured at all (a driver that keeps its
         own connection) there is no reply to time it by, so a value counts."""
         if prop not in self.first_reported:
@@ -859,7 +862,7 @@ class ListenPass:
             "traffic": {
                 "entries": len(frames),
                 "sent": sum(1 for e in frames if e.direction == TX),
-                "received": sum(1 for e in frames if e.direction == RX),
+                "received": sum(1 for e in frames if e.answers),
                 "bytes": sum(len(e.data) for e in frames),
                 "truncated": observer.truncated_at is not None,
                 "not_captured": own_session,

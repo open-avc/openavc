@@ -335,11 +335,12 @@ async def test_http_records_request_response_and_failure():
         return httpx.Response(200, headers={"content-type": "text/plain"},
                               content=b"power=on" + b"x" * (BODY_LIMIT + 10))
 
-    t = HTTPClientTransport(base_url="http://device", name="acme_http")
-    t._client = httpx.AsyncClient(
-        base_url="http://device", transport=httpx.MockTransport(handler),
-        headers={"Authorization": "Bearer tok-abcdef"},
+    t = HTTPClientTransport(
+        base_url="http://device", name="acme_http", auth_type="bearer",
+        credentials={"token": "tok-abcdef"},
     )
+    t._wire = lambda: httpx.MockTransport(handler)
+    await t.open()
     try:
         await t.request("POST", "/api/power?x=1", json_body={"on": True})
         with pytest.raises(ConnectionError):

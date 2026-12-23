@@ -86,7 +86,11 @@ class TrafficEntry:
 
     ``chunk`` marks a raw receive chunk (before framing); ``meta`` carries
     what the bytes alone do not say: the peer of a datagram, an HTTP request's
-    method, target, headers and status, an MQTT topic.
+    method, target, headers and status, an MQTT topic. An HTTP request that
+    failed has an entry of its own saying why (``meta["error"]``); the
+    platform's own check that a device answers, as it connects, is marked
+    ``meta["check"]``, and a request sent a second time with the sign-in the
+    device asked for ``meta["signed_again"]``.
     """
 
     t: float
@@ -97,6 +101,24 @@ class TrafficEntry:
     chunk: bool = False
     meta: dict[str, Any] | None = None
     seq: int = 0
+
+    @property
+    def answers(self) -> bool:
+        """Did this come from the device? Not a send, and not the note that a
+        request failed."""
+        return self.direction == RX and not (self.meta or {}).get("error")
+
+    @property
+    def reports(self) -> bool:
+        """Can this hold what the device reports? Every answer but the one to
+        the connect check, which asks it for nothing."""
+        return self.answers and not (self.meta or {}).get("check")
+
+    @property
+    def signed_again(self) -> bool:
+        """Is this a request sent before, going again with the sign-in a
+        refusal asked for?"""
+        return bool((self.meta or {}).get("signed_again"))
 
 
 @dataclass(eq=False)
@@ -163,14 +185,16 @@ class DeviceTrafficRecorder:
         *,
         channel: str,
         meta: dict[str, Any] | None = None,
+        at: float | None = None,
     ) -> TrafficEntry | None:
-        """Keep one payload in ``device_id``'s ring and hand it to its readers."""
+        """Keep one payload in ``device_id``'s ring and hand it to its readers.
+        ``at`` is when it crossed the wire, for one recorded afterwards."""
         if not device_id:
             return None
         if self.is_held(device_id, direction):
             meta = {**(meta or {}), "withheld": len(data)}
             data = b""
-        return self._keep(device_id, direction, data, channel=channel, meta=meta)
+        return self._keep(device_id, direction, data, channel=channel, meta=meta, at=at)
 
     def _keep(
         self,
@@ -180,9 +204,10 @@ class DeviceTrafficRecorder:
         *,
         channel: str,
         meta: dict[str, Any] | None,
+        at: float | None = None,
     ) -> TrafficEntry:
         entry = TrafficEntry(
-            t=time.time(), device_id=device_id, direction=direction,
+            t=time.time() if at is None else at, device_id=device_id, direction=direction,
             channel=channel, data=bytes(data), meta=meta, seq=next(_seq),
         )
         self._append(entry)
@@ -340,12 +365,13 @@ def record_traffic(
     *,
     channel: str,
     meta: dict[str, Any] | None = None,
+    at: float | None = None,
 ) -> None:
     """Record one payload. Never raises: a recorder fault must not cost a send."""
     if not device_id:
         return
     try:
-        _recorder.record(device_id, direction, data, channel=channel, meta=meta)
+        _recorder.record(device_id, direction, data, channel=channel, meta=meta, at=at)
     except Exception:
         log.debug("Traffic record failed", exc_info=True)
 

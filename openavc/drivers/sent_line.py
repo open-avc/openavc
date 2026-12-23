@@ -16,7 +16,8 @@ How each kind of send reads:
 * a line of the device's protocol: its text, or hex when it is not text
   (``dry_run.display_text``), the frames of one command run together, as the
   preview shows them;
-* an HTTP request: ``METHOD target body``;
+* an HTTP request: ``METHOD target body``, once when the client sent it again
+  with the sign-in the device asked for;
 * an OSC message: ``OSC /address [tag=value]``, read back out of the packet;
 * a ``udp:`` side-send: ``UDP host:port payload``, each address once (a wake
   goes to the broadcast address and to the device).
@@ -77,7 +78,9 @@ class SentLine:
             get_traffic_recorder().unsubscribe(self._sub)
 
     def _hear(self, entry: TrafficEntry) -> None:
-        if entry.direction == TX and asyncio.current_task() is self._task:
+        if entry.direction != TX or entry.signed_again:
+            return
+        if asyncio.current_task() is self._task:
             self._entries.append(entry)
 
     def text(self) -> str | None:

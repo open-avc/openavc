@@ -76,6 +76,27 @@ def driver():
     get_secret_registry().clear()
 
 
+async def _fake_web_device(power_gate: asyncio.Event):
+    """Answers the connect check at once and its status once let."""
+
+    async def handle(reader, writer):
+        try:
+            while head := await reader.readuntil(b"\r\n\r\n"):
+                body = b""
+                if not head.startswith(b"HEAD"):
+                    await power_gate.wait()
+                    body = b"PWR=on"
+                writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%b" % (len(body), body))
+                await writer.drain()
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    return server, server.sockets[0].getsockname()[1]
+
+
 async def _fake_device():
     """Answers each query with its power, and one line nothing understands."""
 
@@ -744,3 +765,48 @@ async def test_a_start_up_longer_than_the_window_still_hears_the_drivers_polls(d
     finally:
         await run.stop()
         server.close()
+
+
+async def test_the_connect_checks_answer_is_the_devices_but_reports_nothing(driver):
+    """A web device's connect check counts as sent and answered. It asks for
+    no status, so a value the driver writes after it, before the device has
+    reported any, is still the driver's own."""
+    info = {
+        **DRIVER, "id": "acme_web", "transport": "http",
+        "polling": {"queries": ["GET /power"]},
+        "state_variables": {
+            **DRIVER["state_variables"], "zones": {"type": "integer", "label": "Zones"},
+        },
+    }
+
+    class AcmeWeb(create_configurable_driver_class(info)):
+        async def _post_connect(self):
+            await super()._post_connect()
+            self.set_state("zones", 2)  # from its config, once the check is answered
+
+    _DRIVER_REGISTRY["acme_web"] = AcmeWeb
+    gate = asyncio.Event()
+    server, port = await _fake_web_device(gate)
+    session, run, _ = _session_and_run(port)
+    run.choice = DriverChoice(driver_id="acme_web", identity={"name": "Acme", "version": "1"})
+    try:
+        listen = await start_listen(session, run, **FAST)
+        await _until(lambda: "zones" in listen.first_reported)
+        assert listen.first_rx_at is not None and listen.first_tx_at <= listen.first_rx_at
+        state = listen.to_dict()
+        assert (state["reported"], state["set_by_driver"]) == (0, 1)
+        assert state["traffic"]["received"] == 1
+
+        gate.set()
+        await _until(lambda: listen.status == DONE)
+        table = {v["name"]: v for v in listen.to_dict()["status_table"]["variables"]}
+        assert table["power"]["reported"]
+        assert not table["zones"]["reported"] and table["zones"]["set_by_driver"]
+        texts = [e.text for e in session.timeline]
+        assert any(t.startswith("Zones set by the driver before the device reported anything")
+                   for t in texts)
+    finally:
+        gate.set()
+        await run.stop()
+        server.close()
+        _DRIVER_REGISTRY.pop("acme_web", None)

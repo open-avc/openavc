@@ -183,6 +183,26 @@ async def test_an_http_request_is_shown_with_its_body() -> None:
     assert '"0B"' in body
 
 
+async def test_a_request_sent_again_with_the_sign_in_is_shown_once() -> None:
+    definition = _driver(
+        "http", {"go": {"label": "Go", "method": "POST", "path": "/power", "body": "on"}},
+        default_config={"auth_type": "digest", "username": "admin", "password": "hunter2-acme"},
+    )
+
+    def answer(data: bytes) -> bytes:
+        if b"authorization:" in data.lower():
+            return b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        return (
+            b'HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Digest realm="acme", nonce="n1", '
+            b'qop="auth"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'
+        )
+
+    async with _tcp_device(answer) as device:
+        sent = await _sent(definition, device.port)
+    assert b"".join(device.got).count(b"POST /power") == 2
+    assert sent == "POST /power on"
+
+
 async def test_a_side_datagram_is_shown_with_where_it_went() -> None:
     async with _udp_device() as target, _tcp_device(lambda data: b"") as device:
         definition = _driver("tcp", {"go": {

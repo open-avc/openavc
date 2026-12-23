@@ -22,11 +22,14 @@ TLS:
       almost every AV device with HTTPS uses self-signed certs
 
 Traffic: every request and response is recorded for the device
-(``core/device_traffic.py``, channel ``http``). A Python driver that opens its
-own ``httpx.AsyncClient`` is recorded the same way with nothing in the driver:
-:func:`capture_driver_clients` attaches :func:`traffic_event_hooks` to a
-client created by a driver's code, so both kinds of HTTP driver read alike in
-a device's traffic.
+(``core/device_traffic.py``, channel ``http``) by hooks on the client itself
+(:func:`traffic_event_hooks`), which see what leaves: the sign-in added to a
+request, both requests of a challenge sign-in, an event stream's request. The
+one exception is the connect check (:meth:`HTTPClientTransport.verify`),
+recorded only once the device answers it. A Python driver that opens its own
+``httpx.AsyncClient`` is recorded the same way with nothing in the driver:
+:func:`capture_driver_clients` attaches the hooks to a client created by a
+driver's code, so both kinds of HTTP driver read alike in a device's traffic.
 
 Reach devices through: the same hook gives a driver's own client the adapter
 Settings chose for device traffic (:class:`ReachDevicesTransport`), as the
@@ -45,6 +48,8 @@ import asyncio
 import inspect
 import json as json_module
 import re
+import time
+import weakref
 import zlib
 from collections.abc import AsyncIterator, Awaitable, Iterable
 from dataclasses import dataclass
@@ -90,11 +95,17 @@ def request_target(req: httpx.Request, fallback: str = "") -> str:
 
 
 def record_http_request(
-    name: str, req: httpx.Request, target: str, credential_headers: Iterable[str] = (),
+    name: str,
+    req: httpx.Request,
+    target: str,
+    credential_headers: Iterable[str] = (),
+    *,
+    at: float | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> None:
-    """Record ``req`` under ``name`` as it is sent: method, target, headers
-    (credentials masked, ``credential_headers`` too) and the body, up to
-    ``BODY_LIMIT``."""
+    """Record ``req`` under ``name`` as it is sent (or as sent ``at`` a time
+    before): method, target, headers (credentials masked,
+    ``credential_headers`` too) and the body, up to ``BODY_LIMIT``."""
     try:
         content = bytes(req.content)
     except Exception:  # a streamed body not read yet
@@ -104,10 +115,11 @@ def record_http_request(
         "method": req.method,
         "target": target,
         "headers": header_pairs(req.headers, credential_headers),
+        **(extra or {}),
     }
     if cut:
         meta["truncated"] = True
-    record_traffic(name, TX, data, channel="http", meta=meta)
+    record_traffic(name, TX, data, channel="http", meta=meta, at=at)
 
 
 def record_http_response(
@@ -196,54 +208,115 @@ class _RecordedBody(httpx.AsyncByteStream):
             self._finish(False)
 
 
-def traffic_event_hooks(name: str) -> dict[str, list[Callable[..., Awaitable[None]]]]:
-    """``event_hooks`` for an ``httpx.AsyncClient`` that record its traffic
-    under ``name`` exactly as :class:`HTTPClientTransport` records its own.
+# What a request the platform makes for itself is, in its ``extensions``: the
+# connect check, recorded only once the device answers it, and an event
+# stream's request, whose events are recorded one by one as they come.
+_KIND = "openavc_kind"
+_CONNECT_CHECK = "connect_check"
+_EVENT_STREAM = "event_stream"
 
-    Each request is recorded as it is sent. Each response is recorded once
-    its body has been read (or closed unread), with the body decoded for
-    ``gzip`` and ``deflate``; any other content encoding is recorded as
-    received and says so. A request that got no response at all raises in the
-    caller before any response hook runs, so it appears as sent only.
-    """
 
-    async def on_request(request: httpx.Request) -> None:
+class _ClientRecorder:
+    """The two hooks that record one ``httpx.AsyncClient``'s traffic."""
+
+    def __init__(self, name: str, credential_headers: Iterable[str]) -> None:
+        self._name = name
+        self._credential_headers = tuple(credential_headers)
+        # When each request still waiting for its last answer was sent.
+        self._sent: weakref.WeakKeyDictionary[httpx.Request, float] = weakref.WeakKeyDictionary()
+
+    async def on_request(self, request: httpx.Request) -> None:
         try:
-            record_http_request(name, request, request_target(request, request.url.path))
+            # The same request once more, after a 401: the client signs it
+            # with what the device asked for.
+            again = request in self._sent
+            self._sent[request] = time.time()
+            if request.extensions.get(_KIND) != _CONNECT_CHECK:
+                self._record_request(request, {"signed_again": True} if again else None)
         except Exception:  # recording must never cost a request
             log.debug("HTTP request record failed", exc_info=True)
 
-    async def on_response(response: httpx.Response) -> None:
+    async def on_response(self, response: httpx.Response) -> None:
         try:
             request = response.request
-            method, target = request.method, request_target(request, request.url.path)
-            encoding = response.headers.get("content-encoding", "")
-
-            def done(raw: bytes, cut: bool) -> None:
-                decoded = _decode_body(raw, encoding)
-                extra = None if decoded is not None else {"content_encoding": encoding}
-                record_http_response(
-                    name, method, target, response,
-                    decoded if decoded is not None else raw, cut=cut, extra=extra,
-                )
-
-            if response.is_stream_consumed:
-                # Already read (a response built from bytes): the content is there.
-                try:
-                    body = response.content
-                except httpx.ResponseNotRead:
-                    body = b""
-                record_http_response(name, method, target, response, body)
-            elif isinstance(response.stream, httpx.AsyncByteStream):
-                response.stream = _RecordedBody(response.stream, done)
+            kind = request.extensions.get(_KIND)
+            extra = {"check": True} if kind == _CONNECT_CHECK else {}
+            if extra:
+                self._record_request(request, extra, at=self._sent.get(request))
+            if response.status_code != 401:
+                self._sent.pop(request, None)
+            if kind == _EVENT_STREAM and response.is_success:
+                self._record_response(response, b"")
             else:
-                record_http_response(name, method, target, response, b"")
+                self._record_with_body(response, extra)
         except Exception:
             log.debug("HTTP response record failed", exc_info=True)
 
     on_request.records_traffic = True  # type: ignore[attr-defined]
     on_response.records_traffic = True  # type: ignore[attr-defined]
-    return {"request": [on_request], "response": [on_response]}
+
+    def _record_request(
+        self, request: httpx.Request, extra: dict[str, Any] | None, *, at: float | None = None,
+    ) -> None:
+        record_http_request(
+            self._name, request, request_target(request, request.url.path),
+            self._credential_headers, at=at, extra=extra,
+        )
+
+    def _record_response(
+        self, response: httpx.Response, body: bytes, *,
+        cut: bool = False, extra: dict[str, Any] | None = None,
+    ) -> None:
+        request = response.request
+        record_http_response(
+            self._name, request.method, request_target(request, request.url.path),
+            response, body, cut=cut, extra=extra,
+        )
+
+    def _record_with_body(self, response: httpx.Response, extra: dict[str, Any]) -> None:
+        """Record the response once its body has been read, or now when that
+        has already happened."""
+        encoding = response.headers.get("content-encoding", "")
+
+        def done(raw: bytes, cut: bool) -> None:
+            decoded = _decode_body(raw, encoding)
+            if decoded is None:
+                self._record_response(
+                    response, raw, cut=cut, extra={**extra, "content_encoding": encoding},
+                )
+            else:
+                self._record_response(response, decoded, cut=cut, extra=extra)
+
+        if response.is_stream_consumed:
+            # Already read (a response built from bytes): the content is there.
+            try:
+                body = response.content
+            except httpx.ResponseNotRead:
+                body = b""
+            self._record_response(response, body, extra=extra)
+        elif isinstance(response.stream, httpx.AsyncByteStream):
+            response.stream = _RecordedBody(response.stream, done)
+        else:
+            self._record_response(response, b"", extra=extra)
+
+
+def traffic_event_hooks(
+    name: str, credential_headers: Iterable[str] = (),
+) -> dict[str, list[Callable[..., Awaitable[None]]]]:
+    """``event_hooks`` for an ``httpx.AsyncClient`` that record its traffic
+    under ``name``: a driver's own client, and :class:`HTTPClientTransport`'s.
+
+    Each request is recorded as it is sent, with the sign-in the client added
+    to it (``credential_headers`` masked as Authorization is); a challenge
+    sign-in's two requests are both recorded, and so is the refusal between
+    them. Each response is recorded once its body has been read (or closed
+    unread), with the body decoded for ``gzip`` and ``deflate``; any other
+    content encoding is recorded as received and says so. A request that got
+    no response at all raises in the caller before any response hook runs, so
+    these record it as sent only.
+    """
+    recorder = _ClientRecorder(name, credential_headers)
+    return {"request": [recorder.on_request], "response": [recorder.on_response]}
 
 
 # ---------------------------------------------------------------------------
@@ -583,7 +656,8 @@ class SSEEventStream:
         while not self._closed:
             try:
                 async with self._client.stream(
-                    "GET", self.path, headers=headers, timeout=timeout
+                    "GET", self.path, headers=headers, timeout=timeout,
+                    extensions={_KIND: _EVENT_STREAM},
                 ) as response:
                     if await self._ended_by(response):
                         # A refused login: the one permanent fault, so the
@@ -936,7 +1010,14 @@ class HTTPClientTransport:
             verify=self.verify_ssl,
             timeout=httpx.Timeout(self.timeout),
             transport=self._wire(),
+            event_hooks=self._traffic_hooks(),
         )
+
+    def _traffic_hooks(self) -> dict[str, list[Callable[..., Awaitable[None]]]]:
+        """What records the session's traffic; nothing for an unnamed client."""
+        if not self._traffic_name:
+            return {}
+        return traffic_event_hooks(self._traffic_name, self.credential_headers)
 
     def _session_headers(self) -> dict[str, str]:
         """The default headers, with an api_key's header or a bearer token's
@@ -1037,7 +1118,10 @@ class HTTPClientTransport:
         request sent in that moment on the same connection failed as "Server
         disconnected without sending a response.", though the device answers
         it on another. Sending such a request again is not the way out: the
-        device may have acted on the first one, and a toggle would go twice."""
+        device may have acted on the first one, and a toggle would go twice.
+
+        The device's traffic shows the check and its answer; a check nothing
+        answers adds nothing to it."""
         self._verify_error = None
         self._verify_status = None
         if self._client is None:
@@ -1045,6 +1129,7 @@ class HTTPClientTransport:
         try:
             response = await self._client.head(
                 "/", timeout=timeout, headers={"Connection": "close"},
+                extensions={_KIND: _CONNECT_CHECK},
             )
             self._verify_status = response.status_code
             return True
@@ -1180,7 +1265,7 @@ class HTTPClientTransport:
             raise ConnectionError("HTTP client not open — call open() first")
 
         method = method.upper()
-        path = rooted(path)
+        path = target = rooted(path)
 
         try:
             # Stream the response so the body can be bounded: device
@@ -1196,7 +1281,7 @@ class HTTPClientTransport:
                 headers=headers,
                 **({"timeout": timeout} if timeout is not None else {}),
             )
-            target = self._record_request(req, path)
+            target = request_target(req, path)
             response = await self._client.send(req, stream=True)
             try:
                 declared = response.headers.get("content-length", "")
@@ -1246,16 +1331,14 @@ class HTTPClientTransport:
                 ok=response.is_success,
             )
 
-            import time
             self.last_data_received = time.monotonic()
             # Debug, like a TCP device's TX and RX: a device that polls makes
             # several requests every interval, and at info they filled the
             # system log and the Dashboard's Recent Activity. Every exchange
-            # is in the device's traffic recording (_record_response).
+            # is in the device's traffic recording (_traffic_hooks).
             log.debug(
                 f"[{self._name}] {method} {path} -> {result.status_code}"
             )
-            self._record_response(method, target, response, body)
             return result
 
         except httpx.TimeoutException as e:
@@ -1263,47 +1346,30 @@ class HTTPClientTransport:
             # class name so the classifier still sees a "timeout" signal.
             self._last_error = str(e) or type(e).__name__
             log.warning(f"HTTP {method} {path} timeout: {e}")
-            self._record_failure(method, path, self._last_error)
+            self._record_failure(method, target, self._last_error)
             raise
         except httpx.ConnectError as e:
             self._last_error = str(e) or type(e).__name__
             log.error(f"HTTP {method} {path} connection error: {e}")
-            self._record_failure(method, path, self._last_error)
+            self._record_failure(method, target, self._last_error)
             raise ConnectionError(
                 f"Failed to connect to {self.base_url}{path}: {e}"
             ) from e
         except httpx.HTTPError as e:
             self._last_error = str(e) or type(e).__name__
             log.error(f"HTTP {method} {path} error: {e}")
-            self._record_failure(method, path, self._last_error)
+            self._record_failure(method, target, self._last_error)
             raise
         except ValueError as e:
             # The response-size ceiling above.
-            self._record_failure(method, path, str(e))
+            self._record_failure(method, target, str(e))
             raise
 
-    # --- Traffic recording (core/device_traffic.py) ---
-
-    def _record_request(self, req: httpx.Request, path: str) -> str:
-        """Record a request as it will be sent; returns its request target."""
-        if not self._traffic_name:
-            return path
-        target = request_target(req, path)
-        record_http_request(self._traffic_name, req, target, self.credential_headers)
-        return target
-
-    def _record_response(
-        self, method: str, target: str, response: httpx.Response, body: bytes,
-    ) -> None:
-        if not self._traffic_name:
-            return
-        record_http_response(self._traffic_name, method, target, response, body)
-
-    def _record_failure(self, method: str, path: str, error: str) -> None:
-        """A request that got no response: an empty entry saying why."""
+    def _record_failure(self, method: str, target: str, error: str) -> None:
+        """A request that failed: an empty entry saying why."""
         record_traffic(
             self._traffic_name, RX, b"", channel="http",
-            meta={"method": method, "target": path, "error": error},
+            meta={"method": method, "target": target, "error": error},
         )
 
     # --- Compatibility with BaseDriver/ConfigurableDriver transport interface ---

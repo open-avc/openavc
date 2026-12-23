@@ -3469,7 +3469,7 @@ Everything else — the clean-slate reset, the connected declare and event, poll
 
 **The traffic of a session you own.** Every platform transport records what it sends and receives for its device, and a device audit reports that record.
 
-- **An `httpx` client** your driver creates is recorded too, with nothing to add: every request and response goes into the device's record exactly as the platform's HTTP transport records its own (method, target, headers with an `Authorization` header masked, status and body).
+- **An `httpx` client** your driver creates is recorded too, with nothing to add: every request and response goes into the device's record exactly as the platform's HTTP transport records its own (method, target, headers with an `Authorization` header masked, status and body). Each request is recorded as it leaves, with the sign-in the client added to it, so a digest sign-in shows both of its requests and the refusal between them. An `http` driver's record also has the connection check (`HEAD /`) each connect sends, once the device answers it.
 - **Anything else** (a websocket library, a socket of its own) is invisible to that record unless you report it: call `self.record_traffic("tx", data)` as you hand each send over, before awaiting it, so a fast reply is never recorded ahead of the request it answers, and `self.record_traffic("rx", data)` for each message you receive. `data` is bytes or text; an optional `meta` dict says what the bytes do not, such as a message type. A device audit of a driver that never reports such a session says so in its report rather than showing an empty record.
 
 The device's credentials are masked when the traffic is shown, as on every other channel.

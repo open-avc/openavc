@@ -7,11 +7,18 @@ recorded as it is sent and each response once its body has been read, in the
 same form as the platform transport's entries (method, target, headers with
 credentials masked, status, body up to the limit). A client created anywhere
 else is left exactly as it was built.
+
+The platform's own HTTP transport records through the same hooks, so what is
+shown is what left: the sign-in each request carried, both requests of a
+challenge sign-in, the connect check once the device answers it, and an event
+stream's request.
 """
 
 from __future__ import annotations
 
+import asyncio
 import gzip
+import time
 
 import httpx
 import pytest
@@ -101,6 +108,24 @@ def _entries(name: str):
     return get_traffic_recorder().get_recent(name)
 
 
+async def _platform(name: str, handler, **settings) -> HTTPClientTransport:
+    """The platform's transport, open to a device that answers ``handler``."""
+    transport = HTTPClientTransport("http://10.0.0.5", name=name, **settings)
+    transport._wire = lambda: httpx.MockTransport(handler)
+    await transport.open()
+    return transport
+
+
+def _shown(name: str) -> list:
+    """Each entry as the traffic reads: a request with the sign-in it carried,
+    an answer with its status."""
+    return [
+        (e.meta["method"], e.meta["target"], dict(e.meta["headers"]).get("authorization"))
+        if e.direction == TX else e.meta.get("status", e.meta.get("error"))
+        for e in _entries(name)
+    ]
+
+
 def _recording(client: httpx.AsyncClient) -> int:
     return sum(
         1 for fns in client.event_hooks.values() for fn in fns
@@ -153,6 +178,14 @@ async def test_the_platform_transport_is_not_recorded_twice():
     transport = await driver.open_platform_transport()
     try:
         # The transport records its own traffic; its client gets nothing more.
+        assert _recording(transport._client) == 2  # one request hook, one response hook
+    finally:
+        await transport.close()
+
+
+async def test_a_platform_transport_with_no_device_records_nothing():
+    transport = await _platform("", _handler)
+    try:
         assert _recording(transport._client) == 0
     finally:
         await transport.close()
@@ -224,12 +257,9 @@ async def test_a_response_already_read_is_recorded_from_its_content():
 
 
 async def test_the_platform_transport_records_in_the_same_form():
-    transport = HTTPClientTransport("http://10.0.0.5", name="acme-own-9")
-    transport._client = httpx.AsyncClient(
-        base_url="http://10.0.0.5", transport=httpx.MockTransport(_handler),
-    )
+    transport = await _platform("acme-own-9", _handler)
     await transport.post("/api/status", body={"get": "power"})
-    await transport._client.aclose()
+    await transport.close()
     platform = [(e.direction, sorted(e.meta), e.data) for e in _entries("acme-own-9")]
 
     driver = _driver("acme-own-10")
@@ -237,3 +267,143 @@ async def test_the_platform_transport_records_in_the_same_form():
         await client.post("/api/status", json={"get": "power"})
     own = [(e.direction, sorted(e.meta), e.data) for e in _entries("acme-own-10")]
     assert own == platform
+
+
+# ---------------------------------------------------------------------------
+# The platform's transport shows what left
+# ---------------------------------------------------------------------------
+
+_LOGIN = {"username": "admin", "password": "hunter22"}
+_CHALLENGE = {"www-authenticate": 'Digest realm="acme", nonce="n0nce", qop="auth"'}
+
+
+def _challenges(request: httpx.Request) -> httpx.Response:
+    """A device with a challenge sign-in, which lets the connect check by."""
+    if request.method != "HEAD" and "authorization" not in request.headers:
+        return httpx.Response(401, headers=_CHALLENGE, stream=_Wire(b"sign in"))
+    return httpx.Response(200, stream=_Wire(b"" if request.method == "HEAD" else b"on"))
+
+
+async def test_a_basic_sign_in_shows_on_every_request_that_carried_it():
+    transport = await _platform("acme-basic", _handler, auth_type="basic", credentials=_LOGIN)
+    assert await transport.verify()
+    await transport.get("/api/status")
+    await transport.close()
+    assert _shown("acme-basic") == [
+        ("HEAD", "/", "Basic ***"), 200, ("GET", "/api/status", "Basic ***"), 200,
+    ]
+
+
+async def test_a_challenge_sign_in_shows_both_requests_and_the_refusal_between():
+    transport = await _platform("acme-digest", _challenges, auth_type="digest", credentials=_LOGIN)
+    assert (await transport.get("/api/power")).text == "on"
+    await transport.get("/api/power")  # signed with what the device sent the first time
+    await transport.close()
+    assert _shown("acme-digest") == [
+        ("GET", "/api/power", None), 401,
+        ("GET", "/api/power", "Digest ***"), 200,
+        ("GET", "/api/power", "Digest ***"), 200,
+    ]
+    assert [e.data for e in _entries("acme-digest") if e.direction == RX] == [b"sign in", b"on", b"on"]
+
+
+async def test_the_connect_check_shows_a_refused_login():
+    transport = await _platform(
+        "acme-refused", lambda request: httpx.Response(401), auth_type="basic", credentials=_LOGIN,
+    )
+    assert await transport.verify() and transport.verify_status == 401
+    await transport.close()
+    assert _shown("acme-refused") == [("HEAD", "/", "Basic ***"), 401]
+
+
+async def test_a_connect_check_nothing_answers_adds_nothing():
+    def dead(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    transport = await _platform("acme-dead", dead)
+    assert not await transport.verify()
+    await transport.close()
+    assert _entries("acme-dead") == []
+
+
+async def test_a_connect_check_is_timed_from_when_it_was_sent():
+    async def slow(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.1)
+        return httpx.Response(200)
+
+    transport = await _platform("acme-slow", slow)
+    before = time.time()
+    await transport.verify()
+    await transport.close()
+    sent, answered = _entries("acme-slow")
+    assert sent.seq < answered.seq
+    assert answered.t - sent.t > 0.05
+    assert sent.t >= before
+
+
+async def test_an_event_stream_shows_its_request_and_answer_and_each_event_once():
+    held = asyncio.Event()
+
+    class Events(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"data: power=on\n\n"
+            await held.wait()
+
+    def device(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, stream=Events())
+
+    got = asyncio.Event()
+    transport = await _platform("acme-events", device, auth_type="basic", credentials=_LOGIN)
+    transport.open_event_stream("/events", lambda _data: got.set(), name="acme-events")
+    await asyncio.wait_for(got.wait(), timeout=2.0)
+    shown = [(e.channel, e.direction, e.data) for e in _entries("acme-events")]
+    await transport.close()
+
+    assert shown == [("http", TX, b""), ("http", RX, b""), ("sse", RX, b"power=on")]
+    assert len(_entries("acme-events")) == 3  # closing it adds nothing
+    request, answer = _entries("acme-events")[:2]
+    assert ["authorization", "Basic ***"] in request.meta["headers"]
+    assert answer.meta["status"] == 200
+
+
+async def test_a_refused_event_stream_shows_what_the_device_said():
+    transport = await _platform(
+        "acme-no-events", lambda request: httpx.Response(404, stream=_Wire(b"no events here")),
+    )
+    transport.open_event_stream("/events", lambda _data: None, name="acme-no-events")
+    for _ in range(50):
+        if len(_entries("acme-no-events")) == 2:
+            break
+        await asyncio.sleep(0.01)
+    await transport.close()
+    assert _shown("acme-no-events") == [("GET", "/events", None), 404]
+    assert _entries("acme-no-events")[1].data == b"no events here"
+
+
+async def test_only_what_the_device_sent_counts_as_its_answer():
+    def device(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/slow":
+            raise httpx.ReadTimeout("", request=request)
+        return httpx.Response(200)
+
+    transport = await _platform("acme-timeout", device)
+    await transport.get("/ok")
+    with pytest.raises(httpx.ReadTimeout):
+        await transport.request("GET", "/slow", params={"x": "1"})
+    await transport.close()
+    entries = _entries("acme-timeout")
+    assert _shown("acme-timeout") == [
+        ("GET", "/ok", None), 200, ("GET", "/slow?x=1", None), "ReadTimeout",
+    ]
+    assert [e.answers for e in entries] == [False, True, False, False]
+    assert entries[3].meta["target"] == "/slow?x=1"
+
+
+async def test_an_answer_over_the_limit_shows_what_came_and_why_it_was_not_read():
+    transport = await _platform("acme-large", _handler, max_response_bytes=10)
+    with pytest.raises(ValueError):
+        await transport.get("/big")
+    await transport.close()
+    sent, came, failed = _entries("acme-large")
+    assert came.meta["status"] == 200 and came.data.startswith(b"xxx")
+    assert "too large" in failed.meta["error"]
