@@ -222,6 +222,7 @@ def _blame(internals: tuple[FixedInternal, ...], axis: str) -> str:
 _DOT = FixedInternal("led-dot", 20, 20, "declared", "panel-elements.css .led-dot 1.4286rem")
 _HANDLE = FixedInternal("fader-handle", 44, 44, "declared", "panel-elements.css .fader-handle 3.1429rem")
 _SCALE = FixedInternal("fader-scale", 42, None, "font-driven", "panel-elements.css .fader-scale 1.5em of the fader's text")
+_SCALE_ROW = FixedInternal("fader-scale", None, 35, "font-driven", "panel-elements.css .panel-fader.horizontal .fader-scale 1.25em of the fader's text")
 _SEGMENT = FixedInternal("meter-segment", None, 2, "declared", "panel-elements.css .meter-segment min-height")
 _SEGMENT_ACROSS = FixedInternal("meter-segment", 2, None, "declared", "panel-elements.css .meter-segment min-width")
 _KEY = FixedInternal("keypad-key", None, 36, "font-driven", "panel-elements.css .keypad-key min-height 2.5714rem; its text is 1.2857em of the keypad's")
@@ -398,7 +399,8 @@ class MinimumRule:
     repeated: tuple[RepeatedInternal, ...] = ()
     conditionals: tuple[ConditionalPart, ...] = ()
     style_property: str = ""
-    """An element property that picks a different rule -- ``matrix_style``.
+    """An element property that picks a different rule -- ``matrix_style``, or
+    the ``orientation`` of a control that can be turned.
 
     The rule carrying this IS the default style, so a matrix that says nothing
     gets the crosspoint numbers, exactly as the panel's matrix (``modules/matrix.js``) does. ``styles``
@@ -566,6 +568,12 @@ _MATRIX_CROSSPOINT = MinimumRule(
          "number.",
 )
 
+_THUMB = ScalingInternal(
+    "slider thumb", "thumb_size", 44.0, 1.0, 1.0,
+    "panel.js:1696 / --thumb-size (a ::-webkit-slider-thumb pseudo-element)",
+    from_theme=True,
+)
+
 # The whole table. Everything below is interpretation of these rows, and the
 # generated TypeScript is a serialisation of them, so the two surfaces cannot
 # hold different numbers.
@@ -577,14 +585,20 @@ RULES: dict[str, MinimumRule] = {
              "sliver of text, so a labelled LED needs 29 before any of the "
              "caption is legible; how much more is content, not a minimum.",
     ),
-    "fader": MinimumRule(88, 175, (_HANDLE, _SCALE)),
+    "fader": MinimumRule(
+        88, 175, (_HANDLE, _SCALE),
+        style_property="orientation",
+        styles={"horizontal": MinimumRule(96, 166, (_HANDLE, _SCALE_ROW))},
+        style_default="vertical",
+    ),
+    # Upright, nothing but the thumb needs width; lying down, the thumb needs
+    # travel beside it.
     "slider": MinimumRule(
         24, 54,
-        scales_with=ScalingInternal(
-            "slider thumb", "thumb_size", 44.0, 1.0, 1.0,
-            "panel.js:1696 / --thumb-size (a ::-webkit-slider-thumb pseudo-element)",
-            from_theme=True,
-        ),
+        scales_with=_THUMB,
+        style_property="orientation",
+        styles={"vertical": MinimumRule(0, 54, scales_with=_THUMB)},
+        style_default="horizontal",
     ),
     "list": MinimumRule(
         28, 50,

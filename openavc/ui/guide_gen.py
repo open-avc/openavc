@@ -857,8 +857,9 @@ def _variants(name: str, rule) -> list[tuple[str, dict, object]]:
     """Every rule a type can resolve to, with an element that selects it.
 
     One entry for a normal type; for the matrix, one per ``matrix_style``, and
-    for the level meter one per ``orientation``, with
-    the rule in the table being the default style rather than a separate row.
+    for a control that can be turned (a fader, a slider, a level meter) one per
+    ``orientation``, with the rule in the table being the default style rather
+    than a separate row.
     """
     if not rule.style_property:
         return [(name, {"type": name}, rule)]
@@ -1040,33 +1041,32 @@ def _caption_rows() -> str:
     return "\n".join(rows) + "\n"
 
 
+def _scaled_axis(base_px: float, coefficient: float, authored: str) -> str:
+    """One axis of a scaling rule: its base, the authored size, or the two added."""
+    if not coefficient:
+        return _px(base_px)
+    return f"{_px(base_px)} + {authored}" if base_px else authored
+
+
+def _scaled_row(label: str, element: dict, rule) -> str:
+    scale = rule.scales_with
+    width = _scaled_axis(rule.base_width_px, scale.width_coefficient, scale.property)
+    height = _scaled_axis(rule.base_height_px, scale.height_coefficient, scale.property)
+    authored = f"`{scale.property}` on the element" + (" or the theme" if scale.from_theme else "")
+    return (
+        f"| {label} | {width} wide, {height} tall | {authored} | "
+        f"{scale.property} `{_rem(scale.default_px)}` rem "
+        f"(renders {_px(scale.default_px)}px), so {_box(element)} px | "
+        f"{_pct_pair(element)} |"
+    )
+
+
 def _scaled_rows() -> str:
-    rows = []
-    for name, rule in RULES.items():
-        scale = rule.scales_with
-        if not scale:
-            continue
-        width = (
-            f"{_px(rule.base_width_px)} + {scale.property}"
-            if scale.width_coefficient
-            else _px(rule.base_width_px)
-        )
-        height = (
-            f"{_px(rule.base_height_px)} + {scale.property}"
-            if scale.height_coefficient
-            else _px(rule.base_height_px)
-        )
-        authored = f"`{scale.property}` on the element"
-        if scale.from_theme:
-            authored += " or the theme"
-        element = {"type": name}
-        rows.append(
-            f"| {name} | {width} wide, {height} tall | {authored} | "
-            f"{scale.property} `{_rem(scale.default_px)}` rem "
-            f"(renders {_px(scale.default_px)}px), so {_box(element)} px | "
-            f"{_pct_pair(element)} |"
-        )
-    return "\n".join(rows) + "\n"
+    return "\n".join(
+        _scaled_row(label, element, sub)
+        for name, rule in RULES.items() if rule.scales_with
+        for label, element, sub in _variants(name, rule)
+    ) + "\n"
 
 
 def _font_driven_rows() -> str:

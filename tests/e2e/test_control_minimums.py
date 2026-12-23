@@ -137,7 +137,17 @@ ASSERT_JS = r"""
       if (hr.width < 44 - TOL || hr.height < 44 - TOL)
         return bad(`handle shrank to ${hr.width.toFixed(1)}x${hr.height.toFixed(1)}`);
       if (wr.height < hr.height - TOL) return bad('track shorter than the handle');
-      if (scale) {
+      if (extra.orientation === 'horizontal') {
+        // Lying down, the scale is a row over the track, and the handle rides
+        // along it: 1.25em of the fader's text, 35px at the default text size.
+        if (wr.width < hr.width - TOL) return bad('track narrower than the handle');
+        if (scale && R(scale).height < 35 - TOL) return bad(`scale row shrank to ${R(scale).height.toFixed(1)}`);
+        for (const words of [q('.fader-label'), scale, q('.fader-value')]) {
+          if (words && R(words).bottom > hr.top + TOL && R(words).top < hr.bottom - TOL)
+            return bad(`the handle lies over .${words.className}`);
+        }
+        if (!inside(q('.fader-value') || wrap)) return bad('readout outside the box');
+      } else if (scale) {
         const sr = R(scale);
         // 1.5em of the fader's text: 42px at the default text size.
         if (sr.width < 42 - TOL) return bad(`scale column shrank to ${sr.width.toFixed(1)}`);
@@ -430,19 +440,32 @@ def test_recorded_minimum_is_tight_not_merely_safe(panel_page, type_: str) -> No
     )
 
 
-@pytest.mark.parametrize("label", ["", "L"])
-def test_a_horizontal_level_meter_is_measured_lying_down(panel_page, label: str) -> None:
-    """Its segments run across, so it needs width and hardly any height: a bar
-    along the bottom of a page was reported as too small for a standing one."""
-    specimen = {"label": label, "min": 0, "max": 100, "orientation": "horizontal"}
-    box = minimum_box({"type": "level_meter", **specimen})
-    assert box is not None and box.height_px < minimum_box({"type": "level_meter"}).height_px
-    ok, reason = _holds(panel_page, "level_meter", box.width_px, box.height_px, specimen)
+#: Each control that can be turned, the other way round from its SPECIMENS entry.
+TURNED = {
+    "a horizontal level meter": ("level_meter", {"label": "L", "orientation": "horizontal"}),
+    "a horizontal level meter, no label": ("level_meter", {"label": "", "orientation": "horizontal"}),
+    "a horizontal fader": ("fader", {"orientation": "horizontal"}),
+    "a vertical slider": ("slider", {"orientation": "vertical"}),
+    "a vertical slider with a thin thumb": ("slider", {"orientation": "vertical", "thumb_size": 1}),
+    "a vertical slider with a thick thumb": ("slider", {"orientation": "vertical", "thumb_size": 88 / 14}),
+}
+
+
+@pytest.mark.parametrize("name", TURNED)
+def test_a_turned_control_is_measured_the_way_it_lies(panel_page, name: str) -> None:
+    """What a control needs changes with its direction: a level meter along the
+    bottom of a page was reported as too small for a standing one, and a fader
+    on its side passed at a width its handle could not travel in."""
+    type_, turned = TURNED[name]
+    specimen = {**SPECIMENS[type_], **turned}
+    box = minimum_box({"type": type_, **specimen})
+    assert box is not None
+    ok, reason = _holds(panel_page, type_, box.width_px, box.height_px, specimen)
     assert ok, f"{box.width_px:.0f}x{box.height_px:.0f}: {reason}"
     narrow = box.width_px - 1 - WIDTH_TIGHTNESS_SLACK_PX
     short = box.height_px - 1 - HEIGHT_TIGHTNESS_SLACK_PX
-    assert not _holds(panel_page, "level_meter", narrow, box.height_px, specimen)[0]
-    assert not _holds(panel_page, "level_meter", box.width_px, short, specimen)[0]
+    assert not _holds(panel_page, type_, narrow, box.height_px, specimen)[0], f"holds at {narrow:.0f}px wide"
+    assert not _holds(panel_page, type_, box.width_px, short, specimen)[0], f"holds at {short:.0f}px tall"
 
 
 def test_an_unlabelled_status_led_is_just_the_dot(panel_page) -> None:

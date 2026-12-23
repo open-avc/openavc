@@ -48,7 +48,8 @@ the container instead when the element sits in one.
 
 | Type | Smallest box | Of a full page | What does not shrink |
 |---|---|---|---|
-| fader | 88 x 175 px | 6.88% x 21.88% | fader-handle 44 x 44, fader-scale 42 wide (font-driven) |
+| fader (vertical) | 88 x 175 px | 6.88% x 21.88% | fader-handle 44 x 44, fader-scale 42 wide (font-driven) |
+| fader (horizontal) | 96 x 166 px | 7.5% x 20.75% | fader-handle 44 x 44, fader-scale 35 tall (font-driven) |
 | level_meter (vertical) | 13 x 97 px | 1.02% x 12.12% | meter-segment 2 tall |
 | level_meter (horizontal) | 59 x 13 px | 4.61% x 1.62% | meter-segment 2 wide; a `label` adds 20 of width |
 | keypad | 101 x 268 px | 7.89% x 33.5% | keypad-key 36 tall (font-driven) |
@@ -83,7 +84,8 @@ authored value by 14 before working one out.
 
 | Type | Floor | Authored by | Default | Of a full page at the default |
 |---|---|---|---|---|
-| slider | 24 + thumb_size wide, 54 + thumb_size tall | `thumb_size` on the element or the theme | thumb_size `3.14` rem (renders 44px), so 68 x 98 px | 5.31% x 12.25% |
+| slider (horizontal) | 24 + thumb_size wide, 54 + thumb_size tall | `thumb_size` on the element or the theme | thumb_size `3.14` rem (renders 44px), so 68 x 98 px | 5.31% x 12.25% |
+| slider (vertical) | thumb_size wide, 54 + thumb_size tall | `thumb_size` on the element or the theme | thumb_size `3.14` rem (renders 44px), so 44 x 98 px | 3.44% x 12.25% |
 | list | 28 wide, 50 + item_height tall | `item_height` on the element | item_height `3.14` rem (renders 44px), so 28 x 94 px | 2.19% x 11.75% |
 
 ## The matrix, whose floor is a function of the grid you asked for
@@ -188,7 +190,8 @@ plus the finger rule below where the type is one you touch.
 
 ## Some numbers above are the theme's, not a declared size
 
-- **fader-scale 42 wide** -- fader
+- **fader-scale 42 wide** -- fader (vertical)
+- **fader-scale 35 tall** -- fader (horizontal)
 - **matrix-list-row 44.25 tall** -- matrix (list)
 - **matrix-tile 120 x 91** -- matrix (tiles)
 - **keypad-key 36 tall** -- keypad

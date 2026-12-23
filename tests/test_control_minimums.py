@@ -81,6 +81,23 @@ def test_the_slider_floor_tracks_its_thumb(thumb_px: float) -> None:
     assert box.height_px == base.base_height_px + thumb_px
 
 
+@pytest.mark.parametrize("thumb_px", [14.0, 44.0, 88.0])
+def test_an_upright_slider_is_as_narrow_as_its_thumb(thumb_px: float) -> None:
+    """Its track runs up, so nothing but the thumb needs width. Lying down it
+    needs 24px of travel beside the thumb, and an upright one was held to that."""
+    box = minimum_box({"type": "slider", "orientation": "vertical", "thumb_size": thumb_px / 14.0})
+    assert (box.width_px, box.height_px) == (thumb_px, 54 + thumb_px)
+
+
+def test_a_fader_on_its_side_has_its_own_floor() -> None:
+    """Its handle needs travel across, and its scale is a row and not a column."""
+    upright = minimum_box({"type": "fader"})
+    turned = minimum_box({"type": "fader", "orientation": "horizontal"})
+    assert minimum_box({"type": "fader", "orientation": "vertical"}) == upright
+    assert turned.width_px > upright.width_px and turned.height_px < upright.height_px
+    assert turned.starves(90, 170) == ["90px wide, needs 96px (fader-handle is 44px)"]
+
+
 @pytest.mark.parametrize("row_px", [44.0, 66.0, 88.0])
 def test_the_list_floor_tracks_its_row_height_but_not_its_width(row_px: float) -> None:
     base = RULES["list"]

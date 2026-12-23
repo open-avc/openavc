@@ -158,9 +158,38 @@ export const CONTROL_MINIMUMS: Record<string, ControlMinimumRule> =
     "captionWidthBonusPx": 0.0,
     "repeated": [],
     "conditionals": [],
-    "styleProperty": "",
-    "styles": {},
-    "styleDefault": "",
+    "styleProperty": "orientation",
+    "styles": {
+      "horizontal": {
+        "baseWidthPx": 96,
+        "baseHeightPx": 166,
+        "internals": [
+          {
+            "part": "fader-handle",
+            "widthPx": 44,
+            "heightPx": 44,
+            "origin": "declared",
+            "source": "panel-elements.css .fader-handle 3.1429rem"
+          },
+          {
+            "part": "fader-scale",
+            "widthPx": null,
+            "heightPx": 35,
+            "origin": "font-driven",
+            "source": "panel-elements.css .panel-fader.horizontal .fader-scale 1.25em of the fader's text"
+          }
+        ],
+        "scalesWith": null,
+        "captionWidthBonusPx": 0.0,
+        "repeated": [],
+        "conditionals": [],
+        "styleProperty": "",
+        "styles": {},
+        "styleDefault": "",
+        "note": ""
+      }
+    },
+    "styleDefault": "vertical",
     "note": ""
   },
   "slider": {
@@ -179,9 +208,31 @@ export const CONTROL_MINIMUMS: Record<string, ControlMinimumRule> =
     "captionWidthBonusPx": 0.0,
     "repeated": [],
     "conditionals": [],
-    "styleProperty": "",
-    "styles": {},
-    "styleDefault": "",
+    "styleProperty": "orientation",
+    "styles": {
+      "vertical": {
+        "baseWidthPx": 0,
+        "baseHeightPx": 54,
+        "internals": [],
+        "scalesWith": {
+          "part": "slider thumb",
+          "property": "thumb_size",
+          "defaultPx": 44.0,
+          "widthCoefficient": 1.0,
+          "heightCoefficient": 1.0,
+          "source": "panel.js:1696 / --thumb-size (a ::-webkit-slider-thumb pseudo-element)",
+          "fromTheme": true
+        },
+        "captionWidthBonusPx": 0.0,
+        "repeated": [],
+        "conditionals": [],
+        "styleProperty": "",
+        "styles": {},
+        "styleDefault": "",
+        "note": ""
+      }
+    },
+    "styleDefault": "horizontal",
     "note": ""
   },
   "list": {

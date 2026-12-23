@@ -24,7 +24,7 @@ from openavc.ui.control_minimums import (
     RULES,
     minimum_box,
 )
-from openavc.ui.guide_gen import ARTIFACT, render
+from openavc.ui.guide_gen import ARTIFACT, _variants, render
 from openavc.ui.page_review import (
     HONORED_SHOW_SLOTS,
     TOUCH_MIN_MM,
@@ -202,13 +202,20 @@ def test_a_floor_that_is_a_formula_is_printed_as_one():
         cells[0]: cells
         for cells in _rows(_sections()["Controls whose floor depends on a size you set"])
     }
-    for name, rule in scaling.items():
+    printed = {
+        label: sub
+        for name, rule in scaling.items()
+        for label, _element, sub in _variants(name, rule)
+    }
+    assert "slider (vertical)" in printed, "each direction has a floor of its own"
+    for name, rule in printed.items():
         assert name in rows, f"{name} scales with an authored size and is not in that table"
         floor_cell = rows[name][1]
         assert rule.scales_with.property in floor_cell, (
             f"{name}'s floor is printed as {floor_cell!r}, which hides that it "
             f"moves with {rule.scales_with.property}"
         )
+        assert not re.search(r"\b0 \+ ", floor_cell), f"{name}: a part that is all of the width is said alone"
 
 
 def test_the_caption_floor_is_given_as_two_boxes():

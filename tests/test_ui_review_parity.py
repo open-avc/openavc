@@ -162,6 +162,32 @@ CASES["starvation_every_type"] = _project([
     ),
 ])
 
+# The controls that can be turned, each at a size only one of its two directions
+# can be drawn in, plus one that names its usual direction outright.
+CASES["starvation_turned"] = _project([
+    _page(
+        "main",
+        [
+            {"id": "fdr_up", "type": "fader", "orientation": "vertical"},
+            {"id": "fdr_across", "type": "fader", "orientation": "horizontal"},
+            {"id": "fdr_across_low", "type": "fader", "orientation": "horizontal"},
+            {"id": "sld_up", "type": "slider", "orientation": "vertical"},
+            {"id": "sld_up_thick", "type": "slider", "orientation": "vertical", "thumb_size": 6},
+            {"id": "sld_across", "type": "slider", "orientation": "horizontal"},
+            {"id": "meter_across", "type": "level_meter", "orientation": "horizontal", "label": "L"},
+        ],
+        [_landscape({
+            "fdr_up": _box(0, 0, 90, 170),
+            "fdr_across": _box(10, 0, 90, 170),
+            "fdr_across_low": _box(20, 0, 200, 80),
+            "sld_up": _box(40, 0, 50, 100),
+            "sld_up_thick": _box(50, 0, 50, 100),
+            "sld_across": _box(60, 0, 50, 100),
+            "meter_across": _box(70, 0, 70, 20),
+        })],
+    ),
+])
+
 # The one theme value any minimum moves with: a slider's thumb. The element
 # wins, then the project's element_defaults, then the 44px default.
 CASES["slider_thumb_from_theme"] = _project(
