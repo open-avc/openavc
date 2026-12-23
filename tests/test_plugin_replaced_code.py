@@ -19,6 +19,9 @@ from tests.test_plugin_installer_hardening import _plugin_src
 def installed(tmp_path, monkeypatch):
     previous = dict(installer._PLUGIN_CLASS_REGISTRY)
     monkeypatch.setattr(installer, "PLUGIN_REPO_DIR", tmp_path)
+    # The caches challenged here have to be written, also where
+    # PYTHONDONTWRITEBYTECODE is set.
+    monkeypatch.setattr(sys, "dont_write_bytecode", False)
     directory = tmp_path / "cache_unit"
     directory.mkdir()
     yield directory
