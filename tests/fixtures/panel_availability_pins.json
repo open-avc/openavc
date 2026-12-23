@@ -205,16 +205,16 @@
       "r.0@class": "meter-bar",
       "r.0.0@": "div class data-zone",
       "r.0.0@class": "meter-segment lit",
-      "r.0.0@data-zone": "red",
+      "r.0.0@data-zone": "green",
       "r.0.1@": "div class data-zone",
       "r.0.1@class": "meter-segment lit",
-      "r.0.1@data-zone": "red",
+      "r.0.1@data-zone": "green",
       "r.0.2@": "div class data-zone",
       "r.0.2@class": "meter-segment",
-      "r.0.2@data-zone": "red",
+      "r.0.2@data-zone": "green",
       "r.0.3@": "div class data-zone",
       "r.0.3@class": "meter-segment",
-      "r.0.3@data-zone": "red"
+      "r.0.3@data-zone": "green"
      },
      "r_select": {
       "r@": "div class data-element-id data-element-type style",
@@ -1870,16 +1870,16 @@
       "r.0@class": "meter-bar",
       "r.0.0@": "div class data-zone",
       "r.0.0@class": "meter-segment lit",
-      "r.0.0@data-zone": "red",
+      "r.0.0@data-zone": "green",
       "r.0.1@": "div class data-zone",
       "r.0.1@class": "meter-segment lit",
-      "r.0.1@data-zone": "red",
+      "r.0.1@data-zone": "green",
       "r.0.2@": "div class data-zone",
       "r.0.2@class": "meter-segment",
-      "r.0.2@data-zone": "red",
+      "r.0.2@data-zone": "green",
       "r.0.3@": "div class data-zone",
       "r.0.3@class": "meter-segment",
-      "r.0.3@data-zone": "red"
+      "r.0.3@data-zone": "green"
      },
      "r_select": {
       "r@": "div class data-element-id data-element-type style",

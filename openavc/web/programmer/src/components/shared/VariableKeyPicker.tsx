@@ -2,7 +2,7 @@
  * Searchable state key picker with grouped dropdown, live values, and inline variable creation.
  * Used in macro editors, UI Builder binding editors, and anywhere a state key is selected.
  */
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { CornerDownLeft, Plus } from "lucide-react";
 import type { VariableConfig } from "../../api/types";
 import { useProjectStore } from "../../store/projectStore";
@@ -55,6 +55,10 @@ interface VariableKeyPickerProps {
    *  live keys under them are not offered. From the server's table of what
    *  each step takes (STEP_FIELDS), never a copy kept here. */
   refusedPrefixes?: readonly string[];
+  /** Set where typing "$" in a value box put this picker in its place: it opens
+   *  at once, so what is typed next is its search, and this is told when it
+   *  closes with nothing picked. */
+  onGiveUp?: () => void;
   /** Placeholder text */
   placeholder?: string;
   /** Style override for the outer container */
@@ -133,6 +137,7 @@ export function VariableKeyPicker({
   showTriggerContext = false,
   guardOf,
   eventContext = NO_EVENT_CONTEXT, refusedPrefixes = NO_REFUSED_PREFIXES,
+  onGiveUp,
   placeholder = "Select state key...",
   style,
 }: VariableKeyPickerProps) {
@@ -159,6 +164,7 @@ export function VariableKeyPicker({
   // this picker only needs to know, so the lazy label fetch below can wait for
   // the first time someone actually looks at the list.
   const [open, setOpen] = useState(false);
+  const picked = useRef(false);
 
   // Resolve friendly device state-variable labels (lazily, first open only per
   // device: deviceKeyLabels.ts). The version bump re-runs the entries memo
@@ -285,8 +291,18 @@ export function VariableKeyPicker({
   const liveValue = value ? liveState[value] : undefined;
 
   const handleSelect = (key: string, close: () => void) => {
+    picked.current = true;
     onChange(key);
     close();
+  };
+
+  /** Enter picks the key typed in full, or the only one left. */
+  const pickOnEnter = (e: React.KeyboardEvent<HTMLInputElement>, close: () => void) => {
+    if (e.key !== "Enter") return;
+    const text = e.currentTarget.value.trim();
+    const found = [...filterEntries(allEntries, text), ...typedFieldEntries(text, allEntries, showTriggerContext, guardOf)];
+    const hit = found.find((entry) => entry.key === text) ?? (text && found.length === 1 ? found[0] : undefined);
+    if (hit) handleSelect(hit.key, close);
   };
 
   const handleCreateVariable = (close: () => void) => {
@@ -307,6 +323,7 @@ export function VariableKeyPicker({
       label: newLabel.trim() || id,
     };
     storeUpdate({ variables: [...variables, newVar] });
+    picked.current = true;
     onChange(`var.${id}`);
     setNewId("");
     setNewType("string");
@@ -333,7 +350,13 @@ export function VariableKeyPicker({
       empty={!value}
       searchPlaceholder="Search state keys..."
       onOpenChange={setOpen}
-      onClose={() => setShowCreate(false)}
+      onSearchKeyDown={pickOnEnter}
+      openAtFirst={onGiveUp !== undefined && !value}
+      onClose={() => {
+        setShowCreate(false);
+        if (!picked.current && !value) onGiveUp?.();
+        picked.current = false;
+      }}
       style={style}
       footer={({ close }) =>
         showCreate ? (

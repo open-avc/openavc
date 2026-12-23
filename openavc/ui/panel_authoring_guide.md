@@ -49,7 +49,8 @@ the container instead when the element sits in one.
 | Type | Smallest box | Of a full page | What does not shrink |
 |---|---|---|---|
 | fader | 88 x 175 px | 6.88% x 21.88% | fader-handle 44 x 44, fader-scale 42 wide (font-driven) |
-| level_meter | 13 x 97 px | 1.02% x 12.12% | meter-segment 2 tall |
+| level_meter (vertical) | 13 x 97 px | 1.02% x 12.12% | meter-segment 2 tall |
+| level_meter (horizontal) | 59 x 13 px | 4.61% x 1.62% | meter-segment 2 wide; a `label` adds 20 of width |
 | keypad | 100 x 268 px | 7.81% x 33.5% | keypad-key 36 tall (font-driven) |
 | select | 44 x 86 px | 3.44% x 10.75% | native control 47.6 tall (font-driven) |
 | text_input | 44 x 86 px | 3.44% x 10.75% | native control 47.6 tall (font-driven) |

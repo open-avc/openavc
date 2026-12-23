@@ -4,7 +4,7 @@ import { X, Save, FileCode } from "lucide-react";
 import type { ProjectConfig } from "../../api/types";
 import { Modal } from "../shared/Modal";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { stylesheetClassNames } from "./customCssHelpers";
+import { ownClassNames } from "./automatic/behaviors";
 import { StylesheetPreview } from "./StylesheetPreview";
 
 /**
@@ -75,7 +75,7 @@ export function StylesheetEditor({
     [project, draft],
   );
 
-  const classNames = useMemo(() => stylesheetClassNames(draft), [draft]);
+  const classNames = useMemo(() => ownClassNames(draft), [draft]);
 
   const handleClose = () => {
     if (dirty) { setShowDiscardConfirm(true); return; }
@@ -196,7 +196,7 @@ export function StylesheetEditor({
           >
             <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>
               {classNames.length === 0
-                ? "No classes defined yet. A rule like .brand-button { } adds one, and it becomes selectable on any element."
+                ? "No classes of your own yet. A rule like .brand-button { } adds one, and it becomes selectable on any element."
                 : `Classes in this stylesheet (${classNames.length}). Pick these on an element under Properties > Style > Custom classes:`}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>

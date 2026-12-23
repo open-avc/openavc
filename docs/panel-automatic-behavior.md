@@ -92,6 +92,15 @@ To cover the whole control with a word instead, use `content`:
 }
 ```
 
+To use different words for one device, give its controls a class of your own under **Style > Custom Classes**, such as `projector`, and put it in front:
+
+```css
+.projector.device-offline::after,
+.projector.action-offline::after {
+  content: "Projector unavailable";
+}
+```
+
 ## No value yet
 
 With this off, the value is blank until the device reports one, and a fader or slider rests at its lowest point.
@@ -105,7 +114,7 @@ With this off, the value is blank until the device reports one, and a fader or s
 
 ## While a macro runs
 
-Choose **Pulse**, **Loading wheel** or **Progress bar**. With **Off**, the button looks the same while its macro runs, and it takes another press.
+Choose **Pulse**, **Loading wheel** or **Progress bar**. With **Off**, the button looks the same while its macro runs, and a second press starts the macro again. To ignore that press, set the macro's **Overlap** to **Skip**, or use the example below, which has a line for it.
 
 ```css
 /* Macro running. The button fills as the steps go: --macro-progress is 0 to 1. */
@@ -138,7 +147,7 @@ Every macro also has three keys. In the state picker they are under **Macro**, b
 | `system.macro.<macro_id>.progress` | How far through its steps it is, from 0 to 100 |
 | `system.macro.<macro_id>.step` | The words for the step it is on |
 
-Set a gauge's or level meter's value to `progress`, from 0 to 100, for a ring or a bar anywhere on the page. Set a label's **Visible when** to `running` for a sentence that shows only while the macro runs.
+For a bar anywhere on the page, add a **Level Meter**, set its value to `progress`, **Min** to `0`, **Max** to `100` and **Orientation** to **Horizontal**. A **Gauge** makes a ring of it. Both read 100 for a second when the macro finishes, then 0. Set a label's **Visible when** to `running` for a sentence that shows only while the macro runs.
 
 Each step is an equal share of the progress. During a **Delay** it moves steadily. During a **Wait Until** it stays where it is, because the wait has no set length, so a loading wheel suits a macro that spends its time there.
 
@@ -194,11 +203,13 @@ async def show(event):
     clearing = after(SHOW_FOR, clear)
 ```
 
+A macro can do the same without a script. Give it an **Event** trigger on **Control Events > Any control did not work**, and a **Set Variable** step with the value `$trigger.message`.
+
 A variable shows on every panel. To open a page on only the panel that was pressed, add a macro with an **Event** trigger on `ui.failed.*`, and a **Navigate Panel** step to an overlay with **Panels** set to **The panel that was pressed**.
 
 ## Connection lost
 
-With this off, the page stays as it was and still takes touches. Nothing is sent until the connection is back: a control that is touched goes back to the value the system knows.
+With this off, the page stays as it was and still takes touches. Nothing is sent until the connection is back: a control that is touched goes back to the value the system knows. A macro that was running shows as not running until the connection is back. The word Disconnected in the corner has its own switch, **Connected tag**.
 
 A macro or script cannot reach a panel that has lost its connection. Use the stylesheet, or a control bound to `system.panel_connected`, which is `true` on a panel that is connected and `false` on one that is not.
 

@@ -282,6 +282,7 @@ class PanelApp {
             bindings: () => this._surfaces.everyBinding(),
             recordSource: (node, path) => this._textEditor.recordSource(node, path),
             progressOf: (macroId) => this.state[`system.macro.${macroId}.progress`],
+            take: (changes) => this._takeChanges({ changes }),
             showFailure: (text) => this._failureBand.show(text),
             revert: () => this._revertRefusedInteraction(null),
         };

@@ -74,6 +74,7 @@ function runsFor(def, el) {
     controlsOf: (id) => (id === def.id ? [{ elementDef: def, el }] : []),
     bindings: () => [],
     progressOf: () => 0,
+    take: () => {},
     recordSource() {},
     showFailure() {},
     revert() {},

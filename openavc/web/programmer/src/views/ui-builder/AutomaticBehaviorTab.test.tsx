@@ -105,4 +105,10 @@ describe("Panel Settings: Automatic behavior", () => {
     expect(within(ownWay("No value yet") as HTMLElement).queryByRole("button", { name: /stylesheet/ })).toBeNull();
     expect(screen.getByText("Your stylesheet has its own version of this.")).toBeTruthy();
   });
+
+  it("knows its example by the mark it styles, once the comment is rewritten too", () => {
+    open({ auto_device_away: false }, '/* Projector */\n.device-offline::after { content: "Projector unavailable"; }\n');
+    expect(within(ownWay("Device away") as HTMLElement).queryByRole("button", { name: /stylesheet/ })).toBeNull();
+    expect(screen.getByText("Your stylesheet has its own version of this.")).toBeTruthy();
+  });
 });

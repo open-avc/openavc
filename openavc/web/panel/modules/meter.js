@@ -27,6 +27,9 @@ export class LevelMeterControl {
         this.showPeak = style.show_peak !== false;
         this.greenTo = style.green_to ?? -12;
         this.yellowTo = style.yellow_to ?? -3;
+        // Zones wholly under the range (dB ones on a meter from 0 to 100) say
+        // nothing about it, so the bar is one colour.
+        this.zoned = Math.max(this.greenTo, this.yellowTo) > this.min || this.max <= this.min;
         this.peakHoldMs = style.peak_hold_ms || 1500;
         this.peakValue = -Infinity;
         this.peakTime = 0;
@@ -90,6 +93,7 @@ export class LevelMeterControl {
     }
 
     _zoneAt(segValue) {
+        if (!this.zoned) return 'green';
         if (segValue >= this.yellowTo) return 'red';
         if (segValue >= this.greenTo) return 'yellow';
         return 'green';

@@ -153,6 +153,7 @@ export function OwnWay({ behavior, css, onCss }: {
       {styles && (
         <Part title="Style it" note="The panel puts these on a control when it happens. Use them in the project stylesheet.">
           <Names names={styles} />
+          {behavior.tip && <div style={NOTE}>{behavior.tip}</div>}
           {behavior.css && (
             <Example text={behavior.css} action={<StarterStyle starter={behavior.css} css={css} onCss={onCss} />} />
           )}

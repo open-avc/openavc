@@ -167,7 +167,7 @@ def _owning_section(rule) -> str:
     """
     if rule.caption_width_bonus_px:
         return "A status LED's floor changes when it draws a caption"
-    if rule.repeated or rule.styles:
+    if rule.repeated:
         return "The matrix, whose floor is a function of the grid you asked for"
     if rule.scales_with:
         return "Controls whose floor depends on a size you set"

@@ -33,6 +33,8 @@ export interface SearchableDropdownProps {
   footer?: (ctx: { close: () => void }) => ReactNode;
   /** Reset caller-owned panel state as the panel closes. */
   onClose?: () => void;
+  /** Open as it is first drawn, for one that replaced the box being typed in. */
+  openAtFirst?: boolean;
   /**
    * Controlled search text. Omit and the dropdown owns it, which is all the
    * two grouped pickers need. A picker that also drives a keyboard highlight
@@ -45,7 +47,7 @@ export interface SearchableDropdownProps {
   onSearchChange?: (text: string) => void;
   /** Keys typed in the search box, for a caller that draws a highlight.
    *  Escape is handled here first and never forwarded. */
-  onSearchKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
+  onSearchKeyDown?: (e: KeyboardEvent<HTMLInputElement>, close: () => void) => void;
   /** Told when the panel opens and closes, for work a picker defers until then. */
   onOpenChange?: (open: boolean) => void;
   /** Style for the outer container. */
@@ -61,6 +63,7 @@ export function SearchableDropdown({
   children,
   footer,
   onClose,
+  openAtFirst = false,
   onOpenChange,
   search: controlledSearch,
   onSearchChange,
@@ -84,6 +87,12 @@ export function SearchableDropdown({
       onClose?.();
     },
   });
+
+  useEffect(() => {
+    if (openAtFirst) panel.openPanel();
+    // As it is first drawn, once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (panel.open) searchRef.current?.focus();
@@ -137,7 +146,7 @@ export function SearchableDropdown({
                   panel.close();
                   return;
                 }
-                onSearchKeyDown?.(e);
+                onSearchKeyDown?.(e, panel.close);
               }}
               placeholder={searchPlaceholder}
               style={searchInputStyle}

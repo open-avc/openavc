@@ -138,7 +138,7 @@ A save that puts a control in the wrong container, or gives a master element one
 | **Image** | A picture, which can change with a state | Logo, floor plan, a background that changes with the season |
 | **Camera Preset** | Camera preset button with optional thumbnail | PTZ camera preset recall |
 | **Gauge** | Circular arc meter with value binding | Temperature, signal level, volume position |
-| **Level Meter** | Segmented bar (audio VU style) | Audio levels, signal strength |
+| **Level Meter** | Segmented bar (audio VU style). It is one color when its range starts above both color thresholds, such as 0 to 100 | Audio levels, signal strength, the progress of a macro |
 | **Fader** | Mixing console style fader with handle | Audio volume, lighting level |
 | **Container** | A labelled frame that really holds things: whatever you put inside moves, resizes and hides with it. Its color or background picture can change with a state | "Audio Controls", "Display Settings" section, a divisible space shown combined |
 | **Sub-page Container** | Shows one sub-page inside its box. A **Show Sub-page** action switches which one | A page with a fixed header and one area that changes between "Sources", "Camera" and "Lighting" |

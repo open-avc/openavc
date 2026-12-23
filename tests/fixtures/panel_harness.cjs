@@ -4840,6 +4840,34 @@ const tests = {
         }
     },
 
+    // A bar bound to a macro and the button that runs it say the same thing
+    // while the panel cannot hear the run: nobody would tell it the end.
+    a_dropped_connection_reads_no_macro_running() {
+        const app = mkApp();
+        renderProject(app, project({ elements: [{ id: 'go', type: 'button', label: 'On',
+            bindings: { do: { press: [{ action: 'macro', macro: 'system_on' }] } } }], placements: { go: { x: 0, y: 0, w: 20, h: 20 } } }));
+        const keys = () => ['running', 'progress', 'step'].map((name) => app.state[`system.macro.system_on.${name}`]);
+        app.handleMessage({ type: 'macro.started', macro_id: 'system_on', total_steps: 2 });
+        app.handleMessage({ type: 'state.update', changes: {
+            'system.macro.system_on.running': true, 'system.macro.system_on.progress': 50, 'system.macro.system_on.step': 'Warming up' } });
+        app.macroRuns.forgetRuns();
+        assert(!app.root.querySelector('.macro-busy'), 'the button is not busy');
+        assert(JSON.stringify(keys()) === '[false,0,""]', `and the keys agree, not ${JSON.stringify(keys())}`);
+    },
+
+    // The color zones are in dB: on a meter from 0 to 100, both under its
+    // range, they drew every segment red.
+    a_level_meter_whose_zones_are_all_under_its_range_is_one_color() {
+        const app = mkApp();
+        const zones = (def) => {
+            renderProject(app, project({ elements: [{ id: 'lm', type: 'level_meter', ...def }], placements: { lm: { x: 0, y: 0, w: 50, h: 20 } } }));
+            return [...new Set([...app.root.querySelectorAll('.meter-segment')].map((node) => node.dataset.zone))].join();
+        };
+        assert(zones({ min: 0, max: 100 }) === 'green', 'a progress bar');
+        assert(zones({}) === 'green,yellow,red', 'an audio level');
+        assert(zones({ min: 0, max: 100, style: { green_to: 60, yellow_to: 80 } }) === 'green,yellow,red', 'zones of its own');
+    },
+
     // A dialog opened while the connection is lost takes touches as the page
     // under it does: none under the cover, and the project's own way without it.
     an_overlay_opened_while_disconnected_takes_touches_only_without_the_cover() {

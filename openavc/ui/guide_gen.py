@@ -853,7 +853,8 @@ def _master_section() -> str:
 def _variants(name: str, rule) -> list[tuple[str, dict, object]]:
     """Every rule a type can resolve to, with an element that selects it.
 
-    One entry for a normal type; for the matrix, one per ``matrix_style``, with
+    One entry for a normal type; for the matrix, one per ``matrix_style``, and
+    for the level meter one per ``orientation``, with
     the rule in the table being the default style rather than a separate row.
     """
     if not rule.style_property:
@@ -981,7 +982,7 @@ def _counted_section() -> str:
     counted = [
         variant
         for name, rule in RULES.items()
-        if rule.repeated or rule.styles
+        if rule.repeated
         for variant in _variants(name, rule)
     ]
     cell = next(
@@ -1014,10 +1015,10 @@ def _fixed_rows() -> str:
     for name, rule in RULES.items():
         if rule.scales_with or rule.caption_width_bonus_px or rule.repeated:
             continue
-        element = {"type": name}
-        rows.append(
-            f"| {name} | {_box(element)} px | {_pct_pair(element)} | {_internals(element)} |"
-        )
+        for label, element, variant in _variants(name, rule):
+            caption = variant.caption_width_bonus_px
+            whole = _internals(element) + (f"; a `label` adds {_px(caption)} of width" if caption else "")
+            rows.append(f"| {label} | {_box(element)} px | {_pct_pair(element)} | {whole} |")
     return "\n".join(rows) + "\n"
 
 

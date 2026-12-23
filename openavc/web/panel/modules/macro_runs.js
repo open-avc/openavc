@@ -24,8 +24,9 @@
  * does every page and overlay drawn while it is in flight (`drawInFlight`), so
  * a control drawn mid-run shows the run at once rather than at its next frame.
  * A dropped connection forgets every run (`forgetRuns`): the ends it cannot
- * hear would otherwise leave buttons busy for good. The server names the runs
- * still going as the panel connects (`alreadyRunning`).
+ * hear would otherwise leave buttons busy for good, and their macros' keys read
+ * as not running, so a bar bound to one says what the buttons do. The server
+ * names the runs still going as the panel connects (`alreadyRunning`).
  *
  * Which macros a control runs is read from where the press itself finds its
  * actions (action_slots.js, the server's walk) and what this panel sends for
@@ -35,7 +36,8 @@
  *
  * The panel lends `host`: `controls()` (every control on screen as
  * `[element id, control]`, each copy of one drawn twice), `progressOf(id)`
- * (how far the server says a macro is, 0 to 100), `controlsOf(id)`
+ * (how far the server says a macro is, 0 to 100), `take(changes)` (state this
+ * panel says for itself), `controlsOf(id)`
  * (every copy of one control) and `bindings()`, read at call time (all are
  * rebuilt with the page); `recordSource(node, path)`, where a
  * progress label's words came from for the in-place editor; `showFailure(text)`
@@ -90,6 +92,12 @@ function progressText(running) {
     if (!running) return null;
     if (running.description) return running.description;
     return running.total_steps > 0 ? `Step ${running.step_index + 1} of ${running.total_steps}` : null;
+}
+
+/** What a macro's keys read while it is not running (the server's core/macro_status.py). */
+function notRunning(macroId) {
+    const key = (name) => `system.macro.${macroId}.${name}`;
+    return [[key('running'), false], [key('progress'), 0], [key('step'), '']];
 }
 
 /** Where a run is, from a frame that says: its first step when the frame names none. */
@@ -246,6 +254,7 @@ export class MacroRuns {
         this.running = Object.create(null);
         this._runs = Object.create(null);
         for (const macroId of drawn) this._draw(macroId);
+        this._host.take(Object.fromEntries(drawn.flatMap(macroId => notRunning(macroId))));
     }
 
     /** What one macro's runs draw: busy on its buttons, its step on its progress lines. */

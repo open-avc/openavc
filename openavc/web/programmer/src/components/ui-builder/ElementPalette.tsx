@@ -142,6 +142,12 @@ export function ElementPalette({
         }}
       />
 
+      {filteredTypes.length === 0 && (
+        <div style={{ fontSize: "var(--font-size-sm)", color: "var(--text-muted)" }}>
+          No elements match &ldquo;{search}&rdquo;.
+        </div>
+      )}
+
       {CATEGORIES.map((cat) => {
         const items = filteredTypes.filter((t) => t.category === cat.key);
         if (items.length === 0) return null;

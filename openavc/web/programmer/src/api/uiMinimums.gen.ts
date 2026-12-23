@@ -436,9 +436,31 @@ export const CONTROL_MINIMUMS: Record<string, ControlMinimumRule> =
     "captionWidthBonusPx": 0.0,
     "repeated": [],
     "conditionals": [],
-    "styleProperty": "",
-    "styles": {},
-    "styleDefault": "",
+    "styleProperty": "orientation",
+    "styles": {
+      "horizontal": {
+        "baseWidthPx": 59,
+        "baseHeightPx": 13,
+        "internals": [
+          {
+            "part": "meter-segment",
+            "widthPx": 2,
+            "heightPx": null,
+            "origin": "declared",
+            "source": "panel-elements.css .meter-segment min-width"
+          }
+        ],
+        "scalesWith": null,
+        "captionWidthBonusPx": 20,
+        "repeated": [],
+        "conditionals": [],
+        "styleProperty": "",
+        "styles": {},
+        "styleDefault": "",
+        "note": ""
+      }
+    },
+    "styleDefault": "vertical",
     "note": ""
   },
   "keypad": {

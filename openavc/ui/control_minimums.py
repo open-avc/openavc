@@ -222,6 +222,7 @@ _DOT = FixedInternal("led-dot", 20, 20, "declared", "panel-elements.css .led-dot
 _HANDLE = FixedInternal("fader-handle", 44, 44, "declared", "panel-elements.css .fader-handle 3.1429rem")
 _SCALE = FixedInternal("fader-scale", 42, None, "font-driven", "panel-elements.css .fader-scale 1.5em of the fader's text")
 _SEGMENT = FixedInternal("meter-segment", None, 2, "declared", "panel-elements.css .meter-segment min-height")
+_SEGMENT_ACROSS = FixedInternal("meter-segment", 2, None, "declared", "panel-elements.css .meter-segment min-width")
 _KEY = FixedInternal("keypad-key", None, 36, "font-driven", "panel-elements.css .keypad-key min-height 2.5714rem; its text is 1.2857em of the keypad's")
 _CONTROL = FixedInternal("native control", None, 47.6, "font-driven", "panel-elements.css select/input padding + one line of the element's text")
 
@@ -592,7 +593,12 @@ RULES: dict[str, MinimumRule] = {
         note="Row height does not change how wide a list has to be.",
     ),
     "matrix": _MATRIX_CROSSPOINT,
-    "level_meter": MinimumRule(13, 97, (_SEGMENT,)),
+    "level_meter": MinimumRule(
+        13, 97, (_SEGMENT,),
+        style_property="orientation",
+        styles={"horizontal": MinimumRule(59, 13, (_SEGMENT_ACROSS,), caption_width_bonus_px=20)},
+        style_default="vertical",
+    ),
     "keypad": MinimumRule(
         100, 268, (_KEY,),
         note="100 wide on macOS and on the ubuntu CI runner alike: the columns "

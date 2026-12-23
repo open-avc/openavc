@@ -301,6 +301,10 @@ export const EVENT_CATEGORIES: EventCategory[] = [
     ],
   },
   {
+    label: "Control Events",
+    options: () => [{ label: "Any control did not work", pattern: "ui.failed.*" }],
+  },
+  {
     label: "Custom",
     options: () => [],
   },

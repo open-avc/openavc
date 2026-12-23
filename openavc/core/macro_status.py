@@ -5,11 +5,12 @@
 step it is on, in the words the panel's progress label shows). Every macro in
 the project has all three from the moment it is loaded, so a control bound to
 one draws before the macro first runs; with nothing running they read false, 0
-and an empty text.
+and an empty text. A run that reaches its end leaves ``.progress`` at 100 for a
+moment first (``FULL_SECONDS``), so a bar is seen to fill.
 
 How far: each step of a list is an equal share of it, and a conditional's
 branch shares out its own step's (``StepWindow``). A Delay moves the number
-through its share while it waits, once a second, so a bar follows a long one; a
+through its share while it waits, twice a second, so a bar follows a long one; a
 Wait Until has no length to follow and holds at the start of its share.
 
 Two runs of one macro at once share the keys. They follow the run started last
@@ -30,7 +31,9 @@ PREFIX = "system.macro."
 IDLE: dict[str, Any] = {"running": False, "progress": 0, "step": ""}
 
 #: How often a Delay moves the number.
-TICK_SECONDS = 1.0
+TICK_SECONDS = 0.5
+#: How long the number stays at 100 once a run has reached its end.
+FULL_SECONDS = 1.0
 
 
 def status_key(macro_id: str, name: str) -> str:
@@ -115,18 +118,34 @@ class MacroStatus:
         self._latest[macro_id] = run
         self._going[macro_id] += 1
         self.write(run, macro_id, {**IDLE, "running": True})
+        finished = False
         try:
             yield run
+            finished = True
         finally:
             self._going[macro_id] -= 1
             if not self._going[macro_id]:
-                self._idle(macro_id)
+                self._idle(macro_id, finished)
 
-    def _idle(self, macro_id: str) -> None:
-        """The last run going has ended."""
+    def _idle(self, macro_id: str, finished: bool) -> None:
+        """The last run going has ended, at its last step or before it."""
         del self._going[macro_id]
-        if self._latest.pop(macro_id, None) is not None and macro_id in self._declared:
+        if self._latest.pop(macro_id, None) is None or macro_id not in self._declared:
+            return
+        try:
+            loop = asyncio.get_running_loop() if finished else None
+        except RuntimeError:  # nothing to bring it back to 0 later
+            loop = None
+        if loop is None:
             self._put(macro_id, IDLE)
+            return
+        self._put(macro_id, {**IDLE, "progress": 100})
+        loop.call_later(FULL_SECONDS, self._empty, macro_id)
+
+    def _empty(self, macro_id: str) -> None:
+        """Back to 0, unless the macro is running again or is gone."""
+        if macro_id not in self._going and macro_id in self._declared:
+            self._put(macro_id, {"progress": IDLE["progress"]})
 
     def write(self, run: RunStatus, macro_id: str, values: dict[str, Any]) -> None:
         if self._latest.get(macro_id) is run and macro_id in self._declared:

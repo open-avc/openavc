@@ -251,6 +251,7 @@ export function ParamInput({
         <VariableKeyPicker
           value={value.slice(1)}
           onChange={(key) => onChange(`$${key}`)}
+          onGiveUp={() => onChange("")}
           showDeviceState
           showTriggerContext={showTriggerContext}
           eventContext={eventContext}

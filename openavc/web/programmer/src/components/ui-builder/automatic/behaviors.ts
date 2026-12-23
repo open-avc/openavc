@@ -14,6 +14,7 @@
 import { PROJECT_VALUES } from "../../../api/projectValues.gen";
 import type { ElementAutomatic, MacroRunningLook, UISettings } from "../../../api/types";
 import { BINDING_CAPABILITIES } from "../bindingCapabilities";
+import { stylesheetClassNames } from "../customCssHelpers";
 import commandRefusedCss from "./starters/command_refused.css?raw";
 import deviceAwayCss from "./starters/device_away.css?raw";
 import failureMessagePy from "./starters/failure_message.py?raw";
@@ -47,6 +48,8 @@ export interface Behavior {
   sees: string;
   /** What is left while it is off. */
   off: string;
+  /** Something worth knowing before writing its style. */
+  tip?: string;
   showAs: ShowAs;
   /** Its section in docs/panel-automatic-behavior.md. */
   anchor: string;
@@ -76,6 +79,7 @@ export const BEHAVIORS: readonly Behavior[] = [
     label: "Device away",
     sees: "A control greys out with a dashed edge and its value shows -- while its device cannot be reached.",
     off: "Controls keep their last value and your colors. Presses are still sent.",
+    tip: "For one device's words, give its controls a class under Style > Custom Classes, such as projector, and write .projector.device-offline::after.",
     showAs: "device_away",
     anchor: "device-away",
     styles: [
@@ -108,7 +112,7 @@ export const BEHAVIORS: readonly Behavior[] = [
     control: "macro_running",
     label: "While a macro runs",
     sees: "The button that started it shows it is running and takes no press until it ends.",
-    off: "The button looks the same while its macro runs, and takes another press.",
+    off: "The button looks the same while its macro runs, and a second press starts the macro again. To ignore that press, set the macro's Overlap to Skip.",
     showAs: "macro_running",
     anchor: "while-a-macro-runs",
     styles: [
@@ -144,7 +148,7 @@ export const BEHAVIORS: readonly Behavior[] = [
     off: "Nothing is said on the panel. The event is still sent.",
     showAs: "error_messages",
     anchor: "show-a-message-when-a-control-fails",
-    event: { name: "ui.failed.*", means: "Sent with the control, the device and the message" },
+    event: { name: "ui.failed.*", means: "A step reads what it carries: $trigger.message, $trigger.device and $trigger.element_id" },
     script: {
       id: "failure_message",
       description: "Put why a control did not work in var.failure_message",
@@ -157,7 +161,7 @@ export const BEHAVIORS: readonly Behavior[] = [
     setting: "auto_offline_cover",
     label: "Connection lost",
     sees: "A cover goes over the page when the panel loses OpenAVC, and the page takes no touches.",
-    off: "The page stays as it was and still takes touches. Nothing is sent until the connection is back.",
+    off: "The page stays as it was and still takes touches. Nothing is sent until the connection is back. The word in the corner is a switch of its own, Connected tag.",
     showAs: "offline_cover",
     anchor: "connection-lost",
     styles: [{ name: ".panel-offline", means: "On the page: the connection is lost" }],
@@ -245,8 +249,20 @@ export function controlBehavior(key: keyof ElementAutomatic): Behavior {
 
 // --- The example in the project stylesheet -----------------------------------
 
+/** The classes the panel puts on by itself, its PIN screen's among them. */
+const PANEL_MARKS = new Set([
+  ...BEHAVIORS.flatMap(({ styles = [] }) => styles.map(({ name }) => name)).filter((name) => name.startsWith(".")),
+  ".lock-overlay", ".lock-icon", ".lock-title", ".lock-input", ".lock-submit", ".lock-error",
+].map((name) => name.slice(1)));
+
+/** The stylesheet's classes that a person puts on a control. */
+export function ownClassNames(css: string | null | undefined): string[] {
+  return stylesheetClassNames(css).filter((name) => !PANEL_MARKS.has(name));
+}
+
 /** Where an example stands in the stylesheet: not there, there as written, or
- *  there and changed since (known by its first line, the comment naming it). */
+ *  there and changed since: known by its first line, the comment naming it, or
+ *  by a rule for one of the marks it styles. */
 export type StarterState = "none" | "added" | "edited";
 
 const unified = (css: string) => css.replace(/\r\n/g, "\n");
@@ -255,7 +271,9 @@ export function starterState(css: string, starter: string): StarterState {
   const sheet = unified(css);
   const text = unified(starter).trim();
   if (sheet.includes(text)) return "added";
-  return sheet.includes(text.split("\n")[0]) ? "edited" : "none";
+  const styled = new Set(stylesheetClassNames(sheet));
+  const marks = stylesheetClassNames(text).filter((name) => PANEL_MARKS.has(name));
+  return sheet.includes(text.split("\n")[0]) || marks.some((name) => styled.has(name)) ? "edited" : "none";
 }
 
 export function withStarter(css: string, starter: string): string {

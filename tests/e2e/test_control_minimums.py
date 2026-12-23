@@ -254,8 +254,8 @@ ASSERT_JS = r"""
       if (br.width < 1 || br.height < 1)
         return bad(`meter bar collapsed to ${br.width.toFixed(1)}x${br.height.toFixed(1)}`);
       for (const s of qa('.meter-segment')) {
-        if (R(s).height < 2 - TOL)
-          return bad(`segments crushed to ${R(s).height.toFixed(2)}px`);
+        if (R(s).height < 2 - TOL || R(s).width < 2 - TOL)
+          return bad(`segments crushed to ${R(s).width.toFixed(2)}x${R(s).height.toFixed(2)}px`);
       }
       if (!inside(bar)) return bad('meter bar outside the box');
       break;
@@ -428,6 +428,21 @@ def test_recorded_minimum_is_tight_not_merely_safe(panel_page, type_: str) -> No
         f"{HEIGHT_TIGHTNESS_SLACK_PX}px under its recorded minimum height "
         f"{box.height_px:.0f}, so that floor is too big -- re-measure it."
     )
+
+
+@pytest.mark.parametrize("label", ["", "L"])
+def test_a_horizontal_level_meter_is_measured_lying_down(panel_page, label: str) -> None:
+    """Its segments run across, so it needs width and hardly any height: a bar
+    along the bottom of a page was reported as too small for a standing one."""
+    specimen = {"label": label, "min": 0, "max": 100, "orientation": "horizontal"}
+    box = minimum_box({"type": "level_meter", **specimen})
+    assert box is not None and box.height_px < minimum_box({"type": "level_meter"}).height_px
+    ok, reason = _holds(panel_page, "level_meter", box.width_px, box.height_px, specimen)
+    assert ok, f"{box.width_px:.0f}x{box.height_px:.0f}: {reason}"
+    narrow = box.width_px - 1 - WIDTH_TIGHTNESS_SLACK_PX
+    short = box.height_px - 1 - HEIGHT_TIGHTNESS_SLACK_PX
+    assert not _holds(panel_page, "level_meter", narrow, box.height_px, specimen)[0]
+    assert not _holds(panel_page, "level_meter", box.width_px, short, specimen)[0]
 
 
 def test_an_unlabelled_status_led_is_just_the_dot(panel_page) -> None:

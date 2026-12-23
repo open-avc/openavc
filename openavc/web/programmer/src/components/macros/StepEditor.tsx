@@ -592,6 +592,7 @@ function StateSetEditor({
               <VariableKeyPicker
                 value={String(step.value).slice(1)}
                 onChange={(key) => onChange({ value: `$${key}` })}
+                onGiveUp={() => onChange({ value: "" })}
                 showDeviceState
                 showTriggerContext
                 placeholder="Select state key..."
@@ -1581,6 +1582,7 @@ function PluginParamField({
       <VariableKeyPicker
         value={String(value).slice(1)}
         onChange={(key) => onChange(`$${key}`)}
+        onGiveUp={() => onChange("")}
         showDeviceState
         showTriggerContext
         placeholder="Select state key..."

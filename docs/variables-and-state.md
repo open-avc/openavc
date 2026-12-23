@@ -101,7 +101,7 @@ Every macro has three keys a control, a trigger or a script can read. In the sta
 | Key | What it holds |
 |-----|---------------|
 | `system.macro.<macro_id>.running` | `true` while the macro runs |
-| `system.macro.<macro_id>.progress` | How far through its steps it is, from 0 to 100. `0` when it is not running |
+| `system.macro.<macro_id>.progress` | How far through its steps it is, from 0 to 100. It reads `100` for a second when the macro finishes, then `0` |
 | `system.macro.<macro_id>.step` | The description of the step it is on. Empty when it is not running |
 
 When two runs of one macro overlap, the keys follow the one started last, and `running` stays `true` until both have ended.

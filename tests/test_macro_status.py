@@ -13,6 +13,8 @@ from openavc.core.macro_status import StepWindow
 from openavc.core.state_store import StateStore
 
 IDLE = (False, 0, "")
+#: What the keys read for a moment once a run has reached its end.
+FULL = (False, 100, "")
 
 
 @pytest.fixture
@@ -50,13 +52,36 @@ async def test_a_macro_has_its_keys_before_it_first_runs_and_loses_them_with_its
     assert _keys(state, "other") == (None, None, None)
 
 
-async def test_each_step_is_an_equal_share_and_the_end_reads_idle(engine, state):
+async def test_each_step_is_an_equal_share_and_the_end_reads_full_then_idle(engine, state, monkeypatch):
+    monkeypatch.setattr(macro_status, "FULL_SECONDS", 0.02)
     seen = []
     _note(state, seen)
     engine.load_macros([{"id": "m", "name": "M", "steps": [_mark(i, f"Part {i}") for i in range(4)]}])
     await engine.execute("m")
     assert seen == [(True, 0, "Part 0"), (True, 25, "Part 1"), (True, 50, "Part 2"), (True, 75, "Part 3")]
+    assert _keys(state) == FULL
+    await asyncio.sleep(0.1)
     assert _keys(state) == IDLE
+
+
+async def test_a_run_started_while_the_last_one_reads_full_keeps_its_own_number(engine, state, monkeypatch):
+    monkeypatch.setattr(macro_status, "FULL_SECONDS", 0.05)
+    seen = []
+    _note(state, seen)
+    engine.load_macros([{"id": "m", "name": "M", "steps": [_mark(0), {"action": "delay", "seconds": 0.2}, _mark(1)]}])
+    await engine.execute("m")
+    await engine.execute("m")
+    assert [progress for _, progress, _ in seen] == [0, 67, 0, 67]
+    assert _keys(state) == FULL
+
+
+async def test_a_macro_removed_while_it_reads_full_leaves_no_key(engine, state, monkeypatch):
+    monkeypatch.setattr(macro_status, "FULL_SECONDS", 0.02)
+    engine.load_macros([{"id": "m", "name": "M", "steps": [_mark(1)]}])
+    await engine.execute("m")
+    engine.load_macros([])
+    await asyncio.sleep(0.1)
+    assert _keys(state) == (None, None, None)
 
 
 async def test_a_branch_shares_out_its_own_step(engine, state):
@@ -78,7 +103,6 @@ async def test_a_delay_moves_the_number_while_it_waits(engine, state, monkeypatc
     await engine.execute("m")
     during = [value for value in seen if 0 < value < 50]
     assert len(during) >= 2 and during == sorted(during), seen
-    assert _keys(state) == IDLE
 
 
 async def test_a_cancelled_run_reads_idle(engine, state):

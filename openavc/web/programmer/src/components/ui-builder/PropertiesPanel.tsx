@@ -12,7 +12,7 @@ import { FieldRow } from "./PropertySections/FieldRow";
 import { LayoutProperties } from "./PropertySections/LayoutProperties";
 import { StyleSection } from "./PropertySections/StyleSection";
 import { BindingProperties } from "./PropertySections/BindingProperties";
-import { stylesheetClassNames } from "./customCssHelpers";
+import { ownClassNames } from "./automatic/behaviors";
 import { AssetPicker } from "./AssetPicker";
 import { InlineColorPicker } from "../shared/InlineColorPicker";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
@@ -120,7 +120,7 @@ export function PropertiesPanel({
     : undefined;
   // What the project stylesheet defines, so the Style section can offer its
   // classes instead of asking the author to remember them.
-  const stylesheetClasses = stylesheetClassNames(project?.ui?.custom_css);
+  const stylesheetClasses = ownClassNames(project?.ui?.custom_css);
 
   // Master element selected — show master element properties
   if (masterElement && page) {

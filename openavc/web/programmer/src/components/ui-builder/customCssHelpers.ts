@@ -138,6 +138,8 @@ function declaredProperties(body: string): string[] {
 
 /**
  * Every class name the stylesheet defines, in the order it first mentions them.
+ * Some may be the panel's own marks: `ownClassNames` (automatic/behaviors.ts)
+ * is the ones a person puts on a control.
  */
 export function stylesheetClassNames(css: string | null | undefined): string[] {
   const found: string[] = [];
