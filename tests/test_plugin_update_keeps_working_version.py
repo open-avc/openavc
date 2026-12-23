@@ -403,6 +403,63 @@ async def test_a_start_that_gives_no_reason_did_not_run(catalog, repo):
     assert run.turned_off
 
 
+# --- a download that never arrives ----------------------------------------------------
+
+NO_INTERNET = f"Could not download plugin '{PLUGIN_ID}'. Check that this system can reach the internet."
+
+
+@pytest.fixture
+def no_internet(monkeypatch):
+    """Calling it takes the internet away: every plugin download fails as
+    httpx reports it, in the network library's own words."""
+    async def refused(plugin_id, file_url, plugin_dir, install):
+        raise httpx.ConnectError("All connection attempts failed", request=httpx.Request("GET", file_url))
+
+    return lambda: monkeypatch.setattr(plugin_installer, "_download_plugin", refused)
+
+
+async def test_an_update_with_no_internet_says_so_as_an_install_does(
+    engine, client, catalog, repo, no_internet,
+):
+    await _installed(engine, catalog, enabled=True)
+    no_internet()
+
+    answer = await _update(client, catalog, "")
+
+    assert answer["error"] == f"{NO_INTERNET} The previous version is running again."
+    assert engine.plugin_loader.is_running(PLUGIN_ID)
+
+
+async def test_an_install_with_no_internet_says_so_at_every_door(engine, client, repo, no_internet):
+    no_internet()
+
+    reply = await client.post(f"/api/plugins/{PLUGIN_ID}/install", json={"file_url": URL})
+    told = await AIToolHandler(MagicMock(), MagicMock(), MagicMock())._install_plugin(
+        {"plugin_id": PLUGIN_ID, "file_url": URL}
+    )
+
+    assert (reply.status_code, reply.json()["detail"]) == (502, NO_INTERNET)
+    assert told == {"error": NO_INTERNET}
+
+
+async def test_a_new_version_the_catalog_no_longer_has_names_the_address(
+    engine, client, catalog, repo, monkeypatch,
+):
+    await _installed(engine, catalog, enabled=False)
+
+    async def gone(plugin_id, file_url, plugin_dir, install):
+        httpx.Response(404, request=httpx.Request("GET", file_url)).raise_for_status()
+
+    monkeypatch.setattr(plugin_installer, "_download_plugin", gone)
+
+    answer = await _update(client, catalog, "")
+
+    assert answer["error"] == (
+        f"Could not fetch plugin '{PLUGIN_ID}' from {URL}: upstream returned 404. "
+        "The previous version is still installed."
+    )
+
+
 # --- the id ---------------------------------------------------------------------------
 
 

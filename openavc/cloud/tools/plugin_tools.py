@@ -168,7 +168,7 @@ class PluginToolsMixin:
         return {**listing, "updates": updates_in(listing["plugins"])}
 
     async def _install_plugin(self, input: dict) -> Any:
-        from openavc.core.plugin_installer import install_plugin
+        from openavc.core.plugin_installer import download_failure, install_plugin
 
         plugin_id = input.get("plugin_id", "")
         file_url = input.get("file_url", "")
@@ -185,6 +185,10 @@ class PluginToolsMixin:
             result = await install_plugin(plugin_id, file_url)
         except ValueError as e:
             return {"error": str(e)}
+        except Exception as e:
+            if why := download_failure(plugin_id, e):
+                return {"error": why}
+            raise
         if result.get("status") == plugin_outcome.LOAD_FAILED:
             # The error is what loading the plugin's code raised: its own
             # text, or Python's. The Installed tab shows it; the Log has it.

@@ -294,7 +294,8 @@ class _Update:
             result = await installer._do_install(self.plugin_id, self.file_url)
         except Exception as e:  # Catch-all: any failure of the install keeps the working version
             log.warning(f"Plugin '{self.plugin_id}' new version was not installed: {type(e).__name__}: {e}")
-            return str(e).strip() or f"The new version could not be installed: {self._see_the_log}"
+            said = installer.download_failure(self.plugin_id, e) or str(e).strip()
+            return said or f"The new version could not be installed: {self._see_the_log}"
         if result.get("status") != "installed":
             return f"The new version did not load: {self._plugins_own(result.get('error'))}"
         if self.run is None:

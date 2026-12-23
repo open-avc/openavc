@@ -96,7 +96,7 @@ from openavc.utils.community_integrity import (
 from openavc.utils.fileio import flush_tree
 from openavc.utils.logger import get_logger
 from openavc.utils.paths import safe_path_within
-from openavc.utils.outbound import internet_client
+from openavc.utils.outbound import internet_client, internet_failure
 
 log = get_logger(__name__)
 
@@ -335,6 +335,23 @@ async def _install_into(plugin_id: str, plugin_dir: Path, put_files: PutFiles) -
 
 #: How ``install_files`` answers a plugin installed here already.
 KEPT = "kept"
+
+
+def download_failure(plugin_id: str, exc: Exception) -> str | None:
+    """THE sentence for a plugin whose download did not arrive, an install's or
+    an update's, or None when ``exc`` is some other failure. A refused
+    certificate or proxy says so (``utils/outbound.internet_failure``)."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        # A stale catalog entry, a moved file: which address, and what it said.
+        return (
+            f"Could not fetch plugin '{plugin_id}' from {exc.request.url}: "
+            f"upstream returned {exc.response.status_code}"
+        )
+    if isinstance(exc, httpx.RequestError):
+        return internet_failure(exc, "raw.githubusercontent.com") or (
+            f"Could not download plugin '{plugin_id}'. Check that this system can reach the internet."
+        )
+    return None
 
 
 async def install_files(plugin_id: str, put_files: PutFiles) -> dict[str, Any]:

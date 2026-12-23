@@ -10,7 +10,6 @@ import re
 from pathlib import Path
 from typing import Any
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPBasicCredentials
 
@@ -42,7 +41,6 @@ from openavc.core.plugin_stop import REMOVED
 from openavc.core.system_plugins import PartOfSystemError
 from openavc.utils.community_integrity import CommunityArtifactError
 from openavc.utils.logger import get_logger
-from openavc.utils.outbound import internet_failure
 
 log = get_logger(__name__)
 
@@ -535,7 +533,7 @@ async def _install_body(request: Request) -> dict[str, Any]:
 @programmer_reply
 async def install_plugin_endpoint(plugin_id: str, request: Request) -> dict[str, Any]:
     """Install a plugin from the plugin catalog its ``file_url`` names."""
-    from openavc.core.plugin_installer import install_plugin
+    from openavc.core.plugin_installer import download_failure, install_plugin
 
     file_url = (await _install_body(request)).get("file_url")
     if not file_url:
@@ -544,17 +542,6 @@ async def install_plugin_endpoint(plugin_id: str, request: Request) -> dict[str,
     try:
         result = await install_plugin(plugin_id, file_url)
         return result
-    except httpx.HTTPStatusError as e:
-        # The catalog URL resolved to something that isn't there (a stale entry,
-        # a moved file, a typo). Same reasoning as the CommunityArtifactError
-        # branch below: the request was fine, the upstream wasn't — and the
-        # useful part is which URL and what it said, not a blanket failure.
-        raise _api_error(
-            502,
-            f"Could not fetch plugin '{plugin_id}' from {e.request.url}: "
-            f"upstream returned {e.response.status_code}",
-            e,
-        )
     except CommunityArtifactError as e:
         # The download didn't match the published manifest. 502, not 500: the
         # request was fine, the upstream served something else. The message
@@ -567,15 +554,11 @@ async def install_plugin_endpoint(plugin_id: str, request: Request) -> dict[str,
         if "already installed" in str(e) or isinstance(e, PartOfSystemError):
             raise _api_error(409, str(e), e)
         raise _api_error(400, str(e), e)
-    except httpx.RequestError as e:
-        # The download never arrived. A certificate or proxy refusal says so.
-        raise _api_error(
-            502,
-            internet_failure(e, "raw.githubusercontent.com")
-            or f"Could not download plugin '{plugin_id}'. Check that this system can reach the internet.",
-            e,
-        )
     except Exception as e:
+        # 502 when the download did not arrive: the request was fine, the
+        # upstream was not.
+        if why := download_failure(plugin_id, e):
+            raise _api_error(502, why, e)
         raise _api_error(500, f"Failed to install plugin '{plugin_id}'", e)
 
 
