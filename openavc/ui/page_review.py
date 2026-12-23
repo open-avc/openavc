@@ -63,6 +63,7 @@ renderer that draws it.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations
@@ -559,9 +560,19 @@ def _to_mm(px: float) -> float:
     return px / TOUCH_PX_PER_INCH * 25.4
 
 
-def _article(word: str) -> str:
+#: A first letter read as a vowel. A u before one consonant and a vowel is said
+#: "you" (a unicorn, a user), so it is not one.
+_VOWEL_SOUND = re.compile(r"(?!u[^aeiou][aeiou])[aeiou]", re.IGNORECASE)
+
+
+def article(word: str) -> str:
     """``a`` or ``an``, so a type name reads as a sentence rather than a token."""
-    return "an" if word[:1].lower() in "aeiou" else "a"
+    return "an" if _VOWEL_SOUND.match(word) else "a"
+
+
+def _a(el_type: str) -> str:
+    """A type name with its article: "a button", "an image"."""
+    return f"{article(el_type)} {el_type}"
 
 
 def _joined(parts: list[str]) -> str:
@@ -812,7 +823,7 @@ def degenerate_finding(
         "too_small_to_draw",
         f"{el_id} ({el_type}) is {width_px:.0f}x{height_px:.0f}px at the "
         f"{page.width_px:.0f}x{page.height_px:.0f} reference, which is not small, it is "
-        f"invisible. {_article(el_type).capitalize()} {el_type} has no fixed floor -- what limits it is its content -- so "
+        f"invisible. {article(el_type).capitalize()} {el_type} has no fixed floor -- what limits it is its content -- so "
         f"nothing else here measures it.{fix}",
     )
 
@@ -1874,12 +1885,7 @@ def _look_takes(el_type: str) -> str:
         parts.append("an icon")
     if el_type in STATE_IMAGE_TYPES:
         parts.append("a picture")
-    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
-
-
-def _a(el_type: str) -> str:
-    """A type name with its article: "a button", "an image"."""
-    return f"an {el_type}" if el_type[:1] in ("a", "e", "i", "o", "u") else f"a {el_type}"
+    return _joined(parts)
 
 
 #: Where to put per-state words instead, for a type that has no words of its

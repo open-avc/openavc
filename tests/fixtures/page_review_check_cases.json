@@ -7147,6 +7147,90 @@
       ]
     },
     {
+      "name": "an unknown type starting with a u said as you",
+      "element": {
+        "id": "uw",
+        "type": "unicorn"
+      },
+      "seat": {
+        "box_px": [
+          5,
+          5
+        ],
+        "parent_px": [
+          400,
+          300
+        ],
+        "parent_name": "grp_strip",
+        "ancestors": [],
+        "orientation": "landscape"
+      },
+      "expected": [
+        {
+          "element_id": "uw",
+          "kind": "too_small_to_draw",
+          "message": "uw (unicorn) is 5x5px at the 1280x800 reference, which is not small, it is invisible. A unicorn has no fixed floor -- what limits it is its content -- so nothing else here measures it. Give it w at least 2.5% and h at least 3.33% of grp_strip.",
+          "key": "too_small_to_draw|uw"
+        }
+      ]
+    },
+    {
+      "name": "an unknown type starting with a capital vowel",
+      "element": {
+        "id": "uw",
+        "type": "Acme_dial"
+      },
+      "seat": {
+        "box_px": [
+          5,
+          5
+        ],
+        "parent_px": [
+          400,
+          300
+        ],
+        "parent_name": "grp_strip",
+        "ancestors": [],
+        "orientation": "landscape"
+      },
+      "expected": [
+        {
+          "element_id": "uw",
+          "kind": "too_small_to_draw",
+          "message": "uw (Acme_dial) is 5x5px at the 1280x800 reference, which is not small, it is invisible. An Acme_dial has no fixed floor -- what limits it is its content -- so nothing else here measures it. Give it w at least 2.5% and h at least 3.33% of grp_strip.",
+          "key": "too_small_to_draw|uw"
+        }
+      ]
+    },
+    {
+      "name": "an unknown type starting with a capital u said as you",
+      "element": {
+        "id": "uw",
+        "type": "User_badge"
+      },
+      "seat": {
+        "box_px": [
+          5,
+          5
+        ],
+        "parent_px": [
+          400,
+          300
+        ],
+        "parent_name": "grp_strip",
+        "ancestors": [],
+        "orientation": "landscape"
+      },
+      "expected": [
+        {
+          "element_id": "uw",
+          "kind": "too_small_to_draw",
+          "message": "uw (User_badge) is 5x5px at the 1280x800 reference, which is not small, it is invisible. A User_badge has no fixed floor -- what limits it is its content -- so nothing else here measures it. Give it w at least 2.5% and h at least 3.33% of grp_strip.",
+          "key": "too_small_to_draw|uw"
+        }
+      ]
+    },
+    {
       "name": "a gauge too narrow",
       "element": {
         "id": "g",

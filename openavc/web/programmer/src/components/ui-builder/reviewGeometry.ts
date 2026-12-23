@@ -25,10 +25,10 @@ import {
 } from "./controlMinimums";
 import { BOUNDS_EPSILON } from "./pageGeometry";
 import {
-  article,
   capitalized,
   joined,
   pageContainer,
+  withArticle,
   type Container,
   type ReviewFinding,
   type Seat,
@@ -273,7 +273,7 @@ export function degenerateFinding(
     message:
       `${el.id} (${el.type}) is ${fixed(boxPx.width, 0)}x${fixed(boxPx.height, 0)}px at the ` +
       `${fixed(pageRoot.widthPx, 0)}x${fixed(pageRoot.heightPx, 0)} reference, which is not small, it is ` +
-      `invisible. ${capitalized(article(el.type))} ${el.type} has no fixed floor -- what ` +
+      `invisible. ${capitalized(withArticle(el.type))} has no fixed floor -- what ` +
       `limits it is its content -- so ` +
       `nothing else here measures it.${fix}`,
     key: `too_small_to_draw|${el.id}`,

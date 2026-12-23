@@ -54,6 +54,7 @@ from openavc.core.project_loader import UIElement, UIPage, choice_rule
 from openavc.core.ui_events import DISPATCHED_ACTIONS
 from openavc.ui.page_references import reference_findings
 from openavc.ui.page_review import (
+    article,
     HONORED_PROPERTIES,
     MACRO_ONLY_ACTIONS,
     buried_master_findings,
@@ -1109,8 +1110,7 @@ def _inert_list() -> str:
         if rule.look:
             sources.append(f"{_LOOK_SOURCE[rule.look]} in its `show.look`")
         either = " or ".join(sources) if len(sources) < 3 else ", ".join(sources[:-1]) + ", or " + sources[-1]
-        article = "an" if name[:1] in "aeiou" else "a"
-        clauses.append(f"{article} `{name}` needs {either}")
+        clauses.append(f"{article(name)} `{name}` needs {either}")
     return "; ".join(clauses)
 
 

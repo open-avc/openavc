@@ -25,7 +25,7 @@ import {
   STATE_LABEL_TYPES,
 } from "../../api/uiBindingReach.gen";
 import { isPlainObject, own } from "./authoredValues";
-import { showOf, type ReviewFinding } from "./reviewFinding";
+import { joined, showOf, withArticle, type ReviewFinding } from "./reviewFinding";
 import { lookInStatesForm, lookStatesCarrying, type LookCarried } from "./reviewLooks";
 
 /** Every type the panel has a renderer for.
@@ -310,14 +310,7 @@ function lookTakes(type: string): string {
   if (STATE_LABEL_TYPES.includes(type)) parts.push("text");
   if (STATE_ICON_TYPES.includes(type)) parts.push("an icon");
   if (STATE_IMAGE_TYPES.includes(type)) parts.push("a picture");
-  return parts.length === 1
-    ? parts[0]
-    : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-}
-
-/** A type name with its article: "a button", "an image". Mirrors _a in page_review.py. */
-function withArticle(type: string): string {
-  return ["a", "e", "i", "o", "u"].includes(type.slice(0, 1)) ? `an ${type}` : `a ${type}`;
+  return joined(parts);
 }
 
 /**

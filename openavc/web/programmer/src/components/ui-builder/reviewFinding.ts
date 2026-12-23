@@ -11,7 +11,7 @@
  *
  * Mirrors `Finding` in openavc/ui/review_finding.py and the shared head of
  * openavc/ui/page_review.py: `Container`, `Seat`, `PageFrame`, `screen_frame`,
- * `page_container`, `_show`, `_article` and `_joined`.
+ * `page_container`, `_show`, `article`, `_a` and `_joined`.
  */
 
 import type { UIElement } from "../../api/types";
@@ -120,10 +120,18 @@ export function pageContainer(orientation: string = "landscape"): Container {
   return { label: "the page", widthPx: ref.width, heightPx: ref.height };
 }
 
+/** A first letter read as a vowel. A u before one consonant and a vowel is said
+ *  "you" (a unicorn, a user), so it is not one. */
+const VOWEL_SOUND = /^(?!u[^aeiou][aeiou])[aeiou]/i;
+
 /** `a` or `an`, so a type name reads as a sentence rather than a token. */
 export function article(word: string): string {
-  const first = word.slice(0, 1).toLowerCase();
-  return first && "aeiou".includes(first) ? "an" : "a";
+  return VOWEL_SOUND.test(word) ? "an" : "a";
+}
+
+/** A type name with its article: "a button", "an image". */
+export function withArticle(type: string): string {
+  return `${article(type)} ${type}`;
 }
 
 /** Python's `str.capitalize` on a word this short: first letter up. */
