@@ -17,6 +17,7 @@ import { useLogStore } from "../../store/logStore";
 import type { LogEntry } from "../../store/logStore";
 import type { PluginExtension } from "../../api/restClient";
 import * as api from "../../api/restClient";
+import { ElementIcon } from "../ui-builder/ElementIcon";
 import { SurfaceConfigurator } from "./SurfaceConfigurator";
 import { usePluginConfigAutosave } from "./usePluginConfigAutosave";
 import { SchemaFormRenderer } from "./PluginConfigForm";
@@ -257,7 +258,12 @@ export function StatusCardSlot() {
               fontSize: "var(--font-size-sm)",
             }}
           >
-            <Activity size={14} style={{ color: "var(--accent)" }} />
+            <ElementIcon
+              name={card.icon}
+              size={14}
+              color="var(--accent)"
+              fallback={<Activity size={14} color="var(--accent)" />}
+            />
             {card.label}
           </div>
           <div
@@ -356,6 +362,7 @@ export function DevicePanelSlot({
                 gap: "var(--space-sm)",
               }}
             >
+              <ElementIcon name={panel.icon} size={14} color="var(--accent)" />
               {panel.label}
               <span
                 style={{
@@ -497,7 +504,7 @@ function ContextActionButton({
       }}
       title={`${action.label} (${action.plugin_name})`}
     >
-      <Zap size={12} />
+      <ElementIcon name={action.icon} size={12} fallback={<Zap size={12} />} />
       {action.label}
     </button>
   );

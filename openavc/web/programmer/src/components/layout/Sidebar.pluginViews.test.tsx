@@ -94,3 +94,33 @@ describe("Sidebar — a plugin whose page is missing", () => {
     expect(screen.queryByRole("button", { name: /is not running/ })).toBeNull();
   });
 });
+
+// Two plugins that each add a page are told apart by their icons: the entry
+// draws the one its view names, and the plug when it names none, or one that
+// is not in the icon set.
+describe("Sidebar — a plugin page's icon", () => {
+  function iconOf(label: string): string {
+    const icon = screen.getByRole("button", { name: label }).querySelector("svg")!;
+    return [...icon.classList].filter((c) => c.startsWith("lucide-")).join(" ");
+  }
+
+  it("is the one its view names", () => {
+    mocks.views = [
+      { plugin_id: "acme_a", id: "main", label: "Acme Mixer", icon: "sliders-horizontal" },
+      { plugin_id: "acme_b", id: "main", label: "Acme Radio", icon: "radio" },
+    ];
+    renderSidebar();
+    expect(iconOf("Acme Mixer")).toContain("lucide-sliders-horizontal");
+    expect(iconOf("Acme Radio")).toContain("lucide-radio");
+  });
+
+  it("is the plug for a view that names none, or one the set does not have", () => {
+    mocks.views = [
+      { plugin_id: "acme_a", id: "main", label: "Acme Plain" },
+      { plugin_id: "acme_b", id: "main", label: "Acme Typo", icon: "no-such-icon" },
+    ];
+    renderSidebar();
+    expect(iconOf("Acme Plain")).toContain("lucide-plug");
+    expect(iconOf("Acme Typo")).toContain("lucide-plug");
+  });
+});

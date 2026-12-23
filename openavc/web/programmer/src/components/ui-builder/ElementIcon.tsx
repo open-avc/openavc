@@ -2,9 +2,12 @@ import * as LucideIcons from "lucide-react";
 import { getAssetUrl } from "../../api/restClient";
 
 interface ElementIconProps {
-  name: string;
+  /** An icon's name (`volume-2`), or a project picture (`assets://logo.png`). */
+  name: string | undefined;
   size?: number;
   color?: string;
+  /** Drawn for no name, or a name the icon set does not have. */
+  fallback?: React.ReactNode;
 }
 
 function getIconComponent(kebabName: string): React.ComponentType<{ size?: number; color?: string }> | null {
@@ -20,9 +23,9 @@ function getIconComponent(kebabName: string): React.ComponentType<{ size?: numbe
   return null;
 }
 
-export function ElementIcon({ name, size, color }: ElementIconProps) {
+export function ElementIcon({ name, size, color, fallback = null }: ElementIconProps) {
   size = size ?? 24;
-  if (!name) return null;
+  if (!name) return fallback;
 
   if (name.startsWith("assets://")) {
     return (
@@ -35,7 +38,7 @@ export function ElementIcon({ name, size, color }: ElementIconProps) {
   }
 
   const Comp = getIconComponent(name);
-  if (!Comp) return null;
+  if (!Comp) return fallback;
 
   return <Comp size={size} color={color || "currentColor"} />;
 }

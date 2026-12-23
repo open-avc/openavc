@@ -24,6 +24,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { SimulationStartDialog } from "../shared/SimulationStartDialog";
+import { ElementIcon } from "../ui-builder/ElementIcon";
 import { usePluginStore } from "../../store/pluginStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { useProjectStore } from "../../store/projectStore";
@@ -283,7 +284,7 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
             aria-label={view.label}
             aria-current={activeView === viewId ? "page" : undefined}
           >
-            <Plug size={16} />
+            <ElementIcon name={view.icon} size={16} fallback={<Plug size={16} />} />
             <span className={styles.tooltip}>{view.label}</span>
           </button>
         );
