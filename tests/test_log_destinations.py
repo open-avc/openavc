@@ -16,6 +16,7 @@ import contextlib
 import io
 import logging
 import socket
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -27,6 +28,7 @@ import uvicorn
 from openavc import restart
 from openavc import config as server_config
 from openavc.api import request_log, security_log
+from openavc.core import simulation
 from openavc.updater import platform
 from openavc.utils import log_buffer
 from openavc.utils import logger as lg
@@ -398,3 +400,15 @@ def test_every_listener_leaves_logging_as_the_server_set_it():
     for where, given in calls:
         assert given.get("log_config") == "None", where
         assert not {"log_level", "access_log"} & set(given), where
+
+
+def test_the_simulator_s_ready_line_stays_on_its_error_output():
+    """The simulator is a process and a web server of its own, and the server
+    reads its error output for the line that says it is ready
+    (core/simulation.py). Loading its app loads the logger too, which took the
+    line away, so every start waited out the whole time a start is given."""
+    said = "import logging; from openavc.simulator.__main__ import server_config; " \
+           "server_config('127.0.0.1', 0).load(); logging.getLogger('uvicorn.error').info('Uvicorn running')"
+    run = subprocess.run([sys.executable, "-c", said], capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    assert simulation._says_ready(run.stderr)

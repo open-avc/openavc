@@ -142,7 +142,6 @@ def _open_log_file(formatter: logging.Formatter) -> None:
         _file_handler, _file_problem = None, exc
     if _file_handler is not None:
         logging.getLogger().addHandler(_file_handler)
-    _take_web_server_lines()
 
 
 def say_log_file_problem() -> None:
@@ -159,6 +158,9 @@ def _take_web_server_lines() -> None:
     """Send the web server's lines (uvicorn's request log, connections and
     errors) to the console and the log file. Every listener is made with
     ``log_config=None``, so this is the only place they are sent anywhere.
+    Done where the server sets its logging, never when this module loads: the
+    simulator is a process with a web server of its own, whose ready line the
+    server reads on its error output (core/simulation.py).
     Not to the in-app log, which a line per request would fill, and never
     below Info, where its WebSocket library logs every frame."""
     web_server = logging.getLogger("uvicorn")
@@ -311,6 +313,7 @@ def set_log_level(level: str) -> bool:
         _console_handler.setLevel(
             max(resolved, logging.WARNING) if _console_is_saved() else resolved
         )
+    _take_web_server_lines()
     return True
 
 
@@ -335,6 +338,7 @@ def set_file_logging() -> None:
         _file_handler = None
 
     _open_log_file(logging.Formatter(LOG_FORMAT, datefmt=DATE_FORMAT))
+    _take_web_server_lines()
     say_log_file_problem()
 
 
