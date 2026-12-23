@@ -365,12 +365,13 @@ class PluginAPI:
         None when no adapter is chosen, and for a host on this computer (a
         sidecar, a local service), which a socket bound to an adapter cannot
         reach. A host at a 169.254 address gets the adapter's own 169.254
-        address when it holds one. Not for a service on the internet: the
-        chosen adapter may have no route there. Raises ``ConnectionError``
-        while the chosen adapter has no address at all, with a sentence that
-        names it; treat it as a connection that failed. The same rule as
-        ``BaseDriver.local_address``. Needs no capability: it grants nothing,
-        it answers where to leave from.
+        address when it holds one. A name is not looked up here: for one that
+        has only an IPv6 address, pass the address. Not for a service on the
+        internet: the chosen adapter may have no route there. Raises
+        ``ConnectionError`` while the chosen adapter has no address at all,
+        with a sentence that names it; treat it as a connection that failed.
+        The same rule as ``BaseDriver.local_address``. Needs no capability: it
+        grants nothing, it answers where to leave from.
         """
         from openavc.transport.endpoint import control_bind_address
 

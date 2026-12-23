@@ -4,7 +4,8 @@ With an adapter chosen, a connection to a device at an IPv6 address leaves
 from one of that adapter's own IPv6 addresses: a socket for IPv6 cannot leave
 from an IPv4 address. An adapter that holds none refuses the connection,
 naming the adapter, and never leaves it to the operating system, which would
-send it through another one.
+send it through another one. A device entered by a name that has only an IPv6
+address is one of these, once the name is looked up.
 
 The adapters, the devices and their addresses are invented. The tests that
 open a socket use this computer's loopback addresses.
@@ -13,6 +14,7 @@ open a socket use this computer's loopback addresses.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import socket
 import sys
@@ -25,8 +27,15 @@ from openavc import listen, reach_devices
 from openavc.core.connection_fault import UNREACHABLE, ConnectionFaultError
 from openavc.listen import Adapter
 from openavc.system_config import SystemConfig
-from openavc.transport.endpoint import control_bind_address, http_endpoint, local_address_for
+from openavc.transport import device_names
+from openavc.transport.endpoint import (
+    control_bind_address,
+    http_endpoint,
+    learn_name,
+    local_address_for,
+)
 from openavc.transport.udp import UDPTransport
+from tests.device_name_helpers import names_answer
 from tests.listen_helpers import ETHERNET, WIFI
 
 GLOBAL = "2001:db8:20::5"
@@ -95,7 +104,7 @@ class TestTheRule:
         ("fe80::80%eth0", OWN_LINK),
         ("fe80::80", OWN_LINK),
         ("10.20.30.80", "10.20.30.5"),
-        ("acme-widget.local", "10.20.30.5"),  # a name is never resolved here
+        ("acme-widget.local", "10.20.30.5"),  # a name nobody has looked up
         ("::1", None),
         ("[::1]", None),
     ])
@@ -234,6 +243,225 @@ class TestTheInventory:
     def test_settings_is_told_nothing_new(self):
         told = reach_devices.resolve(ETHERNET.identity(), [DUAL]).to_dict()
         assert set(told) == {"mode", "adapter", "adapter_name", "address", "connected", "label"}
+
+
+# ---------------------------------------------------------------------------
+# A device entered by a name
+# ---------------------------------------------------------------------------
+
+NAME = "acme-widget.local"
+SIX = "2001:db8:20::80"
+LINK_LOCAL = Adapter(
+    "Ethernet", ETHERNET.mac, ETHERNET.addresses, True,
+    link_local=(("169.254.7.7", "169.254.0.0/16"),), ipv6=(OWN_LINK, GLOBAL),
+)
+
+
+@pytest.fixture
+def _names_forgotten():
+    device_names.forget()
+    yield
+    device_names.forget()
+
+
+@pytest.mark.usefixtures("_names_forgotten")
+class TestADeviceEnteredByAName:
+    @pytest.mark.parametrize("adapter, held, expected", [
+        (DUAL, [SIX], GLOBAL),
+        (DUAL, ["fe80::80%4"], OWN_LINK),
+        (DUAL, [SIX, "10.20.30.80"], "10.20.30.5"),  # both kinds: IPv4, as ever
+        (IPV6_ONLY, [SIX, "10.20.30.80"], GLOBAL),  # the kind the adapter reaches
+        (LINK_LOCAL, ["169.254.20.1"], "169.254.7.7"),
+        (DUAL, ["127.0.0.1"], None),  # a name for this computer
+        (DUAL, [], "10.20.30.5"),  # not found: as an IPv4 device is
+    ])
+    async def test_is_bound_for_an_address_its_name_has(
+        self, choose, monkeypatch, adapter, held, expected,
+    ):
+        choose(adapter.identity(), [WIFI_DUAL, adapter])
+        names_answer(monkeypatch, {NAME: held})
+        for host in (NAME, f"https://{NAME}:8443/api"):
+            await learn_name(host)
+            assert control_bind_address(host) == expected
+
+    async def test_is_refused_by_the_name_it_was_entered_by(self, choose, monkeypatch):
+        choose(ETHERNET.identity(), [ETHERNET, WIFI_DUAL])
+        names_answer(monkeypatch, {NAME: [SIX]})
+        await learn_name(NAME)
+        with pytest.raises(ConnectionFaultError) as refused:
+            control_bind_address(NAME)
+        assert refused.value.fault_code == UNREACHABLE
+        assert str(refused.value).startswith(f"Can't reach {NAME}. ")
+        assert "has no IPv6 address to reach it from" in str(refused.value)
+
+    async def test_with_every_adapter_no_name_is_looked_up_for_a_connection(
+        self, choose, monkeypatch,
+    ):
+        choose({}, [DUAL])
+        names = names_answer(monkeypatch, {NAME: [SIX]})
+        await learn_name(NAME)
+        assert names.asked == []
+        assert control_bind_address(NAME) is None
+
+    async def test_an_address_or_this_computer_is_never_looked_up(self, choose, monkeypatch):
+        choose(DUAL.identity(), [DUAL])
+        names = names_answer(monkeypatch, {})
+        for host in ("10.20.30.80", SIX, "localhost", "127.0.0.1", "", None):
+            await learn_name(host)
+        assert names.asked == []
+
+
+@pytest.fixture
+def dialed(monkeypatch, choose, _names_forgotten) -> list:
+    """An adapter chosen, and a device whose name has only an IPv6 address.
+    Returns where each connection to it was bound; none of them is made."""
+    choose(DUAL.identity(), [DUAL, WIFI_DUAL])
+    names_answer(monkeypatch, {NAME: [SIX]})
+    bound: list = []
+
+    async def open_connection(host, port, *, local_addr=None, **_):
+        bound.append((host, local_addr))
+        raise ConnectionRefusedError(61, "Connection refused")
+
+    class _Wire(httpx.AsyncBaseTransport):
+        def __init__(self, *, local_address=None, **_) -> None:
+            self.local_address = local_address
+
+        async def handle_async_request(self, request):
+            bound.append((request.url.host, (self.local_address, 0)))
+            raise httpx.ConnectError("Connection refused", request=request)
+
+    async def udp_open(_self, allow_broadcast=True, local_addr=None):
+        bound.append((NAME, (local_addr, 0)))
+        raise OSError("not opened")
+
+    monkeypatch.setattr(asyncio, "open_connection", open_connection)
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", _Wire)
+    monkeypatch.setattr(UDPTransport, "open", udp_open)
+    return bound
+
+
+BOUND = [(NAME, (GLOBAL, 0))]
+
+
+def _driver(transport: str = "tcp"):
+    from openavc.core.event_bus import EventBus
+    from openavc.core.state_store import StateStore
+    from openavc.drivers.base import BaseDriver
+
+    class _Driver(BaseDriver):
+        DRIVER_INFO = {"id": "acme_widget", "name": "Acme Widget", "transport": transport}
+
+        async def send_command(self, command, params=None):
+            return None
+
+    config = {"host": NAME, "port": 9000, "transport": transport}
+    return _Driver("widget1", config, StateStore(), EventBus())
+
+
+@pytest.mark.parametrize("transport", ["tcp", "http", "udp", "osc"])
+async def test_a_device_connects_from_an_address_that_reaches_its_name(dialed, transport):
+    with contextlib.suppress(Exception):
+        await _driver(transport).connect()
+    assert set(dialed) == set(BOUND)
+
+
+async def test_a_side_datagram_leaves_from_an_address_that_reaches_the_name(dialed):
+    with contextlib.suppress(OSError):
+        await _driver().send_udp(b"hi", port=9001)
+    assert dialed == BOUND
+
+
+async def test_a_drivers_own_check_of_the_port_leaves_from_there_too(dialed):
+    assert await _driver()._verify_reachable(NAME, 9000) is False
+    assert dialed == BOUND
+
+
+async def test_the_check_before_a_reconnect_leaves_from_there_too(dialed):
+    from openavc.core.device_manager import DeviceManager
+    from openavc.core.event_bus import EventBus
+    from openavc.core.state_store import StateStore
+
+    manager = DeviceManager(StateStore(), EventBus())
+    assert await manager._probe_failure("widget1", _driver("http")) is not None
+    assert dialed == BOUND
+
+
+async def test_the_search_for_a_web_page_leaves_from_there_too(dialed):
+    from openavc.core.web_ui_probe import probe_web_ui
+
+    assert await probe_web_ui(NAME, ((9000, "http"),)) is None
+    assert dialed == BOUND
+
+
+@pytest.mark.parametrize("transport", ["tcp", "http"])
+async def test_test_connection_leaves_from_there_too(dialed, transport):
+    from openavc.core import device_reachability
+
+    resolved = {"driver": "acme_widget", "config": {
+        "host": NAME, "port": 9000, "transport": transport,
+    }}
+    result = await device_reachability.check_reachability(resolved)
+    assert result["success"] is False
+    assert dialed == BOUND
+
+
+@pytest.mark.parametrize("transport", ["tcp", "http", "udp", "osc"])
+async def test_the_builders_raw_probe_leaves_from_there_too(dialed, transport):
+    from openavc.api.routes import driver_test
+
+    body = driver_test.TestCommandRequest(
+        host=NAME, port=9000, transport=transport, command_string="/level", timeout=1.0,
+    )
+    with contextlib.suppress(Exception):
+        await driver_test._test_raw(body)
+    assert dialed == BOUND
+
+
+async def test_a_drivers_own_client_leaves_from_there_too(dialed):
+    from openavc.transport.http_client import ReachDevicesTransport
+
+    async with httpx.AsyncClient(transport=ReachDevicesTransport()) as client:
+        with pytest.raises(httpx.ConnectError):
+            await client.get(f"http://{NAME}:9000/")
+    assert dialed == BOUND
+
+
+@pytest.mark.parametrize("bind, held, expected", [
+    ("10.20.30.5", [SIX, "10.20.30.80"], "10.20.30.80"),
+    (GLOBAL, [SIX, "10.20.30.80"], SIX),
+    (None, [SIX, "10.20.30.80"], "10.20.30.80"),
+    (None, [SIX], SIX),
+])
+async def test_a_datagram_check_is_of_the_address_the_device_is_sent_to(
+    monkeypatch, _names_forgotten, bind, held, expected,
+):
+    """Not whichever of the name's addresses the system lists first."""
+    from openavc.core import device_reachability
+
+    names_answer(monkeypatch, {NAME: held})
+    monkeypatch.setattr(device_reachability, "control_bind_address", lambda _host: bind)
+    pointed: list = []
+
+    class _Socket:
+        def __init__(self, family, *_):
+            self.family = family
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def bind(self, address):
+            assert (":" in address[0]) == (self.family == socket.AF_INET6)
+
+        def connect(self, address):
+            pointed.append(address[0])
+
+    monkeypatch.setattr(device_reachability.socket, "socket", _Socket)
+    assert await device_reachability._point_datagram_socket(NAME, 9000, {}) is None
+    assert pointed == [expected]
 
 
 # ---------------------------------------------------------------------------

@@ -410,6 +410,9 @@ class ReachDevicesTransport(httpx.AsyncBaseTransport):
         return pool
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        from openavc.transport.endpoint import learn_name
+
+        await learn_name(request.url.host)
         try:
             pool = self.pool_for(request.url.host, str(request.url))
         except ConnectionError as exc:

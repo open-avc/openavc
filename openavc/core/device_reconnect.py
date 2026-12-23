@@ -468,8 +468,9 @@ class DeviceReconnectMixin:
         if not transport_has(transport, "probe_first") or not _dialable(host, port):
             return None
         # From the adapter the connect itself will use (Reach devices through).
-        from openavc.transport.endpoint import control_bind_address
+        from openavc.transport.endpoint import control_bind_address, learn_name
 
+        await learn_name(host)
         try:
             bind = control_bind_address(host)
         except ConnectionFaultError:

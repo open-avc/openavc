@@ -65,6 +65,7 @@ from openavc.core.connection_fault import (
 )
 from openavc.core.bridge_binding import bridge_binding
 from openavc.drivers.drop_teardown import DropTeardown
+from openavc.transport.endpoint import learn_name
 from openavc.utils.logger import get_logger
 
 # These lines have always logged under the driver runtime's name, which the
@@ -466,6 +467,7 @@ class ConnectLifecycle:
         dropped: asyncio.Future[object] = asyncio.get_running_loop().create_future()
         self._connect_drop = dropped
         try:
+            await learn_name(self.config.get("host"))
             await self._create_transport(transport_type)
             self._raise_if_ended(attempt)
             await self._connect_verify(attempt, transport_type)

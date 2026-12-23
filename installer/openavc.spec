@@ -152,6 +152,7 @@ hiddenimports = [
     'openavc.transport.tcp',
     'openavc.transport.serial_transport',
     'openavc.transport.udp',
+    'openavc.transport.device_names',
     'openavc.transport.multicast_listener',
     'openavc.transport.tcp_listener',
     'openavc.transport.udp_listener',

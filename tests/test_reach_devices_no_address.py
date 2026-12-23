@@ -438,7 +438,7 @@ async def test_wake_on_lan_goes_out_from_the_adapters_169_254_address(chosen):
         async def close(self):
             return None
 
-    async def open_udp(local_addr=None):
+    async def open_udp(local_addr=None, to=""):
         capture = Capture()
         capture.local_addr = local_addr
         return capture

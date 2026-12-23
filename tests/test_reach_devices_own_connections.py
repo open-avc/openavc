@@ -494,7 +494,7 @@ async def test_send_udp_to_the_simulator_is_not_bound(pin):
         async def close(self):
             pass
 
-    async def open_udp(local_addr=None):
+    async def open_udp(local_addr=None, to=""):
         opened.append(local_addr)
         return Capture()
 

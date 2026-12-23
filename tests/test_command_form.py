@@ -290,7 +290,7 @@ def test_the_dry_run_of_a_udp_block_beside_a_path_opens_no_real_socket() -> None
     drv = _driver(commands={"go": block})
     opened: list[Any] = []
 
-    async def real_open(local_addr: str | None = None) -> Any:
+    async def real_open(local_addr: str | None = None, to: str = "") -> Any:
         opened.append(local_addr)
         raise AssertionError("the dry run opened a real UDP socket")
 

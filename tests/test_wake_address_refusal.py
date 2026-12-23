@@ -100,7 +100,7 @@ def _driver(mac: str = "", **definition):
               state, EventBus())
     capture = _CaptureUdp()
 
-    async def _open(local_addr=None):
+    async def _open(local_addr=None, to=""):
         return capture
 
     drv._open_udp = _open

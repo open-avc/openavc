@@ -741,6 +741,9 @@ class BaseDriver(
         False otherwise. Dials from :meth:`local_address`, as the driver's own
         connection will.
         """
+        from openavc.transport.endpoint import learn_name
+
+        await learn_name(host)
         ip = self.local_address(host)
         try:
             reader, writer = await asyncio.wait_for(

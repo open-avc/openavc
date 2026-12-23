@@ -68,6 +68,7 @@ from openavc.transport.endpoint import (
     UnusablePort,
     control_bind_address,
     http_endpoint,
+    learn_name,
 )
 from openavc.transport.http_line import body_parts, read_http_line
 from openavc.utils.logger import get_logger
@@ -672,6 +673,7 @@ async def raw_tcp_probe(body: TestCommandRequest) -> dict:
     delimiter = _escaped(body.delimiter, "message delimiter")
     port = _raw_port(body, "TCP")
     try:
+        await learn_name(body.host)
         bind = control_bind_address(body.host)
         transport = await TCPTransport.create(
             host=body.host,
@@ -733,6 +735,7 @@ async def _test_udp_raw(body: TestCommandRequest) -> dict:
     data = _escaped(body.command_string, "command")
     udp = UDPTransport(host=body.host, port=_raw_port(body, "UDP"), name="udp_test")
     try:
+        await learn_name(body.host)
         await udp.open(local_addr=control_bind_address(body.host))
     except OSError as e:
         return _not_opened(body, e)
@@ -769,6 +772,7 @@ async def _test_http_raw(body: TestCommandRequest) -> dict:
     sent = f"{line.method} {url}" + (f" {line.body}" if line.body else "")
 
     try:
+        await learn_name(body.host)
         async with httpx.AsyncClient(
             timeout=body.timeout,
             # The way the driver's own connection goes (utils/outbound.py);
@@ -801,6 +805,7 @@ async def _test_osc_raw(body: TestCommandRequest) -> dict:
 
     udp = UDPTransport(host=body.host, port=_raw_port(body, "OSC"), name="osc_test")
     try:
+        await learn_name(body.host)
         await udp.open(local_addr=control_bind_address(body.host))
         msg = osc_encode_message(address)
         response = await udp.send_and_wait(msg, timeout=body.timeout)

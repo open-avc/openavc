@@ -99,6 +99,8 @@ from openavc.transport.endpoint import (
     control_bind_address,
     gpio_chip,
     http_endpoint,
+    is_ipv6,
+    learn_name,
     socket_address,
     url_address,
 )
@@ -432,9 +434,10 @@ def _port_as_written(cfg: dict[str, Any]) -> Any:
     return cfg.get("port")
 
 
-def _bind_for(host: str) -> tuple[str | None, str | None]:
+async def _bind_for(host: str) -> tuple[str | None, str | None]:
     """Where a test connection leaves from, or why it cannot leave at all
     (the adapter chosen in Reach devices through has no address)."""
+    await learn_name(host)
     try:
         return control_bind_address(host), None
     except ConnectionFaultError as exc:
@@ -447,7 +450,7 @@ async def _open_tcp(host: str, port: Any, cfg: dict[str, Any]) -> str | None:
     problem = _port_problem(port, cfg)
     if problem:
         return problem
-    bind, refused = _bind_for(host)
+    bind, refused = await _bind_for(host)
     if refused:
         return refused
     try:
@@ -481,14 +484,19 @@ async def _point_datagram_socket(host: str, port: Any, cfg: dict[str, Any]) -> s
     problem = _port_problem(port, cfg)
     if problem:
         return problem
-    bind, refused = _bind_for(host)
+    bind, refused = await _bind_for(host)
     if refused:
         return refused
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(
             host, int(port), type=socket.SOCK_DGRAM
         )
-        family, kind, proto, _name, sockaddr = infos[0]
+        # The kind of address the device's own socket is for: the bound one's,
+        # else IPv4 when the name has both (UDPTransport.open).
+        ipv6 = is_ipv6(bind) if bind else all(i[0] == socket.AF_INET6 for i in infos)
+        family, kind, proto, _name, sockaddr = next(
+            (i for i in infos if (i[0] == socket.AF_INET6) == ipv6), infos[0],
+        )
         with socket.socket(family, kind, proto) as sock:
             if bind:
                 sock.bind(socket_address(bind, 0))
@@ -518,7 +526,7 @@ async def _head(host: str, port: Any, cfg: dict[str, Any]) -> str | None:
     if isinstance(target, str):
         return target
     url, verify = target
-    bind, refused = _bind_for(host)
+    bind, refused = await _bind_for(host)
     if refused:
         return refused
     # The way the device's own connection goes. The transport carries verify:

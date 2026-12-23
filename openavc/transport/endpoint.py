@@ -35,6 +35,11 @@ binds or sends on a socket of its own, rather than handing the address to
 asyncio or httpx, writes it with :func:`socket_address`: an IPv6 address is a
 four-part one there, and the two-part form loses its zone.
 
+A device entered by a name is bound for the addresses that name has, which
+:func:`control_bind_address` reads and never looks up: a caller about to dial
+awaits :func:`learn_name` first (``transport/device_names.py``). A name nobody
+looked up is bound as an IPv4 device is.
+
 THE chip a GPIO device opens is :func:`gpio_chip`: its ``chip`` setting, else
 ``DEFAULT_GPIO_CHIP``. The transport's builder and
 ``core/device_config.connection_of`` (the address a device list shows) ask it.
@@ -49,6 +54,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
+from openavc.transport import device_names
 from openavc.transport.snmp_codec import SNMP_PORT
 
 if TYPE_CHECKING:
@@ -331,12 +337,13 @@ def ipv6_source(host: Any, held: Iterable[str]) -> str:
     return max(routed, key=lambda one: shared_prefix(one[1]), default=("",))[0]
 
 
-def _bind_ipv6(host: Any, chosen: Resolved) -> str:
-    """The local address a connection to the IPv6 address ``host`` leaves
-    from with ``chosen`` in Reach devices through, or the refusal."""
+def _bind_ipv6(host: Any, address: str, chosen: Resolved) -> str:
+    """The local address a connection to a device at the IPv6 ``address``
+    leaves from with ``chosen`` in Reach devices through, or the refusal,
+    which names the device as it was entered (``host``)."""
     if is_ipv6(chosen.address):
         return chosen.address  # an address the environment holds, bound as it is
-    source = ipv6_source(host, chosen.ipv6)
+    source = ipv6_source(address, chosen.ipv6)
     if source:
         return source
     from openavc import reach_devices
@@ -351,6 +358,30 @@ def _cannot_reach(host: Any, why: str) -> Exception:
     return ConnectionFaultError(f"Can't reach {where}. {why}", code=UNREACHABLE)
 
 
+async def learn_name(host: Any) -> None:
+    """Look up the name a connection to ``host`` dials, for
+    :func:`control_bind_address` to answer for the addresses it has. Awaited
+    by whoever is about to dial. Nothing to do while no adapter is chosen, and
+    for an address or a host on this computer."""
+    from openavc import reach_devices
+
+    if is_loopback(host) or not reach_devices.is_chosen():
+        return
+    name = _dialed(host)
+    if device_names.is_name(name):
+        await device_names.look_up(name)
+
+
+async def unbound_datagram_address(host: Any) -> str:
+    """Where a datagram socket for ``host`` is opened with no adapter chosen:
+    every address of the kind the device's is. IPv4 for a name that has both
+    kinds, and for one that is not found."""
+    name = _dialed(host)
+    if device_names.is_name(name):
+        name = next(iter(await device_names.look_up(name)), "")
+    return "::" if is_ipv6(name) else "0.0.0.0"
+
+
 def control_bind_address(host: Any) -> str | None:
     """The local IP a connection to ``host`` is bound to, or None.
 
@@ -362,31 +393,56 @@ def control_bind_address(host: Any) -> str | None:
     DHCP server) still reaches a 169.254 device from it, and sends a
     broadcast or a multicast from it. A device at an IPv6 address is bound to
     one of the adapter's IPv6 addresses, and refused when it holds none that
-    reaches it.
+    reaches it. A device at a name is bound for the first of the name's
+    addresses the adapter reaches (:func:`learn_name`).
     """
-    from openavc import reach_devices
-
     if is_loopback(host):
         return None
-    if is_ipv6(host):
-        chosen = reach_devices.chosen_for_ipv6()
-        return _bind_ipv6(host, chosen) if chosen is not None else None
     name = _dialed(host)
+    refused: Exception | None = None
+    for address in device_names.known(name) or (name,):
+        try:
+            return _leaves_from(host, address)
+        except ConnectionError as exc:
+            refused = refused or exc
+    assert refused is not None  # there is always one address to try
+    raise refused
+
+
+def _leaves_from(host: Any, name: str) -> str | None:
+    """:func:`control_bind_address` for one address of the device, or for a
+    name whose addresses are not known. ``host`` is the device as it was
+    entered, for a refusal to name."""
+    from openavc import reach_devices
+
+    if is_loopback(name):
+        return None
+    if is_ipv6(name):
+        chosen = reach_devices.chosen_for_ipv6()
+        return _bind_ipv6(host, name, chosen) if chosen is not None else None
     pinned = reach_devices.address()
     if not pinned:
         # An adapter chosen with nothing to send from: refused, never left to
         # the operating system, which would route it through another adapter.
         unusable = reach_devices.unusable_choice()
         if unusable is not None:
-            if unusable.link_local_address and is_link_local(name):
-                return unusable.link_local_address
-            if unusable.broadcast_source and _is_broadcast_or_multicast(name):
-                # Leaves from where send_udp and UDPTransport send one: the
-                # adapter's 169.254 address while it holds no other.
-                return unusable.broadcast_source
-            raise _cannot_reach(host, reach_devices.no_address_sentence(unusable))
+            return _leaves_from_unusable(host, name, unusable)
     link_local = reach_devices.link_local_address() if pinned and is_link_local(name) else ""
-    return local_address_for(host, pinned, link_local)
+    return local_address_for(name, pinned, link_local)
+
+
+def _leaves_from_unusable(host: Any, name: str, unusable: Resolved) -> str:
+    """:func:`_leaves_from` with an adapter chosen that has no address: its
+    169.254 one where that reaches the device, else the refusal."""
+    from openavc import reach_devices
+
+    if unusable.link_local_address and is_link_local(name):
+        return unusable.link_local_address
+    if unusable.broadcast_source and _is_broadcast_or_multicast(name):
+        # Leaves from where send_udp and UDPTransport send one: the
+        # adapter's 169.254 address while it holds no other.
+        return unusable.broadcast_source
+    raise _cannot_reach(host, reach_devices.no_address_sentence(unusable))
 
 
 def _is_broadcast_or_multicast(host: Any) -> bool:
@@ -431,7 +487,7 @@ def local_address_for(
     if is_ipv6(host):
         from openavc.reach_devices import Resolved
 
-        return _bind_ipv6(host, Resolved(identity={}, address=control_ip, ipv6=tuple(ipv6)))
+        return _bind_ipv6(host, _dialed(host), Resolved(identity={}, address=control_ip, ipv6=tuple(ipv6)))
     if link_local_ip and is_link_local(_dialed(host)):
         return link_local_ip
     return control_ip

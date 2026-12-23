@@ -110,8 +110,9 @@ async def probe_web_ui(
     """
     if not host:
         return None
-    from openavc.transport.endpoint import control_bind_address
+    from openavc.transport.endpoint import control_bind_address, learn_name
 
+    await learn_name(host)
     try:
         bind = control_bind_address(host)
     except ConnectionError:

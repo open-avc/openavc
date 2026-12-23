@@ -132,7 +132,7 @@ def _driver(config=None, definition=None):
     drv = cls("d1", cfg, state, events)
     capture = _CaptureUdp()
 
-    async def _open(local_addr=None):
+    async def _open(local_addr=None, to=""):
         capture.local_addr = local_addr
         return capture
 
@@ -509,7 +509,7 @@ def _python_driver(config=None):
     drv = _AcmePython("p1", {"host": "10.0.0.9", **(config or {})}, state, events)
     capture = _CaptureUdp()
 
-    async def _open(local_addr=None):
+    async def _open(local_addr=None, to=""):
         capture.local_addr = local_addr
         return capture
 

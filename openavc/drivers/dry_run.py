@@ -213,7 +213,7 @@ async def capture_command_transport(driver: Any, cmd_def: dict[str, Any]) -> Com
         route, capture = "udp", CaptureTransport()
         udp = CaptureUdp()
 
-        async def _open_capture(local_addr: str | None = None) -> CaptureUdp:
+        async def _open_capture(local_addr: str | None = None, to: str = "") -> CaptureUdp:
             return udp
 
         driver._open_udp = _open_capture

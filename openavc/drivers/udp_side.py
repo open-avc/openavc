@@ -39,7 +39,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from openavc.transport.endpoint import is_ipv6
+from openavc.transport.endpoint import is_ipv6, learn_name, unbound_datagram_address
 from openavc.transport.udp import UDPTransport
 from openavc.utils.logger import get_logger
 
@@ -180,6 +180,13 @@ def _udp_host(driver: Any, host: str | None, broadcast: bool) -> str:
     return host
 
 
+async def _unbound_for(host: str) -> str | None:
+    """IPv6's unbound address for a device only an IPv6 socket reaches, else
+    None (the socket's own default, IPv4's)."""
+    unbound = await unbound_datagram_address(host)
+    return unbound if is_ipv6(unbound) else None
+
+
 async def _send_broadcast(
     driver: Any, data: bytes, target: tuple[str, int],
 ) -> list[str]:
@@ -245,15 +252,17 @@ class UdpSideSend:
     config: dict[str, Any]
     local_address: Callable[[str], str | None]
 
-    async def _open_udp(self, local_addr: str | None = None) -> Any:
-        """An opened ad-hoc UDP socket for one side-send, bound to
-        ``local_addr`` when Reach devices through chose an adapter.
+    async def _open_udp(self, local_addr: str | None = None, to: str = "") -> Any:
+        """An opened ad-hoc UDP socket for one side-send to ``to``, bound to
+        ``local_addr`` when Reach devices through chose an adapter. The socket
+        is opened for no host, so with nothing to bind, one for a device at an
+        IPv6 address is asked for by IPv6's unbound address.
 
         A method so the Driver Builder's dry run can hand back a transport
         that records instead of transmitting; nothing else overrides it.
         """
         udp = UDPTransport(name=self.device_id)
-        await udp.open(allow_broadcast=True, local_addr=local_addr)
+        await udp.open(allow_broadcast=True, local_addr=local_addr or await _unbound_for(to))
         return udp
 
     async def send_udp(
@@ -294,6 +303,7 @@ class UdpSideSend:
             sources = await _send_broadcast(self, data, target)
         else:
             # Bound for where it really goes: the simulator's redirect is local.
+            await learn_name(target[0])
             await self._send_udp_from(self.local_address(target[0]), data, target)
         log.info(
             f"[{self.device_id}] Sent {len(payload)} bytes over UDP to "
@@ -305,12 +315,8 @@ class UdpSideSend:
     async def _send_udp_from(
         self, local_addr: str | None, data: bytes, target: tuple[str, int],
     ) -> None:
-        """One datagram from a socket opened for it and closed after. The
-        socket is opened for no host, so with nothing to bind, one for an IPv6
-        address is asked for by IPv6's unbound address."""
-        udp = await self._open_udp(
-            local_addr=local_addr or ("::" if is_ipv6(target[0]) else None)
-        )
+        """One datagram from a socket opened for it and closed after."""
+        udp = await self._open_udp(local_addr=local_addr, to=target[0])
         try:
             await udp.send_to(data, target[0], target[1])
         finally:

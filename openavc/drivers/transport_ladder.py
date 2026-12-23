@@ -718,6 +718,11 @@ class TransportLadder:
         :class:`ConnectionFaultError` (``unreachable``) while the chosen
         adapter has no address at all: let it fail the connect, and the
         device card says which adapter and where to change it.
+
+        A name is answered for the addresses it was last found to have: the
+        device's own is looked up before each connect, and another one by
+        :meth:`_verify_reachable`. One never looked up is answered as an IPv4
+        device is.
         """
         from openavc.transport.endpoint import control_bind_address
 

@@ -12,9 +12,11 @@ Supports two modes:
 
 Each UDP packet is a complete message — no framing or delimiters needed.
 
-The socket is an IPv4 one unless the target, or the local address it is opened
-from, is written as an IPv6 address: a socket for one kind of address reaches
-no address of the other.
+The socket is an IPv4 one unless the target has only an IPv6 address, or the
+local address it is opened from is one: a socket for one kind of address
+reaches no address of the other. A target entered by a name is looked up off
+the event loop (``transport/device_names.py``), for the socket's kind and for
+each send, which goes to the address found.
 """
 
 from __future__ import annotations
@@ -26,7 +28,8 @@ from typing import Callable
 
 from openavc.core.device_traffic import RX, TX, record_traffic
 from openavc.transport.wire_log import format_wire_data, wire_held
-from openavc.transport.endpoint import is_ipv6, socket_address
+from openavc.transport import device_names
+from openavc.transport.endpoint import is_ipv6, socket_address, unbound_datagram_address
 from openavc.transport.handler_runs import HandlerRuns
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
@@ -180,8 +183,8 @@ class UDPTransport:
                 connected adapter (:meth:`send_to`).
         """
         loop = asyncio.get_running_loop()
-        ipv6 = is_ipv6(local_addr or self.host)
-        bind_addr = local_addr or ("::" if ipv6 else "0.0.0.0")
+        bind_addr = local_addr or await unbound_datagram_address(self.host)
+        ipv6 = is_ipv6(bind_addr)
         # Opened here rather than by create_datagram_endpoint so this
         # transport holds the socket: the copies of a multicast send to every
         # adapter go from it directly (send_to says why).
@@ -276,10 +279,11 @@ class UDPTransport:
         sources, label = fan_out
 
         async with self._send_lock:
+            address = await self._address_of(host)
             if self._transport is None:
                 raise ConnectionError("UDP socket not open")
             try:
-                self._send_fanned_out(data, host, port, sources, label)
+                self._send_fanned_out(data, address, port, sources, label)
             except OSError as e:
                 self._last_error = str(e) or type(e).__name__
                 log.error(f"[{self._name}] UDP send failed to {host}:{port}: {e}")
@@ -296,6 +300,24 @@ class UDPTransport:
             )
             if self._inter_command_delay > 0:
                 await sleep_at_least(self._inter_command_delay)
+
+    async def _address_of(self, host: str) -> str:
+        """The address a datagram to ``host`` is sent to: ``host`` itself, or
+        an address its name has of the kind this socket sends to. "" when it
+        has none, the reason noted as a send's error is (:meth:`_record_error`).
+        Asked with the send lock held, so datagrams keep their order while a
+        name is looked up."""
+        if not device_names.is_name(host) or self._sock is None:
+            return host
+        ipv6 = self._sock.family == socket.AF_INET6
+        found = await device_names.look_up(host)
+        address = device_names.of_kind(found, ipv6=ipv6)
+        if not address:
+            self._record_error(
+                OSError(f"{host} has no {'IPv6' if ipv6 else 'IPv4'} address")
+                if found else device_names.failure(host)
+            )
+        return address
 
     async def _fan_out_sources(self, host: str) -> tuple[list[str], str] | None:
         """The adapters a datagram to ``host`` goes out through one copy
@@ -373,6 +395,15 @@ class UDPTransport:
             raise ConnectionError(
                 f"Multicast to {host}:{port} through {sources[0]} failed"
             )
+        self._send_once(data, host, port)
+
+    def _send_once(self, data: bytes, host: str, port: int) -> None:
+        """One datagram, as the OS or the bound address picks. ``host`` is an
+        address, or "" for a name that has none (:meth:`_address_of`), which
+        nothing is sent to."""
+        if not host:
+            self._errors_at_last_send = None
+            return
         # A datagram the OS refuses (no route, the bound address gone) does
         # not raise here: asyncio hands the error to error_received during
         # the call, so the count is what says whether this one went out.
@@ -458,14 +489,13 @@ class UDPTransport:
         sources, label = fan_out
 
         async with self._send_lock:
+            address = await self._address_of(self.host)
             if self._transport is None:
                 raise ConnectionError("UDP socket not open")
             self._waiting_for_response = True
-            # Clear any stale responses
-            while not self._response_queue.empty():
-                self._response_queue.get_nowait()
+            self._drop_stale_responses()
             try:
-                self._send_fanned_out(data, self.host, self.port, sources, label)
+                self._send_fanned_out(data, address, self.port, sources, label)
             except OSError as e:
                 self._waiting_for_response = False
                 log.error(
@@ -504,6 +534,10 @@ class UDPTransport:
                 raise
             finally:
                 self._waiting_for_response = False
+
+    def _drop_stale_responses(self) -> None:
+        while not self._response_queue.empty():
+            self._response_queue.get_nowait()
 
     async def broadcast(self, data: bytes, port: int) -> None:
         """Send a UDP broadcast datagram."""
