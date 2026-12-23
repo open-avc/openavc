@@ -12,6 +12,7 @@ from openavc.core.state_store import StateStore
 from openavc.core.device_manager import DeviceManager
 from openavc.core import script_api
 from openavc.core.script_engine import LoadedScript, ScriptEngine
+from tests.helpers import wait_for_condition
 
 
 @pytest.fixture
@@ -502,9 +503,10 @@ async def test_async_state_handler_error_surfaces(engine, subsystems, script_dir
     engine.load_scripts([{"id": "raiser", "file": "raiser.py", "enabled": True}])
 
     state.set("var.trigger", "go")
-    await asyncio.sleep(0.05)
-
-    assert any("kaboom" in (p.get("error") or "") for p in seen), seen
+    await wait_for_condition(
+        lambda: any("kaboom" in (p.get("error") or "") for p in seen),
+        interval=0.01, message="the handler's error was not reported",
+    )
     assert any(p.get("script_id") == "raiser" for p in seen)
 
 
@@ -526,9 +528,10 @@ async def test_async_state_handler_timeout_surfaces(engine, subsystems, script_d
     engine.load_scripts([{"id": "hang", "file": "hang.py", "enabled": True}])
 
     state.set("var.trigger", "go")
-    await asyncio.sleep(0.2)
-
-    assert any("timed out" in (p.get("error") or "") for p in seen), seen
+    await wait_for_condition(
+        lambda: any("timed out" in (p.get("error") or "") for p in seen),
+        interval=0.01, message="the handler's timeout was not reported",
+    )
 
 
 # ===== timed-out load thread is a daemon (won't block shutdown) =====
@@ -577,8 +580,10 @@ async def test_top_level_timer_materializes(engine, subsystems, script_dir):
     engine.load_scripts([{"id": "timed", "file": "timed.py", "enabled": True}])
     assert engine.get_load_errors() == {}  # no RuntimeError at load
 
-    await asyncio.sleep(0.2)
-    assert state.get("var.fired") == "yes"
+    await wait_for_condition(
+        lambda: state.get("var.fired") == "yes",
+        interval=0.01, message="the timer did not fire",
+    )
 
 
 def _ticker_source(version: str, *, then_raise: bool = False) -> str:
@@ -884,12 +889,14 @@ async def test_after_async_callback_timeout_emits_script_error(monkeypatch):
     async def hang():
         await asyncio.Event().wait()
 
-    script_api.after(0.01, hang)
-    await asyncio.sleep(0.3)
+    def errors():
+        return [p for n, p in recorder.emitted if n == "script.error"]
 
-    errors = [p for n, p in recorder.emitted if n == "script.error"]
-    assert len(errors) == 1
-    assert "timed out" in errors[0]["error"]
+    script_api.after(0.01, hang)
+    await wait_for_condition(errors, interval=0.01, message="the timer's timeout was not reported")
+
+    assert len(errors()) == 1
+    assert "timed out" in errors()[0]["error"]
 
 
 async def test_after_callback_timeout_error_is_its_own_failure(monkeypatch):
