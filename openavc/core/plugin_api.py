@@ -117,13 +117,6 @@ class PluginAPI:
                 f"but only declared: {sorted(self._capabilities)}"
             )
 
-    def _ended(self, key: str) -> bool:
-        """Whether the plugin has been stopped and its keys taken back, which
-        leaves a write by code of its own still running unstored."""
-        if self._registry.ended:
-            log.debug(f"Plugin '{self._plugin_id}' is stopped: '{key}' not written")
-        return self._registry.ended
-
     # ──── State ────
 
     async def state_get(self, key: str) -> Any:
@@ -155,7 +148,7 @@ class PluginAPI:
                 f"Plugin state values must be flat primitives, got {type(value).__name__}"
             )
 
-        if self._ended(key):
+        if self._registry.has_ended(key):
             return
         self._state.set(key, value, source=f"plugin.{self._plugin_id}")
         self._registry.track_state_key(key)
@@ -179,7 +172,7 @@ class PluginAPI:
                 f"Variable values must be flat primitives, got {type(value).__name__}"
             )
         key = f"var.{variable_id}"
-        if self._ended(key):
+        if self._registry.has_ended(key):
             return
         created = self._state.get(key, _MISSING) is _MISSING
         self._state.set(key, value, source=f"plugin.{self._plugin_id}")

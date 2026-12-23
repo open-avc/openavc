@@ -86,6 +86,13 @@ class PluginRegistry:
             return f"/{self.guest_alias}"
         return f"/api/plugins/{self.plugin_id}/guest"
 
+    def has_ended(self, key: str) -> bool:
+        """Whether the plugin is stopped and its keys taken back, so a write
+        of ``key`` by code of its own still running is not stored."""
+        if self.ended:
+            log.debug(f"Plugin '{self.plugin_id}' is stopped: '{key}' not written")
+        return self.ended
+
     def track_state_subscription(self, sub_id: str) -> None:
         self.state_subscriptions.append(sub_id)
 
