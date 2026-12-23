@@ -74,7 +74,7 @@ function panel(props: Record<string, unknown> = {}) {
       deviceId="mx"
       search=""
       connected={true}
-      childKeyCount={0}
+      childRoster=""
       config={{}}
       driverInfo={DRIVER_INFO}
       monitors={[]}
@@ -130,13 +130,26 @@ describe("keeping up with the roster", () => {
 
     // The device registered four outputs, so its state keys arrived.
     mocks.listChildEntities.mockResolvedValue(payload([1, 2, 3, 4]));
-    rerender(panel({ childKeyCount: 8, config: { output_count: 4 } }));
+    rerender(panel({ childRoster: "output.1|output.2|output.3|output.4", config: { output_count: 4 } }));
 
     await waitFor(
       () => expect(mocks.listChildEntities).toHaveBeenCalledTimes(2),
       { timeout: 3000 },
     );
     await waitFor(() => expect(screen.queryByTestId("child-empty")).toBeNull());
+  });
+
+  it("re-fetches when one child takes another's place and the count stays", async () => {
+    mocks.listChildEntities.mockResolvedValue(payload([3]));
+    const { rerender } = render(panel({ childRoster: "output.3" }));
+    await waitFor(() => expect(mocks.listChildEntities).toHaveBeenCalledTimes(1));
+
+    mocks.listChildEntities.mockResolvedValue(payload([7]));
+    rerender(panel({ childRoster: "output.7" }));
+    await waitFor(
+      () => expect(mocks.listChildEntities).toHaveBeenCalledTimes(2),
+      { timeout: 3000 },
+    );
   });
 
   it("re-fetches when the device gets its driver back", async () => {

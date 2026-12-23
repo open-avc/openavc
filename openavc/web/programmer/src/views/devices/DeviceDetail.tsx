@@ -22,6 +22,7 @@ import {
   childTypeNames,
   declaredStateVariables,
   deviceStateRows,
+  type DeviceStateRows,
   type LiveStateRow,
   type RowRules,
 } from "./liveStateRows";
@@ -41,8 +42,8 @@ function listedStateRows(
   liveState: Record<string, unknown>,
   deviceId: string,
   rules: RowRules,
-): { rows: LiveStateRow[] | null; childKeyCount: number } {
-  if (!detailsArrived) return { rows: null, childKeyCount: 0 };
+): Omit<DeviceStateRows, "rows"> & { rows: LiveStateRow[] | null } {
+  if (!detailsArrived) return { rows: null, childKeyCount: 0, childRoster: "" };
   return deviceStateRows(liveState, deviceId, rules);
 }
 
@@ -97,7 +98,7 @@ export function DeviceDetail({
   // tagging lamp hours is one click rather than a form: the projector's
   // driver already said it is a number called "Lamp Hours" measured in hours.
   const stateVariables = declaredStateVariables(deviceInfo?.driver_info, installedDriver);
-  const { rows: stateRows, childKeyCount } = listedStateRows(answered, liveState, deviceId, {
+  const { rows: stateRows, childKeyCount, childRoster } = listedStateRows(answered, liveState, deviceId, {
     childTypes,
     declared: stateVariables,
     filter: searchTerm.trim().toLowerCase(),
@@ -172,15 +173,15 @@ export function DeviceDetail({
       <DeviceFilter value={searchTerm} onChange={setSearchTerm} />
 
       {/* Child Entities (only renders when the driver declares any).
-          childKeyCount is the count the Live State panel below reports as
-          living up here, and it is also how this panel hears that the roster
-          changed — the two used to contradict each other on one screen. */}
+          childRoster is how this panel hears that the roster changed, read
+          from the same keys the Live State panel below counts as living up
+          here — the two used to contradict each other on one screen. */}
       <ChildEntities
         deviceId={deviceId}
         search={searchTerm}
         connected={connected}
         parentAway={parentAwayFrom(liveState, deviceId)}
-        childKeyCount={childKeyCount}
+        childRoster={childRoster}
         config={deviceConfig?.config}
         driverInfo={deviceInfo?.driver_info}
         monitors={monitors}

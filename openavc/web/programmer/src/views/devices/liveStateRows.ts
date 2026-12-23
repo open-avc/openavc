@@ -7,8 +7,10 @@
  * panel, not this flat list: a fully loaded controller has tens of thousands
  * of them. They are hidden here only (the state store, scripts, macros,
  * triggers and the cloud relay still see every key), and counted, because the
- * count is what the Live State table says lives in the panel above it and how
- * that panel hears its roster changed. The count ignores the filter.
+ * count is what the Live State table says lives in the panel above it. Which
+ * children they belong to (`childRoster`) is how that panel hears its roster
+ * changed: a child that takes another's place leaves the count where it was.
+ * Both ignore the filter.
  *
  * A reading the driver declares that has never reported says so
  * (`unreported`), and one live state has no key for at all (a device that is
@@ -65,25 +67,55 @@ export interface RowRules {
   filter: string;
 }
 
+/** What a device's page draws from its live keys. */
+export interface DeviceStateRows {
+  rows: LiveStateRow[];
+  /** How many child keys were left to the Child Entities panel. */
+  childKeyCount: number;
+  /** Which children those keys belong to, as one value that changes when a
+   *  child comes or goes (`zone.03|zone.07`). */
+  childRoster: string;
+}
+
 /** The rows Live State lists for a device, in the order live state holds
- *  them, then the declared readings it has no value for, and how many child
- *  keys it left to the Child Entities panel. */
+ *  them, then the declared readings it has no value for, and what it left to
+ *  the Child Entities panel. */
 export function deviceStateRows(
   liveState: Record<string, unknown>,
   deviceId: string,
   { childTypes, declared, filter }: RowRules,
-): { rows: LiveStateRow[]; childKeyCount: number } {
+): DeviceStateRows {
   const prefix = `device.${deviceId}.`;
   const own = Object.entries(liveState)
     .filter(([fullKey]) => fullKey.startsWith(prefix))
     .map(([fullKey, value]) => [fullKey.slice(prefix.length), value] as const);
   const heard = own.filter(([key]) => !isChildKey(key, childTypes));
+  const childKeys = own.map(([key]) => key).filter((key) => isChildKey(key, childTypes));
   const unheard = Object.keys(declared).filter((key) => !(`${prefix}${key}` in liveState));
   const rows = [
     ...heard.map(([key, value]) => liveRow(key, value, declared)),
     ...unheard.map(unheardRow),
   ];
-  return { rows: rows.filter((row) => matchesFilter(row, filter)), childKeyCount: own.length - heard.length };
+  return {
+    rows: rows.filter((row) => matchesFilter(row, filter)),
+    childKeyCount: childKeys.length,
+    childRoster: rosterOf(childKeys),
+  };
+}
+
+/** The children `childKeys` belong to (`<type>.<id>`), each once, in order. */
+function rosterOf(childKeys: string[]): string {
+  const children = new Set<string>();
+  // A child's keys mostly follow one another, so most start as the last one's
+  // did. None starts with a dot, so the first key is always read.
+  let lastChild = ".";
+  for (const key of childKeys) {
+    if (key.startsWith(lastChild)) continue;
+    const child = key.split(".", 2).join(".");
+    children.add(child);
+    lastChild = `${child}.`;
+  }
+  return [...children].sort().join("|");
 }
 
 /** One key's row, the value as the table shows it. */

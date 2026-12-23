@@ -36,7 +36,7 @@ vi.mock("../../store/connectionStore", () => ({
 vi.mock("./ChildEntities", () => ({
   ChildEntities: (props: Record<string, unknown>) => {
     mocks.childProps.push(props);
-    return <div data-testid="child-entities">{`${props.search}|${props.childKeyCount}|${props.parentAway}`}</div>;
+    return <div data-testid="child-entities">{`${props.search}|${props.childRoster}|${props.parentAway}`}</div>;
   },
 }));
 vi.mock("./DeviceStateLog", () => ({ DeviceStateLog: () => null }));
@@ -162,7 +162,20 @@ describe("the device page's Live State", () => {
     await showPage();
     expect(rows().map(([k]) => k)).toEqual(["enabled", "channelcount", "channel"]);
     expect(screen.getByText(/3 child-entity state keys are shown in the/)).toBeTruthy();
-    expect(screen.getByTestId("child-entities").textContent).toBe("|3|false");
+    expect(screen.getByTestId("child-entities").textContent).toBe("|channel.01|channel.02|zone.1|false");
+  });
+
+  it("tells the Child Entities panel which children there are, so one taking another's place is heard", async () => {
+    setInfo({ driver_info: { child_entity_types: { zone: {} } } });
+    setLive({ "device.amp.zone.03.name": "Lobby", "device.amp.zone.03.level": 3 });
+    const { rerender } = await showPage();
+    expect(screen.getByTestId("child-entities").textContent).toBe("|zone.03|false");
+
+    // The same two keys, under another id: the count alone does not move.
+    setLive({ "device.amp.zone.07.name": "Lobby", "device.amp.zone.07.level": 3 });
+    rerender(<DeviceDetail deviceId="amp" onEdit={() => {}} onDeleted={() => {}} onDuplicate={() => {}} />);
+    expect(screen.getByTestId("child-entities").textContent).toBe("|zone.07|false");
+    expect(screen.getByText(/2 child-entity state keys are shown in the/)).toBeTruthy();
   });
 
   it("says one child key in the singular, and a thousand with a separator", async () => {
@@ -218,13 +231,13 @@ describe("the device page's Live State", () => {
     setLive({ "device.amp.power": "on" });
     await showPage();
     expect(screen.queryByText(/child-entity state/)).toBeNull();
-    expect(screen.getByTestId("child-entities").textContent).toBe("|0|false");
+    expect(screen.getByTestId("child-entities").textContent).toBe("||false");
   });
 
   it("tells the Child Entities panel when the device is held", async () => {
     setLive({ "device.amp.paused": true, "device.amp.presence": "paused" });
     await showPage();
-    expect(screen.getByTestId("child-entities").textContent).toBe("|0|true");
+    expect(screen.getByTestId("child-entities").textContent).toBe("||true");
   });
 
   it("summarises a list a command's picker reads, by label", async () => {
@@ -343,7 +356,7 @@ describe("the device page's Live State", () => {
       await showPage();
       fireEvent.change(screen.getByTestId("device-filter"), { target: { value: " Zzz" } });
       expect(screen.getByText('No state matches " Zzz"')).toBeTruthy();
-      expect(screen.getByTestId("child-entities").textContent).toBe(" Zzz|0|false");
+      expect(screen.getByTestId("child-entities").textContent).toBe(" Zzz||false");
     });
 
     it("treats spaces alone as no filter", async () => {

@@ -58,7 +58,7 @@ export function ChildEntities({
   search,
   connected,
   parentAway = false,
-  childKeyCount,
+  childRoster,
   config,
   driverInfo,
   monitors,
@@ -75,11 +75,11 @@ export function ChildEntities({
       children all read `parent_offline` then, which is expected, so none of
       them is counted as down. */
   parentAway?: boolean;
-  /** How many child-entity state keys this device has in live state, counted
-      by the page above (the same number its Live State panel reports as
-      hidden). It changes exactly when children register or deregister, which
-      is the event this list has no other way to hear about. */
-  childKeyCount: number;
+  /** Which children this device has keys for in live state, as one value read
+      by the page above (`deviceStateRows`). It changes exactly when children
+      register or deregister, which is the event this list has no other way to
+      hear about. */
+  childRoster: string;
   /** This device's saved config. A roster built from a config field is fixed
       by setting that field, so the panel has to know whether it is set. */
   config: Record<string, unknown> | undefined;
@@ -140,11 +140,11 @@ export function ChildEntities({
   // page opened right after Add Device can ask before the save lands and be
   // told there is no such device, and one that never connects moves nothing
   // else.
-  const settledKeyCount = useSettled(childKeyCount, 400);
+  const settledRoster = useSettled(childRoster, 400);
   const registered = liveState[`device.${deviceId}.enabled`];
   useEffect(() => {
     void reload();
-  }, [reload, settledKeyCount, connected, registered]);
+  }, [reload, settledRoster, connected, registered]);
 
   // The refresh line is about the refresh that was just pressed, so it goes
   // away on its own rather than sitting over a list that has since changed --
