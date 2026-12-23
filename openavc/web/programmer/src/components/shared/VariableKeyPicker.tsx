@@ -114,6 +114,35 @@ function filterEntries(entries: KeyEntry[], search: string): KeyEntry[] {
   return entries.filter((e) => holdsEveryWord([e.key, e.label, e.deviceName], search));
 }
 
+/** The key Enter picks from what the search found: the one typed in full, or
+ *  the only one left. */
+function keyForEnter(text: string, found: KeyEntry[]): string | undefined {
+  if (found.some((entry) => entry.key === text)) return text;
+  return text && found.length === 1 ? found[0].key : undefined;
+}
+
+/** The variable the create form describes, its default in the type's own form. */
+function variableFrom(id: string, type: string, typedDefault: string, label: string): VariableConfig {
+  let value: unknown = typedDefault;
+  if (type === "boolean") value = typedDefault === "true";
+  else if (type === "number") value = Number(typedDefault) || 0;
+  return { id, type, default: value, label: label.trim() || id };
+}
+
+/** For a picker drawn in place of the box being typed in: it opens at once,
+ *  and `onGiveUp` is told when it closes with nothing picked. */
+function useInPlaceOfBox(value: string, onGiveUp: (() => void) | undefined) {
+  const wasPicked = useRef(false);
+  return {
+    openAtFirst: onGiveUp !== undefined && !value,
+    picked: () => { wasPicked.current = true; },
+    closed: () => {
+      if (!wasPicked.current && !value) onGiveUp?.();
+      wasPicked.current = false;
+    },
+  };
+}
+
 function groupEntries(entries: KeyEntry[]) {
   const map = new Map<string, { label: string; desc: string; entries: KeyEntry[] }>();
   for (const e of entries) {
@@ -164,7 +193,7 @@ export function VariableKeyPicker({
   // this picker only needs to know, so the lazy label fetch below can wait for
   // the first time someone actually looks at the list.
   const [open, setOpen] = useState(false);
-  const picked = useRef(false);
+  const inPlace = useInPlaceOfBox(value, onGiveUp);
 
   // Resolve friendly device state-variable labels (lazily, first open only per
   // device: deviceKeyLabels.ts). The version bump re-runs the entries memo
@@ -291,18 +320,20 @@ export function VariableKeyPicker({
   const liveValue = value ? liveState[value] : undefined;
 
   const handleSelect = (key: string, close: () => void) => {
-    picked.current = true;
+    inPlace.picked();
     onChange(key);
     close();
   };
 
-  /** Enter picks the key typed in full, or the only one left. */
+  const rowsFor = (search: string) => [
+    ...filterEntries(allEntries, search),
+    ...typedFieldEntries(search, allEntries, showTriggerContext, guardOf),
+  ];
+
   const pickOnEnter = (e: React.KeyboardEvent<HTMLInputElement>, close: () => void) => {
-    if (e.key !== "Enter") return;
     const text = e.currentTarget.value.trim();
-    const found = [...filterEntries(allEntries, text), ...typedFieldEntries(text, allEntries, showTriggerContext, guardOf)];
-    const hit = found.find((entry) => entry.key === text) ?? (text && found.length === 1 ? found[0] : undefined);
-    if (hit) handleSelect(hit.key, close);
+    const key = e.key === "Enter" && keyForEnter(text, rowsFor(text));
+    if (key) handleSelect(key, close);
   };
 
   const handleCreateVariable = (close: () => void) => {
@@ -312,18 +343,8 @@ export function VariableKeyPicker({
       showError(`Variable "${id}" already exists.`);
       return;
     }
-    let defVal: unknown = newDefault;
-    if (newType === "boolean") defVal = newDefault === "true";
-    else if (newType === "number") defVal = Number(newDefault) || 0;
-
-    const newVar: VariableConfig = {
-      id,
-      type: newType,
-      default: defVal,
-      label: newLabel.trim() || id,
-    };
-    storeUpdate({ variables: [...variables, newVar] });
-    picked.current = true;
+    storeUpdate({ variables: [...variables, variableFrom(id, newType, newDefault, newLabel)] });
+    inPlace.picked();
     onChange(`var.${id}`);
     setNewId("");
     setNewType("string");
@@ -351,11 +372,10 @@ export function VariableKeyPicker({
       searchPlaceholder="Search state keys..."
       onOpenChange={setOpen}
       onSearchKeyDown={pickOnEnter}
-      openAtFirst={onGiveUp !== undefined && !value}
+      openAtFirst={inPlace.openAtFirst}
       onClose={() => {
         setShowCreate(false);
-        if (!picked.current && !value) onGiveUp?.();
-        picked.current = false;
+        inPlace.closed();
       }}
       style={style}
       footer={({ close }) =>
@@ -422,8 +442,7 @@ export function VariableKeyPicker({
       }
     >
       {({ search, close }) => {
-        const typedEntries = typedFieldEntries(search, allEntries, showTriggerContext, guardOf);
-        const filteredEntries = [...filterEntries(allEntries, search), ...typedEntries];
+        const filteredEntries = rowsFor(search);
         const groups = groupEntries(filteredEntries);
         // Only where device values are listed: a picker that leaves them out
         // chooses a key to write, and a device's value is never written.

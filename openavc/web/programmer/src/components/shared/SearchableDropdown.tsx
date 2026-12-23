@@ -56,6 +56,14 @@ export interface SearchableDropdownProps {
   testId?: string;
 }
 
+/** Open the panel as the dropdown is first drawn, once, when asked to. */
+function useOpenAtFirst(wanted: boolean | undefined, openPanel: () => void) {
+  useEffect(() => {
+    if (wanted) openPanel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}
+
 export function SearchableDropdown({
   display,
   empty = false,
@@ -63,7 +71,7 @@ export function SearchableDropdown({
   children,
   footer,
   onClose,
-  openAtFirst = false,
+  openAtFirst,
   onOpenChange,
   search: controlledSearch,
   onSearchChange,
@@ -88,11 +96,7 @@ export function SearchableDropdown({
     },
   });
 
-  useEffect(() => {
-    if (openAtFirst) panel.openPanel();
-    // As it is first drawn, once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useOpenAtFirst(openAtFirst, panel.openPanel);
 
   useEffect(() => {
     if (panel.open) searchRef.current?.focus();

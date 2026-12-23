@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import {
   MousePointerClick,
@@ -64,6 +65,26 @@ const CATEGORIES = [
 function useDrawablePanelElements(): PluginExtension[] {
   const served = usePluginStore((s) => s.extensions.panel_elements);
   return useMemo(() => drawablePanelElements(served), [served]);
+}
+
+/** One heading of the palette over its elements. */
+function PaletteGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <div
+        style={{
+          fontSize: 11,
+          color: "var(--text-muted)",
+          textTransform: "uppercase",
+          letterSpacing: "0.5px",
+          marginBottom: "var(--space-xs)",
+        }}
+      >
+        {title}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>{children}</div>
+    </div>
+  );
 }
 
 export function ElementPalette({
@@ -152,63 +173,37 @@ export function ElementPalette({
         const items = filteredTypes.filter((t) => t.category === cat.key);
         if (items.length === 0) return null;
         return (
-          <div key={cat.key}>
-            <div
-              style={{
-                fontSize: 11,
-                color: "var(--text-muted)",
-                textTransform: "uppercase",
-                letterSpacing: "0.5px",
-                marginBottom: "var(--space-xs)",
-              }}
-            >
-              {cat.label}
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              {items.map((info) => (
-                <PaletteItem
-                  key={info.type}
-                  info={info}
-                  disabled={disabled}
-                  onAdd={onAdd}
-                />
-              ))}
-            </div>
-          </div>
+          <PaletteGroup key={cat.key} title={cat.label}>
+            {items.map((info) => (
+              <PaletteItem
+                key={info.type}
+                info={info}
+                disabled={disabled}
+                onAdd={onAdd}
+              />
+            ))}
+          </PaletteGroup>
         );
       })}
 
       {/* Plugin elements */}
       {panelElements.length > 0 && (
-        <div>
-          <div
-            style={{
-              fontSize: 11,
-              color: "var(--text-muted)",
-              textTransform: "uppercase",
-              letterSpacing: "0.5px",
-              marginBottom: "var(--space-xs)",
-            }}
-          >
-            Plugins
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            {panelElements.map((ext) => (
-              <PaletteItem
-                key={`plugin-${ext.plugin_id}-${ext.type}`}
-                info={{
-                  type: `plugin:${ext.plugin_id}:${ext.type}`,
-                  label: ext.label,
-                  category: "controls",
-                  description: `Plugin element from ${ext.plugin_id}`,
-                }}
-                disabled={disabled}
-                icon={<Puzzle size={16} />}
-                onAdd={onAdd}
-              />
-            ))}
-          </div>
-        </div>
+        <PaletteGroup title="Plugins">
+          {panelElements.map((ext) => (
+            <PaletteItem
+              key={`plugin-${ext.plugin_id}-${ext.type}`}
+              info={{
+                type: `plugin:${ext.plugin_id}:${ext.type}`,
+                label: ext.label,
+                category: "controls",
+                description: `Plugin element from ${ext.plugin_id}`,
+              }}
+              disabled={disabled}
+              icon={<Puzzle size={16} />}
+              onAdd={onAdd}
+            />
+          ))}
+        </PaletteGroup>
       )}
     </div>
   );
