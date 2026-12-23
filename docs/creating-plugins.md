@@ -584,7 +584,7 @@ From OpenAVC 0.42.0, OpenAVC tells a plugin why it is stopping it. Give `stop()`
 | `not_in_project` | The project no longer lists the plugin: its settings were removed from the project, or a project was loaded that does not have it. |
 | `removed` | The plugin is being uninstalled while it runs. A plugin the project has switched on must be switched off before it can be uninstalled, so most plugins hear `switched_off` first and are not running when they are removed. |
 | `settings` | The plugin is being restarted to take new settings. `start()` follows. |
-| `update` | A new version of the plugin is being installed. |
+| `update` | A new version of the plugin is being installed. The new version's `start()` follows; when it does not start, the previous version is put back and its `start()` runs again. |
 | `server_stopping` | The server is stopping or restarting. |
 | `failures` | OpenAVC stopped the plugin after its callbacks failed 10 times in a row. |
 | `start_failed` | The plugin's own `start()` raised or timed out. |
