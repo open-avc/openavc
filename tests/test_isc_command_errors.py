@@ -18,7 +18,8 @@ from fastapi import HTTPException
 
 from openavc.api.models import ISCCommandRequest
 from openavc.api.routes.isc import isc_command
-from openavc.core.isc import ISCRemoteError
+from openavc.cloud.tools.system_tools import SystemToolsMixin
+from openavc.core.isc_answers import ISCRemoteError, ISCUnanswered
 
 
 class _Isc:
@@ -81,16 +82,38 @@ async def test_an_unreachable_peer_is_a_503():
 async def test_a_peer_that_drops_mid_command_is_a_503_too():
     """Nothing over there formed an opinion, so it is the same class of
     failure as never having been connected — not a refusal."""
-    status, _ = await _status_of(
-        _Isc(raises=ConnectionError("Peer bbbb-222 disconnected before answering"))
-    )
+    status, detail = await _status_of(_Isc(raises=ISCUnanswered("bbbb-2222")))
     assert status == 503
+    assert "disconnected before answering" in detail
+    assert "may still run" in detail
 
 
 async def test_a_silent_peer_is_a_504():
     status, detail = await _status_of(_Isc(raises=TimeoutError("too slow")))
     assert status == 504
     assert "timed out" in detail
+    assert "may still run" in detail
+    assert "too slow" not in detail
+
+
+class _Assistant(SystemToolsMixin):
+    def __init__(self, isc):
+        self._engine = _Engine(isc)
+
+    def _get_engine(self):
+        return self._engine
+
+
+@pytest.mark.parametrize("raises, may_still_run", [
+    (TimeoutError("too slow"), True),
+    (ISCUnanswered("bbbb-2222"), True),
+    (ConnectionError("no peer"), False),
+])
+async def test_the_assistant_is_told_whether_the_command_may_still_run(raises, may_still_run):
+    answer = await _Assistant(_Isc(raises=raises))._send_isc_command(
+        {"instance_id": "bbbb-2222", "device_id": "display", "command": "power_on"},
+    )
+    assert ("may still run" in answer["error"]) is may_still_run
 
 
 async def test_a_local_fault_is_still_a_500_without_its_exception_text():

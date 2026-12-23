@@ -410,10 +410,10 @@ class SystemToolsMixin:
         if not instance_id or not device_id or not command:
             return {"error": "instance_id, device_id, and command are required"}
 
+        from openavc.core.isc_answers import no_answer_text
+
         try:
             result = await engine.isc.send_command(instance_id, device_id, command, params)
             return {"success": True, "result": message_as(Exit.CLOUD, result)}
-        except ConnectionError:
-            return {"error": f"ISC peer '{instance_id}' is not connected"}
-        except TimeoutError:
-            return {"error": f"Command timed out on ISC peer '{instance_id}'"}
+        except (ConnectionError, TimeoutError) as e:
+            return {"error": no_answer_text(instance_id, e)}

@@ -424,16 +424,16 @@ async def handle_remote_panic(event):
 `isc.send_command` can fail in three ways, and they are worth telling apart, because each one is fixed somewhere different:
 
 - **`isc.RemoteError`** — the other instance answered, and its answer was no. The message says why: its `allowed_remote_commands` allowlist does not permit the command, it is already running as many remote commands as it accepts, or the device it was asked about reported a fault. The fix is on **that** instance, not this one.
-- **`ConnectionError`** — there is no live connection to that instance, or it dropped before answering.
-- **`TimeoutError`** — the peer did not answer in time.
+- **`ConnectionError`** — there is no live connection to that instance, or it dropped before answering. If it dropped, the message says the command may still run there.
+- **`TimeoutError`** — the peer did not answer within 10 seconds. The command was sent and may still run there, so check the equipment before you send it again. A toggle sent twice ends up where it started.
 
 ```python
 try:
     await isc.send_command("lobby-instance-id", "display1", "power_off")
 except isc.RemoteError as e:
     log.warning(f"The lobby refused it: {e}")
-except (ConnectionError, TimeoutError):
-    log.warning("The lobby is not reachable right now")
+except (ConnectionError, TimeoutError) as e:
+    log.warning(f"No answer from the lobby: {e}")
 ```
 
 Remote state from peers is available in the state store under `isc.<peer_id>.<key>`, and a panel control can bind to it like any other key:

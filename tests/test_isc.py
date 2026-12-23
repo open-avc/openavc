@@ -544,6 +544,7 @@ async def test_a_peer_dropping_mid_command_is_a_connection_failure(isc):
     with pytest.raises(ConnectionError, match="disconnected before answering"):
         future.result()
     assert not isinstance(future.exception(), ISCRemoteError)
+    assert "may still run" in str(future.exception())
 
 
 async def test_handle_event_message(isc, events):
@@ -1350,6 +1351,23 @@ async def test_send_to_distinguishes_known_but_unconnected(isc):
         await isc.send_to("peer-known", "evt", {})
     with pytest.raises(ConnectionError, match="Not connected to instance"):
         await isc.send_to("totally-unknown", "evt", {})
+
+
+async def test_a_command_the_peer_never_answers_says_it_may_still_run(isc, monkeypatch):
+    """It was sent, so a script that sends it again could run it twice."""
+    class SilentConn:
+        async def send(self, msg):
+            pass
+
+    monkeypatch.setattr("openavc.core.isc.COMMAND_ANSWER_SECONDS", 0.05)
+    isc._connections["peer-silent"] = SilentConn()
+
+    with pytest.raises(TimeoutError, match="timed out") as raised:
+        await isc.send_command("peer-silent", "dev", "toggle", {})
+
+    assert "may still run" in str(raised.value)
+    assert "before sending it again" in str(raised.value)
+    assert isc._pending_commands == {}
 
 
 async def test_send_command_cleans_pending_on_send_failure(isc):

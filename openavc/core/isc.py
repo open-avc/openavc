@@ -35,6 +35,12 @@ from pathlib import Path
 from time import time
 from typing import Any, TYPE_CHECKING
 
+from openavc.core.isc_answers import (
+    COMMAND_ANSWER_SECONDS,
+    ISCRemoteError,
+    ISCUnanswered,
+    command_timed_out_text,
+)
 from openavc.core.isc_lines import LINED_UP, PeerLines
 from openavc.core.isc_strangers import PeerInfo, is_message, no_room_for_another, read_beacon, texts_of
 from openavc.core.project_unit import INSTANCE_ID_FILE
@@ -99,21 +105,6 @@ def _peer_fault(cause: object) -> Fault:
     out on RECONNECT."""
     return Fault.PERMANENT if isinstance(cause, _ISCAuthRejected) else Fault.TRANSIENT
 
-
-class ISCRemoteError(RuntimeError):
-    """The peer answered a remote command, and its answer was "no".
-
-    The distinction this exists to preserve is the one the caller has to act
-    on: a refusal carries the remote instance's OWN sentence — its policy
-    allowlist denied the command, it is at its concurrent-command cap, or its
-    device reported a fault — and each of those is fixed somewhere different,
-    on the far box. A transport failure (no connection, a timeout, the peer
-    dropping mid-command) is a ``ConnectionError`` or ``TimeoutError``
-    instead, because nothing over there ever formed an opinion.
-
-    ``RuntimeError`` remains the base so a script that already catches one
-    around ``isc.send_command`` keeps working.
-    """
 
 # Keepalive: the WebSocket's own ping. A ping goes every PING_INTERVAL and a
 # peer whose answer has not come within PING_TIMEOUT is closed (its state
@@ -670,8 +661,9 @@ class ISCManager:
 
         Raises :class:`ISCRemoteError` carrying the remote instance's own
         sentence when the peer answered but refused, ``ConnectionError`` when
-        there is no live connection or it drops before an answer arrives, and
-        ``TimeoutError`` when the peer does not answer in time.
+        there is no live connection (:class:`ISCUnanswered`, one of them, when
+        it drops before an answer arrives), and ``TimeoutError`` when the peer
+        does not answer in time.
         """
         conn = self._require_connection(instance_id)
 
@@ -693,11 +685,9 @@ class ISCManager:
                 "command": command,
                 "params": params or {},
             })
-            return await asyncio.wait_for(future, timeout=10.0)
+            return await asyncio.wait_for(future, timeout=COMMAND_ANSWER_SECONDS)
         except asyncio.TimeoutError:
-            raise TimeoutError(
-                f"Command to {instance_id[:8]}:{device_id}.{command} timed out"
-            )
+            raise TimeoutError(command_timed_out_text(instance_id))
         finally:
             self._pending_commands.pop(request_id, None)
             self._pending_command_peers.pop(request_id, None)
@@ -1845,13 +1835,8 @@ class ISCManager:
             future = self._pending_commands.pop(rid, None)
             if future and not future.done():
                 # A transport failure, not an answer: this peer never said
-                # anything about the command. Same class as never having been
-                # connected, and the caller's fix is the same one.
-                future.set_exception(
-                    ConnectionError(
-                        f"Peer {peer_id[:8]} disconnected before answering"
-                    )
-                )
+                # anything about the command, which it may still run.
+                future.set_exception(ISCUnanswered(peer_id))
 
         peer = self._peers.get(peer_id)
         if peer and peer.connected:

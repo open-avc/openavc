@@ -213,8 +213,8 @@ Remote state from peers is available in the state store under `isc.<peer_id>.<ke
 
 | Raises | Means | Where to fix it |
 |--------|-------|-----------------|
-| `ConnectionError` | There is no live connection to that instance, or it dropped before answering. | The network, or the peer's ISC settings. |
-| `TimeoutError` | The peer did not answer in time. | The peer, or the equipment it was asked about. |
+| `ConnectionError` | There is no live connection to that instance, or it dropped before answering. If it dropped, its message says the command may still run there. | The network, or the peer's ISC settings. |
+| `TimeoutError` | The peer did not answer within 10 seconds. The command was sent and may still run there, so check the equipment before you send it again. | The peer, or the equipment it was asked about. |
 | `isc.RemoteError` | The peer answered and refused. Its message says why: its remote-command allowlist does not permit the command, it is already running as many remote commands as it accepts, or its device reported a fault. | On the **other** instance. |
 
 ```python
@@ -222,8 +222,8 @@ try:
     await isc.send_command("lobby", "display1", "power_on")
 except isc.RemoteError as e:
     log.warning(f"The lobby refused it: {e}")
-except (ConnectionError, TimeoutError):
-    log.warning("The lobby is not reachable right now")
+except (ConnectionError, TimeoutError) as e:
+    log.warning(f"No answer from the lobby: {e}")
 ```
 
 ---

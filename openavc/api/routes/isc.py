@@ -21,7 +21,7 @@ from openavc.api.models import (
     ISCAuthKeyRequest, ISCBroadcastRequest, ISCCommandRequest, ISCSendRequest,
 )
 from openavc.core.device_logins import SAVED_LOGIN, isc_key, saved_isc_key
-from openavc.core.isc import ISCRemoteError
+from openavc.core.isc_answers import ISCRemoteError, no_answer_text
 from openavc.core.runtime_services import DID_NOT_START, ISC_OFF_FOR_THE_SYSTEM
 
 router = APIRouter(route_class=ProgrammerRoute)
@@ -171,7 +171,8 @@ async def isc_command(data: ISCCommandRequest) -> dict[str, Any]:
       ``{"success": false, "error": ...}``, which is the shape the API
       reference has always documented, and the reason ``success`` is in the
       success body at all. 200: the call reached the peer and got an answer.
-    * we never reached the peer, or it went away mid-command — 503.
+    * we never reached the peer, or it went away mid-command — 503, saying
+      which, since a command it had been sent may still run.
     * the peer took too long — 504.
 
     Collapsing all three into one 500 with our own sentence was what made an
@@ -188,9 +189,8 @@ async def isc_command(data: ISCCommandRequest) -> dict[str, Any]:
         return {"success": True, "result": result}
     except ISCRemoteError as e:
         return {"success": False, "error": str(e)}
-    except ConnectionError as e:
-        raise _api_error(503, f"ISC peer '{data.instance_id}' is not connected", e)
-    except TimeoutError as e:
-        raise _api_error(504, f"Command timed out on ISC peer '{data.instance_id}'", e)
+    except (ConnectionError, TimeoutError) as e:
+        status = 504 if isinstance(e, TimeoutError) else 503
+        raise _api_error(status, no_answer_text(data.instance_id, e), e)
     except Exception as e:
         raise _api_error(500, f"Failed to send command to ISC peer '{data.instance_id}'", e)
