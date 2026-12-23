@@ -298,10 +298,14 @@ class ListenPass:
         # True while the driver's own connect runs (its start-up steps): its
         # poll loop starts after them, so the window waits (_window_over).
         self._dialing = False
+        # The traffic recorder and the driver's contract observer log a raise
+        # and go on, so the observer is given guarded handlers too.
+        guard = session.guard_callback
         self.sandbox = DriverSandbox(
             audit_device_id(session.id), run.choice.driver_id, dict(run.config or {}),
             name=run.choice.identity.get("name") or run.choice.driver_id,
-            on_entry=self._on_entry, on_event=self._on_event,
+            on_entry=guard(self._on_entry, fails=self.failed),
+            on_event=guard(self._on_event, fails=self.failed),
         )
         self.sandbox.observer.add_secrets(run.secrets)
 

@@ -618,6 +618,29 @@ async def test_a_handler_that_raises_fails_the_listen_instead_of_hanging_it(driv
         server.close()
 
 
+@pytest.mark.parametrize("name", ["_on_entry", "_on_event"])
+async def test_a_raise_while_hearing_the_wire_or_the_driver_fails_the_listen(driver, monkeypatch, name):
+    """The traffic recorder and the driver's contract observer log a raise at
+    debug and go on, so the step showed a connection it had stopped hearing."""
+    from openavc.audit.listen import ListenPass
+
+    def broken(self, _heard):
+        raise ValueError("the record broke")
+
+    monkeypatch.setattr(ListenPass, name, broken)
+    server, port = await _fake_device()
+    session, run, _ = _session_and_run(port)
+    try:
+        listen = await start_listen(session, run, **FAST)
+        await _until(lambda: listen.status == FAILED)
+        assert listen.error.startswith("The audit stopped listening: the record broke.")
+        await _until(lambda: not listen.sandbox.started and listen.task.done())
+        assert [e.kind for e in session.timeline].count("listen.failed") == 1
+    finally:
+        await run.stop()
+        server.close()
+
+
 async def test_the_silence_check_figure_is_the_running_drivers_limit(driver):
     """A declared max_missed_polls of 0 takes the device offline after one
     silent poll, and the listen step says one, not the three a reading of its
