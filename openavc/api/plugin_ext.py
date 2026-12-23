@@ -38,8 +38,7 @@ no password, and a password change would only drop wall-panel media.
 Nothing sensitive lands on disk: the secret is never persisted, and because
 the token can also ride the ``_plugin_token`` query param (for iframe contexts
 that can't set a request header), :func:`install_server_log_redaction` strips
-that value from uvicorn's access-log records so it never reaches the service
-log file or journald.
+that value from what uvicorn logs so it never reaches the log file.
 """
 
 from __future__ import annotations
@@ -100,10 +99,10 @@ _basic = _auth._basic
 # ---------------------------------------------------------------------------
 # The plugin token is accepted as a query param for iframe contexts that can't
 # set a request header (see the module docstring / plugin-dev-guide). uvicorn's
-# access logger records the full request path including the query string, which
-# persists to the service stdout log + journald — so the token would land on
-# disk verbatim. Redact its value in the access-log record while leaving the
-# query-param delivery path itself working.
+# access logger records the full request path including the query string, and
+# its error logger the same of a WebSocket being opened; both persist to the log
+# file, so the token would land on disk verbatim. Redact its value in the
+# record while leaving the query-param delivery path itself working.
 # A panel transfer code (core/panel_transfer.py) is one-time and short-lived,
 # and stays out of the log all the same.
 _REDACTED_QUERY_PARAMS = (PLUGIN_TOKEN_QUERY, TRANSFER_QUERY)
@@ -125,7 +124,7 @@ class _AccessLogRedactionFilter(logging.Filter):
     ``(client_addr, method, full_path, http_version, status_code)``, where
     ``full_path`` carries the raw query string. Rewrite that arg in place so a
     token presented via the ``_plugin_token`` query param never reaches the
-    service log file or journald.
+    log file.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
@@ -137,11 +136,24 @@ class _AccessLogRedactionFilter(logging.Filter):
         return True
 
 
-# uvicorn writes these through handlers of its own, which the filter on the
-# server's handlers (utils/logger) never sees. Each logger writes its own
-# records: a request's line, and an error with its traceback.
+class _SocketAddressRedactionFilter(logging.Filter):
+    """The same for the address of a WebSocket, which uvicorn's error logger
+    writes as it opens or is refused: any text in ``record.args``."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                _redact_query_secrets(arg) if isinstance(arg, str) else arg
+                for arg in record.args
+            )
+        return True
+
+
+# Each of uvicorn's loggers writes its own records: a request's line; a
+# WebSocket opening, and an error with its traceback.
 _SERVER_LOG_FILTERS: tuple[tuple[str, type[logging.Filter]], ...] = (
     ("uvicorn.access", _AccessLogRedactionFilter),
+    ("uvicorn.error", _SocketAddressRedactionFilter),
     ("uvicorn.error", SecretRedactionFilter),
 )
 
@@ -149,10 +161,7 @@ _SERVER_LOG_FILTERS: tuple[tuple[str, type[logging.Filter]], ...] = (
 def install_server_log_redaction() -> None:
     """Attach the masking to the loggers uvicorn writes through.
 
-    Idempotent — safe to call on every startup. Call it from the app lifespan
-    (after uvicorn has configured its logging) so each filter lands on the
-    live logger; a second listener's configuration replaces the handlers and
-    leaves a logger's filters.
+    Idempotent — safe to call on every startup.
     """
     for name, kind in _SERVER_LOG_FILTERS:
         logger = logging.getLogger(name)

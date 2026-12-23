@@ -220,6 +220,18 @@ def test_the_web_server_s_request_line_is_masked_and_still_one_it_can_write(serv
     assert line == '10.0.0.9:5000 "GET /api/x?code=*** HTTP/1.1" 200 OK'
 
 
+def test_a_plugin_page_s_token_is_masked_in_the_address_of_the_socket_it_opens(server_loggers):
+    _access, error = server_loggers
+    record = error.makeRecord(
+        error.name, logging.INFO, __file__, 0, '%s - "WebSocket %s" [accepted]',
+        ("10.0.0.9:5000", "/api/plugins/acme/ext/live?_plugin_token=SEKRET&room=1"), None,
+    )
+    assert error.filter(record)
+    assert record.getMessage() == (
+        '10.0.0.9:5000 - "WebSocket /api/plugins/acme/ext/live?_plugin_token=REDACTED&room=1" [accepted]'
+    )
+
+
 def test_the_web_server_s_traceback_is_masked(server_loggers):
     get_secret_registry().add_runtime_secret("acme_widget", PASSWORD)
     _access, error = server_loggers

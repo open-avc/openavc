@@ -52,7 +52,7 @@ export function LoggingCard({ draft, hold }: { draft: SettingsDraft; hold: EnvHo
         label="Log level"
         htmlFor="cfg-log-level"
         held={heldSetting(hold, "logging", "level")}
-        help="The detail in the service's console output. The log file is always at Info. At Debug, the console output includes each device's traffic and is saved to disk."
+        help="The detail in the log file and the Log view. Sign-ins are recorded at any level. Device traffic is never saved to the log file."
       >
         <select
           id="cfg-log-level"
@@ -68,7 +68,7 @@ export function LoggingCard({ draft, hold }: { draft: SettingsDraft; hold: EnvHo
       </FieldRow>
       <SwitchRow
         title="File logging"
-        help="Keep a log file, rotated at the size and count below."
+        help="Keep a log file, rotated at the size and count below. Off, an installed system keeps only warnings and errors, in the service's output."
         checked={log.file_enabled}
         onChange={(v) => update("logging", "file_enabled", v)}
       />

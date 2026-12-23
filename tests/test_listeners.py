@@ -102,7 +102,7 @@ def runs(monkeypatch, tmp_path, uvicorn_fakes):
 
 def _app_listener_kwargs(port):
     return {
-        "port": port, "reload": False, "log_level": "info",
+        "port": port, "reload": False, "log_config": None,
         "ws_max_size": main._WS_MAX_SIZE, "forwarded_allow_ips": main._FORWARDED_ALLOW_IPS,
         "ws_ping_interval": main._WS_PING_INTERVAL, "ws_ping_timeout": main._WS_PING_TIMEOUT,
     }
@@ -365,7 +365,7 @@ async def test_an_auxiliary_listener_binds_the_plan_quietly(aux):
     (cfg,) = aux.configs
     assert cfg.app == "redirect-app"
     assert cfg.kwargs == {
-        "port": 80, "log_level": "warning",
+        "port": 80, "log_config": None,
         "ws_max_size": main._WS_MAX_SIZE, "forwarded_allow_ips": main._FORWARDED_ALLOW_IPS,
         "ws_ping_interval": main._WS_PING_INTERVAL, "ws_ping_timeout": main._WS_PING_TIMEOUT,
     }

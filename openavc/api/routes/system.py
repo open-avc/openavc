@@ -954,8 +954,8 @@ async def _panel_access_changed() -> None:
 
 def _apply_logging(cfg: Any, body: dict[str, Any]) -> None:
     """The log level applies live (no restart) so the "Settings saved" toast
-    is truthful and switching to Debug actually engages verbose console
-    logging. File-logging settings apply live too: toggling file logging off
+    is truthful and switching to Debug adds its detail to the log file at
+    once. File-logging settings apply live too: toggling file logging off
     or changing the rotation size/count rebuilds the file handler now, so the
     controls aren't silent no-ops until the next restart."""
     if _sent(body, "logging", ("level",)):

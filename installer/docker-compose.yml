@@ -3,7 +3,8 @@
 # Start:   docker compose up -d
 # Stop:    docker compose down
 # Update:  docker compose pull && docker compose up -d
-# Logs:    docker compose logs -f
+# Log:     docker compose exec openavc tail -f /data/logs/openavc.log
+#          (docker compose logs has warnings and errors only)
 
 services:
   openavc:

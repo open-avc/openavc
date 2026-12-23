@@ -1,8 +1,9 @@
 """
 THE record of sign-ins and administrator changes in the log file.
 
-Every line is written at Info on this module's logger, so it reaches the log
-file whatever the console's log level. What is written:
+Every line is written at Info on this module's logger, which the log file
+takes whatever the Log level (utils/logger.py ``SIGN_IN_RECORD``). What is
+written:
 
 - Each sign-in to the Programmer (``POST /api/auth/session``).
 - A sign-in with the password or the API key at the REST API or a WebSocket.

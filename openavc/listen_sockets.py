@@ -371,7 +371,7 @@ class PushListeners:
         server = quiet_server(uvicorn.Server(uvicorn.Config(
             push_only_app(),
             lifespan="off",
-            log_level="warning",
+            log_config=None,  # as every listener (openavc.main)
             # The registry admits a push by its sender's address, so that
             # address is the socket peer and nothing a header can rewrite:
             # a device connects here directly, never through a proxy.

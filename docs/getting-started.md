@@ -101,8 +101,9 @@ sudo pacman -S curl ca-certificates
 After installation:
 
 ```bash
-sudo systemctl status openavc    # Check status
-sudo journalctl -u openavc -f    # View logs
+sudo systemctl status openavc                 # Check status
+sudo tail -f /var/log/openavc/openavc.log     # View the log
+sudo journalctl -u openavc                    # Starts, stops, warnings and errors
 ```
 
 Access at **http://localhost:8080/programmer**, or **http://&lt;server-ip&gt;:8080/programmer** from another device. The installed service accepts connections from any network the machine is on, so tablets and panels can reach it.
@@ -315,7 +316,7 @@ These environment variables override the corresponding `system.json` settings, a
 | `OPENAVC_BIND` | (none) | Who can connect, in place of Settings > Network > Accept connections from: `0.0.0.0` any network, `127.0.0.1` this computer only, or one of this computer's addresses |
 | `OPENAVC_PROGRAMMER_PASSWORD` | (none) | Password for Programmer IDE access |
 | `OPENAVC_API_KEY` | (none) | API key for REST/WebSocket integrations |
-| `OPENAVC_LOG_LEVEL` | `info` | Log level (debug, info, warning, error) |
+| `OPENAVC_LOG_LEVEL` | `info` | Log level of the log file (debug, info, warning, error) |
 | `OPENAVC_DATA_DIR` | (platform default) | Override data directory location |
 | `OPENAVC_LOG_DIR` | (platform default) | Override log directory location |
 

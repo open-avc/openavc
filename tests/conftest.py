@@ -5,6 +5,7 @@ Shared test fixtures for OpenAVC tests.
 
 import importlib.util
 import json
+import logging
 import os
 import sys
 
@@ -258,6 +259,17 @@ def _isolated_launch_file_sweep(tmp_path_factory):
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(simulation, "_leftover_launch_folder", lambda: folder)
         yield
+
+
+@pytest.fixture(autouse=True)
+def _reset_log_level(_isolated_system_config):
+    """Put back the Log level a test saved or applied, which every logger
+    follows: the next test would hear nothing below it."""
+    from openavc.utils import logger
+    log_level = logger._log_level
+    yield
+    if logger._log_level != log_level:
+        logger.set_log_level(logging.getLevelName(log_level))
 
 
 @pytest.fixture(autouse=True)

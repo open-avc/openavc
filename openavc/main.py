@@ -63,7 +63,6 @@ if (
 
 import asyncio
 import importlib
-import logging
 import mimetypes
 from contextlib import asynccontextmanager
 
@@ -93,7 +92,7 @@ from openavc.core.start_stages import GoOn, StartRun
 from openavc.discovery.engine import DiscoveryEngine
 from openavc.redirects import build_http_listener_app, build_redirect_app, certified_host_for
 from openavc.drivers.registry import list_registered_drivers
-from openavc.utils.logger import get_logger
+from openavc.utils.logger import get_logger, say_log_file_problem, set_log_level
 from openavc.utils.request_origin import UVICORN_FORWARDED_ALLOW_IPS
 from openavc.version import __version__
 
@@ -114,6 +113,11 @@ _WS_MAX_SIZE = 1024 * 1024
 # terms whichever end dialed.
 _WS_PING_INTERVAL = _WS_PING_TIMEOUT = 20.0
 
+# Every listener is made with log_config=None and no level of its own: uvicorn's
+# logging settings are the process's, so one listener's would replace the
+# server's (openavc/utils/logger.py sends its lines where they go) and end the
+# request log of the others.
+
 # The peers uvicorn takes X-Forwarded-For from, applied to every listener that
 # serves openavc.main:app. Passed explicitly because uvicorn otherwise reads
 # them from its own FORWARDED_ALLOW_IPS variable, and set to "*" there a LAN
@@ -122,8 +126,9 @@ _WS_PING_INTERVAL = _WS_PING_TIMEOUT = 20.0
 # is in openavc/utils/request_origin.py.
 _FORWARDED_ALLOW_IPS = list(UVICORN_FORWARDED_ALLOW_IPS)
 
-# Set log level from config
-logging.getLogger().setLevel(getattr(logging, config.LOG_LEVEL.upper(), logging.INFO))
+# Where each line goes from now on, and at what level (openavc/utils/logger.py).
+set_log_level(config.LOG_LEVEL) or set_log_level("info")
+say_log_file_problem()
 
 # Seed starter projects on first run
 from openavc.core.project_library import clear_passing_folders, ensure_starter_projects
@@ -446,11 +451,12 @@ async def lifespan(app: FastAPI):
     app.state.run_state = RunState(status_folder.write_run_state, stopping=listen_sockets.stop_heard())
 
     # Keep plugin tokens presented via the _plugin_token query param, and
-    # every secret this system holds, out of uvicorn's own log. Done here (not
-    # at import) so uvicorn has already configured its loggers and the filters
-    # land on the live ones.
+    # every secret this system holds, out of what uvicorn logs, and the
+    # requests nobody reads the log for out of its request log.
     from openavc.api.plugin_ext import install_server_log_redaction
+    from openavc.api.request_log import leave_out_routine_requests
     install_server_log_redaction()
+    leave_out_routine_requests()
 
     log.info("=" * 60)
     log.info("  OpenAVC starting")
@@ -731,7 +737,7 @@ def _make_aux_redirect_server(app, port: int):
     aux_config = uvicorn.Config(
         app,
         port=port,
-        log_level="warning",  # quiet: every redirect logs an info line otherwise
+        log_config=None,
         # This listener serves the real app to loopback clients, panel
         # WebSocket included, so it needs the main server's frame ceiling —
         # uvicorn's default is smaller and would cut a large frame off on
@@ -838,7 +844,7 @@ def _main_https_config(cert_path, key_path) -> "uvicorn.Config":
         ssl_certfile=str(cert_path),
         ssl_keyfile=str(key_path),
         reload=False,
-        log_level="info",
+        log_config=None,
         ws_max_size=_WS_MAX_SIZE, ws_ping_interval=_WS_PING_INTERVAL, ws_ping_timeout=_WS_PING_TIMEOUT,
         forwarded_allow_ips=_FORWARDED_ALLOW_IPS,
     )
@@ -950,7 +956,7 @@ def _main_http_config() -> "uvicorn.Config":
         "openavc.main:app",
         port=config.HTTP_PORT,
         reload=False,
-        log_level="info",
+        log_config=None,
         ws_max_size=_WS_MAX_SIZE, ws_ping_interval=_WS_PING_INTERVAL, ws_ping_timeout=_WS_PING_TIMEOUT,
         forwarded_allow_ips=_FORWARDED_ALLOW_IPS,
     )

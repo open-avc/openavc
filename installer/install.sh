@@ -1508,7 +1508,7 @@ main() {
     echo -e "  REST API:        ${BLUE}${address}/api${NC}"
     echo ""
     echo -e "  Service:         systemctl {start|stop|restart|status} $SERVICE_NAME"
-    echo -e "  Logs:            journalctl -u $SERVICE_NAME -f"
+    echo -e "  Log:             sudo tail -f $LOG_DIR/openavc.log"
     echo -e "  Data:            $DATA_DIR/"
     echo ""
     echo -e "  To upgrade later, re-run this script."

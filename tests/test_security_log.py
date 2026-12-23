@@ -364,8 +364,8 @@ class TestTheSettingsSave:
         assert self._changes(lines) == []
 
 
-def test_a_line_reaches_the_log_file_with_the_console_at_warning(tmp_path, monkeypatch):
-    """The file keeps Info whatever the console's level is."""
+def test_a_line_reaches_the_log_file_with_the_log_level_at_warning(tmp_path, monkeypatch):
+    """The file keeps these whatever the Log level is."""
     from openavc.utils import logger as lg
 
     monkeypatch.setattr("openavc.system_config.get_log_dir", lambda: tmp_path)

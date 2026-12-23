@@ -13,6 +13,7 @@ import inspect
 from pathlib import Path
 
 from openavc import system_config
+from openavc.api import request_log
 from openavc.audit import report_store
 from openavc.core import backup_manager, device_traffic
 from openavc.core.engine import Engine
@@ -46,6 +47,16 @@ def test_the_log_file_size_and_count_are_the_defaults():
     )
     assert DEFAULTS["logging"]["level"] == "info"
     _on_page("(Info by default)")
+
+
+def test_what_the_page_says_each_log_holds_is_the_logger_s_rule():
+    # tests/test_log_destinations.py writes a line of each kind and reads where it went.
+    assert request_log.ROUTINE_CHECKS and request_log.PUSH_PREFIX == "/api/push/"
+    _on_page("The console output** holds warnings and errors.")
+    _on_page("What a device sends and receives is not written to it at any level")
+    _on_page("an update a device sends to OpenAVC, which is in that device's traffic, "
+             "and the checks the system makes of itself every few seconds, when they are answered")
+    _on_page("also records the following at any level")
 
 
 def test_the_traffic_held_in_memory_is_what_the_recorder_and_buffer_keep():
@@ -98,7 +109,7 @@ def test_each_install_writes_its_logs_where_the_page_says():
     assert r'AppStdout "%DATA_DIR%\logs\service-stdout.log"' in service
     assert r'AppStderr "%DATA_DIR%\logs\service-stderr.log"' in service
     assert "AppRotateBytes 52428800" in service
-    assert "AppRotateOnline" not in service, "the page says the file grows while the service runs"
+    assert "AppRotateOnline" not in service, "the page says a file is renamed when the service starts"
     _on_page(r"`C:\ProgramData\OpenAVC\logs\openavc.log`")
     _on_page("a file over 50 MB is renamed with its date")
 

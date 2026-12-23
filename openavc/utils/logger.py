@@ -6,12 +6,31 @@ Usage:
     from openavc.utils.logger import get_logger
     log = get_logger(__name__)
     log.info("Something happened")
+
+THE rule for where a line goes. Three places take what the server logs:
+
+- **The log file** (``openavc.log``), which starts over at a size and keeps a
+  few before it. Settings > Logging > Log level sets what it holds, and the web
+  server's request log is in it (api/request_log.py names the requests left
+  out). Two kinds of line do not follow the level. Below Info it takes the
+  platform's and the scripts' own lines only, never a device's
+  (``log_buffer.is_device_source``) or a library's, since those hold what a
+  device sent and received. And a sign-in or an administrator's change
+  (``SIGN_IN_RECORD``) is always in it.
+- **The console.** Where something saves it (``_console_is_saved``: a service
+  install, a restart's replacement) it carries warnings and errors only: that
+  copy grows until someone deletes it on most installs, and the log file has
+  the rest. Read by a person in a terminal, it follows the Log level.
+- **The in-app log** (log_buffer.py), in memory: a device's traffic at any
+  level, the rest at the Log level, and none of the web server's lines.
 """
 
 import logging
+import os
 import sys
 from logging.handlers import RotatingFileHandler
 
+from openavc.utils.log_buffer import USER_SCRIPT_NAMESPACE, is_device_source
 from openavc.utils.log_redaction import SecretRedactionFilter
 
 # Format: [timestamp] [LEVEL] [module] message
@@ -23,6 +42,16 @@ _configured = False
 # runtime (PATCH /system/config) without a restart.
 _console_handler: logging.Handler | None = None
 _file_handler: logging.Handler | None = None
+# The Log level in force (Settings > Logging), which _FileLines reads.
+_log_level: int = logging.INFO
+# Whether something saves the console output, decided once (_console_is_saved).
+_console_saved: bool | None = None
+# Why the log file could not be opened, for say_log_file_problem.
+_file_problem: Exception | None = None
+
+#: The logger whose lines are always in the log file: the record of sign-ins
+#: and administrator changes (api/security_log.py).
+SIGN_IN_RECORD = "openavc.api.security_log"
 
 # Credential masking for anything a driver, script or plugin logs itself.
 # Transport TX/RX is already redacted at the formatter (transport/wire_log.py),
@@ -33,6 +62,27 @@ _file_handler: logging.Handler | None = None
 # instance: a record passing through all three handlers is redacted on the
 # first and left alone by the rest.
 _secret_filter = SecretRedactionFilter()
+
+
+class _FileLines(logging.Filter):
+    """The lines the log file takes (this module's docstring has the rule)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.name == SIGN_IN_RECORD:
+            return True
+        if record.levelno < _log_level:
+            return False
+        return record.levelno >= logging.INFO or _detail_may_be_saved(record.name)
+
+
+def _detail_may_be_saved(name: str) -> bool:
+    """Whether a logger's lines below Info may be written to disk: the
+    platform's and the scripts', never a device's or a library's."""
+    ours = name.partition(".")[0] in ("openavc", USER_SCRIPT_NAMESPACE)
+    return ours and not is_device_source(name)
+
+
+_file_lines = _FileLines()
 
 
 def _build_file_handler(formatter: logging.Formatter) -> logging.Handler | None:
@@ -74,10 +124,47 @@ def _build_file_handler(formatter: logging.Formatter) -> logging.Handler | None:
         backupCount=max_files,
         encoding="utf-8",
     )
-    handler.setLevel(logging.INFO)
     handler.setFormatter(formatter)
+    # First, so a line the file does not take is not searched for logins.
+    handler.addFilter(_file_lines)
     handler.addFilter(_secret_filter)
     return handler
+
+
+def _open_log_file(formatter: logging.Formatter) -> None:
+    """Add the log file as the settings have it now. One that cannot be opened
+    never stops the start; ``say_log_file_problem`` says so."""
+    global _file_handler, _file_problem
+    _file_problem = None
+    try:
+        _file_handler = _build_file_handler(formatter)
+    except Exception as exc:
+        _file_handler, _file_problem = None, exc
+    if _file_handler is not None:
+        logging.getLogger().addHandler(_file_handler)
+    _take_web_server_lines()
+
+
+def say_log_file_problem() -> None:
+    """Say why there is no log file, when it could not be opened: what a
+    service's console carries is then all that is kept."""
+    if _file_problem is not None:
+        logging.getLogger(__name__).warning(
+            "The log file could not be opened, so only warnings and errors are kept: %s",
+            _file_problem,
+        )
+
+
+def _take_web_server_lines() -> None:
+    """Send the web server's lines (uvicorn's request log, connections and
+    errors) to the console and the log file. Every listener is made with
+    ``log_config=None``, so this is the only place they are sent anywhere.
+    Not to the in-app log, which a line per request would fill, and never
+    below Info, where its WebSocket library logs every frame."""
+    web_server = logging.getLogger("uvicorn")
+    web_server.propagate = False
+    web_server.setLevel(logging.INFO)
+    web_server.handlers[:] = [h for h in (_console_handler, _file_handler) if h is not None]
 
 
 class _ProactorResetFilter(logging.Filter):
@@ -123,36 +210,18 @@ def _configure_root():
 
     formatter = logging.Formatter(LOG_FORMAT, datefmt=DATE_FORMAT)
 
-    # Console output honors the configured level. This keeps external/terminal
-    # output from being flooded by the always-on device traffic captured for
-    # the in-app log (see the transport pin below) — that traffic goes to the
-    # in-memory buffer, not necessarily to stdout.
-    try:
-        from openavc.system_config import get_system_config
-        _console_level = getattr(
-            logging,
-            str(get_system_config().get("logging", "level", "info")).upper(),
-            logging.INFO,
-        )
-    except Exception:
-        _console_level = logging.INFO
+    # At the configured level until the server settles where its console goes
+    # (set_log_level, asked by openavc.main once its imports are done).
+    global _console_handler, _log_level
+    _log_level = _configured_level()
     handler = logging.StreamHandler(sys.stdout)
-    handler.setLevel(_console_level)
+    handler.setLevel(_log_level)
     handler.setFormatter(formatter)
     handler.addFilter(_secret_filter)
     root.addHandler(handler)
-    global _console_handler
     _console_handler = handler
 
-    # Persistent file logging, honoring the configured file_enabled /
-    # max_size_mb / max_files settings.
-    global _file_handler
-    try:
-        _file_handler = _build_file_handler(formatter)
-        if _file_handler is not None:
-            root.addHandler(_file_handler)
-    except Exception:
-        pass  # Don't fail startup if log dir isn't writable
+    _open_log_file(formatter)
 
     # Feed all log output into the in-memory buffer for WebSocket streaming
     from openavc.utils.log_buffer import get_log_buffer, BufferHandler
@@ -164,10 +233,13 @@ def _configure_root():
     # Device protocol traffic (transport TX/RX) is logged at DEBUG. Pin the
     # transport loggers to DEBUG so that traffic is always captured for the
     # Programmer's per-device log, independent of the global log level (which
-    # the console and file handlers still respect). Without this, the default
+    # the console and the log file still respect). Without this, the default
     # INFO level drops every TX/RX before it reaches the buffer and the device
     # log stays empty.
     logging.getLogger("openavc.transport").setLevel(logging.DEBUG)
+    # The same for the record of sign-ins, which are Info: the log file has
+    # them at any level.
+    logging.getLogger(SIGN_IN_RECORD).setLevel(logging.INFO)
 
     # The root sits at DEBUG for the in-app log, so every library's chatter
     # would land there too. httpx logs each request it makes at INFO (the
@@ -188,20 +260,57 @@ def _configure_root():
         logging.getLogger("asyncio").addFilter(_ProactorResetFilter())
 
 
-def set_log_level(level: str) -> bool:
-    """Apply a new console log level at runtime (no restart required).
+def _level_named(level: str) -> int | None:
+    named = logging.getLevelName(str(level).upper())
+    return named if isinstance(named, int) else None
 
-    Only the console handler tracks the configured ``logging.level``; the file
-    handler stays at INFO, and the in-memory buffer plus transport loggers stay
-    at DEBUG so per-device traffic is always captured. Returns True if the level
-    string was recognized and applied, False otherwise.
+
+def _configured_level() -> int:
+    try:
+        from openavc.system_config import get_system_config
+        level = _level_named(get_system_config().get("logging", "level", "info"))
+    except Exception:
+        level = None
+    return logging.INFO if level is None else level
+
+
+def _console_is_saved() -> bool:
+    """Whether something saves what the console carries: a service manager
+    (``restart.is_service_managed``), or, for the replacement a restart by
+    hand starts, restart-child.log. A terminal is read, not saved, unless the
+    install says it is a service: a desktop's terminal runs under systemd too.
+    Decided once, since a start clears the variable that names a replacement."""
+    global _console_saved
+    if _console_saved is None:
+        # Imported here: that module logs through this one.
+        from openavc import restart
+
+        if "OPENAVC_RESTARTING" in os.environ:
+            _console_saved = True
+        elif sys.stdout is not None and sys.stdout.isatty():
+            _console_saved = os.environ.get("OPENAVC_SERVICE_MANAGED") == "1"
+        else:
+            _console_saved = restart.is_service_managed()
+    return _console_saved
+
+
+def set_log_level(level: str) -> bool:
+    """Apply the Log level now, at the start and when Settings saves it: the
+    log file, the console and the in-app log, as this module's docstring says.
+    Returns True if the level string was recognized and applied, False
+    otherwise.
     """
+    global _log_level
     _configure_root()
-    resolved = logging.getLevelName(str(level).upper())
-    if not isinstance(resolved, int):
+    resolved = _level_named(level)
+    if resolved is None:
         return False
+    _log_level = resolved
+    logging.getLogger().setLevel(resolved)
     if _console_handler is not None:
-        _console_handler.setLevel(resolved)
+        _console_handler.setLevel(
+            max(resolved, logging.WARNING) if _console_is_saved() else resolved
+        )
     return True
 
 
@@ -225,13 +334,8 @@ def set_file_logging() -> None:
             pass
         _file_handler = None
 
-    formatter = logging.Formatter(LOG_FORMAT, datefmt=DATE_FORMAT)
-    try:
-        _file_handler = _build_file_handler(formatter)
-        if _file_handler is not None:
-            root.addHandler(_file_handler)
-    except Exception:
-        pass
+    _open_log_file(logging.Formatter(LOG_FORMAT, datefmt=DATE_FORMAT))
+    say_log_file_problem()
 
 
 def get_logger(name: str) -> logging.Logger:
