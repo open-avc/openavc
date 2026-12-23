@@ -479,9 +479,12 @@ class PushChannel:
         registration command (``{push_callback_url}`` substitutes in YAML
         command bodies).
         """
+        from openavc.transport import device_names
         from openavc.transport.http_listener import callback_url, subscribe
 
         host = self._push_source_ip()
+        if device_names.is_name(host):
+            await device_names.look_up(host)
         try:
             self._push_subscription = await subscribe(
                 device_id=self.device_id,

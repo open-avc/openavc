@@ -49,6 +49,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from openavc.core.device_traffic import RX, body_part, header_pairs, record_traffic
+from openavc.transport import device_names
 from openavc.transport.handler_runs import HandlerRuns
 from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
@@ -267,13 +268,29 @@ def callback_url(device_host: str, path: str) -> str:
     return f"{scheme}://{_local_ip_for(device_host)}:{port}{path}"
 
 
+#: An address on the wider network: which of this computer's addresses routes
+#: there is the answer for a device whose own address is not known.
+_WIDER_NETWORK = "8.8.8.8"
+
+
+def _address_of(device_host: str) -> str:
+    """The device's address, trimmed: a name's IPv4 address as it was last
+    looked up (``transport/device_names.py``), never the name itself, which a
+    socket would look up while the server waits."""
+    host = (device_host or "").strip()
+    if host == "localhost" or not device_names.is_name(host):
+        return host
+    return device_names.of_kind(device_names.known(host), ipv6=False) or _WIDER_NETWORK
+
+
 def _local_ip_for(device_host: str) -> str:
-    """The local address a device at ``device_host`` can reach us on."""
+    """The local address a device at ``device_host`` can reach us on. The
+    caller looks a name up first."""
     from openavc import reach_devices
     from openavc.transport.endpoint import is_link_local
 
     pinned = reach_devices.address().strip()
-    host = (device_host or "").strip()
+    host = _address_of(device_host)
     if pinned:
         # The address its connections leave from (transport/endpoint.py): a
         # device that has only a 169.254 address has no route to the other.
@@ -290,11 +307,11 @@ def _local_ip_for(device_host: str) -> str:
             return s.getsockname()[0]
     except OSError:
         pass
-    # Unresolvable device host (e.g. a hostname while offline): fall back to
-    # the address that routes toward the wider network.
+    # Nothing routes to the device's own address: fall back to the address
+    # that routes toward the wider network.
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("8.8.8.8", 80))
+            s.connect((_WIDER_NETWORK, 80))
             return s.getsockname()[0]
     except OSError:
         return "127.0.0.1"

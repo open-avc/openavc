@@ -9,6 +9,8 @@ listener's pass-through, and the simulator's POST-to-callback emission.
 """
 
 import asyncio
+import socket
+import types
 
 import httpx
 import pytest
@@ -20,6 +22,7 @@ from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.driver_loader import validate_driver_definition
 from openavc.api.open_route_body import OPEN_BODY_MOST
 from openavc.transport import http_listener as hl
+from tests.device_name_helpers import names_answer
 
 
 def _make_driver(definition: dict, config: dict | None = None, device_id: str = "dev1"):
@@ -350,6 +353,84 @@ def test_callback_url_honors_control_interface_pin(monkeypatch):
     assert url == "http://192.0.2.77:8080/api/push/dev1"
 
 
+NAME = "acme-widget.local"
+
+
+class _Routes:
+    """Stands in for the socket that asks which local address routes to a
+    host. ``asked`` is every host it was handed."""
+
+    asked: list[str] = []
+
+    def __init__(self, *_):
+        self._host = ""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return None
+
+    def connect(self, address):
+        self._host = address[0]
+        type(self).asked.append(self._host)
+
+    def getsockname(self):
+        return ("10.20.30.5" if self._host.startswith("10.20.30.") else "192.168.1.40", 1)
+
+
+@pytest.fixture
+def _routes(monkeypatch):
+    from openavc.transport import device_names
+
+    monkeypatch.setattr(_Routes, "asked", [])
+    monkeypatch.setattr(hl, "socket", types.SimpleNamespace(
+        socket=_Routes, AF_INET=socket.AF_INET, SOCK_DGRAM=socket.SOCK_DGRAM,
+    ))
+    yield _Routes
+    device_names.forget()
+
+
+@pytest.mark.parametrize("held, routed, expected", [
+    (["10.20.30.80"], "10.20.30.80", "10.20.30.5"),
+    (["2001:db8:20::80", "10.20.30.80"], "10.20.30.80", "10.20.30.5"),
+    ([], "8.8.8.8", "192.168.1.40"),  # not found: the wider network's side
+])
+async def test_a_device_entered_by_name_is_told_the_address_that_reaches_it(
+    monkeypatch, _no_pin, _routes, held, routed, expected,
+):
+    """Asked with an address, never the name, which the socket would look up
+    while the whole server waits."""
+    from openavc.transport import device_names
+
+    names_answer(monkeypatch, {NAME: held})
+    await device_names.look_up(NAME)
+    assert hl._local_ip_for(NAME) == expected
+    assert _routes.asked == [routed]
+
+
+async def test_a_name_for_this_computer_is_told_loopback(monkeypatch, _no_pin, _routes):
+    from openavc.transport import device_names
+
+    names_answer(monkeypatch, {NAME: ["127.0.1.1"]})
+    await device_names.look_up(NAME)
+    assert hl._local_ip_for(NAME) == "127.0.0.1"
+
+
+async def test_a_link_local_device_entered_by_name_is_told_the_link_local_address(monkeypatch):
+    from openavc import reach_devices
+    from openavc.transport import device_names
+
+    monkeypatch.setattr(reach_devices, "address", lambda: "10.20.30.5")
+    monkeypatch.setattr(reach_devices, "link_local_address", lambda: "169.254.7.7")
+    names_answer(monkeypatch, {NAME: ["169.254.20.1"]})
+    await device_names.look_up(NAME)
+    try:
+        assert hl._local_ip_for(NAME) == "169.254.7.7"
+    finally:
+        device_names.forget()
+
+
 def test_callback_url_loopback_device_gets_loopback(monkeypatch, _no_pin):
     from openavc import config
 
@@ -459,6 +540,18 @@ async def test_start_push_sets_callback_url(monkeypatch, _no_pin):
         await drv._stop_push()
     assert drv._push_subscription is None
     assert drv.push_callback_url == ""
+
+
+async def test_a_device_entered_by_name_is_looked_up_before_it_is_told_where_to_post(
+    monkeypatch, _no_pin, _routes,
+):
+    names_answer(monkeypatch, {NAME: ["10.20.30.80"]})
+    drv = _make_driver(_codec_def(), {"host": NAME})
+    try:
+        await drv._start_push()
+        assert drv.push_callback_url.startswith("http://10.20.30.5:")
+    finally:
+        await drv._stop_push()
 
 
 @pytest.mark.asyncio
