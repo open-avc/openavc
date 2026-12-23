@@ -348,6 +348,40 @@ async def test_a_write_that_failed_after_sending_is_put_back(driver):
         server.close()
 
 
+async def test_a_refused_write_whose_record_broke_is_still_put_back(driver, monkeypatch):
+    """The record cannot say nothing went out, so the setting may have
+    changed: it goes back."""
+    from openavc.audit.command_window import WindowRecord
+
+    def broken(self, _number, _entry):
+        raise RuntimeError("the record broke")
+
+    server, port = await _fake_device()
+    session, run = await _connected(port)
+    try:
+        settings = settings_for(session, run)
+        drv = run.listen.sandbox.driver
+        real = drv.set_device_setting
+        calls: list = []
+
+        async def sends_then_fails(key, value):
+            calls.append(value)
+            result = await real(key, value)
+            if len(calls) == 1:
+                raise TimeoutError("no acknowledgement")
+            return result
+
+        drv.set_device_setting = sends_then_fails
+        monkeypatch.setattr(WindowRecord, "_hear_entry", broken)
+        trial = await settings.write("device_name", "Boardroom")
+        await _until(lambda: trial.status == DONE)
+        assert trial.write["error"] and trial.write["sent"]
+        assert calls == ["Boardroom", "Lobby"]
+    finally:
+        await run.stop()
+        server.close()
+
+
 async def test_past_the_traffic_cap_a_write_that_failed_after_sending_still_sent(driver):
     """The report keeps the first part of a long audit's traffic; whether a
     refused write's bytes went out is judged from all of it."""

@@ -886,6 +886,51 @@ async def test_a_test_that_raises_stops_and_says_why(driver):
         await unit.close()
 
 
+@pytest.mark.parametrize("event, writes", [
+    ("device.disconnected", False), ("device.connected", False), ("offline_reason", True),
+])
+async def test_a_handler_that_raises_stops_the_test_and_says_why(driver, monkeypatch, event, writes):
+    """What the test hears of the driver runs under the event bus and the
+    state store, which only log a raise: one that stopped part-way left the
+    test going on with a record missing what it had heard."""
+    unit = Unit()
+    await unit.start()
+    session, run = await _connected(unit)
+
+    async def pinger() -> bool:
+        return True
+
+    try:
+        test = start_outage(session, run, POWER_CYCLE, pinger=pinger, **QUICK)
+        sandbox, real = run.listen.sandbox, test._timeline
+
+        class Broken(list):
+            def append(self, _entry):
+                raise RuntimeError("the record broke")
+
+        def broken(*_args, **_kwargs):
+            test._timeline = real  # once: the test's ending is said there too
+            raise RuntimeError("the record broke")
+
+        if writes:
+            test.reasons = Broken()
+            sandbox.state.set(f"device.{sandbox.device_id}.offline_reason", "no_response")
+        else:
+            if event == "device.connected":
+                test.noticed_at = 1.0
+            test._timeline = broken
+            await sandbox.events.emit(f"{event}.{sandbox.device_id}", None)
+        await _until(lambda: test.status == STOPPED)
+        assert test.end_code == "error"
+        assert test.end_reason == "The test stopped: the record broke"
+        assert "the record broke" in test.record()["summary"]
+        await _until(lambda: test.task.done())
+        assert start_outage(session, run, POWER_CYCLE, pinger=pinger, **QUICK).status == RUNNING
+    finally:
+        await run.stop()
+        await unit.close()
+
+
 def test_the_audits_own_failure_is_said_where_the_test_ended():
     base = {"kind": POWER_CYCLE, "noticed_at": 5.0, "reason": {"code": "no_response"},
             "measured": {"noticed_after": 3.0}}

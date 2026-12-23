@@ -335,9 +335,8 @@ def summary(steps: list[dict[str, Any]], ended: str = "") -> str:
 
 def _needs_back(tried: "CommandTrial", step: Step, auto: AutoPass) -> bool:
     """Put back unless nothing reached the device and every variable still reads as before."""
-    from openavc.audit.commands import _sent
-
-    return _sent(tried) or not auto._reads_before(step)
+    sent = tried.heard is not None and tried.heard.may_have_sent()
+    return sent or not auto._reads_before(step)
 
 
 def _children(driver: Any) -> dict[str, list[Any]]:

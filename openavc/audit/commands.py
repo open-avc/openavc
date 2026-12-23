@@ -88,7 +88,9 @@ from openavc.audit.auto_pass import LABEL as AUTO_LABEL, AutoPass
 from openavc.audit.changes import changed_values, current_values, moved_from
 from openavc.audit.command_catalog import command_catalog, secret_params
 from openavc.audit.command_text import ANSWERS, params_line, params_text, trial_sentence
-from openavc.audit.command_window import DONE, SENDING, WATCHING, WindowListener, WindowRecord
+from openavc.audit.command_window import (
+    DONE, SENDING, WATCHING, WindowListener, WindowRecord, drops_seen, restart_seen,
+)
 from openavc.audit.driver_reading import AuditedDriver, model_for
 from openavc.audit.effects import (
     Readout,
@@ -651,7 +653,10 @@ class CommandPass:
         query window, which is never held for a read-back. A raise leaves the
         trial open for :meth:`_failed`, which closes it with the failure."""
         sandbox = self.run.listen.sandbox
-        listener = WindowListener(trial, sandbox, after_reconnect_seconds=self.after_reconnect_seconds)
+        listener = WindowListener(
+            trial, sandbox, guard=self.session.guard_callback,
+            after_reconnect_seconds=self.after_reconnect_seconds,
+        )
         finished = False
         try:
             await self._call(trial, sandbox, window)
@@ -664,7 +669,7 @@ class CommandPass:
         finally:
             listener.close()
             if finished:
-                self._finish(trial)
+                self._end_window(trial)
 
     async def _call(self, trial: CommandTrial, sandbox: Any, window: float | None) -> None:
         """The driver's call through the production door: what it returned
@@ -714,13 +719,13 @@ class CommandPass:
         return max(span, self._restart_span(trial))
 
     async def _hold_open(self, trial: CommandTrial, sandbox: Any, window: float | None) -> None:
-        """Keep the window open until it ends or the driver stops, telling the
-        wizard as it goes. A window held past the usual time only to hear the
+        """Keep the window open until it ends, the driver stops or the
+        window's own record breaks, telling the wizard as it goes. A window held past the usual time only to hear the
         device report what the command declares ends as usual once it has
         (or when nothing was sent, so nothing can come back)."""
         waiting_for_readback = self._waits_for_readback(trial, window)
         usual_end = (trial.returned_at or 0) + self.window_seconds
-        while time.time() < (trial.ends_at or 0) and sandbox.started:
+        while _still_watching(trial, sandbox):
             await asyncio.sleep(
                 min(self.flush_seconds, max(0.0, (trial.ends_at or 0) - time.time()))
             )
@@ -742,6 +747,16 @@ class CommandPass:
         if trial.extended or time.time() < usual_end:
             return False
         return self._read_back(trial, sandbox) or not _sent(trial)
+
+    def _end_window(self, trial: CommandTrial) -> None:
+        """The window is over: close it with what it showed or, when its own
+        record broke part-way, with why it could not be watched. Only that
+        command is lost; whatever is sending goes on."""
+        failure = _record_failure(trial)
+        if failure is not None and trial.status != DONE:
+            self._break_off(trial, error_sentence(failure))
+        else:
+            self._finish(trial)
 
     def _finish(self, trial: CommandTrial) -> None:
         if trial.status == DONE:
@@ -779,6 +794,10 @@ class CommandPass:
             )
             self._publish()
             return
+        self._break_off(trial, why)
+
+    def _break_off(self, trial: CommandTrial, why: str) -> None:
+        """Close ``trial`` with the audit's own failure as its outcome."""
         trial.watch_error = why
         if trial.on_finished is not None:
             trial.on_finished()
@@ -809,9 +828,9 @@ class CommandPass:
             # The connection dropped while it was watched: say so, every time,
             # rather than letting the values a reconnect rewrites read as the
             # command's.
-            trial.drops = _drops(trial)
+            trial.drops = drops_seen(trial)
         if restarts and not trial.error:
-            trial.restart = _restart(trial)
+            trial.restart = restart_seen(trial)
 
     def _judge(self, trial: CommandTrial, attempt: Any) -> None:
         """The declared effect against what the device reports now, and a
@@ -843,7 +862,7 @@ class CommandPass:
         if busy is not None:
             if busy.returned_at is None:
                 busy.returned_at = time.time()
-            self._finish(busy)
+            self._end_window(busy)
         if self._batch_running():
             self.batch["status"] = "done"
             self._publish()
@@ -1056,6 +1075,18 @@ def _sent(trial: CommandTrial) -> bool:
     return trial.heard is not None and trial.heard.sent()
 
 
+def _record_failure(trial: CommandTrial) -> BaseException | None:
+    """What broke the window's own record, or None while it is whole."""
+    return trial.heard.failure if trial.heard is not None else None
+
+
+def _still_watching(trial: CommandTrial, sandbox: Any) -> bool:
+    """Is the window open, its driver running and its record whole?"""
+    if _record_failure(trial) is not None:
+        return False
+    return time.time() < (trial.ends_at or 0) and sandbox.started
+
+
 def _refused_unsent(trial: CommandTrial) -> bool:
     """Did a refused command fail before a byte left for the device? Asked
     as the call returns, so only what was sent before it counts."""
@@ -1069,32 +1100,6 @@ def _sent_nothing(trial: CommandTrial, attempt: Any) -> bool | None:
     if not observer.frames():
         return None
     return not _sent(trial)
-
-
-def _drops(trial: CommandTrial) -> list[dict[str, Any]]:
-    """Each drop in the window, seconds after the send, and how long the
-    driver took to come back (None when it had not)."""
-    return [
-        {
-            "after": round(gone - trial.sent_at, 1),
-            "back_after": round(again - gone, 1) if again else None,
-        }
-        for gone, again in trial.gone_and_back
-    ]
-
-
-def _restart(trial: CommandTrial) -> dict[str, Any]:
-    """How a declared restart went: when the device went and came back,
-    timed from the send, and whether that was inside the declared window."""
-    declared = trial.declared["restarts_device_for"]
-    went, back = trial.went_away_at, trial.back_at
-    return {
-        "declared_seconds": declared,
-        "went_away_after": round(went - trial.sent_at, 1) if went else None,
-        "back_after": round(back - trial.sent_at, 1) if back else None,
-        "away_for": round(back - went, 1) if went and back else None,
-        "within_declared": (back - trial.sent_at) <= declared if back else None,
-    }
 
 
 def live_traffic(traffic: list[Any], own: int) -> tuple[list[Any], list[dict[str, int]]]:

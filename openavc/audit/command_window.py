@@ -52,6 +52,13 @@ A window has three states: ``sending`` until the driver's call returns,
 once it is done, even before the listener is closed: stopping the audit can
 close a command's window before its watch has unwound.
 
+A raise while hearing is the window's own failure. What calls these handlers
+(the event bus, the state store, the traffic recorder, the driver's own
+write) would log it or take it as its own, and the window would then be
+judged on a record that stopped part-way. Each handler goes through the
+session's ``guard_callback`` instead, and the first raise is the record's
+``failure``: the commands step closes that window with it.
+
 A command that restarts the device (``restarts_device_for``) ends
 ``after_reconnect_seconds`` after the driver is first back, never later than
 it would have.
@@ -60,6 +67,7 @@ it would have.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from openavc.audit.changes import fold_change
@@ -86,6 +94,9 @@ SEND_GRACE_SECONDS = 0.5
 # written as the platform hands the driver the file: not a byte on the wire.
 FILE_NOTE_CHANNEL = "file"
 
+# ``AuditSession.guard_callback``: a handler, its raise handed to ``fails``.
+Guard = Callable[..., Callable[..., Any]]
+
 
 class WindowRecord:
     """What the observer heard while one window was open, each entry by the
@@ -101,9 +112,11 @@ class WindowRecord:
     report's copy of the window's traffic is the kept entries between them
     (:meth:`kept_frames`). ``returned`` is the observer's count as the
     driver's call returned (:meth:`call_returned`; None until then, and for
-    a setting write's record, which ends at its call)."""
+    a setting write's record, which ends at its call). ``guard`` is the
+    session's ``guard_callback``; ``failure`` is the first raise while
+    hearing (:meth:`fail`)."""
 
-    def __init__(self, sandbox: Any) -> None:
+    def __init__(self, sandbox: Any, guard: Guard) -> None:
         observer = sandbox.observer
         self.sandbox = sandbox
         self.observer = observer
@@ -121,9 +134,19 @@ class WindowRecord:
         self.received = 0
         self.event_counts: dict[str, int] = {}
         self.events: list["ContractEvent"] = []
+        self.failure: BaseException | None = None
+        # What the observer calls.
+        self.hear_entry = guard(self._hear_entry, fails=self.fail)
+        self.hear_event = guard(self._hear_event, fails=self.fail)
         observer.follow(self)
 
-    def hear_entry(self, number: int, entry: "TrafficEntry") -> None:
+    def fail(self, exc: BaseException) -> None:
+        """Hearing raised, so this record is not the whole window (the first
+        raise is kept; later ones are only logged)."""
+        if self.failure is None:
+            self.failure = exc
+
+    def _hear_entry(self, number: int, entry: "TrafficEntry") -> None:
         if entry.chunk:
             return
         if entry.direction == TX and entry.channel != FILE_NOTE_CHANNEL:
@@ -132,7 +155,7 @@ class WindowRecord:
         elif entry.direction == RX:
             self.received += 1
 
-    def hear_event(self, _number: int, event: "ContractEvent") -> None:
+    def _hear_event(self, _number: int, event: "ContractEvent") -> None:
         count = self.event_counts.get(event.kind, 0) + 1
         self.event_counts[event.kind] = count
         if count <= EVENT_DETAIL_KEPT:
@@ -167,6 +190,12 @@ class WindowRecord:
             return True
         return entry.t <= (self.returned_at or 0.0) + SEND_GRACE_SECONDS
 
+    def may_have_sent(self) -> bool:
+        """Could the window's own message have gone out? A record that broke
+        part-way cannot say it did not, so what the audit changed is still
+        put back."""
+        return self.failure is not None or self.sent()
+
     def heard_back(self) -> bool:
         """Did anything come back after the window's own message?"""
         index = own_send_index(self)
@@ -198,27 +227,32 @@ class WindowListener:
     """Hears the device for one command's window, from creation until
     :meth:`close`."""
 
-    def __init__(self, trial: "CommandTrial", sandbox: Any, *, after_reconnect_seconds: float) -> None:
+    def __init__(
+        self, trial: "CommandTrial", sandbox: Any, *, guard: Guard, after_reconnect_seconds: float,
+    ) -> None:
         self.trial = trial
         self.sandbox = sandbox
         self.after_reconnect_seconds = after_reconnect_seconds
         self._prefix = f"device.{sandbox.device_id}."
         device_id = sandbox.device_id
-        trial.heard = WindowRecord(sandbox)
-        self._subscription = sandbox.state.subscribe(f"{self._prefix}*", self._on_state)
+        heard = trial.heard = WindowRecord(sandbox, guard)
+        self._subscription = sandbox.state.subscribe(
+            f"{self._prefix}*", guard(self._on_state, fails=heard.fail),
+        )
         self._handlers = [
-            sandbox.events.on(f"device.error.{device_id}", self._on_error),
-            sandbox.events.on(f"device.disconnected.{device_id}", self._on_gone),
-            sandbox.events.on(f"device.connected.{device_id}", self._on_back),
+            sandbox.events.on(f"device.error.{device_id}", guard(self._on_error, fails=heard.fail)),
+            sandbox.events.on(f"device.disconnected.{device_id}", guard(self._on_gone, fails=heard.fail)),
+            sandbox.events.on(f"device.connected.{device_id}", guard(self._on_back, fails=heard.fail)),
         ]
         # The store hands over every last_error write, a rewrite of the same
         # text included, which a subscriber to changes never hears.
-        sandbox.state.follow_error_writes(self._on_error_write)
+        self._hear_error_write = guard(self._on_error_write, fails=heard.fail)
+        sandbox.state.follow_error_writes(self._hear_error_write)
 
     def close(self) -> None:
         """Stop hearing."""
         self.trial.heard.close()
-        self.sandbox.state.unfollow_error_writes(self._on_error_write)
+        self.sandbox.state.unfollow_error_writes(self._hear_error_write)
         self.sandbox.state.unsubscribe(self._subscription)
         for handler in self._handlers:
             self.sandbox.events.off(handler)
@@ -285,3 +319,29 @@ class WindowListener:
 def _drop_open(trial: "CommandTrial") -> bool:
     """Is the window's latest drop still waiting for the driver to come back?"""
     return bool(trial.gone_and_back) and trial.gone_and_back[-1][1] is None
+
+
+def drops_seen(trial: "CommandTrial") -> list[dict[str, Any]]:
+    """Each drop in the window, seconds after the send, and how long the
+    driver took to come back (None when it had not)."""
+    return [
+        {
+            "after": round(gone - trial.sent_at, 1),
+            "back_after": round(again - gone, 1) if again else None,
+        }
+        for gone, again in trial.gone_and_back
+    ]
+
+
+def restart_seen(trial: "CommandTrial") -> dict[str, Any]:
+    """How a declared restart went: when the device went and came back,
+    timed from the send, and whether that was inside the declared window."""
+    declared = trial.declared["restarts_device_for"]
+    went, back = trial.went_away_at, trial.back_at
+    return {
+        "declared_seconds": declared,
+        "went_away_after": round(went - trial.sent_at, 1) if went else None,
+        "back_after": round(back - trial.sent_at, 1) if back else None,
+        "away_for": round(back - went, 1) if went and back else None,
+        "within_declared": (back - trial.sent_at) <= declared if back else None,
+    }

@@ -21,7 +21,7 @@ import pytest
 
 from openavc.audit.commands import DONE, SENDING, CommandTrial, commands_for
 from openavc.audit.driver_choice import DriverChoice
-from openavc.audit.command_window import CHANGES_KEPT, WindowRecord
+from openavc.audit.command_window import CHANGES_KEPT, WindowListener, WindowRecord
 from openavc.audit.observe import EVENT_DETAIL_KEPT, TRAFFIC_CAP_BYTES, AuditObserver
 from openavc.audit.passes import DriverRun
 from openavc.audit.sandbox import AuditStateStore, DriverSandbox
@@ -140,8 +140,12 @@ class _Connection:
         return self.events.emit(f"{event}.{self.device_id}", payload)
 
 
+def _session():
+    return AuditSession("win1", AuditTarget("127.0.0.1", "127.0.0.1"), AuditOptions())
+
+
 def _pass(conn, **timings):
-    session = AuditSession("win1", AuditTarget("127.0.0.1", "127.0.0.1"), AuditOptions())
+    session = _session()
     run = DriverRun(index=0, choice=DriverChoice(driver_id="acme_window", identity={"name": "Acme"}))
     run.listen = conn
     run.listens = [conn]
@@ -239,7 +243,7 @@ def test_a_file_note_is_not_a_message_sent():
     """The recorder's note naming a file the platform handed the driver is
     not a byte on the wire: alone, nothing went out."""
     conn = _Connection()
-    heard = WindowRecord(conn)
+    heard = WindowRecord(conn, _session().guard_callback)
     conn.observer._on_traffic(TrafficEntry(
         t=time.time(), device_id=conn.device_id, direction=TX, channel="file", data=b"",
         meta={"file": "fw.bin", "size": 10, "command": "Load Firmware"},
@@ -468,7 +472,7 @@ def _window(conn, *, device_errors=(), error_writes=()):
     """Command 1, sent at 100.0 and returned at 100.5, its window already
     over: its own message went out before the return (traffic position 0),
     the driver's next request after it (position 2), a poll later on (4)."""
-    heard = WindowRecord(conn)
+    heard = WindowRecord(conn, _session().guard_callback)
     for t, direction, text in (
         (100.1, TX, "PWR 1\r"), (100.2, RX, "OK"),
         (101.0, TX, "VOLUME LEVEL QUERY NUMBER ONE?\r"), (101.1, RX, "VOL=3"),
@@ -1013,3 +1017,129 @@ async def test_past_the_changes_kept_a_window_still_sees_a_value_it_moved():
     view = commands.report_record()["trials"][0]
     [power] = [m for m in view["moved"] if m["key"] == "power"]
     assert (power["first"], power["last"], power["times"], power["went_back"]) == (True, True, 2, True)
+
+
+# -- a handler of the window's own that raises ----------------------------------
+
+# What the window hears with (its class and method), and what makes it hear.
+HEARS = {
+    "a status value changed": (WindowListener, "_on_state", lambda conn: conn.report("power", True)),
+    "the driver wrote an error": (
+        WindowListener, "_on_error_write", lambda conn: conn.report("last_error", "busy")),
+    "the driver published an error": (
+        WindowListener, "_on_error", lambda conn: conn.emit("device.error", {"error": "busy"})),
+    "the connection dropped": (WindowListener, "_on_gone", lambda conn: conn.emit("device.disconnected")),
+    "the driver came back": (WindowListener, "_on_back", lambda conn: conn.emit("device.connected")),
+    "a message came back": (WindowRecord, "_hear_entry", lambda conn: conn.heard("OK")),
+    "a contract event": (
+        WindowRecord, "_hear_event", lambda conn: conn.fault("unmatched_response", {"text": "?"})),
+}
+
+
+def _raises(monkeypatch, owner, name, *texts):
+    """``owner.name`` raises each of ``texts`` in turn, then the last again."""
+    left = list(texts)
+
+    def broken(self, *_args):
+        raise RuntimeError(left.pop(0) if len(left) > 1 else left[0])
+
+    monkeypatch.setattr(owner, name, broken)
+
+
+async def _happens(conn, what):
+    done = HEARS[what][2](conn)
+    if done is not None:
+        await done
+
+
+@pytest.mark.parametrize("what", sorted(HEARS))
+async def test_a_handler_that_raises_closes_its_command_with_why(monkeypatch, what):
+    """The event bus, the state store and the traffic recorder only log a
+    raise, so a command whose record stopped part-way read as watched to the
+    end. It says the audit could not finish watching it instead, at once and
+    once, and the next command is watched as usual."""
+    owner, name, _ = HEARS[what]
+    conn = _Connection()
+    conn.call = lambda _command, _params: asyncio.sleep(0)
+    commands = _pass(conn, window_seconds=HELD_OPEN)
+    with monkeypatch.context() as broken:
+        _raises(broken, owner, name, "the record broke", "and again")
+        trial = await commands.send("power_on")
+        await _happens(conn, what)
+        await _happens(conn, what)
+        await _done(trial)
+    assert trial.watch_error == "the record broke"
+    kinds = [e.kind for e in commands.session.timeline]
+    assert kinds.count("command.failed") == 1 and "command.done" not in kinds
+    assert commands.to_dict()["trials"][0]["summary"] == (
+        "the audit could not finish watching it: the record broke."
+    )
+    again = await _ended(commands, await commands.send("power_on"))
+    assert again.watch_error == ""
+
+
+async def test_a_handler_that_raises_during_the_call_waits_for_the_call(monkeypatch):
+    """The driver is still working on the command: it is closed when the
+    call returns, not under the driver, and nothing else is sent meanwhile."""
+    conn = _Connection()
+    commands = _pass(conn, window_seconds=HELD_OPEN)
+    answer = asyncio.Event()
+
+    async def slow(_command, _params):
+        conn.report("power", True)
+        await answer.wait()
+
+    conn.call = slow
+    _raises(monkeypatch, WindowListener, "_on_state", "the record broke")
+    sending = asyncio.create_task(commands.send("power_on"))
+    await _until(lambda: commands.trials and commands.trials[0].heard and commands.trials[0].heard.failure)
+    assert commands.current() is commands.trials[0]
+    with pytest.raises(AuditError, match="Wait for Power On"):
+        await commands.send("query_power")
+    answer.set()
+    trial = await _done(await sending)
+    assert trial.error == "" and trial.watch_error == "the record broke"
+
+
+async def test_a_raise_in_the_drivers_own_write_never_reaches_the_driver(monkeypatch):
+    """The store hands each last_error write over inside the write, so a
+    raise there came out of the driver's own call and read as its refusal."""
+    conn = _Connection()
+    commands = _pass(conn)
+
+    async def writes(_command, _params):
+        conn.report("last_error", "busy")
+
+    conn.call = writes
+    _raises(monkeypatch, WindowListener, "_on_error_write", "the record broke")
+    trial = await _done(await commands.send("power_on"))
+    assert trial.error == "" and trial.watch_error == "the record broke"
+
+
+async def test_the_audit_stopped_after_a_handler_raised_still_says_so():
+    conn = _Connection()
+    commands = _pass(conn, window_seconds=HELD_OPEN, flush_seconds=HELD_OPEN)
+    trial = await commands.send("power_on")
+    trial.heard.fail(RuntimeError("the record broke"))
+    await commands.stop()
+    assert trial.status == DONE and trial.watch_error == "the record broke"
+
+
+async def test_status_queries_go_on_past_one_whose_record_broke(monkeypatch):
+    """The failure is that query's own: the rest are still asked."""
+    conn = _Connection()
+    commands = _pass(conn, query_window_seconds=0.05)
+    broken = {"left": 1}
+    real = WindowRecord._hear_entry
+
+    def once(self, *args):
+        if broken["left"]:
+            broken["left"] = 0
+            raise RuntimeError("the record broke")
+        real(self, *args)
+
+    monkeypatch.setattr(WindowRecord, "_hear_entry", once)
+    await commands.run_queries()
+    await _until(lambda: commands.batch["status"] == "done")
+    assert [bool(t.watch_error) for t in commands.trials] == [True] + [False] * (len(commands.trials) - 1)
+    assert commands.batch["sent"] == commands.batch["total"] >= 2

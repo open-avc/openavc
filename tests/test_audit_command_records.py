@@ -20,6 +20,7 @@ from openavc.audit.driver_reading import reading_of
 from openavc.audit.commands import CommandPass, CommandTrial
 from openavc.audit.effects import Readout, declared_effects, query_answer
 from openavc.audit.observe import AuditObserver
+from openavc.audit.session import AuditOptions, AuditSession, AuditTarget
 from openavc.core.device_traffic import RX, TX, TrafficEntry
 from openavc.drivers.driver_loader import validate_driver_definition
 
@@ -251,7 +252,10 @@ def _heard(traffic=(), events=(), written=()):
     detail), handed to the observer as the recorder and the driver hand them,
     and the status values ``written`` after every send."""
     observer = AuditObserver("audit-x")
-    heard = WindowRecord(NS(observer=observer, state=NS(seq=0), written_after=lambda _seq: set(written)))
+    heard = WindowRecord(
+        NS(observer=observer, state=NS(seq=0), written_after=lambda _seq: set(written)),
+        AuditSession("rec1", AuditTarget("127.0.0.1", "127.0.0.1"), AuditOptions()).guard_callback,
+    )
     for entry in traffic:
         observer._on_traffic(entry)
     for kind, detail in events:

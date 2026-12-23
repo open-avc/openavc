@@ -349,11 +349,12 @@ class OutageTest:
             if self.reason is None:
                 self.reason = {"code": entry["code"], "detail": detail}
 
+        guard = self.session.guard_callback
         self._handles = (
-            sandbox.state.subscribe(f"{prefix}offline_reason", on_state),
+            sandbox.state.subscribe(f"{prefix}offline_reason", guard(on_state, fails=self.failed)),
             [
-                sandbox.events.on(f"device.disconnected.{device_id}", on_gone),
-                sandbox.events.on(f"device.connected.{device_id}", on_back),
+                sandbox.events.on(f"device.disconnected.{device_id}", guard(on_gone, fails=self.failed)),
+                sandbox.events.on(f"device.connected.{device_id}", guard(on_back, fails=self.failed)),
             ],
         )
         self._prepare_ping()
@@ -450,7 +451,7 @@ class OutageTest:
 
     def failed(self, exc: BaseException) -> None:
         """The test raised: it stops, and its sentence says why. Called by
-        the session with the tracked task's exception."""
+        the session with what its task or one of its handlers raised."""
         self.end_code = "error"
         self._finish(STOPPED, f"The test stopped: {error_sentence(exc)}")
 

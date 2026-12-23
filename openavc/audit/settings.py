@@ -384,7 +384,7 @@ class SettingsPass:
         held = readback_confirms(key, sdef, value, sandbox.device_state().get(state_key))
         # Every message sent from here until the call is over, kept for the
         # report or not, and every write from here on.
-        heard = WindowRecord(sandbox)
+        heard = WindowRecord(sandbox, self.session.guard_callback)
         try:
             await sandbox.manager.set_device_setting(sandbox.device_id, key, value)
         except asyncio.CancelledError:
@@ -393,7 +393,7 @@ class SettingsPass:
         except Exception as exc:
             half["error"] = self._masked(error_sentence(exc))
             # A call that failed after bytes went out may still have changed it.
-            half["sent"] = heard.sent()
+            half["sent"] = heard.may_have_sent()
             return half
         finally:
             heard.close()
