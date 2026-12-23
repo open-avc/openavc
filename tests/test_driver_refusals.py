@@ -469,3 +469,19 @@ async def test_the_missing_drivers_answer_says_which_did_not_load(repo, monkeypa
     missing = {m["driver_id"]: m for m in (await device_routes.list_missing_drivers())["missing"]}
     assert missing[DRIVER_ID]["load_error"] == "; ".join(_bogus_reasons())
     assert "load_error" not in missing["acme_absent"]
+
+
+# The two tests below run in this order on one worker (each file is one xdist
+# group). A test's driver file outlives it, so the harness forgets the record
+# after every test (tests/conftest.py).
+
+
+def test_a_file_that_did_not_load_is_named_in_its_own_test(tmp_path):
+    path = tmp_path / "acme_widget.py"
+    path.write_text("", encoding="utf-8")
+    refused_files.record(path, DRIVER_ID, ["It defines no driver class."])
+    assert "installed but did not load" in missing_driver_reason(DRIVER_ID)
+
+
+def test_the_next_test_finds_that_driver_not_installed():
+    assert missing_driver_reason(DRIVER_ID) == "Driver 'acme_widget' is not installed"

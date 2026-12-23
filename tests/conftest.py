@@ -304,6 +304,11 @@ def _reset_global_state(_isolated_system_config):
     from openavc.core.plugin_loader import _PLUGIN_CLASS_REGISTRY, _REGISTRY_LOCK
     with _REGISTRY_LOCK:
         _PLUGIN_CLASS_REGISTRY.clear()
+    # The record of driver files that did not load: a test's file outlives it
+    # (pytest keeps its temp folders), so a later test naming the same driver
+    # would be told its file is installed but did not load.
+    from openavc.drivers import refused_files
+    refused_files.forget_all()
     # The listen plan is resolved once per process; a test that set one
     # (tests/listen_helpers.py) must not leave it for the next.
     from openavc import listen

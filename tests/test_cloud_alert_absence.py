@@ -73,7 +73,9 @@ class _Room:
     the test moves."""
 
     def __init__(self, monkeypatch):
-        self._now = time.monotonic()
+        # Whole seconds, so the seconds added to it come out exact: a message
+        # that counts them would otherwise now and then say one fewer.
+        self._now = float(int(time.monotonic()))
         # The modules' own clock, never the one the event loop runs on.
         clock = SimpleNamespace(monotonic=lambda: self._now, time=time.time)
         for module in (alert_absence, alert_monitor, alert_quiet, state_writes):
