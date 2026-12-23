@@ -8,6 +8,7 @@ round trip against a real broker is covered by the simulator e2e tests.
 
 from __future__ import annotations
 
+import asyncio
 import ssl
 
 import pytest
@@ -162,7 +163,8 @@ async def test_on_message_dispatch_async_handler():
     t = await MQTTTransport.create("10.0.0.5", 1883, on_message=handler)
     client = FakeClient.instances[-1]
     assert t.last_data_received == 0.0
-    await client.on_message(client, "tv/state", b'{"v":1}', 0, None)
+    client.on_message(client, "tv/state", b'{"v":1}', 0, None)
+    await asyncio.sleep(0)
     assert received == [("tv/state", b'{"v":1}')]
     assert t.last_data_received > 0.0
     await t.close()
@@ -173,19 +175,43 @@ async def test_on_message_dispatch_sync_handler():
     t = await MQTTTransport.create("10.0.0.5", 1883)
     t.on_message = lambda topic, payload: received.append((topic, payload))
     client = FakeClient.instances[-1]
-    await client.on_message(client, "x", b"y", 0, None)
+    client.on_message(client, "x", b"y", 0, None)
     assert received == [("x", b"y")]
     await t.close()
 
 
-async def test_on_message_handler_error_is_swallowed():
-    def boom(topic, payload):
-        raise RuntimeError("handler bug")
+def _sync_boom(topic, payload):
+    raise RuntimeError("handler bug")
 
-    t = await MQTTTransport.create("10.0.0.5", 1883, on_message=boom)
+
+async def _async_boom(topic, payload):
+    raise RuntimeError("handler bug")
+
+
+@pytest.mark.parametrize("boom", [_sync_boom, _async_boom])
+async def test_on_message_handler_error_is_logged_with_the_device(boom, caplog):
+    t = await MQTTTransport.create("10.0.0.5", 1883, on_message=boom, name="acme_widget")
     client = FakeClient.instances[-1]
     # Must not propagate — a buggy driver handler can't kill the transport.
-    assert await client.on_message(client, "x", b"y", 0, None) == 0
+    assert client.on_message(client, "x", b"y", 0, None) == 0
+    await asyncio.sleep(0.01)
+    assert "[acme_widget] MQTT on_message handler error" in caplog.text
+    await t.close()
+
+
+async def test_a_transport_opened_again_handles_messages_again():
+    received: list[bytes] = []
+
+    async def handler(topic, payload):
+        received.append(payload)
+
+    t = await MQTTTransport.create("10.0.0.5", 1883, on_message=handler)
+    await t.close()
+    await t.open()
+    client = FakeClient.instances[-1]
+    client.on_message(client, "x", b"again", 0, None)
+    await asyncio.sleep(0)
+    assert received == [b"again"]
     await t.close()
 
 

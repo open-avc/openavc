@@ -10,8 +10,9 @@ from typing import Any, Callable
 
 import pytest
 
-from openavc.transport import multicast_listener, tcp_listener, udp_listener
+from openavc.transport import http_listener, multicast_listener, tcp_listener, udp_listener
 from openavc.transport.handler_runs import HandlerRuns
+from openavc.transport.mqtt import MQTTTransport
 from openavc.transport.osc import _OSCListenProtocol
 from openavc.transport.serial_transport import SerialTransport
 from openavc.transport.ssh import SSHTransport
@@ -30,6 +31,18 @@ class PausingHandler:
         for _ in range(5 if data == b"one" else 1):
             await asyncio.sleep(0)
         self.applied.append(data)
+
+
+#: Deliveries that run as tasks of their own, as the web server and an MQTT
+#: client start them, held until they end.
+_deliveries: set[asyncio.Task[Any]] = set()
+
+
+def started(delivery: Any) -> None:
+    if asyncio.iscoroutine(delivery):
+        task = asyncio.create_task(delivery)
+        _deliveries.add(task)
+        task.add_done_callback(_deliveries.discard)
 
 
 def _tcp(handler: Any) -> Callable[[bytes], None]:
@@ -97,10 +110,37 @@ def _multicast_push(handler: Any) -> Callable[[bytes], None]:
     return lambda data: listener.deliver(data, _PEER)
 
 
+def _mqtt(handler: Any) -> Callable[[bytes], None]:
+    t = MQTTTransport("127.0.0.1", on_message=lambda _topic, payload: handler(payload), name="acme_widget")
+    return lambda data: started(t._on_message(None, "acme/power", data, 0, None))
+
+
+def _http_push(handler: Any) -> Callable[[bytes], None]:
+    sub = http_listener.HTTPListenerSubscription(
+        "acme_widget", "", {"127.0.0.1"}, lambda request: handler(request.body), "acme_widget",
+    )
+    http_listener._registry.add(sub)
+    return lambda data: started(http_listener.dispatch(
+        "acme_widget", "", http_listener.HTTPPushRequest(body=data, source_ip="127.0.0.1"),
+    ))
+
+
+@pytest.fixture(autouse=True)
+def _no_push_left():
+    yield
+    http_listener.close_all()
+
+
 @pytest.mark.parametrize(
     "transport",
-    [_tcp, _serial, _udp, _ssh, _osc_feedback, _tcp_push, _udp_push, _multicast_push],
-    ids=["tcp", "serial", "udp", "ssh", "osc", "tcp_listener", "udp_listener", "multicast"],
+    [
+        _tcp, _serial, _udp, _ssh, _osc_feedback, _tcp_push, _udp_push, _multicast_push,
+        _mqtt, _http_push,
+    ],
+    ids=[
+        "tcp", "serial", "udp", "ssh", "osc", "tcp_listener", "udp_listener", "multicast",
+        "mqtt", "http_listener",
+    ],
 )
 async def test_a_handler_that_pauses_keeps_its_place(transport: Any) -> None:
     handler = PausingHandler()

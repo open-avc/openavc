@@ -1982,7 +1982,7 @@ push:
   type: http_listener
 ```
 
-- `type` — `http_listener`. Nothing else to declare: OpenAVC builds the callback URL at connect time — the server address as the device can reach it, on the web port, with a path unique to the device.
+- `type` — `http_listener`. Nothing else to declare: OpenAVC builds the callback URL at connect time — the server address as the device can reach it, on the web port, with a path unique to the device. Each notification is handled in the order it arrived, and the device gets its answer once its own has been handled.
 - Tell the device where to post by sending its registration command from `on_connect`. The token `{push_callback_url}` substitutes the assigned URL into command bodies, paths, and headers:
 
 ```yaml
@@ -3037,6 +3037,8 @@ class MyMqttDeviceDriver(BaseDriver):
 ```
 
 The transport exposes `await self.transport.publish(topic, payload)`, `await self.transport.subscribe(topic)`, and `await self.transport.unsubscribe(topic)`. Recognized config keys: `host`, `port`, `username`, `password`, `client_id`, `ssl` (alias `use_tls`), `verify_ssl`, `client_cert`, `client_key`, `ca_cert`, `ciphers`, `keepalive`, and `mqtt_version`. When `verify_ssl` is off, the transport also relaxes the cipher level so devices with old or weak self-signed broker certificates still connect.
+
+`on_mqtt_message()` is called one message at a time, in the order they arrived, and ends when the connection closes: the rules for `on_data_received()` above hold for it too, so never await in it something only a later message would bring.
 
 To test an MQTT driver without hardware, pair it with a `_sim.py` that subclasses `MQTTSimulator` (a minimal broker) — see the simulator guide.
 

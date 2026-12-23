@@ -10,10 +10,12 @@ invented device:
 
   - a device removed while its handler awaits never gets a later message's
     value back;
-  - each holder (the tcp, serial, udp and ssh transports, an OSC device's
-    feedback socket, and each kind of push listener subscription) ends both
-    the waiting runs and the running one at its close, and so does each
-    listener registry's close of everything;
+  - each holder (the tcp, serial, udp, ssh and mqtt transports, an OSC
+    device's feedback socket, and each kind of push listener subscription)
+    ends both the waiting runs and the running one at its close, and so does
+    each listener registry's close of everything;
+  - a device's web push answers once its handler has ended, and once the
+    subscription it came in on is gone;
   - a handler that closes its own connection is not cut short;
   - a run started and closed on the same loop turn leaves its handler closed,
     never un-awaited;
@@ -35,8 +37,9 @@ from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.base import BaseDriver
 from openavc.drivers.registry import _DRIVER_REGISTRY
-from openavc.transport import multicast_listener, tcp_listener, udp_listener
+from openavc.transport import http_listener, multicast_listener, tcp_listener, udp_listener
 from openavc.transport.handler_runs import HandlerRuns
+from openavc.transport.mqtt import MQTTTransport
 from openavc.transport.osc import OSCTransport, _OSCListenProtocol
 from openavc.transport.serial_transport import SerialTransport
 from openavc.transport.ssh import SSHTransport
@@ -47,6 +50,17 @@ Deliver = Callable[[bytes], None]
 Close = Callable[[], Awaitable[None]]
 
 _PEER = ("127.0.0.1", 9000)
+
+#: Deliveries that run as tasks of their own, as the web server and an MQTT
+#: client start them, held until they end.
+_deliveries: set[asyncio.Task[Any]] = set()
+
+
+def _started(delivery: Any) -> None:
+    if asyncio.iscoroutine(delivery):
+        task = asyncio.create_task(delivery)
+        _deliveries.add(task)
+        task.add_done_callback(_deliveries.discard)
 
 
 # --- The device ---------------------------------------------------------
@@ -262,17 +276,68 @@ def _multicast_push_close_all(handler: Any) -> tuple[Deliver, Close]:
     return (lambda data: listener.deliver(data, _PEER)), _registry_close_all(multicast_listener, listener)
 
 
+def _mqtt(handler: Any) -> tuple[Deliver, Close]:
+    t = MQTTTransport("127.0.0.1", on_message=lambda _topic, payload: handler(payload), name="acme_widget")
+    return (lambda data: _started(t._on_message(None, "acme/power", data, 0, None))), t.close
+
+
+def _web_push_subscription(handler: Any) -> http_listener.HTTPListenerSubscription:
+    sub = http_listener.HTTPListenerSubscription(
+        "acme_widget", "", {"127.0.0.1"}, lambda request: handler(request.body), "acme_widget",
+    )
+    http_listener._registry.add(sub)
+    return sub
+
+
+def _push(data: bytes) -> Any:
+    return http_listener.dispatch(
+        "acme_widget", "", http_listener.HTTPPushRequest(body=data, source_ip="127.0.0.1"),
+    )
+
+
+def _http_push(handler: Any) -> tuple[Deliver, Close]:
+    sub = _web_push_subscription(handler)
+    return (lambda data: _started(_push(data))), sub.close
+
+
+def _http_push_close_all(handler: Any) -> tuple[Deliver, Close]:
+    _web_push_subscription(handler)
+
+    async def close_all() -> None:
+        http_listener.close_all()
+
+    return (lambda data: _started(_push(data))), close_all
+
+
+def _http_push_subscribed_again(handler: Any) -> tuple[Deliver, Close]:
+    """A reconnect subscribing before the old connection has closed its own."""
+    _web_push_subscription(handler)
+
+    async def again() -> None:
+        _web_push_subscription(lambda _body: None)
+
+    return (lambda data: _started(_push(data))), again
+
+
 HOLDERS = pytest.mark.parametrize(
     "holder",
     [
         _tcp, _serial, _udp, _ssh, _osc_feedback, _tcp_push, _udp_push, _multicast_push,
         _tcp_push_close_all, _udp_push_close_all, _multicast_push_close_all,
+        _mqtt, _http_push, _http_push_close_all, _http_push_subscribed_again,
     ],
     ids=[
         "tcp", "serial", "udp", "ssh", "osc", "tcp_listener", "udp_listener", "multicast",
         "tcp_listener_close_all", "udp_listener_close_all", "multicast_close_all",
+        "mqtt", "http_listener", "http_listener_close_all", "http_listener_subscribed_again",
     ],
 )
+
+
+@pytest.fixture(autouse=True)
+def _no_push_left():
+    yield
+    http_listener.close_all()
 
 
 async def _turns(n: int = 20) -> None:
@@ -397,5 +462,49 @@ async def test_a_closed_multicast_subscription_is_not_delivered_to():
     sub._closed = True  # closing: detached from the listener once its lock is free
 
     listener.deliver(b"late", _PEER)
+
+    assert applied == []
+
+
+async def test_a_web_push_is_answered_once_its_handler_has_ended():
+    holding, release = asyncio.Event(), asyncio.Event()
+
+    async def handler(body: bytes) -> None:
+        holding.set()
+        await release.wait()
+
+    _web_push_subscription(handler)
+    answer = asyncio.create_task(_push(b"one"))
+    await asyncio.wait_for(holding.wait(), timeout=1.0)
+    await _turns()
+    assert not answer.done()
+
+    release.set()
+    assert await asyncio.wait_for(answer, timeout=1.0) == 200
+
+
+async def test_a_web_push_whose_device_went_away_is_still_answered():
+    holding = asyncio.Event()
+
+    async def handler(body: bytes) -> None:
+        holding.set()
+        await asyncio.Event().wait()
+
+    sub = _web_push_subscription(handler)
+    answer = asyncio.create_task(_push(b"one"))
+    await asyncio.wait_for(holding.wait(), timeout=1.0)
+
+    await sub.close()
+
+    assert await asyncio.wait_for(answer, timeout=1.0) == 200
+
+
+async def test_an_mqtt_message_after_the_close_is_not_handled():
+    applied: list[bytes] = []
+    t = MQTTTransport("127.0.0.1", on_message=lambda _topic, payload: applied.append(payload))
+    await t.close()
+
+    _started(t._on_message(None, "acme/power", b"late", 0, None))
+    await _turns()
 
     assert applied == []

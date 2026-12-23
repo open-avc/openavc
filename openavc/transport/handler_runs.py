@@ -1,8 +1,8 @@
 """THE order a transport runs its receive handler in: one message at a time,
-in the order the messages arrived. The tcp, serial, udp and ssh transports
-each hold one, as do an OSC device's feedback socket and every push listener
-subscription (one per device, so devices sharing a port never wait on each
-other).
+in the order the messages arrived. The tcp, serial, udp, ssh and mqtt
+transports each hold one, as do an OSC device's feedback socket and every push
+listener subscription (one per device, so devices sharing a port never wait on
+each other).
 
 A driver's ``on_data_received`` is a coroutine, and the transport that frames
 a message cannot await it inline (a slow handler would stall reading, and the
@@ -61,25 +61,29 @@ class HandlerRuns:
 
     ``tasks`` holds every run until it ends (a task nothing references can be
     collected mid-await). ``on_done`` is the transport's done-callback, which
-    logs a run that raised.
+    logs a run that raised; ``name`` is each run's task name, for a line that
+    says whose handler it was.
     """
 
-    def __init__(self, on_done: Callable[[asyncio.Task[Any]], None]) -> None:
+    def __init__(
+        self, on_done: Callable[[asyncio.Task[Any]], None], *, name: str | None = None,
+    ) -> None:
         self._on_done = on_done
+        self._name = name
         self.tasks: set[asyncio.Task[Any]] = set()
         self._last: asyncio.Task[Any] | None = None
         self._closed = False
 
-    def run(self, result: object) -> None:
+    def run(self, result: object) -> asyncio.Task[Any] | None:
         """Take what the handler returned for one message. A coroutine runs
-        once the run before it has ended; anything else has already run. Once
-        closed, a coroutine is closed unstarted."""
+        once the run before it has ended, as the task returned; anything else
+        has already run. Once closed, a coroutine is closed unstarted."""
         if not asyncio.iscoroutine(result):
-            return
+            return None
         if self._closed:
             result.close()
-            return
-        task = asyncio.create_task(_after(self._last, result))
+            return None
+        task = asyncio.create_task(_after(self._last, result), name=self._name)
         self._last = task
         self.tasks.add(task)
         task.add_done_callback(self._ended)
@@ -88,6 +92,7 @@ class HandlerRuns:
         # close of its handler; this closes it whatever happened (a handler
         # that ran is already finished, and closing it again does nothing).
         task.add_done_callback(lambda _task: result.close())
+        return task
 
     def close(self) -> None:
         """End every run: the ones waiting their turn close their handlers

@@ -263,14 +263,20 @@ async def test_async_callback_is_awaited():
 
 
 @pytest.mark.asyncio
-async def test_callback_exception_still_returns_200():
+async def test_callback_exception_still_returns_200(caplog):
     def cb(request: hl.HTTPPushRequest) -> None:
         raise RuntimeError("boom")
 
-    sub = await hl.subscribe("dev1", "10.0.0.1", cb, "dev1")
-    status = await hl.dispatch("dev1", "", hl.HTTPPushRequest(body=b"x", source_ip="10.0.0.1"))
-    assert status == 200  # the device must not retry/deactivate over our bug
-    await sub.close()
+    async def awaited_cb(request: hl.HTTPPushRequest) -> None:
+        cb(request)
+
+    for callback in (cb, awaited_cb):
+        caplog.clear()
+        sub = await hl.subscribe("dev1", "10.0.0.1", callback, "dev1")
+        status = await hl.dispatch("dev1", "", hl.HTTPPushRequest(body=b"x", source_ip="10.0.0.1"))
+        assert status == 200  # the device must not retry/deactivate over our bug
+        assert "[dev1] Error in push callback" in caplog.text
+        await sub.close()
 
 
 # ===========================================================================

@@ -31,6 +31,10 @@ subscription's callback.
   ``PUSH_PREFIX`` through): a device subscribes as it connects, before the
   start has finished, and its first event is delivered, not refused.
 
+A subscription's callback runs one request at a time, in the order they
+arrived, and ends when the subscription closes (transport/handler_runs.py);
+the device gets its answer once its own request's run has ended.
+
 ``callback_url()`` builds the URL a driver registers with its device: the
 server address **as seen from that device** (honoring the
 Reach devices through adapter), on the plain-HTTP web port whenever one
@@ -39,14 +43,19 @@ is reachable. All calls run on the event loop thread.
 
 from __future__ import annotations
 
+import asyncio
 import socket
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from openavc.core.device_traffic import RX, body_part, header_pairs, record_traffic
+from openavc.transport.handler_runs import HandlerRuns
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
+
+_log_task_exception = failure_logger(log, "[{name}] Error in push callback")
 
 # Where every push callback path starts, on every listener that serves one.
 PUSH_PREFIX = "/api/push/"
@@ -81,6 +90,8 @@ class HTTPListenerSubscription:
         self._callback = callback
         self.name = name
         self._closed = False
+        # This subscription's callback runs, one request at a time.
+        self._handler_runs = HandlerRuns(_log_task_exception, name=name)
 
     @property
     def path(self) -> str:
@@ -102,8 +113,13 @@ class HTTPListenerSubscription:
     async def close(self) -> None:
         if self._closed:
             return
-        self._closed = True
+        self.end()
         _registry.unsubscribe(self)
+
+    def end(self) -> None:
+        """Take no more requests, and end the callback runs still to come."""
+        self._closed = True
+        self._handler_runs.close()
 
 
 class _Registry:
@@ -119,7 +135,7 @@ class _Registry:
             # A reconnect can re-subscribe before the previous handle's async
             # close ran; last-in wins so a fresh connection never loses its
             # callback to stale teardown.
-            old._closed = True
+            old.end()
         self._subs[key] = sub
 
     def unsubscribe(self, sub: HTTPListenerSubscription) -> None:
@@ -136,7 +152,7 @@ class _Registry:
     def close_all(self) -> None:
         """Drop every subscription (tests / shutdown)."""
         for sub in self._subs.values():
-            sub._closed = True
+            sub.end()
         self._subs.clear()
 
 
@@ -170,8 +186,6 @@ async def subscribe(
 
     try:
         if push_listeners.enabled:
-            import asyncio
-
             # A device named by hostname is looked up here; off the loop.
             host = await asyncio.to_thread(_local_ip_for, source_ip)
             await push_listeners.ensure(host)
@@ -224,9 +238,9 @@ async def dispatch(
     # service names each one for its log lines ("<device>:<service>").
     record_traffic(sub.device_id, RX, data, channel="http_listener", meta=meta)
     try:
-        result = sub._callback(request)
-        if hasattr(result, "__await__"):
-            await result
+        run = sub._handler_runs.run(sub._callback(request))
+        if run is not None:
+            await asyncio.wait({run})
     except Exception:
         log.exception("[%s] Error in push callback", sub.name)
     return 200

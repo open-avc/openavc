@@ -472,7 +472,7 @@ async def test_ssh_and_mqtt_record_their_payloads():
     mqtt = MQTTTransport("127.0.0.1", name="acme_mqtt")
     mqtt._client = Client()
     await mqtt.publish("acme/cmd", "on", qos=1)
-    await mqtt._on_message(None, "acme/state", b"on", 0, None)
+    mqtt._on_message(None, "acme/state", b"on", 0, None)
     kept = _entries("acme_mqtt")
     assert [(e.direction, e.data, e.meta["topic"]) for e in kept] == [
         ("tx", b"on", "acme/cmd"), ("rx", b"on", "acme/state"),

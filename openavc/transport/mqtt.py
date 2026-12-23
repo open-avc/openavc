@@ -37,6 +37,12 @@ Reach devices through:
     to one adapter the transport connects through :func:`_bound_client_class`,
     gmqtt's client with its one dialing step done from that address.
 
+Inbound messages:
+    The driver's handler runs one message at a time, in the order they
+    arrived, and ends at close() (transport/handler_runs.py). gmqtt has
+    already acknowledged a QoS 1 or 2 message when it hands it over, so a
+    slow handler never holds the broker's acknowledgement.
+
 Protocol version:
     Defaults to MQTT 3.1.1, which is what the overwhelming majority of devices
     speak (a 5.0 CONNECT to a 3.1.1-only broker is rejected). Override with
@@ -47,23 +53,26 @@ from __future__ import annotations
 
 import asyncio
 import functools
-import inspect
 import ssl
 import time
 import uuid
 from typing import Any, Awaitable, Callable, Coroutine
 
 from openavc.core.device_traffic import RX, TX, record_traffic
+from openavc.transport.handler_runs import HandlerRuns
+from openavc.utils.background import failure_logger
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
+
+_log_task_exception = failure_logger(log, "[{name}] MQTT on_message handler error")
 
 # How long a broker has to answer a connection request: the dial, TLS and its
 # CONNACK together.
 CONNACK_TIMEOUT_S = 15.0
 
 # A message handler the driver registers: called with (topic, payload_bytes).
-# May be sync or async; an async handler is awaited.
+# May be sync or async; an async handler runs once the one before it has ended.
 MessageHandler = Callable[[str, bytes], Awaitable[None] | None]
 
 # CONNACK return codes (MQTT 3.1.1) → human strings. The wording is chosen so
@@ -205,6 +214,8 @@ class MQTTTransport:
         self._client: Any = None  # gmqtt.Client
         self._connack_rc: int | None = None
         self._closing = False
+        # The handler's runs, one message at a time in arrival order.
+        self._handler_runs = HandlerRuns(_log_task_exception, name=self._name)
         self.last_data_received: float = 0.0
         self._last_error = ""
 
@@ -235,6 +246,7 @@ class MQTTTransport:
             ) from e
 
         self._closing = False
+        self._handler_runs.reopen()
         self._connack_rc = None
 
         if self.local_address:
@@ -305,6 +317,8 @@ class MQTTTransport:
     async def close(self) -> None:
         """Disconnect cleanly (suppresses the reconnect callback)."""
         self._closing = True
+        # The handler runs still to come end with the connection.
+        self._handler_runs.close()
         await self._safe_disconnect()
         self._client = None
         log.info(f"[{self._name}] MQTT closed")
@@ -388,9 +402,13 @@ class MQTTTransport:
                 rc, f"connection refused: CONNACK rc={rc}"
             )
 
-    async def _on_message(
+    def _on_message(
         self, client: Any, topic: str, payload: bytes, qos: int, properties: Any
     ) -> int:
+        """One message in. Not a coroutine: gmqtt would start each as a task
+        of its own, in no order."""
+        if self._closing:
+            return 0
         self.last_data_received = time.monotonic()
         record_traffic(
             self._traffic_name, RX, bytes(payload or b""), channel="mqtt",
@@ -399,9 +417,7 @@ class MQTTTransport:
         handler = self.on_message
         if handler is not None:
             try:
-                result = handler(topic, payload)
-                if inspect.isawaitable(result):
-                    await result
+                self._handler_runs.run(handler(topic, payload))
             except Exception:
                 log.exception(f"[{self._name}] MQTT on_message handler error")
         return 0
