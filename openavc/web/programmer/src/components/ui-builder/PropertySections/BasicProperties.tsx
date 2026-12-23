@@ -54,8 +54,9 @@ interface BasicPropertiesProps {
   project: ProjectConfig;
   pages: UIPage[];
   macros?: { id: string; name: string }[];
-  /** Where the element sits: geometry lives in the page's layout, so turning
-   *  a slider on its side is handed both halves to turn its box too. */
+  /** Where the element sits: geometry lives in the page's layout (a master's in
+   *  its own boxes), so turning a slider, fader or level meter on its side is
+   *  handed both halves to turn its box too. */
   placement?: Placement;
   onChangePlacement?: (placement: Placement) => void;
   onChange: (patch: Partial<UIElement>) => void;

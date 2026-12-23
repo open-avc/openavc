@@ -4,7 +4,8 @@
  *
  * They share their rows: the two ends of the travel (each type's placeholders
  * are the panel's defaults for it), the output range a slider or fader sends
- * across, the readout's rounding, the response curve and how a drag sends.
+ * across, the readout's rounding, the response curve and how a drag sends. The
+ * three that can be turned on their side share the row that turns them.
  * The rounding and the curve are the panel's own; the output range and the
  * sending decide what a device is sent, and its driver formats the value.
  */
@@ -14,39 +15,29 @@ import type { Placement } from "../../../api/types";
 import { NumericInput } from "../../shared/NumericInput";
 import { showInfo } from "../../../store/toastStore";
 import { MatchDriverRangeRow } from "../BindingEditor/DeviceValuePicker";
+import { aspectLockOf, turnedBox, turnedLock } from "../gestureBoxes";
 import { pxToRem, remToPx } from "../uiBuilderHelpers";
 import { CheckboxRow, FieldRow, SubSection, type FieldProps } from "./FieldRow";
 import { numOrUndefined } from "./numericField";
 import { useRowKeys } from "./rowKeys";
 import { StyleColorRow, StyleNumberRow, StyleToggle } from "./StyleRows";
 
-export function SliderFields({
-  element,
-  placement,
-  onChangePlacement,
-  onChange,
-}: FieldProps & { placement?: Placement; onChangePlacement?: (placement: Placement) => void }) {
+/** The fields of a control that can be turned on its side, and its box, which turns with it. */
+interface TurnProps extends FieldProps {
+  placement?: Placement;
+  onChangePlacement?: (placement: Placement) => void;
+}
+
+export function SliderFields({ element, placement, onChangePlacement, onChange }: TurnProps) {
   return (
     <>
       <RangeFields element={element} onChange={onChange} placeholders={["0", "100"]} />
       <StepField element={element} onChange={onChange} />
       <MatchDriverRangeRow element={element} onElementPatch={onChange} />
-      <FieldRow label="Orientation">
-        <select
-          value={element.orientation || "horizontal"}
-          onChange={(e) => {
-            const newOrientation = e.target.value;
-            onChange({ orientation: newOrientation });
-            if (newOrientation !== (element.orientation || "horizontal")) {
-              turnBox(newOrientation, placement, onChangePlacement);
-            }
-          }}
-          style={{ flex: 1 }}
-        >
-          <option value="horizontal">Horizontal</option>
-          <option value="vertical">Vertical</option>
-        </select>
-      </FieldRow>
+      <OrientationField
+        element={element} onChange={onChange} unset="horizontal"
+        placement={placement} onChangePlacement={onChangePlacement}
+      />
       <FieldRow label="Thumb Size">
         <input
           type="number"
@@ -69,28 +60,62 @@ export function SliderFields({
   );
 }
 
-/** A slider turned on its side wants its box turned with it, and says so. */
+/**
+ * Which way a slider, fader or level meter runs; `unset` is the way the panel
+ * draws one with no orientation. Turning it turns its box with it.
+ */
+function OrientationField({
+  element,
+  onChange,
+  placement,
+  onChangePlacement,
+  unset,
+}: TurnProps & { unset: "horizontal" | "vertical" }) {
+  const current = element.orientation || unset;
+  const turn = (orientation: string) => {
+    if (orientation === current) return onChange({ orientation });
+    const lock = placement && aspectLockOf(element);
+    onChange(lock ? { orientation, aspect_lock: turnedLock(lock, placement) } : { orientation });
+    turnBox(orientation, placement, onChangePlacement);
+  };
+  return (
+    <FieldRow label="Orientation">
+      <select value={current} onChange={(e) => turn(e.target.value)} style={{ flex: 1 }}>
+        {(unset === "horizontal" ? ["horizontal", "vertical"] : ["vertical", "horizontal"]).map((way) => (
+          <option key={way} value={way}>{ORIENTATION_LABELS[way]}</option>
+        ))}
+      </select>
+    </FieldRow>
+  );
+}
+
+const ORIENTATION_LABELS: Record<string, string> = { horizontal: "Horizontal", vertical: "Vertical" };
+
+/** Turn a control's box with it (`turnedBox`), and say so. */
 function turnBox(
   orientation: string,
   placement: Placement | undefined,
   onChangePlacement: ((placement: Placement) => void) | undefined,
 ) {
   if (!placement || !onChangePlacement) return;
-  const swapped = { ...placement, w: placement.h, h: placement.w };
+  const swapped = turnedBox(placement);
   onChangePlacement(swapped);
   showInfo(
     `Swapped the box to ${swapped.w.toFixed(1)}% x ${swapped.h.toFixed(1)}% for ${orientation} layout`,
   );
 }
 
-export function FaderFields({ element, onChange }: FieldProps) {
+export function FaderFields({ element, placement, onChangePlacement, onChange }: TurnProps) {
   return (
     <>
       <RangeFields element={element} onChange={onChange} placeholders={["0", "100"]} />
       <StepField element={element} onChange={onChange} />
       <UnitField element={element} onChange={onChange} placeholder="e.g. dB, %" />
       <MatchDriverRangeRow element={element} onElementPatch={onChange} />
-      <UprightOrientationField element={element} onChange={onChange} />
+      <OrientationField
+        element={element} onChange={onChange} unset="vertical"
+        placement={placement} onChangePlacement={onChangePlacement}
+      />
 
       <SubSection label="Display Options" />
       <StyleToggle element={element} onChange={onChange} field="show_value" label="Show Value" fallback>
@@ -101,7 +126,7 @@ export function FaderFields({ element, onChange }: FieldProps) {
       </StyleToggle>
 
       <SubSection label="Output Range" />
-      <OutputRangeFields element={element} onChange={onChange} step="any" />
+      <OutputRangeFields element={element} onChange={onChange} />
       <ResponseCurveFields element={element} onChange={onChange} />
       <ValueBehaviorFields element={element} onChange={onChange} />
     </>
@@ -156,12 +181,15 @@ function GaugeAppearance({ element, onChange }: FieldProps) {
   );
 }
 
-export function LevelMeterFields({ element, onChange }: FieldProps) {
+export function LevelMeterFields({ element, placement, onChangePlacement, onChange }: TurnProps) {
   return (
     <>
       <RangeFields element={element} onChange={onChange} placeholders={["-60", "0"]} />
       <MatchDriverRangeRow element={element} onElementPatch={onChange} />
-      <UprightOrientationField element={element} onChange={onChange} />
+      <OrientationField
+        element={element} onChange={onChange} unset="vertical"
+        placement={placement} onChangePlacement={onChangePlacement}
+      />
       <MeterAppearance element={element} onChange={onChange} />
     </>
   );
@@ -246,24 +274,12 @@ function UnitField({ element, onChange, placeholder }: FieldProps & { placeholde
   );
 }
 
-/** A fader's or meter's direction: upright unless set. Its box stays as it is. */
-function UprightOrientationField({ element, onChange }: FieldProps) {
-  return (
-    <FieldRow label="Orientation">
-      <select value={element.orientation || "vertical"} onChange={(e) => onChange({ orientation: e.target.value })} style={{ flex: 1 }}>
-        <option value="vertical">Vertical</option>
-        <option value="horizontal">Horizontal</option>
-      </select>
-    </FieldRow>
-  );
-}
-
 /**
  * What a slider or fader sends at each end of its travel, when that is not its
  * Min and Max, and whether the end user sees the full travel or the limit.
- * `step` is the output fields' own (the fader's takes any decimal).
+ * Either end takes any decimal.
  */
-function OutputRangeFields({ element, onChange, step }: FieldProps & { step?: string }) {
+function OutputRangeFields({ element, onChange }: FieldProps) {
   return (
     <>
       <FieldRow label="Output Min">
@@ -273,7 +289,7 @@ function OutputRangeFields({ element, onChange, step }: FieldProps & { step?: st
           onChange={(e) => onChange({ output_min: e.target.value === "" ? undefined : Number(e.target.value) })}
           placeholder="Same as Min"
           style={{ flex: 1 }}
-          step={step}
+          step="any"
         />
       </FieldRow>
       <FieldRow label="Output Max">
@@ -283,7 +299,7 @@ function OutputRangeFields({ element, onChange, step }: FieldProps & { step?: st
           onChange={(e) => onChange({ output_max: e.target.value === "" ? undefined : Number(e.target.value) })}
           placeholder="Same as Max"
           style={{ flex: 1 }}
-          step={step}
+          step="any"
         />
       </FieldRow>
       <CheckboxRow

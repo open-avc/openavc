@@ -231,8 +231,12 @@ export function nudge(on: InLayout, ids: string[], offset: Offset, description: 
   if (page) editPages((pages) => nudgedPages(pages, { ...aimedAt(page, on), elementIds: ids }, offset), description, true);
 }
 
-export function editMaster({ project, masters, run }: OnProject, id: string, patch: Partial<MasterElement>): void {
-  if (project) run.join(projectEdit(project, { master_elements: updateMasterElement(masters, id, patch) }, "Edit master element"));
+/** Made on the project as it is when the edit runs, for the reason `editPagesOf` is. */
+export function editMaster({ run }: Pick<OnProject, "run">, id: string, patch: Partial<MasterElement>): void {
+  const project = useProjectStore.getState().project;
+  if (!project) return;
+  const masters = updateMasterElement(project.ui.master_elements ?? [], id, patch);
+  run.join(projectEdit(project, { master_elements: masters }, "Edit master element"));
 }
 
 // --- The masters ---

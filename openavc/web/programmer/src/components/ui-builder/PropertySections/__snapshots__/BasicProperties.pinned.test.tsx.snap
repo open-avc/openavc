@@ -3338,7 +3338,7 @@ exports[`the Basic section, every element type > fader, bare (page) 1`] = `
 #7 input placeholder="e.g. dB, %" value="" :: focus, change "abc", key Escape -> patch {unit: "abc"}
 #8 button data-emit="onElementPatch {\\"min\\":-10,\\"max\\":10}" :: click -> patch {min: -10, max: 10}
 #9 select value="vertical" :: change "vertical" -> patch {orientation: "vertical"}
-#9 select value="vertical" :: change "horizontal" -> patch {orientation: "horizontal"}
+#9 select value="vertical" :: change "horizontal" -> patch {orientation: "horizontal"} ; placement {x: 10, y: 20, w: 12.5, h: 30} ; toast "Swapped the box to 12.5% x 30.0% for horizontal layout"
 #10 input type="checkbox" checked=true :: click -> patch {style: {show_value: false}}
 #11 input type="checkbox" checked=true :: click -> patch {style: {show_scale: false}}
 #12 input type="number" placeholder="Same as Min" step="any" value="" :: change "7" -> patch {output_min: 7}
@@ -3549,7 +3549,7 @@ exports[`the Basic section, every element type > fader, set (page) 1`] = `
 #7 input placeholder="e.g. dB, %" value="%" :: focus, change "abc", key Enter -> patch {unit: "abc"}
 #7 input placeholder="e.g. dB, %" value="%" :: focus, change "abc", key Escape -> patch {unit: "abc"}
 #8 button data-emit="onElementPatch {\\"min\\":-10,\\"max\\":10}" :: click -> patch {min: -10, max: 10}
-#9 select value="horizontal" :: change "vertical" -> patch {orientation: "vertical"}
+#9 select value="horizontal" :: change "vertical" -> patch {orientation: "vertical"} ; placement {x: 10, y: 20, w: 12.5, h: 30} ; toast "Swapped the box to 12.5% x 30.0% for vertical layout"
 #9 select value="horizontal" :: change "horizontal" -> patch {orientation: "horizontal"}
 #10 input type="checkbox" checked=false :: click -> patch {style: {show_value: true, show_scale: false}}
 #11 input type="checkbox" checked=false :: click -> patch {style: {show_value: false, show_scale: true}}
@@ -5732,7 +5732,7 @@ exports[`the Basic section, every element type > level meter, bare (page) 1`] = 
 #5 input type="number" placeholder="0" value="" :: change "7", change "" -> patch {max: 7} ; patch {max: undefined}
 #6 button data-emit="onElementPatch {\\"min\\":-10,\\"max\\":10}" :: click -> patch {min: -10, max: 10}
 #7 select value="vertical" :: change "vertical" -> patch {orientation: "vertical"}
-#7 select value="vertical" :: change "horizontal" -> patch {orientation: "horizontal"}
+#7 select value="vertical" :: change "horizontal" -> patch {orientation: "horizontal"} ; placement {x: 10, y: 20, w: 12.5, h: 30} ; toast "Swapped the box to 12.5% x 30.0% for horizontal layout"
 #8 input type="number" min="5" max="40" value="20" :: change "7" -> patch {style: {meter_segments: 7}}
 #8 input type="number" min="5" max="40" value="20" :: change "" -> patch {style: {meter_segments: undefined}}
 #8 input type="number" min="5" max="40" value="20" :: change "2.5" -> patch {style: {meter_segments: 2.5}}
@@ -5877,7 +5877,7 @@ exports[`the Basic section, every element type > level meter, no peak (page) 1`]
 #5 input type="number" placeholder="0" value="" :: change "7", change "" -> patch {max: 7} ; patch {max: undefined}
 #6 button data-emit="onElementPatch {\\"min\\":-10,\\"max\\":10}" :: click -> patch {min: -10, max: 10}
 #7 select value="vertical" :: change "vertical" -> patch {orientation: "vertical"}
-#7 select value="vertical" :: change "horizontal" -> patch {orientation: "horizontal"}
+#7 select value="vertical" :: change "horizontal" -> patch {orientation: "horizontal"} ; placement {x: 10, y: 20, w: 12.5, h: 30} ; toast "Swapped the box to 12.5% x 30.0% for horizontal layout"
 #8 input type="number" min="5" max="40" value="20" :: change "7" -> patch {style: {show_peak: false, meter_segments: 7}}
 #8 input type="number" min="5" max="40" value="20" :: change "" -> patch {style: {show_peak: false, meter_segments: undefined}}
 #8 input type="number" min="5" max="40" value="20" :: change "2.5" -> patch {style: {show_peak: false, meter_segments: 2.5}}
@@ -6020,7 +6020,7 @@ exports[`the Basic section, every element type > level meter, set (page) 1`] = `
 #5 input type="number" placeholder="0" value="6" :: change "-3" -> patch {max: -3}
 #5 input type="number" placeholder="0" value="6" :: change "7", change "" -> patch {max: 7} ; patch {max: undefined}
 #6 button data-emit="onElementPatch {\\"min\\":-10,\\"max\\":10}" :: click -> patch {min: -10, max: 10}
-#7 select value="horizontal" :: change "vertical" -> patch {orientation: "vertical"}
+#7 select value="horizontal" :: change "vertical" -> patch {orientation: "vertical"} ; placement {x: 10, y: 20, w: 12.5, h: 30} ; toast "Swapped the box to 12.5% x 30.0% for vertical layout"
 #7 select value="horizontal" :: change "horizontal" -> patch {orientation: "horizontal"}
 #8 input type="number" min="5" max="40" value="30" :: change "7" -> patch {style: {meter_segments: 7, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
 #8 input type="number" min="5" max="40" value="30" :: change "" -> patch {style: {meter_segments: undefined, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
@@ -9262,11 +9262,11 @@ exports[`the Basic section, every element type > slider, bare (master) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Output Min"
-    input type="number" placeholder="Same as Min" style="flex: 1 1 0%;" value=""
+    input type="number" placeholder="Same as Min" step="any" style="flex: 1 1 0%;" value=""
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Output Max"
-    input type="number" placeholder="Same as Max" style="flex: 1 1 0%;" value=""
+    input type="number" placeholder="Same as Max" step="any" style="flex: 1 1 0%;" value=""
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Scale to Full Range"
@@ -9372,20 +9372,20 @@ exports[`the Basic section, every element type > slider, bare (master) 1`] = `
 #9 input type="number" placeholder="44" min="16" max="80" step="2" value="" :: change "-3" -> patch {thumb_size: -0.2143}
 #9 input type="number" placeholder="44" min="16" max="80" step="2" value="" :: change "7", change "" -> patch {thumb_size: 0.5} ; patch {thumb_size: undefined}
 #10 input type="checkbox" checked=false :: click -> patch {style: {show_value: true}}
-#11 input type="number" placeholder="Same as Min" value="" :: change "7" -> patch {output_min: 7}
-#11 input type="number" placeholder="Same as Min" value="" :: change "" -> nothing
-#11 input type="number" placeholder="Same as Min" value="" :: change "2.5" -> patch {output_min: 2.5}
-#11 input type="number" placeholder="Same as Min" value="" :: change "0" -> patch {output_min: 0}
-#11 input type="number" placeholder="Same as Min" value="" :: change "40" -> patch {output_min: 40}
-#11 input type="number" placeholder="Same as Min" value="" :: change "-3" -> patch {output_min: -3}
-#11 input type="number" placeholder="Same as Min" value="" :: change "7", change "" -> patch {output_min: 7} ; patch {output_min: undefined}
-#12 input type="number" placeholder="Same as Max" value="" :: change "7" -> patch {output_max: 7}
-#12 input type="number" placeholder="Same as Max" value="" :: change "" -> nothing
-#12 input type="number" placeholder="Same as Max" value="" :: change "2.5" -> patch {output_max: 2.5}
-#12 input type="number" placeholder="Same as Max" value="" :: change "0" -> patch {output_max: 0}
-#12 input type="number" placeholder="Same as Max" value="" :: change "40" -> patch {output_max: 40}
-#12 input type="number" placeholder="Same as Max" value="" :: change "-3" -> patch {output_max: -3}
-#12 input type="number" placeholder="Same as Max" value="" :: change "7", change "" -> patch {output_max: 7} ; patch {output_max: undefined}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "7" -> patch {output_min: 7}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "" -> nothing
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "2.5" -> patch {output_min: 2.5}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "0" -> patch {output_min: 0}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "40" -> patch {output_min: 40}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "-3" -> patch {output_min: -3}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "7", change "" -> patch {output_min: 7} ; patch {output_min: undefined}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "7" -> patch {output_max: 7}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "" -> nothing
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "2.5" -> patch {output_max: 2.5}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "0" -> patch {output_max: 0}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "40" -> patch {output_max: 40}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "-3" -> patch {output_max: -3}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "7", change "" -> patch {output_max: 7} ; patch {output_max: undefined}
 #13 input type="checkbox" checked=true :: click -> patch {scale_to_full: false}
 #14 select value="linear" :: change "linear" -> patch {response: "linear"}
 #14 select value="linear" :: change "logarithmic" -> patch {response: "logarithmic"}
@@ -9473,11 +9473,11 @@ exports[`the Basic section, every element type > slider, bare (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Output Min"
-    input type="number" placeholder="Same as Min" style="flex: 1 1 0%;" value=""
+    input type="number" placeholder="Same as Min" step="any" style="flex: 1 1 0%;" value=""
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Output Max"
-    input type="number" placeholder="Same as Max" style="flex: 1 1 0%;" value=""
+    input type="number" placeholder="Same as Max" step="any" style="flex: 1 1 0%;" value=""
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Scale to Full Range"
@@ -9583,20 +9583,20 @@ exports[`the Basic section, every element type > slider, bare (page) 1`] = `
 #9 input type="number" placeholder="44" min="16" max="80" step="2" value="" :: change "-3" -> patch {thumb_size: -0.2143}
 #9 input type="number" placeholder="44" min="16" max="80" step="2" value="" :: change "7", change "" -> patch {thumb_size: 0.5} ; patch {thumb_size: undefined}
 #10 input type="checkbox" checked=false :: click -> patch {style: {show_value: true}}
-#11 input type="number" placeholder="Same as Min" value="" :: change "7" -> patch {output_min: 7}
-#11 input type="number" placeholder="Same as Min" value="" :: change "" -> nothing
-#11 input type="number" placeholder="Same as Min" value="" :: change "2.5" -> patch {output_min: 2.5}
-#11 input type="number" placeholder="Same as Min" value="" :: change "0" -> patch {output_min: 0}
-#11 input type="number" placeholder="Same as Min" value="" :: change "40" -> patch {output_min: 40}
-#11 input type="number" placeholder="Same as Min" value="" :: change "-3" -> patch {output_min: -3}
-#11 input type="number" placeholder="Same as Min" value="" :: change "7", change "" -> patch {output_min: 7} ; patch {output_min: undefined}
-#12 input type="number" placeholder="Same as Max" value="" :: change "7" -> patch {output_max: 7}
-#12 input type="number" placeholder="Same as Max" value="" :: change "" -> nothing
-#12 input type="number" placeholder="Same as Max" value="" :: change "2.5" -> patch {output_max: 2.5}
-#12 input type="number" placeholder="Same as Max" value="" :: change "0" -> patch {output_max: 0}
-#12 input type="number" placeholder="Same as Max" value="" :: change "40" -> patch {output_max: 40}
-#12 input type="number" placeholder="Same as Max" value="" :: change "-3" -> patch {output_max: -3}
-#12 input type="number" placeholder="Same as Max" value="" :: change "7", change "" -> patch {output_max: 7} ; patch {output_max: undefined}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "7" -> patch {output_min: 7}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "" -> nothing
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "2.5" -> patch {output_min: 2.5}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "0" -> patch {output_min: 0}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "40" -> patch {output_min: 40}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "-3" -> patch {output_min: -3}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "7", change "" -> patch {output_min: 7} ; patch {output_min: undefined}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "7" -> patch {output_max: 7}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "" -> nothing
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "2.5" -> patch {output_max: 2.5}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "0" -> patch {output_max: 0}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "40" -> patch {output_max: 40}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "-3" -> patch {output_max: -3}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "7", change "" -> patch {output_max: 7} ; patch {output_max: undefined}
 #13 input type="checkbox" checked=true :: click -> patch {scale_to_full: false}
 #14 select value="linear" :: change "linear" -> patch {response: "linear"}
 #14 select value="linear" :: change "logarithmic" -> patch {response: "logarithmic"}
@@ -9684,11 +9684,11 @@ exports[`the Basic section, every element type > slider, on release (page) 1`] =
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Output Min"
-    input type="number" placeholder="Same as Min" style="flex: 1 1 0%;" value=""
+    input type="number" placeholder="Same as Min" step="any" style="flex: 1 1 0%;" value=""
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Output Max"
-    input type="number" placeholder="Same as Max" style="flex: 1 1 0%;" value=""
+    input type="number" placeholder="Same as Max" step="any" style="flex: 1 1 0%;" value=""
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Scale to Full Range"
@@ -9789,20 +9789,20 @@ exports[`the Basic section, every element type > slider, on release (page) 1`] =
 #9 input type="number" placeholder="44" min="16" max="80" step="2" value="" :: change "-3" -> patch {thumb_size: -0.2143}
 #9 input type="number" placeholder="44" min="16" max="80" step="2" value="" :: change "7", change "" -> patch {thumb_size: 0.5} ; patch {thumb_size: undefined}
 #10 input type="checkbox" checked=false :: click -> patch {style: {show_value: true}}
-#11 input type="number" placeholder="Same as Min" value="" :: change "7" -> patch {output_min: 7}
-#11 input type="number" placeholder="Same as Min" value="" :: change "" -> nothing
-#11 input type="number" placeholder="Same as Min" value="" :: change "2.5" -> patch {output_min: 2.5}
-#11 input type="number" placeholder="Same as Min" value="" :: change "0" -> patch {output_min: 0}
-#11 input type="number" placeholder="Same as Min" value="" :: change "40" -> patch {output_min: 40}
-#11 input type="number" placeholder="Same as Min" value="" :: change "-3" -> patch {output_min: -3}
-#11 input type="number" placeholder="Same as Min" value="" :: change "7", change "" -> patch {output_min: 7} ; patch {output_min: undefined}
-#12 input type="number" placeholder="Same as Max" value="" :: change "7" -> patch {output_max: 7}
-#12 input type="number" placeholder="Same as Max" value="" :: change "" -> nothing
-#12 input type="number" placeholder="Same as Max" value="" :: change "2.5" -> patch {output_max: 2.5}
-#12 input type="number" placeholder="Same as Max" value="" :: change "0" -> patch {output_max: 0}
-#12 input type="number" placeholder="Same as Max" value="" :: change "40" -> patch {output_max: 40}
-#12 input type="number" placeholder="Same as Max" value="" :: change "-3" -> patch {output_max: -3}
-#12 input type="number" placeholder="Same as Max" value="" :: change "7", change "" -> patch {output_max: 7} ; patch {output_max: undefined}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "7" -> patch {output_min: 7}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "" -> nothing
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "2.5" -> patch {output_min: 2.5}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "0" -> patch {output_min: 0}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "40" -> patch {output_min: 40}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "-3" -> patch {output_min: -3}
+#11 input type="number" placeholder="Same as Min" step="any" value="" :: change "7", change "" -> patch {output_min: 7} ; patch {output_min: undefined}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "7" -> patch {output_max: 7}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "" -> nothing
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "2.5" -> patch {output_max: 2.5}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "0" -> patch {output_max: 0}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "40" -> patch {output_max: 40}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "-3" -> patch {output_max: -3}
+#12 input type="number" placeholder="Same as Max" step="any" value="" :: change "7", change "" -> patch {output_max: 7} ; patch {output_max: undefined}
 #13 input type="checkbox" checked=true :: click -> patch {scale_to_full: false}
 #14 select value="linear" :: change "linear" -> patch {response: "linear"}
 #14 select value="linear" :: change "logarithmic" -> patch {response: "logarithmic"}
@@ -9883,11 +9883,11 @@ exports[`the Basic section, every element type > slider, set (master) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Output Min"
-    input type="number" placeholder="Same as Min" style="flex: 1 1 0%;" value="0"
+    input type="number" placeholder="Same as Min" step="any" style="flex: 1 1 0%;" value="0"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Output Max"
-    input type="number" placeholder="Same as Max" style="flex: 1 1 0%;" value="255"
+    input type="number" placeholder="Same as Max" step="any" style="flex: 1 1 0%;" value="255"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Scale to Full Range"
@@ -9999,20 +9999,20 @@ exports[`the Basic section, every element type > slider, set (master) 1`] = `
 #9 input type="number" placeholder="44" min="16" max="80" step="2" value="35" :: change "-3" -> patch {thumb_size: -0.2143}
 #9 input type="number" placeholder="44" min="16" max="80" step="2" value="35" :: change "7", change "" -> patch {thumb_size: 0.5} ; patch {thumb_size: undefined}
 #10 input type="checkbox" checked=true :: click -> patch {style: {show_value: false}}
-#11 input type="number" placeholder="Same as Min" value="0" :: change "7" -> patch {output_min: 7}
-#11 input type="number" placeholder="Same as Min" value="0" :: change "" -> patch {output_min: undefined}
-#11 input type="number" placeholder="Same as Min" value="0" :: change "2.5" -> patch {output_min: 2.5}
-#11 input type="number" placeholder="Same as Min" value="0" :: change "0" -> nothing
-#11 input type="number" placeholder="Same as Min" value="0" :: change "40" -> patch {output_min: 40}
-#11 input type="number" placeholder="Same as Min" value="0" :: change "-3" -> patch {output_min: -3}
-#11 input type="number" placeholder="Same as Min" value="0" :: change "7", change "" -> patch {output_min: 7} ; patch {output_min: undefined}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "7" -> patch {output_max: 7}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "" -> patch {output_max: undefined}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "2.5" -> patch {output_max: 2.5}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "0" -> patch {output_max: 0}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "40" -> patch {output_max: 40}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "-3" -> patch {output_max: -3}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "7", change "" -> patch {output_max: 7} ; patch {output_max: undefined}
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "7" -> patch {output_min: 7}
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "" -> patch {output_min: undefined}
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "2.5" -> patch {output_min: 2.5}
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "0" -> nothing
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "40" -> patch {output_min: 40}
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "-3" -> patch {output_min: -3}
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "7", change "" -> patch {output_min: 7} ; patch {output_min: undefined}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "7" -> patch {output_max: 7}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "" -> patch {output_max: undefined}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "2.5" -> patch {output_max: 2.5}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "0" -> patch {output_max: 0}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "40" -> patch {output_max: 40}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "-3" -> patch {output_max: -3}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "7", change "" -> patch {output_max: 7} ; patch {output_max: undefined}
 #13 input type="checkbox" checked=false :: click -> patch {scale_to_full: true}
 #14 select value="logarithmic" :: change "linear" -> patch {response: "linear"}
 #14 select value="logarithmic" :: change "logarithmic" -> patch {response: "logarithmic"}
@@ -10107,11 +10107,11 @@ exports[`the Basic section, every element type > slider, set (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Output Min"
-    input type="number" placeholder="Same as Min" style="flex: 1 1 0%;" value="0"
+    input type="number" placeholder="Same as Min" step="any" style="flex: 1 1 0%;" value="0"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Output Max"
-    input type="number" placeholder="Same as Max" style="flex: 1 1 0%;" value="255"
+    input type="number" placeholder="Same as Max" step="any" style="flex: 1 1 0%;" value="255"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Scale to Full Range"
@@ -10223,20 +10223,20 @@ exports[`the Basic section, every element type > slider, set (page) 1`] = `
 #9 input type="number" placeholder="44" min="16" max="80" step="2" value="35" :: change "-3" -> patch {thumb_size: -0.2143}
 #9 input type="number" placeholder="44" min="16" max="80" step="2" value="35" :: change "7", change "" -> patch {thumb_size: 0.5} ; patch {thumb_size: undefined}
 #10 input type="checkbox" checked=true :: click -> patch {style: {show_value: false}}
-#11 input type="number" placeholder="Same as Min" value="0" :: change "7" -> patch {output_min: 7}
-#11 input type="number" placeholder="Same as Min" value="0" :: change "" -> patch {output_min: undefined}
-#11 input type="number" placeholder="Same as Min" value="0" :: change "2.5" -> patch {output_min: 2.5}
-#11 input type="number" placeholder="Same as Min" value="0" :: change "0" -> nothing
-#11 input type="number" placeholder="Same as Min" value="0" :: change "40" -> patch {output_min: 40}
-#11 input type="number" placeholder="Same as Min" value="0" :: change "-3" -> patch {output_min: -3}
-#11 input type="number" placeholder="Same as Min" value="0" :: change "7", change "" -> patch {output_min: 7} ; patch {output_min: undefined}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "7" -> patch {output_max: 7}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "" -> patch {output_max: undefined}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "2.5" -> patch {output_max: 2.5}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "0" -> patch {output_max: 0}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "40" -> patch {output_max: 40}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "-3" -> patch {output_max: -3}
-#12 input type="number" placeholder="Same as Max" value="255" :: change "7", change "" -> patch {output_max: 7} ; patch {output_max: undefined}
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "7" -> patch {output_min: 7}
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "" -> patch {output_min: undefined}
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "2.5" -> patch {output_min: 2.5}
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "0" -> nothing
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "40" -> patch {output_min: 40}
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "-3" -> patch {output_min: -3}
+#11 input type="number" placeholder="Same as Min" step="any" value="0" :: change "7", change "" -> patch {output_min: 7} ; patch {output_min: undefined}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "7" -> patch {output_max: 7}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "" -> patch {output_max: undefined}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "2.5" -> patch {output_max: 2.5}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "0" -> patch {output_max: 0}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "40" -> patch {output_max: 40}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "-3" -> patch {output_max: -3}
+#12 input type="number" placeholder="Same as Max" step="any" value="255" :: change "7", change "" -> patch {output_max: 7} ; patch {output_max: undefined}
 #13 input type="checkbox" checked=false :: click -> patch {scale_to_full: true}
 #14 select value="logarithmic" :: change "linear" -> patch {response: "linear"}
 #14 select value="logarithmic" :: change "logarithmic" -> patch {response: "logarithmic"}

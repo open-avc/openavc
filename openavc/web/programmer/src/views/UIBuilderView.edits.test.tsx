@@ -123,6 +123,18 @@ describe("a run of quick edits is one undo entry", () => {
     expect(pageOf("main").layouts![0].placements.sld_1).toEqual({ x: 10, y: 10, w: 40, h: 8 });
   });
 
+  it("keeps both of two edits a master gets in one event: turned, and its box swapped", async () => {
+    await drawn();
+    const asDrawn = props();
+    const placements = { landscape: { x: 0, y: 0, w: 10, h: 40 } };
+    call(() => {
+      asDrawn.onMasterElementChange("m_1", { orientation: "vertical" });
+      asDrawn.onMasterElementChange("m_1", { placements });
+    });
+    expect(project().ui.master_elements!.find((m) => m.id === "m_1")).toMatchObject({ orientation: "vertical", placements });
+    expect(undoLog()).toEqual([["Edit master element", "master_elements"]]);
+  });
+
   it("ends a run on an edit of another part of the project, each entry undoing its own part", async () => {
     await drawn();
     call(() => props().onChange("btn_1", { label: "A" }));

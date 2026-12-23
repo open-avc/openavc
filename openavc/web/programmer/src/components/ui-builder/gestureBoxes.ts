@@ -3,18 +3,21 @@
  * pointer is as a percentage of the box it fell in; the two pulls a moving
  * edge feels (a line within 1.5%, else the snap increment) and the guides drawn
  * for them; a box moved or resized by the pointer's travel (Shift's axis lock
- * and ratio, an aspect lock, the 1% floor); a palette drop centred under the
- * pointer; and where a control lands when nobody pointed, the first free snap
+ * and ratio, an aspect lock, the 1% floor); the box a control turned on its side
+ * takes; a palette drop centred under the pointer; and where a control lands when nobody pointed, the first free snap
  * cell or else a cascade from the page centre.
  *
  * Pure: boxes in, boxes out, in the percentages of whatever box the gesture is
  * measured against (a control's container, the page, a master's screen). The
  * canvas (Canvas.tsx) owns the pointer, the keys and the store; the view's
  * palette drop, click-to-add and a paste ask the rest. They read it through
- * uiBuilderHelpers.ts, which re-exports the names they use.
+ * uiBuilderHelpers.ts, which re-exports the names they use. The Properties
+ * panel asks it too: a typed width or height keeps an aspect lock through the
+ * same conversion a drag does, and a slider, fader or level meter turned on its
+ * side takes `turnedBox`.
  */
 import type { Placement, SnapConfig, UIElement } from "../../api/types";
-import { roundPlacement } from "./pageGeometry";
+import { roundPct, roundPlacement } from "./pageGeometry";
 
 // --- A pointer, and the snap increment ---
 
@@ -246,6 +249,12 @@ export function aspectLockOf(el: Pick<UIElement, "aspect_lock"> | undefined): nu
   return typeof lock === "number" && lock > 0 ? lock : null;
 }
 
+/** The aspect lock of a control whose box is turned (`turnedBox`): the ratio its
+ *  turned box has, so the next resize keeps that one and not the old. */
+export function turnedLock(lock: number, box: Placement): number {
+  return roundPct(lock * (box.h / box.w) ** 2);
+}
+
 /** The keys held during a gesture: Alt (`bypass`) sets snapping aside, Shift
  *  (`constrain`) keeps a move to one axis and a resize to its starting ratio. */
 export interface GestureContext extends SnapContext {
@@ -350,6 +359,21 @@ function keptRatio(box: Placement, direction: string, ratio: number, frame: Trav
  *  grip holds the north edge, so the bottom edge stays where it was. */
 function following(origin: number, current: number, size: number, fromStart: boolean): [number, number] {
   return [fromStart ? origin + (current - size) : origin, Math.max(MIN_ELEMENT_SIZE, size)];
+}
+
+/**
+ * The box a control turned on its side takes: its width and height swapped,
+ * its top-left corner kept, then moved left or up as far as it needs to end
+ * inside the box its percentages are of.
+ */
+export function turnedBox(box: Placement): Placement {
+  const [w, h] = [box.h, box.w];
+  return roundPlacement({
+    x: Math.min(box.x, Math.max(0, 100 - w)),
+    y: Math.min(box.y, Math.max(0, 100 - h)),
+    w,
+    h,
+  });
 }
 
 // --- Auto-placement (the pointerless paths) ---

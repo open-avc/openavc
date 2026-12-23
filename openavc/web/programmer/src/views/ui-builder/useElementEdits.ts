@@ -92,8 +92,8 @@ export function useElementEdits({ project, page, layoutId, run, clipboard, selec
     [page, editPages, layoutId],
   );
   const editMaster = useCallback(
-    (id: string, patch: Partial<MasterElement>) => edit.editMaster({ project, masters, run }, id, patch),
-    [project, masters, run],
+    (id: string, patch: Partial<MasterElement>) => edit.editMaster({ run }, id, patch),
+    [run],
   );
 
   const promote = useCallback((id: string) => edit.promote({ project, masters, run, page }, id), [project, masters, run, page]);

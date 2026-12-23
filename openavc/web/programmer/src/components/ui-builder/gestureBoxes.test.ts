@@ -7,6 +7,7 @@
  */
 import { describe, it, expect } from "vitest";
 import type { Placement } from "../../api/types";
+import { turnedBox } from "./gestureBoxes";
 import { autoPlace, paletteDragPlacement, pointerToPercent, snapMove, snapResize } from "./uiBuilderHelpers";
 
 const OFF = { enabled: false, x: 100 / 12, y: 100 / 8 };
@@ -75,6 +76,28 @@ describe("a resize's pulls", () => {
       guidesX: [],
       guidesY: [],
     });
+  });
+});
+
+describe("a control turned on its side", () => {
+  it("swaps its width and height and keeps its corner where they fit", () => {
+    expect(turnedBox(box(10, 20, 30, 12.5))).toEqual(box(10, 20, 12.5, 30));
+  });
+
+  it("moves up or left only as far as it needs to stay on the page", () => {
+    expect(turnedBox(box(10, 75, 40, 10))).toEqual(box(10, 60, 10, 40));
+    expect(turnedBox(box(88, 10, 6, 50))).toEqual(box(50, 10, 50, 6));
+    expect(turnedBox(box(60, 0, 40, 100))).toEqual(box(0, 0, 100, 40));
+  });
+
+  it("starts at the edge when the turned side is longer than the page", () => {
+    expect(turnedBox(box(20, 30, 120, 10))).toEqual(box(20, 0, 10, 120));
+  });
+
+  it("rounds to four places, and turned back where it fits is the box it was", () => {
+    const start = box(0, 0, 33.3333, 66.6667);
+    expect(turnedBox(turnedBox(start))).toEqual(start);
+    expect(turnedBox(box(90, 0, 10, 33.33333))).toEqual(box(66.6667, 0, 33.3333, 10));
   });
 });
 

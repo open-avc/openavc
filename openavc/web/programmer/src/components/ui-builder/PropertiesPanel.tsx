@@ -4,7 +4,7 @@ import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { NumericInput } from "../shared/NumericInput";
 import { PAGE_TYPE_LABELS, isRegularPage, isSubpage, pageTypeOf, type PageType } from "../shared/pageType";
 import { PAGE_RULES, PROJECT_VALUES } from "../../api/projectValues.gen";
-import type { UIElement, UIPage, ProjectConfig, OverlayConfig, PageBackground, MasterElement } from "../../api/types";
+import type { UIElement, UIPage, ProjectConfig, OverlayConfig, PageBackground, MasterElement, Placement } from "../../api/types";
 import { BasicProperties } from "./PropertySections/BasicProperties";
 import { CustomControlConfig } from "./PropertySections/CustomControlConfig";
 import { GrantEditor } from "./PropertySections/GrantEditor";
@@ -536,6 +536,16 @@ function MasterElementProperties({
     onChange(masterElement.id, patch);
   };
 
+  // A master's box is a percentage of the VIEWPORT, keyed by orientation, so it
+  // is valid on every page it appears on whatever those pages are arranged like.
+  // Which key you are editing follows the arrangement being authored: turn the
+  // canvas portrait and you are placing the master for portrait glass, not
+  // silently rewriting the landscape one.
+  const placement = masterPlacement(masterElement, masterOrientation) ?? { x: 0, y: 0, w: 25, h: 12.5 };
+  const handlePlacementChange = (next: Placement) => {
+    handleElementChange({ placements: withMasterPlacement(masterElement, masterOrientation, next).placements });
+  };
+
   return (
     <div
       style={{
@@ -580,6 +590,8 @@ function MasterElementProperties({
           project={project}
           pages={project.ui.pages}
           macros={(project.macros || []).map((m) => ({ id: m.id, name: m.name }))}
+          placement={placement}
+          onChangePlacement={handlePlacementChange}
           onChange={handleElementChange}
           onRename={onRename ? (newId) => onRename(masterElement.id, newId) : undefined}
         />
@@ -589,26 +601,13 @@ function MasterElementProperties({
         <LayoutProperties
           element={masterElement}
           owner={`master/${masterElement.id}/${masterOrientation}`}
-          // A master's box is a percentage of the VIEWPORT, keyed by
-          // orientation, so it is valid on every page it appears on whatever
-          // those pages are arranged like. Which key you are editing follows the
-          // arrangement being authored: turn the canvas portrait and you are
-          // placing the master for portrait glass, not silently rewriting the
-          // landscape one.
-          placement={
-            masterPlacement(masterElement, masterOrientation) ?? { x: 0, y: 0, w: 25, h: 12.5 }
-          }
+          placement={placement}
           containers={[]}
           // A master is a percentage of the viewport, so its parent IS the
           // reference screen — turned, when the arrangement is portrait.
           parentPx={referenceBox(masterOrientation)}
           orientation={masterOrientation}
-          onChangePlacement={(placement) =>
-            handleElementChange({
-              placements: withMasterPlacement(masterElement, masterOrientation, placement)
-                .placements,
-            })
-          }
+          onChangePlacement={handlePlacementChange}
           onChange={handleElementChange}
           // A master is not on any page's element tree, so it has no container
           // to be in and the picker above it is empty.
