@@ -420,12 +420,20 @@ class ChildEntities(ChildRegistration):
         ``local_id`` is given; otherwise the type-level ``state_variables``
         (which may be empty for a dynamic type) is used.
         """
+        return child_variables(self._declared_child_def(child_type, local_id))
+
+    def _declared_child_def(
+        self, child_type: str, local_id: int | str | None = None,
+    ) -> dict[str, Any]:
+        """The type definition one child's variables are declared in: its own
+        schema (``register_child(schema=...)``) for a ``dynamic: true`` type
+        that was given one, else its type's."""
         type_def = self._child_type_def(child_type)
         if type_def.get("dynamic") and local_id is not None:
             supplied = self._child_schemas.get((child_type, local_id))
             if supplied is not None:
-                type_def = {"state_variables": supplied}
-        return child_variables(type_def)
+                return {"state_variables": supplied}
+        return type_def
 
     def _format_child_id(self, child_type: str, local_id: int | str) -> str:
         """Validate ``local_id`` against the declared id_format and return
@@ -995,6 +1003,14 @@ class ChildEntities(ChildRegistration):
         control set.
         """
         return self._effective_child_schema(child_type, local_id)
+
+    def get_declared_child_variables(
+        self, child_type: str, local_id: int | str,
+    ) -> dict[str, Any]:
+        """The variables the driver itself declares for one child:
+        ``get_child_schema`` without the platform's own entries (``online``,
+        ``label``, the fault pair) where the driver declares none."""
+        return self._declared_child_def(child_type, local_id).get("state_variables") or {}
 
     def is_child_type_dynamic(self, child_type: str) -> bool:
         """True if ``child_type`` is declared ``dynamic: true`` (its children

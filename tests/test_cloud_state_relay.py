@@ -73,7 +73,7 @@ class _StubDeviceManager:
 class _StubDriver:
     """Carries a ``DRIVER_INFO`` dict that the relay reads for
     ``child_entity_types``, plus optional per-child dynamic schemas
-    keyed by ``(child_type, local_id)`` for ``get_child_schema``."""
+    keyed by ``(child_type, local_id)`` for ``get_declared_child_variables``."""
 
     def __init__(
         self,
@@ -83,7 +83,7 @@ class _StubDriver:
         self.DRIVER_INFO = driver_info
         self._child_schemas = child_schemas or {}
 
-    def get_child_schema(self, child_type: str, local_id) -> dict[str, Any]:
+    def get_declared_child_variables(self, child_type: str, local_id) -> dict[str, Any]:
         return self._child_schemas.get((child_type, local_id), {})
 
 
@@ -254,6 +254,40 @@ class TestKeyTier:
         relay = StateRelay(_RecordingAgent(drivers={"core": driver}), StateStore())
         assert relay._key_tier("device.core.block.01.online") == "low"
         assert relay._key_tier("device.core.block.01.mute") == "top"
+
+    @pytest.mark.parametrize(("id_format", "lid", "in_key"), [
+        ({"type": "integer"}, 1, "1"),
+        ({"type": "integer", "pad_width": 2}, 1, "01"),
+        ({"type": "string"}, "Mixer", "Mixer"),
+    ])
+    def test_a_dynamic_childs_presence_rides_the_fast_tier_unless_its_driver_tiers_it(
+        self, id_format, lid, in_key,
+    ):
+        """The platform gives every child its presence keys, and an alert waits
+        on them, so one the driver says nothing of is as fast on a dynamic
+        child as on a fixed one. What the driver declares keeps its own."""
+        cls = create_configurable_driver_class({
+            "id": "acme_dsp", "name": "Acme DSP", "transport": "tcp",
+            "default_config": {"host": "", "port": 23}, "state_variables": {},
+            "child_entity_types": {"block": {
+                "dynamic": True, "id_format": id_format,
+                "state_variables": {"name": {"type": "string"}}}},
+            "commands": {},
+        })
+        state, events = StateStore(), EventBus()
+        state.set_event_bus(events)
+        driver = cls("core", {"host": "127.0.0.1", "port": 23}, state, events)
+        driver.register_child("block", lid, schema={
+            "mute": {"type": "boolean"},
+            "offline_detail": {"type": "string", "label": "Fault Detail"},
+        })
+        relay = StateRelay(_RecordingAgent(drivers={"core": driver}), StateStore())
+        block = f"device.core.block.{in_key}"
+        assert relay._key_tier(f"{block}.online") == "top"
+        assert relay._key_tier(f"{block}.offline_reason") == "top"
+        assert relay._key_tier(f"{block}.offline_detail") == "child"  # declared, no tier of its own
+        assert relay._key_tier(f"{block}.label") == "child"
+        assert relay._key_tier(f"{block}.mute") == "child"
 
     def test_flat_state_var_low_priority_is_low(self):
         """cloud_priority: low on a TOP-LEVEL state variable slows that key;

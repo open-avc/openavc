@@ -451,7 +451,9 @@ class StateRelay:
     def _dynamic_child_var(
         driver: Any, child_type: str, lid: int | str | None, prop: str
     ) -> dict[str, Any] | None:
-        """The per-child schema entry for ``prop``, or None.
+        """What the driver declares of ``prop`` for one child, or None. The
+        platform's own entry for a presence key the driver says nothing of is
+        None too, so that key keeps the platform's fast tier.
 
         The state key carries the padded/string form of the local id; the
         driver is asked by the id the type reads it as (``lid``, through
@@ -461,14 +463,14 @@ class StateRelay:
         deregistration), means "not claimed" — the caller falls back to the
         default child tier.
         """
-        get_schema = getattr(driver, "get_child_schema", None)
-        if not callable(get_schema) or lid is None:
+        get_declared = getattr(driver, "get_declared_child_variables", None)
+        if not callable(get_declared) or lid is None:
             return None
         try:
-            schema = get_schema(child_type, lid) or {}
+            declared = get_declared(child_type, lid) or {}
         except Exception:
             return None
-        var_def = schema.get(prop)
+        var_def = declared.get(prop)
         return var_def if isinstance(var_def, dict) else None
 
     async def _flush_bucket_loop(
