@@ -341,9 +341,6 @@ class PluginLoader:
         # main.py sets (it owns the app), and the problem record their mount
         # leaves for the plugin's card (core/plugin_routes.py).
         self._routes = PluginRoutes()
-        # The sentence for a running plugin whose state callback cannot keep up
-        # with the value it watches (core/handler_changes.py).
-        self._behind: dict[str, str] = {}
         # The ports each running plugin was given, and the sentence for those
         # it was refused because something here already holds them
         # (core/plugin_ports.py).
@@ -726,7 +723,6 @@ class PluginLoader:
             # that has not reached the file yet is not written.
             superseded=lambda: self._instance_epoch.get(plugin_id, epoch) != epoch,
             success_reporter=functools.partial(self._reset_callback_failures, plugin_id),
-            behind_reporter=functools.partial(self._behind.__setitem__, plugin_id),
             cloud_agent_provider=self._cloud_agent_provider,
         )
 
@@ -808,7 +804,6 @@ class PluginLoader:
         if run.api is not None:
             run.api._cancel_all_tasks()
         reap_named_tasks(plugin_id)
-        self._behind.pop(plugin_id, None)
         self._ports.release(plugin_id)
         if reason != START_FAILED:
             self._routes.unmount(plugin_id)
@@ -1150,8 +1145,9 @@ class PluginLoader:
         (core/plugin_outcome.py)."""
         self._routes.add_problems(plugin_id, entry)
         self._ports.add_problems(plugin_id, entry)
-        if plugin_id in self._behind:
-            entry.setdefault("problems", {})["state_callbacks"] = self._behind[plugin_id]
+        registry = self._registries.get(plugin_id)
+        if registry is not None and registry.cannot_keep_up:
+            entry.setdefault("problems", {})["state_callbacks"] = registry.cannot_keep_up
         entry.update(plugin_outcome.attention_for(plugin_id, self._plugin_repo_dir))
 
     def _listed_error(self, plugin_id: str, for_cloud: bool) -> str:

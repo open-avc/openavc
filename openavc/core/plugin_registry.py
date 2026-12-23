@@ -52,6 +52,8 @@ class PluginRegistry:
         self.managed_tasks: list[asyncio.Task] = []
         # The tasks its state callbacks are running in.
         self.callback_tasks: set[asyncio.Task] = set()
+        # The sentence for a state callback that cannot keep up, for its page.
+        self.cannot_keep_up: str | None = None
         # Set as the cleanup begins: no callback starts from here on.
         self.ending = False
         # Set once its tasks are over: its API writes no more state.

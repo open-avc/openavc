@@ -114,6 +114,21 @@ def _as_sentence(text: str) -> str:
     return text if text.endswith((".", "!", "?")) else f"{text}."
 
 
+async def _installed_from(plugin_id: str, file_url: str) -> dict[str, Any]:
+    """The install's answer, or ``error`` for one refused or whose download
+    did not arrive."""
+    from openavc.core.plugin_installer import download_failure, install_plugin
+
+    try:
+        return await install_plugin(plugin_id, file_url)
+    except ValueError as e:
+        return {"error": str(e)}
+    except Exception as e:
+        if why := download_failure(plugin_id, e):
+            return {"error": why}
+        raise
+
+
 async def _address_in_the_catalogs(plugin_id: str) -> tuple[str, str]:
     """``(file_url, "")`` for the one catalog entry with this id, or
     ``("", why)`` when there is none to install without being told which: two
@@ -169,8 +184,6 @@ class PluginToolsMixin:
         return {**listing, "updates": updates_in(listing["plugins"])}
 
     async def _install_plugin(self, input: dict) -> Any:
-        from openavc.core.plugin_installer import download_failure, install_plugin
-
         plugin_id = input.get("plugin_id", "")
         file_url = input.get("file_url", "")
         if not plugin_id:
@@ -182,14 +195,7 @@ class PluginToolsMixin:
             if problem:
                 return {"error": problem}
 
-        try:
-            result = await install_plugin(plugin_id, file_url)
-        except ValueError as e:
-            return {"error": str(e)}
-        except Exception as e:
-            if why := download_failure(plugin_id, e):
-                return {"error": why}
-            raise
+        result = await _installed_from(plugin_id, file_url)
         if result.get("status") == plugin_outcome.LOAD_FAILED:
             # The error is what loading the plugin's code raised: its own
             # text, or Python's. The Installed tab shows it; the Log has it.

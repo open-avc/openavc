@@ -77,7 +77,6 @@ class PluginAPI:
         add_device_fn: Callable | None = None,
         failure_reporter: Callable | None = None,
         success_reporter: Callable | None = None,
-        behind_reporter: Callable[[str], None] | None = None,
         cloud_agent_provider: Callable[[], Any] | None = None,
         superseded: Callable[[], bool] | None = None,
     ):
@@ -103,8 +102,6 @@ class PluginAPI:
         self._log_fn = log_fn
         self._failure_reporter = failure_reporter
         self._success_reporter = success_reporter
-        # Told the sentence for a state callback that cannot keep up.
-        self._behind_reporter = behind_reporter
         # Called, not stored: the agent is built after plugins may already be
         # running, is replaced on a cloud reconfigure, and its capabilities
         # change mid-session on a plan change. A snapshot would be stale in all
@@ -255,8 +252,7 @@ class PluginAPI:
             f"gets the newest value."
         )
         self.log(f"{sentence} (state callback {name})", "warning")
-        if self._behind_reporter:
-            self._behind_reporter(sentence)
+        self._registry.cannot_keep_up = sentence
 
     async def state_unsubscribe(self, subscription_id: str) -> None:
         """Remove a state subscription."""

@@ -371,6 +371,16 @@ async def _run_plain(
     return await asyncio.shield(run)
 
 
+def _refuse_a_stuck_script(lane: _Lane, limit: float) -> None:
+    lane.stuck = [t for t in lane.stuck if t.is_alive()]
+    if len(lane.stuck) >= MAX_STUCK_RUNS:
+        raise ScriptRunRefused(
+            f"Not run: {len(lane.stuck)} earlier runs of this script are "
+            f"still going after the {limit:g} s limit. Find the line that "
+            f"blocks, fix it and reload the script, or restart the server."
+        )
+
+
 async def _run_in_lane(
     lane: _Lane, fn: Callable,
     args: tuple | Callable[[], tuple | None], kwargs: dict, limit: float,
@@ -378,13 +388,7 @@ async def _run_in_lane(
     async with lane.lock:
         if lane.closed:
             return None  # the script was unloaded while this waited its turn
-        lane.stuck = [t for t in lane.stuck if t.is_alive()]
-        if len(lane.stuck) >= MAX_STUCK_RUNS:
-            raise ScriptRunRefused(
-                f"Not run: {len(lane.stuck)} earlier runs of this script are "
-                f"still going after the {limit:g} s limit. Find the line that "
-                f"blocks, fix it and reload the script, or restart the server."
-            )
+        _refuse_a_stuck_script(lane, limit)
         if (given := _args_now(args)) is None:
             return None
         worker = lane.worker
