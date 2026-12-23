@@ -188,7 +188,7 @@ async def isc_command(data: ISCCommandRequest) -> dict[str, Any]:
         )
         return {"success": True, "result": result}
     except ISCRemoteError as e:
-        return {"success": False, "error": str(e)}
+        return {"success": False, "error": e.sentence}
     except (ConnectionError, TimeoutError) as e:
         status = 504 if isinstance(e, TimeoutError) else 503
         raise _api_error(status, no_answer_text(data.instance_id, e), e)

@@ -73,6 +73,18 @@ async def test_a_peer_refusal_comes_back_verbatim(sentence):
     }
 
 
+def test_a_refusal_holds_the_peers_sentence_by_name():
+    """The doors answer with the sentence the peer wrote, not with an
+    exception read back as text."""
+    refusal = ISCRemoteError("Device 'display' not found")
+    assert refusal.sentence == "Device 'display' not found"
+    assert str(refusal) == refusal.sentence
+
+
+def test_a_peer_that_sends_no_text_is_still_a_sentence():
+    assert ISCRemoteError(404).sentence == "404"
+
+
 async def test_an_unreachable_peer_is_a_503():
     status, detail = await _status_of(_Isc(raises=ConnectionError("no peer")))
     assert status == 503

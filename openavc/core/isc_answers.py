@@ -29,9 +29,16 @@ class ISCRemoteError(RuntimeError):
     dropping mid-command) is a ``ConnectionError`` or ``TimeoutError``
     instead, because nothing over there ever formed an opinion.
 
+    ``sentence`` is that sentence, the one part a door shows: the peer worded
+    it for whoever sent the command, and nothing this system raised is in it.
+
     ``RuntimeError`` remains the base so a script that already catches one
     around ``isc.send_command`` keeps working.
     """
+
+    def __init__(self, sentence: object) -> None:
+        self.sentence = str(sentence)
+        super().__init__(self.sentence)
 
 
 class ISCUnanswered(ConnectionError):
