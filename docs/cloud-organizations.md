@@ -113,7 +113,7 @@ Two kinds of people sign in to your account:
 | **Admin** | Your team | Every organization and space, and the **Branding**, **API Keys** and **Billing** pages. Connects and removes systems, approves the cost of a paid space, and manages organizations and their people. |
 | **View only** | Your team | Sees what an admin sees and changes nothing. Cannot open a system's panel or Programmer. |
 | **Admin** | An organization's people | Sees the organization's spaces, health and alerts, acknowledges and resolves alerts, and invites and removes its people. On an AV Integrator account, [requests a new space](cloud-billing.md#when-a-customer-asks-for-a-space). Uses the tools [its permissions](#what-a-clients-people-can-do) turn on. |
-| **Viewer** | An organization's people | Sees the organization's spaces, health and alerts, and acknowledges and resolves alerts. Uses the tools its permissions turn on, except **Remote Programming**. |
+| **Viewer** | An organization's people | Sees the organization's spaces, health and alerts, and changes nothing. Can open a system's panel when [**Panel UI (Remote)**](#what-a-clients-people-can-do) is on, and ask for support. |
 
 [Remote Access](cloud-remote-access.md#who-can-open-which) has who can open a system's panel or
 Programmer. [Dashboard and Monitoring](cloud-monitoring.md#what-a-client-organizations-users-see)
@@ -168,10 +168,12 @@ Open **Organizations**, then **Permissions** for that organization. An owner or 
 account changes these; a view-only person sees them locked. They apply only to the
 organization's people, not to your team. Only **Panel UI (Remote)** is on for a new organization.
 
+The organization's admins get every tool that is on. Its viewers get **Remote Panel** and no other.
+
 | Switch | When it is on, the organization's people get, on a system's page |
 |--------|------------------------------------------------------------------|
 | **Panel UI (Remote)** | **Remote Panel** |
-| **Programming UI** | **Remote Programming** (an organization admin, with **Panel UI (Remote)** on too), and **Back up now** and the downloads under **Project Backups** |
+| **Programming UI** | **Remote Programming** (with **Panel UI (Remote)** on too), and **Back up now** and the downloads under **Project Backups** |
 | **Device Diagnostics** | **Network Diagnostics** |
 | **System Settings** | **Rename** |
 | **Show OpenAVC support coverage** | whether the space has OpenAVC support. Your prices stay private. |

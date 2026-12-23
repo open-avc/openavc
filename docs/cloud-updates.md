@@ -143,8 +143,8 @@ install it**, then click **Update panel software to …**. To update every panel
 |-----|------------|
 | An owner or admin on your account | Every system, and panel software |
 | A viewer on your account | Nothing. They can see each update under **Activity**. |
-| A client organization's people, with [**Update Systems**](cloud-organizations.md#what-a-clients-people-can-do) on | Their own systems, one at a time from the system's page |
-| A client organization's people, with it off | Nothing |
+| A client organization's admin, with [**Update Systems**](cloud-organizations.md#what-a-clients-people-can-do) on | Their own systems, one at a time from the system's page |
+| A client organization's admin with it off, or its viewer | Nothing |
 
 ## More about the cloud
 

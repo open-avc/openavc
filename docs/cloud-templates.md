@@ -46,10 +46,14 @@ To change a template's variables, open the template, click the **Variables** tab
 **Edit Variables**. To add one, click **+ Add Variable** and enter as its **Default Value** the text
 that is in the project now.
 
+Under each variable is where it is used, such as "Used in: Main Projector, host". A variable that
+says **Not used** is still asked for when you deploy, and what you enter changes nothing. The line
+says why, such as a default that is not exactly what the project has.
+
 - **The default has to match the whole value**, capital letters included. A default of `Board Room`
   replaces a project name of "Board Room" and leaves a label of "Welcome to the Board Room" as it is.
 - **Every match is replaced.** Don't use a short word such as `off` as a default: other parts of the
-  project use it too.
+  project use it too. The **Used in** line shows them.
 - **Only text is replaced.** A number, such as a TCP port, stays as the template has it, and so does
   the code of a script.
 - **Different on every system** leaves the field empty when you deploy, so one system's address is

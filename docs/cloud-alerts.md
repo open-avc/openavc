@@ -57,7 +57,8 @@ is coming, with the email address of the person who acknowledged it, which the t
 show ([Ask for Help](macros-and-triggers.md#ask-for-help)). If the space is offline, nobody there
 is told, and the row shows this before you click.
 
-Everyone who can see an alert can acknowledge it, except a **View only** person on your team.
+Everyone who can see an alert can acknowledge it, except a **View only** person on your team and a
+client's **Viewer**.
 
 ### An alert's page
 
@@ -285,7 +286,7 @@ Everything that is not emailed is still on **Alerts**.
 ## What a client's people see
 
 On an AV Integrator account, a client's people see their organization's alerts on **Alerts** and
-on each space's page, and can acknowledge them and mark them resolved. They have no **Alert
+on each space's page. Its admins can acknowledge them and mark them resolved. They have no **Alert
 Rules** or **Notifications** pages, and cannot pause alerts or turn them off. They are emailed only
 when they are the recipient of a notification route.
 
