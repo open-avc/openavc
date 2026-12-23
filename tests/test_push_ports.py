@@ -196,7 +196,7 @@ async def test_the_recorded_port_is_the_one_the_listener_binds():
         assert (driver._push_subscription.port, "tcp") == (entry["port"], entry["protocol"])
     finally:
         if driver._push_subscription is not None:
-            driver._push_subscription.close()
+            await driver._push_subscription.close()
 
 
 # --- the file ---
