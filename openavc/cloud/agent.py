@@ -35,6 +35,7 @@ from typing import Any, Callable, TYPE_CHECKING
 import websockets
 from websockets.exceptions import ConnectionClosed, InvalidURI, InvalidHandshake
 
+from openavc.cloud import help_delivery
 from openavc.cloud.address import endpoint_is_encrypted
 from openavc.cloud.alert_outbox import LATER, NEVER, Refused
 from openavc.cloud.config import (
@@ -53,7 +54,7 @@ from openavc.cloud.protocol import (
     COMMAND, CONFIG_PUSH, RESTART, DIAGNOSTIC,
     SOFTWARE_UPDATE, PANEL_SOFTWARE_UPDATE, TUNNEL_OPEN, TUNNEL_CLOSE, ALERT_RULES_UPDATE,
     AI_TOOL_CALL, GAP_REPORT, GET_PROJECT, GET_DEVICE_COMMANDS,
-    CERT_RESULT, CERT_RENEW_DUE, HELP_ACKNOWLEDGED, NOT_TAKEN, ALERT, ALERT_FORGET,
+    CERT_RESULT, CERT_RENEW_DUE, HELP_ACKNOWLEDGED, NOT_TAKEN, ALERT_FORGET,
     TUNNEL_FAILED, HEARTBEAT, PONG,
     UPSTREAM_PAYLOAD_BUILDERS, CAPABILITIES, CAPABILITY_GATED, REQUEST_ANSWERS,
     FATAL_REFUSAL_REASONS, BUILTIN_ALERT_KEYS, RECONNECT_BACKOFF_MAX,
@@ -140,15 +141,6 @@ def _wait_seconds(raw: Any) -> float:
         wait = 30.0
     return max(0.0, min(wait, THROTTLE_MAX_SECONDS))
 
-
-def _help_request_of(msg: dict[str, Any]) -> str | None:
-    """The help request a buffered message carries (an alert ``help:<id>``), or None."""
-    if msg.get("type") != ALERT:
-        return None
-    alert_id = extract_payload(msg).get("alert_id")
-    if isinstance(alert_id, str) and alert_id.startswith("help:"):
-        return alert_id.removeprefix("help:")
-    return None
 
 # How long the agent tolerates total downstream silence before declaring the
 # connection dead and reconnecting. Under traffic the cloud acks every ~5s;
@@ -1378,10 +1370,7 @@ class CloudAgent:
         if msg.get("type") == NOT_TAKEN:
             self._handle_not_taken(msg)
             return
-        taken = self._sequencer.handle_ack(msg)
-        if self._help_requests is not None:
-            for help_id in filter(None, map(_help_request_of, taken)):
-                self._help_requests.confirmed(help_id)
+        help_delivery.confirm(self._help_requests, self._sequencer.handle_ack(msg))
         if self._alert_monitor:
             self._alert_monitor.outbox.acknowledged(read_as(ACK, msg)["last_seq"])
 
@@ -1403,18 +1392,14 @@ class CloudAgent:
         if dropped is None:
             log.debug(f"Cloud agent: not_taken for message {seq}, which is no longer held")
             return
-        help_id = _help_request_of(dropped)
         log.warning(f"Cloud agent: the cloud did not take {dropped.get('type')} message {seq}")
-        if help_id and self._help_requests is not None:
-            self._help_requests.not_taken(help_id)
+        help_delivery.not_taken(self._help_requests, dropped)
 
     def withdraw_help_request(self, help_id: str) -> None:
         """Send a help request the cloud never confirmed no more: the panel
         has told the person nobody has it, so it must not arrive with the
         next connection."""
-        for msg in self._sequencer.get_unacked_messages():
-            if _help_request_of(msg) == help_id:
-                self._sequencer.withdraw(msg["seq"])
+        help_delivery.withdraw(self._sequencer, help_id)
 
     async def _unthrottle(self, limit_type: str, delay: float) -> None:
         """Release a throttle after the specified delay, then clean up."""

@@ -166,20 +166,18 @@ class HelpRequests:
         the default (``cooldown_window``).
         """
         window = cooldown_window(cooldown)
-        now = time.monotonic()
         agent = getattr(self._engine, "cloud_agent", None)
-        spent = self._nobody_got_it and _is_connected(agent)
-        if window and not spent and self._last_raised_at and (now - self._last_raised_at) < window:
-            remaining = int(window - (now - self._last_raised_at))
+        remaining = self._held_back_for(window, agent)
+        if remaining > 0:
             held_back = skip_reason("help_cooldown", seconds=window)
             log.info(
                 "Help request not sent: %s The next can go in %ds; set the "
                 "step's Send at most every to 0 to always send.",
-                held_back["message"], remaining,
+                held_back["message"], int(remaining),
             )
-            return {"raised": False, **held_back, "retry_in": remaining}
+            return {"raised": False, **held_back, "retry_in": int(remaining)}
 
-        self._last_raised_at = now
+        self._last_raised_at = time.monotonic()
         self._nobody_got_it = False
         text = (message or DEFAULT_MESSAGE).strip()[:MAX_MESSAGE_LEN]
         request_id = str(uuid.uuid4())
@@ -194,23 +192,31 @@ class HelpRequests:
         state.set(KEY_ACKNOWLEDGED_AT, None)
         state.set(KEY_ACKNOWLEDGED_BY, None)
 
-        await self._engine.events.emit(EVENT_RAISED, {
+        request = {
             "help_id": request_id,
             "message": text,
             "severity": severity,
             "at": raised_at,
-        })
+        }
+        await self._engine.events.emit(EVENT_RAISED, dict(request))
         log.info("Help requested: %s", text)
 
         self._unconfirmed[request_id] = in_background(
             self._give_up_unconfirmed(agent, request_id), log,
             "Help request: the wait for the cloud's confirmation failed",
         )
-        sent = await self._relay(agent, request_id, text, severity, raised_at)
+        sent = await self._relay(agent, request)
         if not sent:
             self._answered(request_id, UNREACHABLE)
 
         return {"raised": True, "help_id": request_id, "sent": sent}
+
+    def _held_back_for(self, window: float, agent: Any) -> float:
+        """How many more seconds the last request holds the next one back; 0
+        for none. One nobody got holds back none the cloud can be sent now."""
+        if not self._last_raised_at or (self._nobody_got_it and _is_connected(agent)):
+            return 0.0
+        return max(0.0, self._last_raised_at + window - time.monotonic())
 
     async def _give_up_unconfirmed(self, agent: Any, request_id: str) -> None:
         """The end of a request's wait: the agent sends it no more, and the
@@ -225,17 +231,16 @@ class HelpRequests:
         )
         self._answered(request_id, UNREACHABLE)
 
-    async def _relay(
-        self, agent: Any, request_id: str, message: str, severity: str, raised_at: str
-    ) -> bool:
+    async def _relay(self, agent: Any, request: dict[str, Any]) -> bool:
         """Hand the request to the cloud. Never raises; the room comes first.
         True once it is on its way: sent, or held by the agent because the
         connection closed under it, to go again if it is back in time.
 
-        ``raised_at`` is the same instant the panel reads back from
+        Its ``at`` is the same instant the panel reads back from
         ``system.help_requested_at``, handed over rather than re-taken, so the
         portal and the room agree on when the button was pressed.
         """
+        request_id = request["help_id"]
         if not _is_connected(agent):
             log.warning(
                 "Help request %s was raised locally but the cloud is not "
@@ -250,16 +255,16 @@ class HelpRequests:
             sent = await agent.send_message(ALERT, build_alert_payload(
                 alert_id=f"help:{request_id}",
                 rule_id="help",
-                severity=severity,
+                severity=request["severity"],
                 category="help",
                 device_id=None,
-                message=message,
+                message=request["message"],
                 detail={
                     "help_id": request_id,
                     "raised_by": "macro",
                     "project": getattr(self._engine.project, "name", "") or "",
                 },
-                fired_at=raised_at,
+                fired_at=request["at"],
             ))
             if not sent:
                 # Connected, but the agent did not send it: the cloud has it
