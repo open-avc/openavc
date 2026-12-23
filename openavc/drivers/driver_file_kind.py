@@ -1,12 +1,14 @@
-"""THE rule for which files in a driver folder are drivers, by name.
+"""THE rules for which files in a driver folder are drivers, by name, and
+where a definition's discovery file may be.
 
 A definition always is. A ``.py`` is one unless its name says it belongs to
 something else: a Python driver's companion (its ``<id>_discovery.py`` probe,
-its ``<id>_sim.py`` simulator) or a helper (a leading underscore).
+its ``<id>_sim.py`` simulator) or a helper (a leading underscore). A
+definition's discovery file sits beside it (``companion_name``).
 
-The loader, every listing and ``drivers.check`` ask it here, and so does the
-community catalog's build, so a file the catalog publishes is one the server
-loads.
+The loader, every listing, the installer and ``drivers.check`` ask them here,
+and so does the community catalog's build, so a driver the catalog publishes
+is one the server installs and loads.
 
 Purity contract: standard library only; vendored into openavc-drivers with the
 driver contract.
@@ -29,3 +31,30 @@ def is_driver_file(filepath: PurePath) -> bool:
     if filepath.suffix != ".py":
         return True
     return not name.startswith("_") and not name.endswith(COMPANION_SUFFIXES)
+
+
+def companion_name(relpath: str) -> str | None:
+    """THE rule for where a definition's discovery file may be: one file
+    beside the driver, written as its name or as ``./<name>``. That name, or
+    None for a path anywhere else (an absolute path, another folder, ``..``).
+    Only a file beside the driver travels with it and is found by the
+    discovery scan, so the installer and ``missing_companion`` both ask this."""
+    relative = PurePath(relpath)
+    if relative.is_absolute() or relative.parent != PurePath("."):
+        return None
+    if relative.name in ("", ".."):
+        return None
+    return relative.name
+
+
+def companion_elsewhere(relpath: str) -> str:
+    """The sentence for a discovery file named in another folder: it goes
+    beside the driver, under the file name the path ends in, if it ends in
+    one."""
+    base = PurePath(relpath).name
+    write = "its file name alone" if base in ("", "..") else repr(base)
+    return (
+        f"The discovery file {relpath!r} (discovery.python.file) is in another "
+        f"folder. A discovery file goes beside the driver: write {write} and put "
+        "the file there."
+    )

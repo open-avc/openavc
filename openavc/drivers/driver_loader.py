@@ -42,6 +42,8 @@ import yaml
 from openavc.drivers.driver_file_kind import (
     COMPANION_SUFFIXES as COMPANION_SUFFIXES,
     DISCOVERY_COMPANION_SUFFIX as DISCOVERY_COMPANION_SUFFIX,
+    companion_elsewhere,
+    companion_name,
     is_driver_file as is_driver_file,
 )
 from openavc.drivers.driver_file_name import is_driver_file_stem
@@ -136,11 +138,11 @@ def companion_names(main_name: str, content: bytes) -> list[str]:
     driver file's bytes before it is anywhere (a project bundle's): a Python
     driver's conventional ``<stem>_discovery.py`` and ``<stem>_sim.py``, a
     YAML driver's discovery file when it names one beside itself
-    (``_companion_name``). ``driver_companions`` is the same rule over a
+    (``companion_name``). ``driver_companions`` is the same rule over a
     driver file in the folder, keeping the ones that are there."""
     if main_name.endswith(DRIVER_EXTENSION):
         relpath = companion_relpath_from_yaml(content)
-        name = _companion_name(relpath) if relpath else None
+        name = companion_name(relpath) if relpath else None
         return [name] if name else []
     stem = Path(main_name).stem
     return [f"{stem}{suffix}" for suffix in COMPANION_SUFFIXES]
@@ -173,24 +175,10 @@ def _declared_companion(main_path: Path) -> list[Path]:
     except (OSError, ValueError, yaml.YAMLError):
         return []
     relpath = companion_relpath_from_def(definition) if isinstance(definition, dict) else None
-    name = _companion_name(relpath) if relpath else None
+    name = companion_name(relpath) if relpath else None
     if name is None:
         return []
     return [main_path.with_name(name)]
-
-
-def _companion_name(relpath: str) -> str | None:
-    """THE rule for where a definition's discovery file may be: one file
-    beside the driver, written as its name or as ``./<name>``. That name, or
-    None for a path anywhere else (an absolute path, another folder, ``..``).
-    Only a file beside the driver travels with it and is found by the
-    discovery scan, so the installer and ``missing_companion`` both ask this."""
-    relative = Path(relpath)
-    if relative.is_absolute() or relative.parent != Path("."):
-        return None
-    if relative.name in ("", ".."):
-        return None
-    return relative.name
 
 
 def driver_name_refusal(filename: str) -> str | None:
@@ -459,7 +447,7 @@ def missing_companion(driver_def: dict[str, Any], folder: Path) -> str | None:
     the folder the definition is in, or None when it names none or the file
     is there. The loader refuses such a definition, and the Driver Builder's
     check names it before a save. A path in another folder is not there,
-    whatever it points at (``_companion_name``): its sentence says where the
+    whatever it points at (``companion_name``): its sentence says where the
     file goes and the name to write, and never whether a file exists
     anywhere else.
 
@@ -469,28 +457,15 @@ def missing_companion(driver_def: dict[str, Any], folder: Path) -> str | None:
     companion_relpath = companion_relpath_from_def(driver_def)
     if not companion_relpath:
         return None
-    name = _companion_name(companion_relpath)
+    name = companion_name(companion_relpath)
     if name is None:
-        return _companion_elsewhere(companion_relpath)
+        return companion_elsewhere(companion_relpath)
     if (folder / name).is_file():
         return None
     return (
         f"It names the discovery file {companion_relpath!r} "
         "(discovery.python.file), which is not in the driver folder. "
         "Add that file first."
-    )
-
-
-def _companion_elsewhere(relpath: str) -> str:
-    """The sentence for a discovery file named in another folder: it goes
-    beside the driver, under the file name the path ends in, if it ends in
-    one."""
-    base = Path(relpath).name
-    write = "its file name alone" if base in ("", "..") else repr(base)
-    return (
-        f"The discovery file {relpath!r} (discovery.python.file) is in another "
-        f"folder. A discovery file goes beside the driver: write {write} and put "
-        "the file there."
     )
 
 
