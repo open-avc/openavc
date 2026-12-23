@@ -359,9 +359,9 @@ def _fill_frames(answer: dict[str, Any], captured: CommandCapture, own: int) -> 
         return
     data = b"".join(frames[:own])
     answer["wire_hex"] = data.hex()
-    answer["wire"] = _describe_frame(captured.route, data)
+    answer["wire"] = describe_frame(captured.route, data)
     answer["read_back"] = [
-        {"wire": _describe_frame(captured.route, frame), "wire_hex": frame.hex()}
+        {"wire": describe_frame(captured.route, frame), "wire_hex": frame.hex()}
         for frame in frames[own:]
     ]
 
@@ -369,7 +369,7 @@ def _fill_frames(answer: dict[str, Any], captured: CommandCapture, own: int) -> 
 _FILLS = {"http": _fill_http, "udp": _fill_udp}
 
 
-def _describe_frame(route: str, data: bytes) -> str:
+def describe_frame(route: str, data: bytes) -> str:
     """One captured message as the preview shows it. An OSC packet is read
     back with the codec's own decoder, so the address and typed args shown
     are the ones actually encoded rather than a second pass over the

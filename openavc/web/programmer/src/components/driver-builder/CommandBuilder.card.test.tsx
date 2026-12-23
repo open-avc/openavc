@@ -589,14 +589,44 @@ describe("Reads its value back, held across a re-render", () => {
   });
 });
 
-describe("the send form follows the transport", () => {
-  it("a command with an address on a TCP driver still shows the command string", () => {
+describe("the card opens on the form the command is sent in", () => {
+  const editor = () =>
+    ["OSC Address", "Path", "Command String", "IR Code"].filter((label) => screen.queryByText(label));
+
+  it("a command with an address on a TCP driver shows the address, beside the read-back it is offered", () => {
     host(draftWith({ a: { label: "A", send: "X", address: "/x" } }));
     open("a");
-    expect(fieldUnder("Command String")).toBeTruthy();
-    expect(screen.queryByText("OSC Address")).toBeNull();
-    // ...while its read-back is offered the OSC form.
+    expect(editor()).toEqual(["OSC Address"]);
     fireEvent.click(screen.getByLabelText(/Reads its value back/));
     expect(screen.getByLabelText("Read back with")).toBeTruthy();
+  });
+
+  it("clearing the field a connection cannot carry gives the driver's own editor", () => {
+    host(draftWith({ a: { label: "A", address: "/x" } }));
+    open("a");
+    type(fieldUnder("OSC Address"), "");
+    expect(editor()).toEqual(["Command String"]);
+  });
+
+  it.each([
+    ["a line on an HTTP driver", { send: "/status" }, "http", ["Command String"]],
+    ["a request on a TCP driver", { path: "/status" }, "tcp", ["Path"]],
+    ["a line on a driver that rides a bridge", { send: "X" }, "bridge", ["Command String"]],
+    ["nothing yet on an OSC driver", { address: "" }, "osc", ["OSC Address"]],
+    ["nothing yet on an HTTP driver", { send: "", path: "" }, "http", ["Path"]],
+    ["nothing yet on a TCP driver", { send: "", address: "" }, "tcp", ["Command String"]],
+  ])("%s", (_name, fields, transport, shown) => {
+    host(draftWith({ a: { label: "A", ...fields } }, { transport }));
+    open("a");
+    expect(editor()).toEqual(shown);
+  });
+
+  it("an HTTP path cleared to be typed again keeps its editor and the focus", () => {
+    const h = host(draftWith({ a: { label: "A", send: "", path: "/x" } }, { transport: "http" }));
+    open("a");
+    type(fieldUnder("Path"), "");
+    expect(document.activeElement).toBe(fieldUnder("Path"));
+    type(fieldUnder("Path"), "/y");
+    expect(h.commands().a.path).toBe("/y");
   });
 });

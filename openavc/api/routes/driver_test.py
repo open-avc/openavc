@@ -50,11 +50,10 @@ from openavc.drivers.contract_events import (
     UNMATCHED_RESPONSE,
 )
 from openavc.drivers.command_form import command_form
-from openavc.drivers.compiled_protocol import safe_substitute
 from openavc.drivers.dry_run import display_text
-from openavc.drivers.http_commands import answered_note, request_target
+from openavc.drivers.http_commands import answered_note
 from openavc.drivers.reply_guard import rule_failure_sentence
-from openavc.drivers.send_shape import osc_arg_tag, osc_arg_text
+from openavc.drivers.sent_line import SentLine
 from openavc.core.device_config import (
     device_connections,
     devices_at_host,
@@ -378,7 +377,6 @@ async def _test_via_configurable_driver(body: TestCommandRequest) -> dict:
     from openavc.drivers.base import UndeclaredStateError
 
     driver = built.driver
-    config = built.config
     state = built.state
     definition = built.definition
     transport_type = built.transport_type
@@ -421,7 +419,6 @@ async def _test_via_configurable_driver(body: TestCommandRequest) -> dict:
 
     driver.on_data_received = capture_on_data  # type: ignore[method-assign]
 
-    sent_repr: str | None = None
     error_text: str | None = None
 
     try:
@@ -452,15 +449,16 @@ async def _test_via_configurable_driver(body: TestCommandRequest) -> dict:
                 **heard.result_fields(),
             }
 
-        sent_repr = _describe_outgoing(cmd_def, config, body.params or {})
+        sent = SentLine(driver.device_id, command_form(cmd_def))
 
         # send_command is fire-and-forget for TCP/OSC. For HTTP it returns
         # the response synchronously and on_data_received gets called with
         # the body, so capture_on_data fires the event in either case.
         try:
-            send_result = await driver.send_command(
-                body.command_name, body.params or {}
-            )
+            with sent:
+                send_result = await driver.send_command(
+                    body.command_name, body.params or {}
+                )
         except UndeclaredStateError as e:
             # A Python driver's send can write a state key it does not
             # declare (a YAML command's `sets:` is never applied at runtime).
@@ -518,7 +516,7 @@ async def _test_via_configurable_driver(body: TestCommandRequest) -> dict:
         # A contract violation fails the test even when the device answered
         # perfectly: the exchange worked, the driver's declarations did not.
         "success": error_text is None and not heard.contract_errors,
-        "sent": sent_repr,
+        "sent": sent.text(),
         "received": [display_text(b) for b in received_chunks],
         "state_changes": state_changes,
         "error": error_text,
@@ -566,38 +564,6 @@ async def _dry_run_command(body: TestCommandRequest) -> dict:
     from openavc.drivers.dry_run import preview_command
 
     return await preview_command(driver, command, body.params or {}, cmd_def)
-
-
-def _describe_outgoing(
-    cmd_def: dict[str, Any],
-    config: dict[str, Any],
-    params: dict[str, Any],
-) -> str:
-    """Build a human-readable summary of what was sent on the wire.
-
-    Used by the test panel so authors can see which placeholders resolved to
-    which values — the same string the runtime substitutes, not the raw
-    template, and without the ``command_prefix`` / ``command_suffix`` frame
-    on purpose (``send_framing.framed_send`` frames what is sent). Written in
-    the form the runtime sends the command in
-    (``command_form``); a line on an HTTP device is its line, which the HTTP
-    connection reads as a request, and an IR code or a datagram is not
-    summarised.
-    """
-    values = {**config, **params}
-    form = command_form(cmd_def)
-    if form == "osc":
-        # Each arg's type and value as the encoder reads them (send_shape).
-        args = ", ".join(
-            f"{osc_arg_tag(a)}={safe_substitute(osc_arg_text(a), values)}"
-            for a in cmd_def.get("args") or [] if isinstance(a, dict)
-        )
-        address = safe_substitute(str(cmd_def["address"]), values)
-        return f"OSC {address}" + (f" [{args}]" if args else "")
-    if form == "http":
-        method, path = request_target(cmd_def)
-        return f"{method} {safe_substitute(path, values)}"
-    return safe_substitute(str(cmd_def["send"]), values) if form == "raw" else ""
 
 
 async def _test_raw(body: TestCommandRequest) -> dict:

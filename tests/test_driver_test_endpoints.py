@@ -209,30 +209,3 @@ async def test_device_reachability_honors_verify_ssl_config(
     )
     await devices_routes.test_device_connection("cam_optout")
     assert captured_httpx["verify"] is False
-
-
-# --- test-panel "what was sent" summary --------------------------------------
-
-def test_describe_outgoing_substitutes_osc_arg_values():
-    """The OSC summary must show resolved arg values like the wire does.
-
-    The address was substituted but arg values showed the raw {placeholder}
-    template, contradicting the summary's purpose.
-    """
-    from openavc.api.routes.driver_test import _describe_outgoing
-
-    cmd_def = {
-        "address": "/ch/{channel}/level",
-        "args": [{"type": "f", "value": "{level}"}],
-    }
-    summary = _describe_outgoing(cmd_def, {}, {"channel": 3, "level": 0.5})
-    assert summary == "OSC /ch/3/level [f=0.5]"
-
-
-def test_describe_outgoing_names_an_untyped_osc_arg_as_the_encoder_sends_it():
-    """An arg that names no type goes out as a float, so the summary says f."""
-    from openavc.api.routes.driver_test import _describe_outgoing
-
-    cmd_def = {"address": "/gain", "args": [{"value": "{level}"}]}
-    summary = _describe_outgoing(cmd_def, {}, {"level": 2})
-    assert summary == "OSC /gain [f=2]"

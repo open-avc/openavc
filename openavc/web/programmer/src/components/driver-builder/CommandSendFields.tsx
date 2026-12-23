@@ -1,15 +1,14 @@
-/** How a command is sent, as its card in the Driver Builder edits it: the form
- *  for the driver's transport (a line of the device's protocol, an OSC
- *  message, an HTTP request, or on the bridge transport an IR code) or, on any
- *  transport, a UDP datagram beside it.
+/** How a command is sent, as its card in the Driver Builder edits it: a line
+ *  of the device's protocol, an OSC message, an HTTP request, an IR code, or a
+ *  UDP datagram beside the device's connection.
  *
- *  The card picks the form by the driver's transport and the ir and udp
- *  blocks, where the runtime picks by the command's own fields (an address is
- *  OSC, a path or method HTTP), as `commandRoute` in validateDriver.ts does.
- *  Ticking Send over UDP swaps the form rather than adding to it, because the
- *  runtime takes a udp block before it looks at the other shapes; it takes an
- *  ir block before that. A driver on the bridge transport has no connection of
- *  its own, so its commands send an IR code (or a datagram). */
+ *  The card shows the form the runtime sends the command in, which it picks by
+ *  the fields the command fills (`commandForm` in validateDriver.ts), so what
+ *  is edited is what goes out. A command that fills none yet is offered the
+ *  form the driver's transport sends: that is also how a field the connection
+ *  cannot carry (an address on a TCP driver) is left, by clearing it. Ticking
+ *  Send over UDP swaps the form rather than adding to it, because a command is
+ *  sent in one form. */
 
 import type { DriverCommandDef, DriverDefinition } from "../../api/types";
 import { type CommandUpdate } from "./commandEdits";
@@ -19,6 +18,7 @@ import { IrSendFields } from "./IrSendFields";
 import { OscArgsEditor } from "./OscArgsEditor";
 import { UdpSendFields } from "./UdpSendFields";
 import { oscArgsAsText } from "./fieldText";
+import { commandForm, type CommandForm } from "./validateDriver";
 
 /** An OSC command: its address and typed arguments. */
 function OscSendFields({ cmd, onUpdate }: { cmd: DriverCommandDef; onUpdate: CommandUpdate }) {
@@ -90,19 +90,26 @@ function LineSendFields({
   );
 }
 
-/** Whether `cmd` goes out as an IR code: it carries one (the runtime sends
- *  an ir block first), or it rides a bridge and sends no datagram. */
-export function sendsIrCode(cmd: DriverCommandDef, transport: string | undefined): boolean {
-  if (cmd.ir) return true;
-  if (cmd.udp) return false;
-  return transport === "bridge";
+/** The form a transport's own commands take; any other sends a line. A driver
+ *  on the bridge transport has no connection of its own, so its commands send
+ *  an IR code. */
+const TRANSPORT_FORM: Record<string, CommandForm> = { osc: "osc", http: "http", bridge: "ir" };
+
+/** The form `cmd` is edited in: the one it is sent in, else the ir or udp
+ *  block it holds with nothing in it, else its driver's transport's. */
+function editedForm(cmd: DriverCommandDef, transport: string | undefined): CommandForm {
+  const sent = commandForm(cmd);
+  if (sent) return sent;
+  if (cmd.ir) return "ir";
+  if (cmd.udp) return "udp";
+  return TRANSPORT_FORM[transport ?? ""] ?? "raw";
 }
 
 /** Whether `cmd` goes out over the device's own connection: not an IR code,
  *  not a datagram beside it. Only such a command can be read back. */
 export function sendsOverConnection(cmd: DriverCommandDef, transport: string | undefined): boolean {
-  if (cmd.udp) return false;
-  return !sendsIrCode(cmd, transport);
+  const form = editedForm(cmd, transport);
+  return form !== "ir" && form !== "udp";
 }
 
 /** The fields that say how `cmd` goes out, for the form it is sent in. */
@@ -115,21 +122,24 @@ export function CommandSendFields({
   draft: DriverDefinition;
   onUpdate: CommandUpdate;
 }) {
-  if (sendsIrCode(cmd, draft.transport)) {
-    return <IrSendFields ir={cmd.ir} onChange={(ir) => onUpdate({ ir })} />;
+  switch (editedForm(cmd, draft.transport)) {
+    case "ir":
+      return <IrSendFields ir={cmd.ir} onChange={(ir) => onUpdate({ ir })} />;
+    case "udp":
+      return <UdpSendFields udp={cmd.udp ?? {}} draft={draft} onChange={(udp) => onUpdate({ udp })} />;
+    case "osc":
+      return <OscSendFields cmd={cmd} onUpdate={onUpdate} />;
+    case "http":
+      return <HttpCommandFields cmd={cmd} onUpdate={onUpdate} />;
+    case "raw":
+      return (
+        <LineSendFields
+          cmd={cmd}
+          framed={!!(draft.command_prefix || draft.command_suffix)}
+          onUpdate={onUpdate}
+        />
+      );
   }
-  if (cmd.udp) {
-    return <UdpSendFields udp={cmd.udp} draft={draft} onChange={(udp) => onUpdate({ udp })} />;
-  }
-  if (draft.transport === "osc") return <OscSendFields cmd={cmd} onUpdate={onUpdate} />;
-  if (draft.transport === "http") return <HttpCommandFields cmd={cmd} onUpdate={onUpdate} />;
-  return (
-    <LineSendFields
-      cmd={cmd}
-      framed={!!(draft.command_prefix || draft.command_suffix)}
-      onUpdate={onUpdate}
-    />
-  );
 }
 
 /** What ticking Send over UDP writes: a udp block in place of every other way

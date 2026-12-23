@@ -5,9 +5,9 @@ that decides it.
 The owner is ``drivers/command_form.py`` over the form table in ``spec.py``.
 Each reader below asks it, and each is run here on every case in the reader's
 own words: the checker's verdict, the sender the runtime calls, the route
-the Builder's dry run captures, the Live Test's summary, the simulator's
-handlers and probes. The Driver Builder's ``commandForm``
-(``validateDriver.ts``) runs the same file in ``commandForm.parity.test.ts``.
+the Builder's dry run captures, the simulator's handlers and probes. The
+Driver Builder's ``commandForm`` (``validateDriver.ts``) runs the same file in
+``commandForm.parity.test.ts``.
 
 Invented devices ("acme_*") throughout; nothing here opens a socket.
 """
@@ -23,7 +23,6 @@ from typing import Any
 import pytest
 import yaml
 
-from openavc.api.routes.driver_test import _describe_outgoing
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers import command_form as cf
@@ -306,29 +305,6 @@ def test_the_dry_run_of_a_udp_block_beside_a_path_opens_no_real_socket() -> None
     assert captured.route == "udp"
     assert opened == []
     assert captured.udp is not None and captured.udp.sent
-
-
-@pytest.mark.parametrize("case", COMMANDS, ids=_ids(COMMANDS))
-def test_the_live_tests_summary_is_written_in_the_commands_form(case: dict) -> None:
-    block = case["block"]
-    summary = _describe_outgoing(block, {}, {})
-    if case["form"] == "osc":
-        assert summary.startswith("OSC ")
-    elif case["form"] == "http":
-        assert summary.split(" ")[0] in ("GET", "POST")
-    elif case["form"] == "raw":
-        assert summary == block["send"]
-    else:
-        assert summary == ""
-
-
-def test_the_live_tests_summary_of_a_line_is_the_line_on_any_transport() -> None:
-    assert _describe_outgoing({"send": "/status"}, {"transport": "http"}, {}) == "/status"
-
-
-def test_the_live_tests_summary_reads_a_null_method_or_path_as_absent() -> None:
-    assert _describe_outgoing({"path": "/x", "method": None}, {}, {}) == "GET /x"
-    assert _describe_outgoing({"path": "", "method": "post"}, {}, {}) == "POST /"
 
 
 # ── the simulator ──
