@@ -97,6 +97,9 @@ from openavc.utils.logger import get_logger
 from openavc.utils.spawn import CREATE_NO_WINDOW
 
 log = get_logger(__name__)
+# The running simulator's own output, as its simulated devices' lines
+# (log_buffer.is_device_source).
+_simulator_output = get_logger("openavc.simulator.output")
 
 # Workspace paths (dev-only — openavc-drivers sibling repo)
 _WORKSPACE_ROOT = APP_DIR.parent
@@ -1219,7 +1222,7 @@ class SimulationManager:
                     return
                 text = line.decode(errors="replace").rstrip()
                 if text:
-                    log.debug("[%s] %s", label, text)
+                    _simulator_output.debug("[%s] %s", label, text)
         except asyncio.CancelledError:
             return
         except Exception as e:

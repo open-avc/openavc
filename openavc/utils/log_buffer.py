@@ -93,12 +93,14 @@ _DEVICE_SOURCES = (
     PYTHON_DRIVER_PREFIX,
     "openavc.core.device_manager",
     "openavc.transport",
+    "openavc.simulator",
 )
 
 
 def is_device_source(name: str) -> bool:
     """Whether a logger's lines are a device's own: its driver's, its
-    connection's (what it sent and received) and the device manager's. THE
+    connection's (what it sent and received), the device manager's and a
+    simulated device's (which commands it was sent that it did not know). THE
     rule, for the log's Device category and for what the log file may hold
     (utils/logger.py)."""
     # error_messages: a failed device command, worded for the reader; the raw

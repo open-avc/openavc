@@ -12,6 +12,7 @@ from openavc.utils.log_buffer import (
     LogEntry,
     BufferHandler,
     _categorize_source,
+    is_device_source,
 )
 
 
@@ -58,6 +59,25 @@ def test_an_installed_python_driver_s_own_lines_are_the_device_s(tmp_path):
 
     (kept,) = buffer.get_recent(10, device="acme_1")
     assert (kept["category"], kept["device"], kept["message"]) == ("device", "acme_1", "[acme_1] Lamp is warming up")
+
+
+@pytest.mark.asyncio
+async def test_what_a_simulated_device_was_sent_is_a_device_s_line(caplog):
+    """At Debug the simulator says which command a simulated device did not
+    know, a login among them: as it logs it itself, and as the server passes
+    its output on. The log file takes no device's line below Info."""
+    from openavc.core.simulation import SimulationManager
+    from openavc.simulator import yaml_auto
+
+    assert is_device_source(yaml_auto.logger.name)
+
+    output = asyncio.StreamReader()
+    output.feed_data(b"display: unrecognized command: 'LOGIN 1234'\n")
+    output.feed_eof()
+    with caplog.at_level(logging.DEBUG):
+        await SimulationManager._drain_stream(None, output, "simulator.stdout")
+    (passed_on,) = [r for r in caplog.records if "LOGIN 1234" in r.getMessage()]
+    assert is_device_source(passed_on.name) and passed_on.levelno == logging.DEBUG
 
 
 def test_categorize_device_manager():
