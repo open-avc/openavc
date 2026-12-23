@@ -662,20 +662,9 @@ export function PlatformRangePrompt({ keyValue, element, onElementPatch }: {
   return range && <RangeMatchPrompt key={keyValue} element={element} varDef={range} onElementPatch={onElementPatch} />;
 }
 
-/** Compact "Match driver range" affordance for the Basic section — visible
- *  while the element's Value is bound to a device property with a declared
- *  range and the element's numbers differ from it. The Bindings-card prompt
- *  covers the moment of binding; this covers later edits to Min/Max without
- *  a trip back into Bindings. */
-export function MatchDriverRangeRow({
-  element,
-  onElementPatch,
-}: {
-  element: UIElement;
-  onElementPatch: (patch: Partial<UIElement>) => void;
-}) {
-  const bindings = element.bindings as { show?: { value?: { key?: string } } } | undefined;
-  const key = String(bindings?.show?.value?.key || "");
+/** What the driver declares of the device property a key names, once it is
+ *  known; null for any other key. */
+function useDriverVarDef(key: string): DeviceStateVarDef | null {
   const parts = key.startsWith("device.") ? key.split(".") : [];
   const deviceId = parts[1] ?? "";
   const suffix = parts.slice(2).join(".");
@@ -698,9 +687,26 @@ export function MatchDriverRangeRow({
       stale = true;
     };
   }, [deviceId, suffix]);
+  return varDef;
+}
 
+/** Compact "Match driver range" affordance for the Basic section — visible
+ *  while the element's Value is bound to a device property with a declared
+ *  range and the element's numbers differ from it. The Bindings-card prompt
+ *  covers the moment of binding; this covers later edits to Min/Max without
+ *  a trip back into Bindings. */
+export function MatchDriverRangeRow({
+  element,
+  onElementPatch,
+}: {
+  element: UIElement;
+  onElementPatch: (patch: Partial<UIElement>) => void;
+}) {
+  const bindings = element.bindings as { show?: { value?: { key?: string } } } | undefined;
+  const key = String(bindings?.show?.value?.key || "");
+  const driverDef = useDriverVarDef(key);
   const known = platformRange(key);
-  const declared = known ?? varDef;
+  const declared = known ?? driverDef;
   const target = declared ? driverRangeTarget(element, declared) : null;
   const overreach = declared ? driverRangeOverreach(element, declared) : [];
   if (!target || !target.differs) return null;
