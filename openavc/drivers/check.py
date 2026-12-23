@@ -65,10 +65,10 @@ import yaml
 
 from openavc.drivers.driver_file_kind import is_driver_file
 from openavc.drivers.driver_warnings import credential_name_warnings, high_byte_warnings
+from openavc.drivers.python_driver_class import declares_driver_info
 from openavc.drivers.python_info import (
     CLASS_DEPENDENT_CHECKS,
     ExtractError,
-    declares_driver_info,
     extract_python_driver_info_full,
     holds_unread,
     python_driver_refusals,

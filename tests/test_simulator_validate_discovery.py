@@ -9,7 +9,7 @@ to confirm the file actually defines a top-level DRIVER_INFO assignment.
 
 from pathlib import Path
 
-from openavc.drivers.python_info import declares_driver_info
+from openavc.drivers.python_driver_class import declares_driver_info
 from openavc.simulator.validate import find_drivers
 
 

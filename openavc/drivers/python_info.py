@@ -162,7 +162,7 @@ def driver_info_ast(filepath: Path) -> ast.Dict:
 
     An annotated assignment (``DRIVER_INFO: dict[str, Any] = {...}``) counts
     too. The runtime cannot tell the difference — an annotation is not part of
-    the value — and ``declares_driver_info`` below already accepts one, so
+    the value — and ``declares_driver_info`` already accepts one, so
     rejecting it here meant a file was recognised as a driver and then
     reported as having no ``DRIVER_INFO`` at all.
     """
@@ -186,47 +186,6 @@ def _driver_info_node(source: str, filename: str) -> ast.Dict:
         f"{filename}: no DRIVER_INFO class attribute found. "
         "Python drivers must define `DRIVER_INFO = {...}` inside a class body."
     )
-
-
-def declares_driver_info(filepath: Path) -> bool:
-    """True when a ``.py`` file is *trying* to be a driver.
-
-    Deliberately broader than ``driver_info_ast``: it accepts a module-level
-    ``DRIVER_INFO`` as well as a class attribute, so a file that declares one
-    in the wrong place is reported by the tools rather than silently skipped as
-    "not a driver". Function-local assignments are ignored (a helper that
-    builds a throwaway dict of that name is not a driver).
-
-    A plain substring match would also catch build scripts, docs and helpers
-    that mention the name in a comment or string literal, and the tools would
-    then report them as broken drivers. Parsing the AST keeps it honest.
-
-    A file the import cannot decode answers True, so a walk reports it; so
-    does one with a syntax error that names ``DRIVER_INFO`` anywhere, which is
-    a driver somebody is part way through.
-    """
-    try:
-        source = python_source(filepath)
-    except SourceDecodeError:
-        return True
-    except OSError:
-        return False
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
-        return "DRIVER_INFO" in source
-    classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
-    statements = [*tree.body, *(item for node in classes for item in node.body)]
-    return any(_binds_driver_info(node) for node in statements)
-
-
-def _binds_driver_info(node: ast.stmt) -> bool:
-    """A statement assigning the name ``DRIVER_INFO``, among others or annotated."""
-    if isinstance(node, ast.Assign):
-        return any(isinstance(t, ast.Name) and t.id == "DRIVER_INFO" for t in node.targets)
-    if isinstance(node, ast.AnnAssign):
-        return isinstance(node.target, ast.Name) and node.target.id == "DRIVER_INFO"
-    return False
 
 
 def extract_python_driver_info_full(

@@ -13,6 +13,9 @@ as Python's lookup reads it: its own, else the first a class it derives from
 in the same file gives it. The driver's ``DRIVER_INFO`` and a simulator's
 ``SIMULATOR_INFO`` (``simulator_info.simulator_claims``) are both read by it.
 
+``declares_driver_info`` is THE rule for whether a ``.py`` file is trying to
+be a driver at all, for a walk over a folder that may hold helpers too.
+
 Purity contract, same as ``python_info``: standard library only. The
 community catalog vendors this file beside it.
 """
@@ -20,6 +23,10 @@ community catalog vendors this file beside it.
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterator
+from pathlib import Path
+
+from openavc.drivers.python_source import SourceDecodeError, python_source
 
 
 def driver_class_info(tree: ast.Module) -> ast.Dict | None:
@@ -114,10 +121,57 @@ def class_table(node: ast.ClassDef, table: str) -> ast.Dict | None:
 
 
 def _assigns(item: ast.stmt, table: str) -> bool:
+    """A statement assigning ``table`` and nothing else, plainly or annotated."""
+    targets = _targets(item)
+    return len(targets) == 1 and _is_named(targets[0], table)
+
+
+def _targets(item: ast.stmt) -> list[ast.expr]:
+    """What a statement assigns to; nothing for one that is no assignment."""
     if isinstance(item, ast.Assign):
-        targets = item.targets
-    elif isinstance(item, ast.AnnAssign):
-        targets = [item.target]
-    else:
+        return item.targets
+    return [item.target] if isinstance(item, ast.AnnAssign) else []
+
+
+def _is_named(target: ast.expr, name: str) -> bool:
+    return isinstance(target, ast.Name) and target.id == name
+
+
+def declares_driver_info(filepath: Path) -> bool:
+    """True when a ``.py`` file is *trying* to be a driver.
+
+    Deliberately broader than ``driver_class_info``: it accepts a module-level
+    ``DRIVER_INFO`` as well as a class attribute, so a file that declares one
+    in the wrong place is reported by the tools rather than silently skipped as
+    "not a driver". Function-local assignments are ignored (a helper that
+    builds a throwaway dict of that name is not a driver).
+
+    A plain substring match would also catch build scripts, docs and helpers
+    that mention the name in a comment or string literal, and the tools would
+    then report them as broken drivers. Parsing the AST keeps it honest.
+
+    A file the import cannot decode answers True, so a walk reports it; so
+    does one with a syntax error that names ``DRIVER_INFO`` anywhere, which is
+    a driver somebody is part way through.
+    """
+    try:
+        source = python_source(filepath)
+    except SourceDecodeError:
+        return True
+    except OSError:
         return False
-    return len(targets) == 1 and isinstance(targets[0], ast.Name) and targets[0].id == table
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return "DRIVER_INFO" in source
+    return any(
+        _is_named(target, _DRIVER_INFO) for item in _own_statements(tree) for target in _targets(item)
+    )
+
+
+def _own_statements(tree: ast.Module) -> Iterator[ast.stmt]:
+    """A module's own statements and its top-level classes', none of a function's."""
+    yield from tree.body
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            yield from node.body
