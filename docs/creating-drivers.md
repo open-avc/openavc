@@ -3879,19 +3879,50 @@ except ImportError:  # OpenAVC before 0.37.1
     CommandRefusedError = RuntimeError
 ```
 
+### A value that must stay on its line
+
+A name, a message or a path can hold a line break: a script, a variable or another device's text can put one there. On a protocol that ends a command at a line break, whatever follows it reaches the device as a second command. A YAML driver's `send` lines are checked for this by the platform. A Python driver builds its own lines, so check them in the one method that sends, before the line is queued for its reply and before the first of several lines goes out:
+
+```python
+from openavc.drivers.base import CommandParamError
+
+
+def one_line(line: str) -> str:
+    if "\r" in line or "\n" in line:
+        raise CommandParamError("A name or value must be on one line. Take out the line break.")
+    return line
+
+
+async def _send_line(self, line: str) -> None:
+    await self.transport.send((one_line(line) + "\r").encode("ascii"))
+```
+
+`CommandParamError` is for a value the driver will not send, and its sentence is shown wherever the command was run. A protocol that carries text inside a frame with a length, in JSON or in OSC does not need this: a line break there is part of the text.
+
 ### A command that can cut its own connection
 
 Some commands change the network the driver is talking over: a switch's PoE off or port shutdown, a power-cycle of a port or an outlet, a change to the device's own address. Sent to the port or outlet that carries the server's own path to the device, the command cuts the connection it was sent over, and whatever the driver sends after it never arrives: a port meant to come back on stays off until somebody reaches the device another way. Handle each kind this way:
 
 - **A cycle the device runs itself** (a power strip's outlet reboot, a switch's own timed PoE reset): send that. The power comes back on its own, whatever happens to the connection. Check on the equipment that the device really cycles: some firmware accepts a PoE reset and does nothing.
-- **A cut the driver restores itself** (off, wait, on): refuse it before the cut when the port carries the server's path, and give the command a boolean `force` parameter that overrides the refusal. Read the switch's MAC address table: a port with more than one device behind it is an uplink. Send the restore from the cut's `finally` block, so it goes out whatever happened to the cut or the wait, and when it cannot be delivered raise `CommandPartialError` from `openavc.drivers.base` with a sentence saying what was left off and how to turn it back on. That sentence is shown as written, on the device page and on a panel.
+- **A cut the driver restores itself** (off, wait, on): refuse it before the cut when the port carries the server's path, and give the command a boolean `force` parameter that overrides the refusal. Read the switch's MAC address table. A port with more than one device behind it is an uplink. A port with one device is the server's own when that device's address is one of this computer's network adapters, or the one the switch lists for this session's address in its session and ARP tables (which also covers a server in a container). Send the restore from the cut's `finally` block, so it goes out whatever happened to the cut or the wait, and when it cannot be delivered raise `CommandPartialError` from `openavc.drivers.base` with a sentence saying what was left off and how to turn it back on. That sentence is shown as written, on the device page and on a panel.
 - **A cut nothing restores** (PoE off, a port shutdown): the same refusal and `force` parameter.
 - **A command meant to drop the connection** (a reboot, a reload, a change to the device's own address, a firmware update): no refusal. Declare `restarts_device_for` on it, so the drop reads as the device restarting rather than as a fault.
 
 Refuse with `CommandRefusedError`, above, so whoever pressed the command reads why. When the table cannot be read, either let the command run and log a warning, as the example does, or refuse and say the table could not be read.
 
 ```python
-async def _refuse_if_uplink(self, port: str, params: dict, what: str) -> None:
+import psutil
+
+
+def this_computers_macs() -> set[str]:
+    return {
+        entry.address.replace("-", ":").upper()
+        for entries in psutil.net_if_addrs().values()
+        for entry in entries if entry.family == psutil.AF_LINK
+    }
+
+
+async def _refuse_if_own_path(self, port: str, params: dict, what: str) -> None:
     if params.get("force"):
         return
     try:
@@ -3899,6 +3930,12 @@ async def _refuse_if_uplink(self, port: str, params: dict, what: str) -> None:
     except Exception as exc:
         log.warning("[%s] Could not read the MAC table before %s on %s: %s", self.device_id, what, port, exc)
         return
+    if len(macs) == 1 and macs[0] in this_computers_macs():
+        raise CommandRefusedError(
+            f"OpenAVC reaches this switch through port {port}. {what} there can disconnect "
+            f"OpenAVC or power it off, and nothing would be able to undo it remotely. "
+            f"Set Force to do it anyway."
+        )
     if len(macs) > 1:
         raise CommandRefusedError(
             f"Port {port} has {len(macs)} devices behind it, so it is an uplink. {what} there "
