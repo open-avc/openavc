@@ -33,17 +33,21 @@ with, which never refuse it.
 ``test_driver_command`` never opens a port a connected project device holds
 (``discovery/port_guard.py``): a device that serves one connection at a time
 gives the port to the newest one, and its driver keeps a socket that never
-answers again.
+answers again. Its timeout bounds the connect and the reply each, and the
+whole test ends within what its row declares (``answer_within_seconds``),
+which is how long the cloud waits for it.
 """
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Any
 
 from fastapi import HTTPException
 
+from openavc.cloud.tool_declarations import TOOLS
 from openavc.drivers.refused_files import not_loaded_sentence
 from openavc.drivers.registry import list_registered_drivers
 from openavc.utils.logger import get_logger
@@ -283,7 +287,6 @@ class DriverToolsMixin:
         from pydantic import ValidationError
 
         from openavc.api.errors import validation_error_lines
-        from openavc.api.routes.driver_test import raw_tcp_probe
 
         if not input.get("host") or not input.get("command_string"):
             return _not_sent("host and command_string are required")
@@ -292,8 +295,18 @@ class DriverToolsMixin:
         except ValidationError as invalid:
             return _not_sent("; ".join(validation_error_lines(invalid.errors())))
 
-        # A port a connected project device's driver holds is never opened
-        # (see the module docstring).
+        try:
+            async with asyncio.timeout(TOOLS["test_driver_command"].answer_within_seconds):
+                return await self._send_raw(probe)
+        except TimeoutError:
+            return _not_sent("Timeout waiting for response")
+
+    async def _send_raw(self, probe: Any) -> dict[str, Any]:
+        """The raw command sent and answered in the AI's shape, or why it was
+        not: a port a connected project device's driver holds is never opened
+        (see the module docstring)."""
+        from openavc.api.routes.driver_test import raw_tcp_probe
+
         holder = await self._raw_port_holder(probe.host, probe.port)
         if holder is not None:
             return {

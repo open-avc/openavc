@@ -30,8 +30,10 @@ are replaced. An invented device throughout.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
+from dataclasses import replace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -41,6 +43,7 @@ import pytest
 from openavc.api import driver_catalog
 from openavc.api.routes.drivers import get_community_drivers
 from openavc.cloud.ai_tool_handler import AIToolHandler
+from openavc.cloud.tool_declarations import TOOLS
 from openavc.cloud.tools.catalog_tools import _lean_driver_entry, _score_driver_match
 from openavc.discovery import community_index
 from openavc.drivers.base import BaseDriver
@@ -674,6 +677,29 @@ async def test_raw_command_failures_still_close(tcp, reply, error):
 
     assert answer == {"success": False, "error": error, "response": None}
     assert holder["transport"].closed == 1
+
+
+async def test_raw_command_answers_within_what_its_row_declares(tcp, monkeypatch):
+    """The timeout bounds the connect and the reply each, so a device slow to
+    do both could take twice the declared time. The cloud waits only that
+    long, so the whole test ends inside it, with the connection closed."""
+    row = TOOLS["test_driver_command"]
+    monkeypatch.setitem(TOOLS, "test_driver_command", replace(row, answer_within_seconds=0.1))
+    _made, holder = tcp
+    slow = holder["transport"] = _Transport(b"")
+
+    async def answers_too_late(data: bytes, timeout: Any = None) -> bytes:
+        await asyncio.sleep(timeout)
+        return b"LATE"
+
+    slow.send_and_wait = answers_too_late
+
+    answer = await _handler()._test_driver_command(
+        {"host": "192.0.2.50", "command_string": "X", "timeout": 1},
+    )
+
+    assert answer == {"success": False, "error": "Timeout waiting for response", "response": None}
+    assert slow.closed == 1
 
 
 async def test_raw_command_that_cannot_connect(tcp):

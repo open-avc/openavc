@@ -794,6 +794,15 @@ READ_ONLY = {
     "list_ui_files", "read_ui_file", "get_project_stylesheet",
 }
 
+#: The tools that wait on a macro or a device and never change the project,
+#: each with an input it runs on.
+UNLOCKED_CALLS = {
+    "execute_macro": {"macro_id": "m1"},
+    "test_trigger": {"trigger_id": "t1"},
+    "test_driver_command": {"host": "192.0.2.50", "command_string": "X"},
+}
+WAITS_UNLOCKED = set(UNLOCKED_CALLS)
+
 
 def _handler(project_path=None):
     agent = MagicMock()
@@ -815,8 +824,8 @@ class TestToolTable:
         assert AIToolHandler._READ_ONLY_TOOLS == READ_ONLY
 
     def test_the_tools_that_run_without_the_lock(self):
-        assert AIToolHandler._CONCURRENT_SAFE_TOOLS == READ_ONLY | {"execute_macro"}
-        assert _handler()._CONCURRENT_SAFE_TOOLS == READ_ONLY | {"execute_macro"}
+        assert AIToolHandler._CONCURRENT_SAFE_TOOLS == READ_ONLY | WAITS_UNLOCKED
+        assert _handler()._CONCURRENT_SAFE_TOOLS == READ_ONLY | WAITS_UNLOCKED
 
     def test_each_handler_has_its_own_table(self):
         a, b = _handler(), _handler()
@@ -834,13 +843,22 @@ class TestToolTable:
         tool.assert_awaited_once_with({})
 
     @pytest.mark.asyncio
-    async def test_execute_macro_skips_the_lock(self, tmp_path):
+    @pytest.mark.parametrize(("name", "tool_input"), UNLOCKED_CALLS.items())
+    async def test_a_tool_that_waits_and_changes_no_project_skips_the_lock(self, tmp_path, name, tool_input):
+        """Another conversation's edit is not held up behind the wait, which
+        the cloud would report as an edit that timed out."""
         handler = _handler(project_path=tmp_path / "project.avc")
         tool = AsyncMock(return_value={"ok": 1})
         with patch("openavc.core.backup_manager.create_backup") as backup:
             async with handler._project_lock:
-                await asyncio.wait_for(handler._execute_tool("r", "execute_macro", tool, {}), 1)
+                await asyncio.wait_for(handler._execute_tool("r", name, tool, tool_input), 1)
         backup.assert_not_called()
+        tool.assert_awaited_once_with(tool_input)
+
+    @pytest.mark.parametrize("name", TOOLS)
+    def test_no_tool_that_says_it_waits_holds_the_lock(self, name):
+        if TOOLS[name].answer_within_seconds is not None:
+            assert name in AIToolHandler._CONCURRENT_SAFE_TOOLS
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(("name", "tool_input"), [

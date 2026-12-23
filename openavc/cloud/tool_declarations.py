@@ -52,10 +52,12 @@ KEYWORDS = frozenset({
 # LOCKED too, and so are review_ui and review_custom_ui, which only read: one
 # needless backup was preferred to two reviews that run differently. READ is a
 # tool that only reads; it runs beside any other, without the lock. UNLOCKED is
-# execute_macro alone: it waits on a macro run for tens of seconds and never
-# changes engine.project, so holding the lock would block project edits. READ
-# and UNLOCKED run the same way; the handler's _READ_ONLY_TOOLS keeps them
-# apart. A name missing from TOOLS is answered "Unknown tool".
+# a tool that waits on a macro run or a device's reply for tens of seconds and
+# never changes engine.project (execute_macro, test_trigger,
+# test_driver_command): holding the lock would keep another conversation's edit
+# waiting past the cloud's own wait, so it would be reported as timed out and
+# then made. READ and UNLOCKED run the same way; the handler's _READ_ONLY_TOOLS
+# keeps them apart. A name missing from TOOLS is answered "Unknown tool".
 READ, UNLOCKED, LOCKED = "read", "unlocked", "locked"
 
 # What a tool's success changes that get_project_summary reads: the project
@@ -395,7 +397,7 @@ TOOLS: dict[str, Tool] = {
         "device_id": STRING, "command": STRING, "params": default(OBJECT, {}),
     }, ("device_id", "command")),
     "test_device_connection": Tool(LOCKED, {"device_id": STRING}, ("device_id",)),
-    "test_driver_command": Tool(LOCKED, {
+    "test_driver_command": Tool(UNLOCKED, {
         "host": STRING, "port": default({"type": ["integer", "string"]}, 23),
         "command_string": STRING, "delimiter": default(STRING, "\\r"),
         "timeout": default(NUMBER, 5.0),
@@ -403,7 +405,7 @@ TOOLS: dict[str, Tool] = {
     "execute_macro": Tool(UNLOCKED, {"macro_id": STRING}, ("macro_id",), answer_within_seconds=30),
     "cancel_macro": Tool(LOCKED, {"macro_id": STRING}, ("macro_id",)),
     "set_state_value": Tool(LOCKED, {"key": STRING, "value": ANYTHING}, ("key", "value")),
-    "test_trigger": Tool(LOCKED, {"trigger_id": STRING}, ("trigger_id",), answer_within_seconds=30),
+    "test_trigger": Tool(UNLOCKED, {"trigger_id": STRING}, ("trigger_id",), answer_within_seconds=30),
 }
 
 
