@@ -48,6 +48,7 @@ from openavc.core.state_store import StateStore
 from tests.drivers.acme_display import AcmeDisplayDriver
 from tests.drivers.acme_power_relay import AcmePowerRelayDriver
 from tests.node_modules_flag import read_modules_by_their_syntax
+from tests.registry_put_back import registry_put_back
 from tests.simulators.acme_display_simulator import AcmeDisplaySimulator
 
 # Before any test starts Node, and inherited by every one that does.
@@ -270,6 +271,14 @@ def _reset_log_level(_isolated_system_config):
     yield
     if logger._log_level != log_level:
         logger.set_log_level(logging.getLevelName(log_level))
+
+
+@pytest.fixture(autouse=True)
+def _driver_registry_put_back():
+    """Put back the drivers registered before this test: one it leaves behind
+    would answer for that id in every later test in the process."""
+    with registry_put_back():
+        yield
 
 
 @pytest.fixture(autouse=True)
