@@ -27,7 +27,10 @@ wait is over the agent sends it no more.
 programmer's problem to gate, and that is settled: they own the page. What
 the cooldown defends against is a *trigger loop* -- "device offline" firing
 every poll through a lecture -- which is an authoring mistake whose cost would
-otherwise land on whoever is reading the mail.
+otherwise land on whoever is reading the mail. A request nobody got costs them
+nothing, so it does not hold back one the cloud can be sent now. With no
+connection it still does: that one would reach nobody either, and what this
+system does with the event would repeat with every fire.
 
 The room learns whether anyone heard: acknowledging in the cloud comes back
 down and lands in ``system.help_acknowledged_by``, so a page can say "Help
@@ -112,12 +115,19 @@ def cooldown_window(cooldown: Any) -> float:
         return DEFAULT_COOLDOWN_SECONDS
 
 
+def _is_connected(agent: Any) -> bool:
+    """Whether the cloud can be sent a request now."""
+    return agent is not None and bool(getattr(agent, "connected", False))
+
+
 class HelpRequests:
     """Raises help requests and tracks the current one."""
 
     def __init__(self, engine: Engine):
         self._engine = engine
         self._last_raised_at: float = 0.0
+        # The last request raised could not be sent, so nobody has it.
+        self._nobody_got_it: bool = False
         self._current_id: str = ""
         # True from a clear until the next raise. The cleared request keeps its
         # id, so an acknowledgement that arrives after the clear can be told
@@ -157,7 +167,9 @@ class HelpRequests:
         """
         window = cooldown_window(cooldown)
         now = time.monotonic()
-        if window and self._last_raised_at and (now - self._last_raised_at) < window:
+        agent = getattr(self._engine, "cloud_agent", None)
+        spent = self._nobody_got_it and _is_connected(agent)
+        if window and not spent and self._last_raised_at and (now - self._last_raised_at) < window:
             remaining = int(window - (now - self._last_raised_at))
             held_back = skip_reason("help_cooldown", seconds=window)
             log.info(
@@ -168,6 +180,7 @@ class HelpRequests:
             return {"raised": False, **held_back, "retry_in": remaining}
 
         self._last_raised_at = now
+        self._nobody_got_it = False
         text = (message or DEFAULT_MESSAGE).strip()[:MAX_MESSAGE_LEN]
         request_id = str(uuid.uuid4())
         self._current_id = request_id
@@ -189,7 +202,6 @@ class HelpRequests:
         })
         log.info("Help requested: %s", text)
 
-        agent = getattr(self._engine, "cloud_agent", None)
         self._unconfirmed[request_id] = in_background(
             self._give_up_unconfirmed(agent, request_id), log,
             "Help request: the wait for the cloud's confirmation failed",
@@ -224,7 +236,7 @@ class HelpRequests:
         ``system.help_requested_at``, handed over rather than re-taken, so the
         portal and the room agree on when the button was pressed.
         """
-        if agent is None or not getattr(agent, "connected", False):
+        if not _is_connected(agent):
             log.warning(
                 "Help request %s was raised locally but the cloud is not "
                 "connected, so nobody outside the room has been told.",
@@ -294,6 +306,7 @@ class HelpRequests:
         state = self._engine.state
         if state.get(KEY_STATE) == SENDING and self._current_id == request_id:
             state.set(KEY_STATE, now)
+            self._nobody_got_it = now == UNREACHABLE
 
     async def handle_acknowledged(self, payload: dict[str, Any]) -> None:
         """A person in the cloud said they are on it. Tell the room.

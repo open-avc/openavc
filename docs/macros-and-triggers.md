@@ -224,7 +224,7 @@ Clearing changes only what this system shows. The request stays open in OpenAVC 
 
 ### Sending at most every N seconds
 
-The step sends at most one request per cooldown, five minutes by default. This is not about people pressing too often, which is yours to gate on the page. It is about a trigger that fires every poll: "device offline" through a two-hour lecture would otherwise send a hundred identical messages to whoever is meant to answer them. Set it to 0 if a space should be able to ask twice in a row.
+The step sends at most one request per cooldown, five minutes by default. This is not about people pressing too often, which is yours to gate on the page. It is about a trigger that fires every poll: "device offline" through a two-hour lecture would otherwise send a hundred identical messages to whoever is meant to answer them. If a request could not be sent, pressing again sends a new one as soon as the system is connected to OpenAVC Cloud. Set it to 0 if a space should be able to ask twice in a row.
 
 ## Skip If Guards
 

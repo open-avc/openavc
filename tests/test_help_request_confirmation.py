@@ -192,6 +192,40 @@ async def test_an_older_requests_wait_says_nothing_of_the_newer_one(room, monkey
     assert [m["payload"]["message"] for m in room.cloud_agent._sequencer.get_unacked_messages()] == ["second"]
 
 
+async def test_a_press_after_one_that_was_not_sent_goes_out(room, short_wait):
+    """The panel says the request could not be sent, so the person presses
+    again: the cooldown spares whoever answers, and nobody got that one."""
+    await room.help.raise_request(message="first")
+    await asyncio.sleep(0.1)
+    assert room.shown == UNREACHABLE
+
+    again = await room.help.raise_request(message="second")
+    assert again["raised"] and again["sent"]
+    await room.hears(ACK, {"last_seq": 2})
+    assert room.shown == REQUESTED
+    assert (await room.help.raise_request(message="third"))["raised"] is False
+
+
+async def test_with_no_cloud_the_cooldown_holds_the_next_one_back(room):
+    """Another could not be sent either, and what this system does with
+    ``help.requested`` would repeat for as long as a trigger keeps firing."""
+    room.cloud_agent._connected = False
+    await room.help.raise_request(message="first")
+    assert room.shown == UNREACHABLE
+    held = await room.help.raise_request(message="second")
+    assert held["raised"] is False and held["code"] == "help_cooldown"
+
+    room.cloud_agent._connected = True
+    assert (await room.help.raise_request(message="third"))["sent"]
+
+
+async def test_an_older_request_that_was_not_sent_leaves_the_newer_ones_cooldown(room):
+    first = await room.help.raise_request(message="first", cooldown=0)
+    await room.help.raise_request(message="second", cooldown=0)
+    room.help.not_taken(first["help_id"])
+    assert (await room.help.raise_request(message="third"))["raised"] is False
+
+
 async def test_a_clear_while_it_is_sent_stays_clear(room, short_wait):
     await room.help.raise_request()
     room.help.clear()
