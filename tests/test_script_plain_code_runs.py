@@ -16,7 +16,7 @@ import types
 
 import pytest
 
-from openavc.core import script_api, script_runs
+from openavc.core import handler_changes, script_api, script_runs
 from openavc.core.device_manager import DeviceManager
 from openavc.core.event_bus import EventBus
 from openavc.core.script_engine import COULD_NOT_FINISH, ScriptCallError, ScriptEngine
@@ -498,3 +498,90 @@ async def test_a_plain_handler_sends_a_device_command_through_after(
     await events.emit("custom.power", {})
     await _wait_for(lambda: sent)
     assert sent == [("acme_widget", "power_on", LOOP_THREAD())]
+
+
+# --- a handler slower than its key -------------------------------------------
+
+
+@pytest.mark.parametrize("handler", [
+    pytest.param("""
+        @on_state_change("var.meter")
+        def slow(key, old, new):
+            seen.append(new)
+            gate.release.wait(5)
+            state.set("var.last", new)
+    """, id="plain"),
+    pytest.param("""
+        @on_state_change("var.meter")
+        async def slow(key, old, new):
+            seen.append(new)
+            await asyncio.to_thread(gate.release.wait, 5)
+            state.set("var.last", new)
+    """, id="async"),
+])
+async def test_a_slow_state_handler_ends_on_the_newest_value_with_one_run_waiting(
+    engine, subsystems, script_dir, gate, monkeypatch, handler
+):
+    """It used to get one queued run a change, however far behind it was."""
+    monkeypatch.setattr(handler_changes, "GRACE_SECONDS", 0.0)
+    monkeypatch.setattr(handler_changes, "REPORT_AFTER_SECONDS", 0.0)
+    monkeypatch.setattr(handler_changes, "RUNS_AT_ONCE", 1)
+    state, events, _ = subsystems
+    reported = []
+    events.on("script.error", lambda _event, payload: reported.append(payload))
+    gate.seen = []
+    _load(engine, script_dir, "meter", """\
+        import asyncio
+        import _plain_runs_gate as gate
+        from openavc import on_state_change, state
+
+        seen = gate.seen
+    """ + handler)
+
+    state.set("var.meter", 0)
+    await _wait_for(lambda: gate.seen == [0])
+    for level in range(1, 101):
+        state.set("var.meter", level)
+        await asyncio.sleep(0.001)
+    runs = [t for t in state._pending_tasks if "slow" in t.get_name()]
+    assert len(runs) == 2, "the one going and the one waiting"
+
+    gate.release.set()
+    await _wait_for(lambda: state.get("var.last") == 100)
+    await state.flush_pending_events()
+    assert gate.seen == [0, 100]
+    assert [(p["script_id"], p["handler"]) for p in reported] == [("meter", "slow")]
+    assert engine.get_runtime_errors()["meter"]["error"].startswith(
+        "'slow' can't keep up: 'var.meter' changes faster"
+    )
+
+
+async def test_a_state_handler_refused_a_run_is_given_the_next_change(
+    engine, subsystems, script_dir, gate, monkeypatch
+):
+    """The change it was refused does not stay waiting for later ones to join."""
+    monkeypatch.setattr(handler_changes, "GRACE_SECONDS", 0.0)
+    monkeypatch.setattr(script_runs, "MAX_STUCK_RUNS", 1)
+    state, _, _ = subsystems
+    engine.HANDLER_TIMEOUT = 0.05
+    _load(engine, script_dir, "sticky", """\
+        import _plain_runs_gate as gate
+        from openavc import on_state_change, state
+
+        @on_state_change("var.go")
+        def go(key, old, new):
+            gate.release.wait(5)
+            state.set("var.went", new)
+    """)
+    state.set("var.go", 1)
+    await state.flush_pending_events()
+    state.set("var.go", 2)
+    await state.flush_pending_events()
+    assert engine.get_runtime_errors()["sticky"]["error"].startswith("Not run: 1 earlier run")
+
+    gate.release.set()
+    await _wait_for(lambda: not any(
+        t.is_alive() for t in threading.enumerate() if t.name == "script-sticky"
+    ))
+    state.set("var.go", 3)
+    await _wait_for(lambda: state.get("var.went") == 3)

@@ -16,6 +16,8 @@ Lifecycle:
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import functools
 import inspect
 import sys
 import threading
@@ -28,6 +30,7 @@ from pathlib import Path
 from typing import Any, Callable, NoReturn, TYPE_CHECKING
 
 from openavc.core import script_api, script_failures, script_runs
+from openavc.core.handler_changes import Change, HandlerChanges
 # Defined beside the runner; importable from here, where they always were.
 from openavc.core.script_runs import HandlerTimedOut
 from openavc.core.script_runs import run_within_handler_limit as run_within_handler_limit
@@ -980,8 +983,14 @@ class ScriptEngine:
         the same way it bounds an async one's. The wrapper hands the run back
         to the state store as a coroutine, so the store holds the task and a
         stop waits for a handler still running (StateStore.flush_pending_events).
+
+        A handler slower than its key changes is handed what
+        ``core/handler_changes.py`` keeps for it, and named once in a
+        ``script.error``.
         """
         script_id = script.script_id
+        handler_name = getattr(handler, "__name__", "anonymous")
+        changes = HandlerChanges(functools.partial(self._cannot_keep_up, script, handler))
 
         def wrapped(
             key: str, old_value: Any, new_value: Any, source: str,
@@ -1001,7 +1010,6 @@ class ScriptEngine:
             # without limit.
             depth = _state_handler_depth.get()
             if depth >= self.MAX_STATE_HANDLER_DEPTH:
-                handler_name = getattr(handler, "__name__", "anonymous")
                 msg = (
                     f"Script '{script_id}' state handler '{handler_name}' dropped "
                     f"for '{key}' — max state-change cascade depth "
@@ -1012,13 +1020,25 @@ class ScriptEngine:
                 self._schedule_state_error(script, handler, key, msg, "")
                 return None
 
-            return self._run_state_handler(
-                handler, (key, old_value, new_value), depth + 1, script, key,
-            )
+            change = changes.offer(key, old_value, new_value)
+            if change is None:
+                return None
+            return self._run_state_handler(handler, changes, change, depth + 1, script)
 
-        wrapped.__name__ = getattr(handler, "__name__", "anonymous")
+        wrapped.__name__ = handler_name
         wrapped.__qualname__ = f"{script_id}.{wrapped.__name__}"
         return wrapped
+
+    def _cannot_keep_up(self, script: LoadedScript, handler: Callable, key: str) -> None:
+        """Say, once a load, that a state handler is skipping changes."""
+        handler_name = getattr(handler, "__name__", "anonymous")
+        msg = (
+            f"'{handler_name}' can't keep up: '{key}' changes faster than the "
+            f"script handles it, so some changes are skipped. The handler still "
+            f"gets the newest value. Shorten what it does on each change."
+        )
+        log.warning(f"Script '{script.script_id}': {msg}")
+        self._schedule_state_error(script, handler, key, msg, "")
 
     def _run_state_handler_here(
         self,
@@ -1059,12 +1079,16 @@ class ScriptEngine:
     async def _run_state_handler(
         self,
         handler: Callable,
-        args: tuple,
+        changes: HandlerChanges,
+        change: Change,
         depth: int,
         script: LoadedScript,
-        key: str,
     ) -> None:
         """Run one @on_state_change handler under the limit, surfacing errors.
+
+        What it is handed is asked for as the run begins (``changes.take``):
+        an ``async def`` first waits for one of its handler's turns, a plain
+        ``def`` for its script's worker thread.
 
         ``depth`` is published in a contextvar so it propagates through the
         task hops (and the worker thread's hand-offs) a state-change cascade
@@ -1074,13 +1098,17 @@ class ScriptEngine:
         that handler errors surface.
         """
         script_id = script.script_id
+        key = change.key
         depth_token = _state_handler_depth.set(depth)
         handler_name = getattr(handler, "__name__", "anonymous")
+        is_async = inspect.iscoroutinefunction(handler)
         try:
             with script_api.current_script_context(script):
-                await script_runs.run_script_code(
-                    script, handler, args, None, self.HANDLER_TIMEOUT,
-                )
+                async with changes.turn() if is_async else contextlib.nullcontext():
+                    await script_runs.run_script_code(
+                        script, handler, functools.partial(changes.take, change),
+                        None, self.HANDLER_TIMEOUT,
+                    )
         except asyncio.CancelledError:
             raise
         except script_runs.ScriptRunRefused as exc:
@@ -1104,6 +1132,7 @@ class ScriptEngine:
                 script, handler_name, key, str(exc), traceback.format_exc()
             )
         finally:
+            changes.drop(change)
             _state_handler_depth.reset(depth_token)
 
     def _schedule_state_error(

@@ -12,6 +12,7 @@ Each plugin instance receives its own PluginAPI with:
 """
 
 import asyncio
+import functools
 import math
 import uuid
 from pathlib import Path
@@ -19,6 +20,7 @@ from typing import Any, Callable, Coroutine
 
 from openavc.core import plugin_devices, plugin_network
 from openavc.core.failed_connect import describe_connection_failure
+from openavc.core.handler_changes import Change, HandlerChanges
 from openavc.core.plugin_capabilities import capability_for
 from openavc.core.plugin_errors import (  # noqa: F401  (re-exported: the path a plugin imports)
     PluginPermissionError,
@@ -75,6 +77,7 @@ class PluginAPI:
         add_device_fn: Callable | None = None,
         failure_reporter: Callable | None = None,
         success_reporter: Callable | None = None,
+        behind_reporter: Callable[[str], None] | None = None,
         cloud_agent_provider: Callable[[], Any] | None = None,
         superseded: Callable[[], bool] | None = None,
     ):
@@ -100,6 +103,8 @@ class PluginAPI:
         self._log_fn = log_fn
         self._failure_reporter = failure_reporter
         self._success_reporter = success_reporter
+        # Told the sentence for a state callback that cannot keep up.
+        self._behind_reporter = behind_reporter
         # Called, not stored: the agent is built after plugins may already be
         # running, is replaced on a cloud reconfigure, and its capabilities
         # change mid-session on a plan change. A snapshot would be stale in all
@@ -114,6 +119,13 @@ class PluginAPI:
                 f"Plugin '{self._plugin_id}' requires capability '{capability}' "
                 f"but only declared: {sorted(self._capabilities)}"
             )
+
+    def _ended(self, key: str) -> bool:
+        """Whether the plugin has been stopped and its keys taken back, which
+        leaves a write by code of its own still running unstored."""
+        if self._registry.ended:
+            log.debug(f"Plugin '{self._plugin_id}' is stopped: '{key}' not written")
+        return self._registry.ended
 
     # ──── State ────
 
@@ -146,6 +158,8 @@ class PluginAPI:
                 f"Plugin state values must be flat primitives, got {type(value).__name__}"
             )
 
+        if self._ended(key):
+            return
         self._state.set(key, value, source=f"plugin.{self._plugin_id}")
         self._registry.track_state_key(key)
 
@@ -168,6 +182,8 @@ class PluginAPI:
                 f"Variable values must be flat primitives, got {type(value).__name__}"
             )
         key = f"var.{variable_id}"
+        if self._ended(key):
+            return
         created = self._state.get(key, _MISSING) is _MISSING
         self._state.set(key, value, source=f"plugin.{self._plugin_id}")
         if created:
@@ -177,34 +193,70 @@ class PluginAPI:
         """Subscribe to state changes matching a glob pattern. Requires: state_read.
 
         Callback: async (key: str, value: Any, old_value: Any) -> None
-        Returns subscription ID. Automatically unsubscribed on stop.
+        Returns subscription ID. Automatically unsubscribed on stop, and a
+        callback still running then is cancelled.
+
+        A callback slower than a key changes is given every change while it is
+        less than a second behind, then only the newest (the rule is
+        ``core/handler_changes.py``).
         """
         self._require("state_subscribe")
+        changes = HandlerChanges(functools.partial(self._cannot_keep_up, callback))
 
-        # Wrap to match internal StateStore signature (key, old_value, new_value, source)
-        # and provide the plugin-facing signature (key, value, old_value)
-        failure_reporter = self._failure_reporter
-        success_reporter = self._success_reporter
-
-        async def _wrapper(key: str, old_value: Any, new_value: Any, source: str) -> None:
+        async def _run(change: Change) -> None:
             try:
-                result = callback(key, new_value, old_value)
-                if asyncio.iscoroutine(result):
-                    await result
-                if success_reporter:
-                    success_reporter()
-            except Exception:  # Catch-all: isolates plugin callback errors from engine
-                log.exception(
-                    f"Plugin '{self._plugin_id}' state callback error for key '{key}'"
-                )
-                if failure_reporter:
-                    failure_reporter()
+                with self._registry.running_callback():
+                    async with changes.turn():
+                        given = changes.take(change)
+                        if given is not None and not self._registry.ending:
+                            key, old_value, new_value = given
+                            await self._call_back(
+                                f"state callback error for key '{key}'",
+                                callback, key, new_value, old_value,
+                            )
+            finally:
+                changes.drop(change)
+
+        # Matches the StateStore's own signature; the plugin's leaves the
+        # source out and puts the new value first.
+        def _listener(
+            key: str, old_value: Any, new_value: Any, source: str,
+        ) -> Coroutine[Any, Any, None] | None:
+            change = changes.offer(key, old_value, new_value)
+            return None if change is None else _run(change)
 
         # Named for the plugin, which a stop that cuts the callback off logs.
-        _wrapper.__qualname__ = f"plugin {self._plugin_id}"
-        sub_id = self._state.subscribe(pattern, _wrapper)
+        _listener.__qualname__ = f"plugin {self._plugin_id}"
+        sub_id = self._state.subscribe(pattern, _listener)
         self._registry.track_state_subscription(sub_id)
         return sub_id
+
+    async def _call_back(self, failed: str, callback: Callable, *args: Any) -> None:
+        """Run one of the plugin's callbacks, its failure logged, counted
+        toward an auto-disable and never raised."""
+        try:
+            result = callback(*args)
+            if asyncio.iscoroutine(result):
+                await result
+            if self._success_reporter:
+                self._success_reporter()
+        except Exception:  # Catch-all: isolates plugin callback errors from engine
+            log.exception(f"Plugin '{self._plugin_id}' {failed}")
+            if self._failure_reporter:
+                self._failure_reporter()
+
+    def _cannot_keep_up(self, callback: Callable, key: str) -> None:
+        """A state callback is skipping changes: the plugin's log names it,
+        and its page says so while it runs."""
+        name = getattr(callback, "__name__", None) or repr(callback)
+        sentence = (
+            f"This plugin can't keep up with '{key}': it changes faster than the "
+            f"plugin handles it, so some changes are skipped. The plugin still "
+            f"gets the newest value."
+        )
+        self.log(f"{sentence} (state callback {name})", "warning")
+        if self._behind_reporter:
+            self._behind_reporter(sentence)
 
     async def state_unsubscribe(self, subscription_id: str) -> None:
         """Remove a state subscription."""
@@ -234,22 +286,12 @@ class PluginAPI:
         """
         self._require("event_subscribe")
 
-        failure_reporter = self._failure_reporter
-        success_reporter = self._success_reporter
-
         async def _wrapper(event_name: str, payload: dict[str, Any] | None) -> None:
-            try:
-                result = callback(event_name, payload or {})
-                if asyncio.iscoroutine(result):
-                    await result
-                if success_reporter:
-                    success_reporter()
-            except Exception:  # Catch-all: isolates plugin callback errors from engine
-                log.exception(
-                    f"Plugin '{self._plugin_id}' event callback error for '{event_name}'"
+            if not self._registry.ending:
+                await self._call_back(
+                    f"event callback error for '{event_name}'",
+                    callback, event_name, payload or {},
                 )
-                if failure_reporter:
-                    failure_reporter()
 
         handler_id = self._events.on(pattern, _wrapper)
         self._registry.track_event_subscription(handler_id)

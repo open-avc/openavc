@@ -339,6 +339,9 @@ class PluginLoader:
         # main.py sets (it owns the app), and the problem record their mount
         # leaves for the plugin's card (core/plugin_routes.py).
         self._routes = PluginRoutes()
+        # The sentence for a running plugin whose state callback cannot keep up
+        # with the value it watches (core/handler_changes.py).
+        self._behind: dict[str, str] = {}
         # The ports each running plugin was given, and the sentence for those
         # it was refused because something here already holds them
         # (core/plugin_ports.py).
@@ -721,6 +724,7 @@ class PluginLoader:
             # that has not reached the file yet is not written.
             superseded=lambda: self._instance_epoch.get(plugin_id, epoch) != epoch,
             success_reporter=functools.partial(self._reset_callback_failures, plugin_id),
+            behind_reporter=functools.partial(self._behind.__setitem__, plugin_id),
             cloud_agent_provider=self._cloud_agent_provider,
         )
 
@@ -802,6 +806,7 @@ class PluginLoader:
         if run.api is not None:
             run.api._cancel_all_tasks()
         reap_named_tasks(plugin_id)
+        self._behind.pop(plugin_id, None)
         self._ports.release(plugin_id)
         if reason != START_FAILED:
             self._routes.unmount(plugin_id)
@@ -1137,11 +1142,14 @@ class PluginLoader:
 
     def _add_problems(self, plugin_id: str, entry: dict[str, Any]) -> None:
         """The plugin's problems on a listing, as ``problems``: what its
-        routes' mount left (core/plugin_routes.py), then a port it was
-        refused (core/plugin_ports.py); and what its install left unmet, as
-        ``needs_attention`` (core/plugin_outcome.py)."""
+        routes' mount left (core/plugin_routes.py), a port it was refused
+        (core/plugin_ports.py), then a state callback that cannot keep up;
+        and what its install left unmet, as ``needs_attention``
+        (core/plugin_outcome.py)."""
         self._routes.add_problems(plugin_id, entry)
         self._ports.add_problems(plugin_id, entry)
+        if plugin_id in self._behind:
+            entry.setdefault("problems", {})["state_callbacks"] = self._behind[plugin_id]
         entry.update(plugin_outcome.attention_for(plugin_id, self._plugin_repo_dir))
 
     def _listed_error(self, plugin_id: str, for_cloud: bool) -> str:

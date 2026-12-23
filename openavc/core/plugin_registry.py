@@ -2,15 +2,38 @@
 Plugin registration tracking and automatic cleanup.
 
 Every PluginAPI call that creates a registration (subscription, state key,
-background task) is recorded here. On plugin stop or uninstall, all
-registrations are cleaned up automatically — plugin authors never manage this.
+background task) is recorded here, and so is every state callback still
+running. On plugin stop or uninstall, all registrations are cleaned up
+automatically — plugin authors never manage this.
+
+The keys go last: what is still running is cancelled and waited for first, and
+from then on the API stores nothing more for the plugin (``ended``), so a
+stopped plugin leaves no key behind for panels and triggers to go on reading.
 """
 
 import asyncio
+import contextlib
+from collections.abc import Iterable, Iterator
 
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
+
+#: How long a stop waits, in all, for the plugin's cancelled tasks to end.
+TASKS_END_SECONDS = 2.0
+
+
+async def _cancel_and_wait(tasks: Iterable[asyncio.Task]) -> None:
+    """Cancel ``tasks`` and wait for them to end. The one this runs in is left
+    alone: a plugin's own call can lead to its stop."""
+    ending = {task for task in tasks if not task.done()} - {asyncio.current_task()}
+    for task in ending:
+        task.cancel()
+    if ending:
+        # Cancelled itself (one of them was awaiting this stop), it goes on:
+        # what the plugin registered is still to be taken back.
+        with contextlib.suppress(asyncio.CancelledError):
+            await asyncio.wait(ending, timeout=TASKS_END_SECONDS)
 
 
 class PluginRegistry:
@@ -27,6 +50,12 @@ class PluginRegistry:
         # shared room-logic variable never causes it to be deleted.
         self.variable_keys_set: set[str] = set()
         self.managed_tasks: list[asyncio.Task] = []
+        # The tasks its state callbacks are running in.
+        self.callback_tasks: set[asyncio.Task] = set()
+        # Set as the cleanup begins: no callback starts from here on.
+        self.ending = False
+        # Set once its tasks are over: its API writes no more state.
+        self.ended = False
         self.periodic_task_ids: list[str] = []
         # FastAPI APIRouter the plugin registered via api.register_router().
         # Mounted under /api/plugins/<id>/ext/* by the engine after start;
@@ -79,14 +108,27 @@ class PluginRegistry:
     def track_periodic_task(self, task_id: str) -> None:
         self.periodic_task_ids.append(task_id)
 
+    @contextlib.contextmanager
+    def running_callback(self) -> Iterator[None]:
+        """Hold the current task as one running a state callback, for the
+        cleanup to cancel."""
+        task = asyncio.current_task()
+        self.callback_tasks.add(task)
+        try:
+            yield
+        finally:
+            self.callback_tasks.discard(task)
+
     async def cleanup(self, state_store, event_bus) -> None:
         """Remove all tracked registrations. Called on plugin stop/uninstall."""
+        self.ending = True
         log.debug(f"Cleaning up plugin '{self.plugin_id}': "
                   f"{len(self.state_subscriptions)} state subs, "
                   f"{len(self.event_subscriptions)} event subs, "
                   f"{len(self.state_keys_set)} state keys, "
                   f"{len(self.variable_keys_set)} variable keys, "
-                  f"{len(self.managed_tasks)} tasks")
+                  f"{len(self.managed_tasks)} tasks, "
+                  f"{len(self.callback_tasks)} callbacks running")
 
         for sub_id in self.state_subscriptions:
             try:
@@ -101,6 +143,11 @@ class PluginRegistry:
             except (KeyError, ValueError):
                 log.debug(f"Failed to remove event handler {handler_id}")
         self.event_subscriptions.clear()
+
+        await _cancel_and_wait([*self.managed_tasks, *self.callback_tasks])
+        self.managed_tasks.clear()
+        self.periodic_task_ids.clear()
+        self.ended = True
 
         for key in list(self.state_keys_set):
             try:
@@ -118,15 +165,5 @@ class PluginRegistry:
             except (KeyError, ValueError):
                 log.debug(f"Failed to clear variable key {key}")
         self.variable_keys_set.clear()
-
-        for task in self.managed_tasks:
-            if not task.done():
-                task.cancel()
-                try:
-                    await asyncio.wait_for(task, timeout=2.0)
-                except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
-                    pass
-        self.managed_tasks.clear()
-        self.periodic_task_ids.clear()
 
         log.info(f"Plugin '{self.plugin_id}' cleanup complete")

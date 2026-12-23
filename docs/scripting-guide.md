@@ -192,6 +192,7 @@ A few practical consequences:
 - `state.get(key)` at the start of your handler returns `new_value` (or possibly an even newer value, if more changes have happened since your handler was scheduled).
 - Multiple matching handlers run concurrently. Don't depend on a specific order between sibling `@on_state_change` handlers.
 - Every handler runs as its own task after the change, so a long-running one does not hold up other state changes. One script's plain `def` handlers see the changes one at a time, in order (see [Synchronous vs. asynchronous handlers](#synchronous-vs-asynchronous-handlers) above).
+- A handler that takes longer than its key takes to change (a meter, a level) is given every change while it is less than a second behind. After that, the changes in between are skipped and it gets the newest value, with `old_value` the value before the skipped ones. A handler that watches several keys never misses one key because another changed. A handler that goes on skipping for 10 seconds is reported once on the script's row in the Scripts list.
 - If one state change leads your handler to set another, which triggers another handler, and so on, the system caps that cascade depth as a safety net against accidental feedback loops (for example a handler that toggles the very value it reacts to). Keep reactions acyclic.
 - `@on_state_change("device.x.power")` and `@on_event("state.changed.device.x.power")` have effectively the same timing — both fire as async tasks after the change. Prefer `@on_state_change` for clearer intent.
 

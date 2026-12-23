@@ -18,6 +18,9 @@ own script rather than every device command, panel and Programmer at once:
   was unloaded (a state handler queued by a change just before an edit was
   saved) is not run, and no lane is made for it; a run already going finishes
   under its own limit.
+- **A state handler's run asks what to hand it as it begins**, not when it was
+  asked for (``run_script_code``'s ``args``), so one that waited behind a slow
+  run is handed the changes ``core/handler_changes.py`` still holds for it.
 - **Every script-API call made off the loop runs on the loop**, and the calling
   thread waits for it (:func:`call_on_loop`). The state store, the bus, the
   device manager and the timers all assume the loop's thread: a ``state.set``
@@ -133,11 +136,14 @@ async def run_within_handler_limit(awaitable: Any, limit: float) -> None:
 async def run_script_code(
     script: LoadedScript | None,
     fn: Callable,
-    args: tuple = (),
+    args: tuple | Callable[[], tuple | None] = (),
     kwargs: dict[str, Any] | None = None,
     limit: float = 30,
 ) -> None:
     """Run one handler, timer callback or called function under ``limit``.
+
+    ``args`` may be a callable, asked for them as the run begins; when it
+    answers None there is nothing to run.
 
     An ``async def`` runs on the loop. Anything else runs on the script's
     worker thread; if it hands back a coroutine (``lambda: devices.send(...)``
@@ -157,12 +163,18 @@ async def run_script_code(
     if not _is_live(_loop):
         bind_loop(loop)
     if inspect.iscoroutinefunction(fn):
-        await run_within_handler_limit(fn(*args, **kwargs), limit)
+        if (given := _args_now(args)) is not None:
+            await run_within_handler_limit(fn(*given, **kwargs), limit)
         return
     deadline = loop.time() + limit
     result = await _run_plain(script, fn, args, kwargs, limit)
     if asyncio.iscoroutine(result):
         await run_within_handler_limit(result, max(0.0, deadline - loop.time()))
+
+
+def _args_now(args: tuple | Callable[[], tuple | None]) -> tuple | None:
+    """What a run that is beginning is handed (``run_script_code``)."""
+    return args() if callable(args) else args
 
 
 def _load_ended(script: LoadedScript | None, fn: Callable) -> bool:
@@ -342,7 +354,8 @@ def _consume(task: asyncio.Task) -> None:
 
 
 async def _run_plain(
-    script: LoadedScript | None, fn: Callable, args: tuple, kwargs: dict, limit: float,
+    script: LoadedScript | None, fn: Callable,
+    args: tuple | Callable[[], tuple | None], kwargs: dict, limit: float,
 ) -> Any:
     loop = asyncio.get_running_loop()
     lane = _lanes.get(script)
@@ -359,7 +372,8 @@ async def _run_plain(
 
 
 async def _run_in_lane(
-    lane: _Lane, fn: Callable, args: tuple, kwargs: dict, limit: float,
+    lane: _Lane, fn: Callable,
+    args: tuple | Callable[[], tuple | None], kwargs: dict, limit: float,
 ) -> Any:
     async with lane.lock:
         if lane.closed:
@@ -371,10 +385,12 @@ async def _run_in_lane(
                 f"still going after the {limit:g} s limit. Find the line that "
                 f"blocks, fix it and reload the script, or restart the server."
             )
+        if (given := _args_now(args)) is None:
+            return None
         worker = lane.worker
         if worker is None:
             worker = lane.worker = _Worker(lane.script_id)
-        done = worker.submit(contextvars.copy_context(), fn, args, kwargs)
+        done = worker.submit(contextvars.copy_context(), fn, given, kwargs)
         try:
             async with asyncio.timeout(limit) as scope:
                 return await asyncio.wrap_future(done)
