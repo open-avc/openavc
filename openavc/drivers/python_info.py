@@ -201,14 +201,20 @@ def declares_driver_info(filepath: Path) -> bool:
     that mention the name in a comment or string literal, and the tools would
     then report them as broken drivers. Parsing the AST keeps it honest.
 
-    A file the import cannot decode answers True, so a walk reports it.
+    A file the import cannot decode answers True, so a walk reports it; so
+    does one with a syntax error that names ``DRIVER_INFO`` anywhere, which is
+    a driver somebody is part way through.
     """
     try:
-        tree = ast.parse(python_source(filepath))
+        source = python_source(filepath)
     except SourceDecodeError:
         return True
-    except (SyntaxError, OSError):
+    except OSError:
         return False
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return "DRIVER_INFO" in source
     classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
     statements = [*tree.body, *(item for node in classes for item in node.body)]
     return any(_binds_driver_info(node) for node in statements)

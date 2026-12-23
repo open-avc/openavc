@@ -90,16 +90,18 @@ def test_directory_scan_filters_non_drivers(tmp_path):
     assert paths == {"real_driver.py"}
 
 
-def test_directory_scan_handles_syntax_errors(tmp_path):
-    """Files with syntax errors must be silently skipped — the validator
-    shouldn't crash on a half-finished driver file mid-edit.
+def test_directory_scan_keeps_a_file_with_a_syntax_error(tmp_path):
+    """A half-finished driver file mid-edit neither stops the walk nor drops
+    out of it: it is found, so its syntax error is reported. A broken file
+    that is no driver is still passed over.
     """
+    _write(tmp_path / "notes.py", "def helper(:\n")
     _write(tmp_path / "broken.py", "DRIVER_INFO = {invalid syntax here\n")
     _write(tmp_path / "valid.py", "DRIVER_INFO = {'id': 'v'}\n")
 
     found = find_drivers(tmp_path)
     paths = {p.name for p, _ in found}
-    assert paths == {"valid.py"}
+    assert paths == {"broken.py", "valid.py"}
 
 
 def test_yaml_drivers_still_found(tmp_path):

@@ -390,6 +390,21 @@ def test_directory_scan_skips_companions_and_helpers(tmp_path):
     assert scan.skipped == []
 
 
+def test_directory_scan_reports_a_driver_with_a_syntax_error(tmp_path, capsys):
+    """A folder check that passed over the one broken file would say the rest
+    is clean and nothing about the driver that cannot load."""
+    _write(tmp_path / "acme_widget.py", CLEAN_PYTHON)
+    _write(tmp_path / "acme_broken.py", CLEAN_PYTHON + "def poll(:\n")
+
+    scan = scan_for_drivers(tmp_path)
+    assert [p.name for p in scan.files] == ["acme_broken.py", "acme_widget.py"]
+
+    assert main([str(tmp_path)]) == 1
+    err = capsys.readouterr().err
+    assert "acme_broken.py" in err and "syntax error" in err
+    assert "2 file(s) checked, 1 with errors, 1 unreadable" in err
+
+
 def test_directory_scan_reports_skipped_test_modules(tmp_path, capsys):
     """A driver test declares ``DRIVER_INFO: dict = {}`` on its stub base class,
     which is a real declaration. Skipping those silently would make a repo's own
