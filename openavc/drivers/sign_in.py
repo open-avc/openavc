@@ -262,7 +262,7 @@ class SignIn:
         if pending:
             self._auth_buffer.extend(pending)
             self._auth_event.set()
-            parser._buffer = b""
+            parser.reset()
 
     def _end_raw_read(self, saved_parser: Any) -> None:
         """Out of raw mode, the buffer emptied, the frame parser back on."""

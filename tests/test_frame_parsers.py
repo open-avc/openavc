@@ -462,6 +462,58 @@ def test_length_prefix_stalled_frame_stays_bounded():
     assert len(p._buffer) <= p._max_buffer
 
 
+# A line longer than the buffer is dropped whole: what is left of it after the
+# buffer was emptied is not a message of its own.
+
+_LINE_PARSERS = {
+    "cr": (lambda: DelimiterFrameParser(b"\r", max_buffer=64), b"\r"),
+    "crlf": (lambda: DelimiterFrameParser(b"\r\n", max_buffer=64), b"\r\n"),
+    "slip": (lambda: SlipFrameParser(max_buffer=64), b"\xc0"),
+}
+
+
+@pytest.fixture(params=list(_LINE_PARSERS))
+def line_parser(request):
+    build, end = _LINE_PARSERS[request.param]
+    return build(), end
+
+
+def _fed(parser, data: bytes, chunk: int) -> list[bytes]:
+    return [m for i in range(0, len(data), chunk) for m in parser.feed(data[i : i + chunk])]
+
+
+@pytest.mark.parametrize("chunk", [1, 7, 65, 100, 4096])
+def test_the_rest_of_an_over_long_line_is_not_a_message(line_parser, chunk):
+    parser, end = line_parser
+    sent = b"LOG " + b"a" * 300 + b"MODE standby" + end + b"MODE active" + end
+    heard = _fed(parser, sent, chunk)
+    # In one read the whole line is there to be split; past the buffer it is dropped.
+    whole = b"LOG " + b"a" * 300 + b"MODE standby"
+    assert heard in ([b"MODE active"], [whole, b"MODE active"])
+    assert (heard[0] == whole) is (chunk >= len(sent))
+
+
+def test_an_over_long_line_ending_across_two_reads_ends_there(line_parser):
+    parser, end = line_parser
+    assert parser.feed(b"a" * 100 + end[:-1]) == []
+    assert parser.feed(end[-1:] + b"MODE active" + end) == [b"MODE active"]
+
+
+def test_a_line_after_the_dropped_one_and_a_reset_are_read(line_parser):
+    parser, end = line_parser
+    parser.feed(b"a" * 100)
+    parser.reset()  # a new connection: nothing is left to drop
+    assert parser.feed(b"MODE active" + end) == [b"MODE active"]
+
+
+def test_a_stream_with_no_line_end_says_so_as_it_goes_and_stays_bounded(line_parser, caplog):
+    parser, _end = line_parser
+    for _ in range(50):
+        assert parser.feed(b"a" * 40) == []
+        assert len(parser._buffer) <= 64
+    assert 2 <= caplog.text.count("parser buffer overflow") <= 2000 // 64
+
+
 # --- SlipFrameParser / slip_encode (RFC 1055 double-END, used by OSC-over-TCP) ---
 
 _END = 0xC0
@@ -744,10 +796,15 @@ def test_an_empty_frame_is_not_a_message(make, stream):
     assert [m for byte in stream for m in parser.feed(bytes([byte]))] == [b"ABC"]
 
 
+def _parsers_built_on(cls: type) -> set[type]:
+    below = cls.__subclasses__()
+    return set(below).union(*map(_parsers_built_on, below))
+
+
 def test_every_parser_but_the_callable_one_is_held_to_it():
     held = {type(make()) for make, _stream in EMPTY_AROUND_ABC.values()}
     shipped = {
-        cls for cls in FrameParser.__subclasses__() if cls.__module__ == FrameParser.__module__
+        cls for cls in _parsers_built_on(FrameParser) if cls.__module__ == FrameParser.__module__
     }
     assert held == shipped - {CallableFrameParser}
 

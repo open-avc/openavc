@@ -98,7 +98,14 @@ class DelimiterFrameParser(FrameParser):
 
     Messages are returned with the delimiter stripped.
     Empty messages (consecutive delimiters) are skipped.
+
+    A message longer than ``max_buffer`` is dropped whole: the buffer is
+    emptied, with a warning, and what is left of that message, up to its
+    delimiter, is dropped too rather than read as a message of its own.
     """
+
+    #: What the overflow warning calls this parser.
+    _kind = "Delimiter"
 
     def __init__(self, delimiter: bytes = b"\r", max_buffer: int = DEFAULT_MAX_BUFFER) -> None:
         if not delimiter:
@@ -106,26 +113,32 @@ class DelimiterFrameParser(FrameParser):
         self._delimiter = delimiter
         self._buffer = b""
         self._max_buffer = max_buffer
+        # The buffer holds the rest of a message whose start was dropped.
+        self._dropping = False
 
     def feed(self, data: bytes) -> list[bytes]:
         self._buffer += data
-        messages: list[bytes] = []
-        while self._delimiter in self._buffer:
-            msg, self._buffer = self._buffer.split(self._delimiter, 1)
-            if msg:  # Skip empty messages
-                messages.append(msg)
+        *messages, self._buffer = self._buffer.split(self._delimiter)
+        if messages and self._dropping:
+            del messages[0]
+            self._dropping = False
         # Protect against unbounded growth (no delimiter arriving)
         if len(self._buffer) > self._max_buffer:
             log.warning(
-                "%sDelimiter parser buffer overflow (%d bytes), clearing",
+                "%s%s parser buffer overflow (%d bytes), clearing",
                 self._where(),
+                self._kind,
                 len(self._buffer),
             )
-            self._buffer = b""
-        return messages
+            # The end of the buffer can be the start of a delimiter whose
+            # other bytes come in the next read.
+            self._buffer = self._buffer[len(self._buffer) - len(self._delimiter) + 1 :]
+            self._dropping = True
+        return [message for message in messages if message]
 
     def reset(self) -> None:
         self._buffer = b""
+        self._dropping = False
 
 
 class LengthPrefixFrameParser(FrameParser):
@@ -460,7 +473,7 @@ def slip_encode(payload: bytes) -> bytes:
     return bytes(out)
 
 
-class SlipFrameParser(FrameParser):
+class SlipFrameParser(DelimiterFrameParser):
     """
     Extracts SLIP (RFC 1055) framed messages from a byte stream.
 
@@ -475,38 +488,13 @@ class SlipFrameParser(FrameParser):
     with no following byte is kept in the buffer until the next feed().
     """
 
+    _kind = "SLIP"
+
     def __init__(self, max_buffer: int = DEFAULT_MAX_BUFFER) -> None:
-        self._buffer = bytearray()
-        self._max_buffer = max_buffer
+        super().__init__(bytes([_SLIP_END]), max_buffer)
 
     def feed(self, data: bytes) -> list[bytes]:
-        self._buffer.extend(data)
-        messages: list[bytes] = []
-
-        while True:
-            try:
-                idx = self._buffer.index(_SLIP_END)
-            except ValueError:
-                break  # No complete frame terminator yet
-            message = _slip_unescape(bytes(self._buffer[:idx]))
-            del self._buffer[: idx + 1]
-            if message:  # Skip the empty run from double-END / leading END
-                messages.append(message)
-
-        # Protect against unbounded growth (END never arriving). A SLIP
-        # stream resyncs on the next END, so clearing (like the sibling
-        # parsers) is the right recovery rather than walking byte-by-byte.
-        if len(self._buffer) > self._max_buffer:
-            log.warning(
-                "%sSLIP parser buffer overflow (%d bytes), clearing",
-                self._where(),
-                len(self._buffer),
-            )
-            self._buffer = bytearray()
-        return messages
-
-    def reset(self) -> None:
-        self._buffer = bytearray()
+        return [message for message in map(_slip_unescape, super().feed(data)) if message]
 
 
 def _slip_unescape(segment: bytes) -> bytes:

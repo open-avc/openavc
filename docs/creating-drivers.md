@@ -4270,7 +4270,7 @@ The first three never hand your driver an empty message. Two delimiters in a row
 
 `CallableFrameParser` delivers what your function returns, an empty message included. Return `(b"", remaining)` only when the device really answered with nothing but its terminator (a bare prompt that means "done"), since it also answers a waiting `send_and_wait()`. To drop bytes, return `(None, remaining)`.
 
-All frame parsers accept an optional `max_buffer` parameter (default: 65536 bytes / 64 KB). If the internal buffer exceeds this limit (for example, when a device sends garbage data without proper delimiters), the buffer is automatically cleared to prevent unbounded memory growth and a warning naming the device is logged.
+All frame parsers accept an optional `max_buffer` parameter (default: 65536 bytes / 64 KB). If the internal buffer exceeds this limit (for example, when a device sends garbage data without proper delimiters), the buffer is automatically cleared to prevent unbounded memory growth and a warning naming the device is logged. A message that ends in a delimiter (the `delimiter`, or SLIP on OSC over TCP) is then dropped to its end, so its last part never reaches your driver as a reply.
 
 ### Available Binary Helpers
 

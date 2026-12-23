@@ -26,6 +26,7 @@ from openavc.core.state_store import StateStore
 from openavc.drivers.base import ConnectionFaultError
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.sign_in import _AUTH_MAX_BUFFER
+from openavc.transport.frame_parsers import DelimiterFrameParser
 
 _AUTH = {
     "type": "telnet_login",
@@ -67,6 +68,9 @@ class _Parser:
     def feed(self, data: bytes) -> list[bytes]:
         self.fed.append(data)
         return [line for line in data.split(b"\r\n") if line]
+
+    def reset(self) -> None:
+        self._buffer = b""
 
 
 class _Wire:
@@ -156,6 +160,20 @@ async def test_bytes_the_frame_parser_buffered_move_into_the_sign_in():
         "saved": parser,
     }
     assert parser._buffer == b""
+
+
+async def test_a_banner_over_the_buffer_costs_no_reply_after_the_sign_in():
+    driver = _driver()
+    driver._auth_pending = True
+    parser = DelimiterFrameParser(b"\r\n", max_buffer=8)
+    parser.feed(b"a long banner")
+    parser.feed(b"login: ")
+    driver.transport = _Wire(parser)
+    driver._perform_auth_handshake = AsyncMock()
+
+    await driver._post_connect()
+
+    assert parser.feed(b"PWR=on\r\n") == [b"PWR=on"]
 
 
 async def test_an_empty_parser_buffer_leaves_the_event_unset():
