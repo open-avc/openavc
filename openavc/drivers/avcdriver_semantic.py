@@ -457,12 +457,13 @@ class _DefinitionWalk:
         ]
 
     def driver_fields(self) -> None:
-        """The driver's own fields, tagged with no section."""
+        """The driver's own fields, tagged with no section but a missing
+        one's, which names the field."""
         errors, driver_def = self.errors, self.driver_def
         errors.ctx = ""
         for field in REQUIRED_FIELDS:
             if field not in driver_def:
-                errors.append(f"Missing required field: {field}")
+                errors.at(field, f"Missing required field: {field}")
         self._id()
         errors.ctx = ""
         transport = driver_def.get("transport", "")

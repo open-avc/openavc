@@ -87,9 +87,14 @@ def _paths(definition: dict[str, Any]) -> set[str]:
 
 SECTION_CASES: list[tuple[str, dict[str, Any], str]] = [
     (
-        "top-level",
-        {k: v for k, v in _d().items() if k != "name"},
+        "top-level (a key no driver has)",
+        _d(state_varibles={}),
         "",
+    ),
+    (
+        "a required field left out",
+        {k: v for k, v in _d().items() if k != "name"},
+        "name",
     ),
     (
         "id",
@@ -415,7 +420,8 @@ def test_every_context_tag_has_a_section_case():
             # Bound to a value the enclosing walk computes. Each is covered
             # through the section that supplies it: `loc` by the unknown-key
             # cases and the name that is not text (each lands on the block it
-            # was found in), `line.place` (a query entry's place in the driver
+            # was found in), `field` by the required field left out,
+            # `line.place` (a query entry's place in the driver
             # model) by polling.queries / on_connect, `frame_key` by
             # command_prefix / command_suffix. `section` is the guard's: each
             # walk's parts() lists them as literals, and
@@ -424,7 +430,7 @@ def test_every_context_tag_has_a_section_case():
             # place: covered by the long query line case. `place` is a query
             # line's that runs a command it has no values for: the
             # polling.queries[i] warning case.
-            assert expr in {"loc", "line.place", "frame_key", "section", "problem.place", "place"}, (
+            assert expr in {"loc", "field", "line.place", "frame_key", "section", "problem.place", "place"}, (
                 f"new computed context tag {expr!r} — add a case for what it produces"
             )
             continue

@@ -706,10 +706,10 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                                                    "Command 'set' parameter 'level' has no label, "
                                                    'so forms show its key made readable. Give it a '
                                                    'label that says what to enter.')],
- 'fields_missing_all': [('error', '', 'Missing required field: id'),
-                        ('error', '', 'Missing required field: name'),
-                        ('error', '', 'Missing required field: transport')],
- 'fields_missing_name': [('error', '', 'Missing required field: name')],
+ 'fields_missing_all': [('error', 'id', 'Missing required field: id'),
+                        ('error', 'name', 'Missing required field: name'),
+                        ('error', 'transport', 'Missing required field: transport')],
+ 'fields_missing_name': [('error', 'name', 'Missing required field: name')],
  'framing_bad': [('error',
                   'frame_parser',
                   "frame_parser: unknown type 'nope' (expected 'length_prefix' or 'fixed_length')"),
@@ -1465,10 +1465,10 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                                                    "Command 'set' parameter 'level' has no label, "
                                                    'so forms show its key made readable. Give it a '
                                                    'label that says what to enter.')],
- 'fields_missing_all': [('error', '', 'Missing required field: id'),
-                        ('error', '', 'Missing required field: name'),
-                        ('error', '', 'Missing required field: transport')],
- 'fields_missing_name': [('error', '', 'Missing required field: name')],
+ 'fields_missing_all': [('error', 'id', 'Missing required field: id'),
+                        ('error', 'name', 'Missing required field: name'),
+                        ('error', 'transport', 'Missing required field: transport')],
+ 'fields_missing_name': [('error', 'name', 'Missing required field: name')],
  'framing_bad': [('error',
                   'frame_parser',
                   "frame_parser: unknown type 'nope' (expected 'length_prefix' or 'fixed_length')"),
