@@ -96,6 +96,7 @@ SCENARIOS = [
     "category_system_event",
     "category_unknown_is_custom",
     "category_deleted_device_is_custom",
+    "category_failed_control",
     "category_no_pattern_defaults_device",
 ]
 

@@ -146,13 +146,17 @@ const MACROS = [{ id: "m1", name: "Startup" }];
   // Script events and wildcards aren't in any list — land on Custom, which
   // shows the raw pattern instead of a mismatched Device Events dropdown.
   const r = H.detectEventCategory("script.myscript", DEVICES, MACROS);
-  results.category_unknown_is_custom = { pass: r === 3, detail: r };
+  results.category_unknown_is_custom = { pass: H.EVENT_CATEGORIES[r].label === "Custom", detail: r };
 }
 {
   // Saved event of a since-deleted device: no match -> Custom (raw pattern
   // stays visible and editable, nothing overwritten).
   const r = H.detectEventCategory("device.connected.gone", DEVICES, MACROS);
-  results.category_deleted_device_is_custom = { pass: r === 3, detail: r };
+  results.category_deleted_device_is_custom = { pass: H.EVENT_CATEGORIES[r].label === "Custom", detail: r };
+}
+{
+  const r = H.detectEventCategory("ui.failed.*", DEVICES, MACROS);
+  results.category_failed_control = { pass: H.EVENT_CATEGORIES[r].label === "Control Events", detail: r };
 }
 {
   const r = H.detectEventCategory(undefined, DEVICES, MACROS);
