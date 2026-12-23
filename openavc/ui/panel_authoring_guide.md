@@ -247,9 +247,11 @@ you asked for never happens. Check this table before binding.
 element type, from the page tree rather than from the renderer.
 
 `show.look` carries per-state **colour** wherever it is read. Per-state **text**
-(`states[].label`) is drawn by `button`, `camera_preset`, `label` and `page_nav` and by nothing else, so a
-`states[].label` on any other type never appears on screen. A label that should
-read ONLINE / OFFLINE needs its text in `show.value`.
+(`states[].label`, or in the binary form `label_active` and `label_inactive`,
+which win over a `label` inside `style_active` and `style_inactive`) is drawn by
+`button`, `camera_preset`, `label` and `page_nav` and by nothing else: on any other type, words written in
+either form never appear on screen. A label that should read ONLINE / OFFLINE
+needs its text in `show.value`.
 
 Per-state **icon** (`states[].icon`, or `style_active.icon` in the binary form)
 is narrower still: `button`, `camera_preset` and `page_nav` and nothing else. A state's appearance is
