@@ -480,9 +480,10 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         nothing applied. Returns its outcome. The change door
         (:meth:`_change_locked`), reconciled; ``files`` is what ``mutate``
         writes and removes beside the project with it
-        (``core/change_files.py``).
+        (``core/change_files.py``), once no backup is reading them.
         """
         async with self._lock_for_a_change():
+            await self._files_free_to_change(files)
             return await self._change_locked(mutate, reconcile=True, files=files)
 
     async def _change_locked(

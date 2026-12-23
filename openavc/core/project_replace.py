@@ -47,7 +47,8 @@ same lock from its checks to its write (``holding_project_files``), so its
 file lands before the backup or once the new project runs, never between. A
 door that reads the files off the event loop outside a change (a backup, an
 export with sealed logins) starts only between replaces, and a replace waits
-for it to finish before the swap (``read_project_files``).
+for it to finish before the swap (``read_project_files``). So does a change
+that writes files with the project, up to a bound (``_files_free_to_change``).
 
 ``Engine.replace_project`` is the other way a whole project comes in, the
 cloud's push, which brings no files: it keeps the files beside the project,
@@ -70,11 +71,16 @@ from typing import Any, TypeVar
 from pydantic import ValidationError
 
 from openavc.core import backup_manager, file_news, project_identity, project_recovery, project_swap, project_unit
+from openavc.core.change_files import ChangeFiles
 from openavc.core.project_loader import ProjectConfig, ProjectMeta, load_project, project_text
 from openavc.core.project_update import MigrationNotes
 from openavc.utils.logger import get_logger
 
 log = get_logger("openavc.core.engine")
+
+#: How long a change that writes files beside the project waits for a backup
+#: or an export still reading them. Past it the change goes on.
+FILE_READ_WAIT_SECONDS = 10.0
 
 T = TypeVar("T")
 
@@ -382,7 +388,9 @@ class ProjectReplaceMixin:
         ``read()`` starts only between replaces, and :meth:`replace_with`
         swaps nothing until every read started has finished, so what one
         reads is one project, never the project file being replaced with
-        the incoming project's files. A save does not wait for it. Never
+        the incoming project's files. A change that writes files with the
+        project waits for it too (:meth:`_files_free_to_change`); a save of
+        the project file alone does not, being one whole file. Never
         called under the change lock, which it takes to start. A caller
         cancelled while the read runs on in its thread leaves it counted
         until it finishes. With ``wait_at_most``, a change still holding the
@@ -413,6 +421,25 @@ class ProjectReplaceMixin:
         self._file_readers -= 1
         if not self._file_readers:
             self._no_file_readers.set()
+
+    async def _files_free_to_change(self, files: ChangeFiles | None) -> None:
+        """Wait, under the change lock, for every read of the project's files
+        already started, before a change writes or removes ``files`` beside
+        the project with it: a backup being read then holds both halves of
+        the change or neither. A change with none does not wait. A read
+        still running after ``FILE_READ_WAIT_SECONDS`` holds the change up no
+        longer, and the log says so."""
+        if files is None:
+            return
+        try:
+            async with asyncio.timeout(FILE_READ_WAIT_SECONDS):
+                await self._no_file_readers.wait()
+        except TimeoutError:
+            log.warning(
+                "The project's files were still being read after %g seconds. A backup or an "
+                "export being made now may hold part of the change that follows.",
+                FILE_READ_WAIT_SECONDS,
+            )
 
     async def replace_with(self, prepared: PreparedProject, *, expected_revision: str | None = None):
         """Replace the running project, its files included, by ``prepared``

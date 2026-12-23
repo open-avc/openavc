@@ -9,6 +9,8 @@ script routes), on a running engine whose save is made to fail.
   change that is not applied keeps the file, the record and the running
   script, which the failed change's undo loads again from that file.
 - The assistant's own lock is taken before the project's, never inside it.
+- A backup being read when the change comes holds both halves of it or
+  neither: the change waits for the read, up to a bound.
 """
 
 from __future__ import annotations
@@ -17,7 +19,10 @@ import asyncio
 import base64
 import errno
 import json
+import logging
 import textwrap
+import threading
+import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -27,7 +32,7 @@ from httpx import ASGITransport, AsyncClient
 
 from openavc.api import rest
 from openavc.cloud.ai_tool_handler import AIToolHandler
-from openavc.core import project_changes
+from openavc.core import backup_manager, project_changes, project_replace
 from openavc.core.engine import Engine
 from openavc.core.project_changes import ProjectNotAppliedError
 from openavc.core.project_loader import load_project
@@ -206,3 +211,75 @@ async def test_a_delete_the_ide_could_not_save_keeps_the_script(engine, ide, ful
     assert resp.status_code >= 500
     assert _what_holds(engine) == before
     assert (_scripts(engine) / "lights.py").read_text(encoding="utf-8") == LIGHTS
+
+
+# --- a backup being read ------------------------------------------------------------------------
+
+
+@pytest.fixture
+async def backing_up(engine, monkeypatch):
+    """A backup being taken that has read the project file and not yet the
+    files beside it: ``(backup, go_on)``, the running task and what lets it
+    finish."""
+    reading, go_on = threading.Event(), threading.Event()
+    write_beside = backup_manager._write_beside
+
+    def stopped(*args, **kwargs):
+        reading.set()
+        go_on.wait(10)
+        return write_beside(*args, **kwargs)
+
+    monkeypatch.setattr(backup_manager, "_write_beside", stopped)
+    backup = asyncio.create_task(engine.read_project_files(
+        lambda: backup_manager.capture(engine.project_path, "Asked for", kind=backup_manager.KIND_MANUAL),
+    ))
+    assert await asyncio.to_thread(reading.wait, 5)
+    yield backup, go_on
+    go_on.set()
+    await asyncio.wait_for(backup, 10)
+
+
+def _held_by(backup: Path) -> tuple[list[str], list[str]]:
+    """The script files a backup's project names, and the ones it carries."""
+    with zipfile.ZipFile(backup) as archive:
+        named = [s["file"] for s in json.loads(archive.read("project.avc"))["scripts"]]
+        carried = [n.removeprefix("scripts/") for n in archive.namelist() if n.startswith("scripts/")]
+    return sorted(named), sorted(carried)
+
+
+def _add_script(client) -> asyncio.Task:
+    return asyncio.create_task(client.post("/api/scripts", json={"id": "new", "file": "new.py", "source": NEW}))
+
+
+async def test_a_script_added_while_a_backup_reads_is_in_neither_half_of_it(engine, ide, backing_up):
+    backup, go_on = backing_up
+
+    adding = _add_script(ide)
+    await asyncio.wait({adding}, timeout=0.5)
+    go_on.set()
+    named, carried = _held_by(await asyncio.wait_for(asyncio.shield(backup), 10))
+    answer = await asyncio.wait_for(adding, 10)
+
+    assert named == carried == ["lights.py"]
+    assert answer.status_code == 200, answer.text
+    assert _what_holds(engine)["files"] == ["lights.py", "new.py"]
+
+
+async def test_a_backup_that_never_finishes_holds_a_change_up_only_so_long(ide, backing_up, monkeypatch, caplog):
+    monkeypatch.setattr(project_replace, "FILE_READ_WAIT_SECONDS", 0.05)
+
+    with caplog.at_level(logging.WARNING):
+        answer = await asyncio.wait_for(_add_script(ide), 5)
+
+    assert answer.status_code == 200, answer.text
+    assert "still being read" in caplog.text
+
+
+async def test_an_ordinary_save_does_not_wait_for_a_backup(engine, backing_up):
+    def rename(project):
+        project.project.name = "Renamed"
+
+    await asyncio.wait_for(engine.apply_project_edit(rename), 5)
+
+    assert not backing_up[0].done()
+    assert json.loads(engine.project_path.read_text())["project"]["name"] == "Renamed"
