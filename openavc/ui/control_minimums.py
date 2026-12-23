@@ -61,8 +61,9 @@ every height below is the measured one, and none is marked.
 The widths still differ, because a glyph is as wide as its font draws it.
 ``fader``'s 88 is two over what all five of those need; it dates from when the
 panel's text default moved and the floors were re-measured on a Windows box,
-and nothing has measured a width there since. ``keypad``'s 100 is the C key's
-glyph in the panel's own face: 99.25 on macOS's default and with DejaVu Sans,
+and only the keypad's width has been measured there since. ``keypad``'s 101 is
+the C key's glyph in the panel's own face: 101 to the whole pixel on Windows,
+99.25 on macOS's default (in Chromium and in WebKit) and with DejaVu Sans,
 99.75 in PingFang SC, 95 in WenQuanYi Zen Hei. It is short for one, Hiragino
 Sans forced on macOS, whose C needs 104. Its keys drew in the browser's face
 for a form control (Arial, Liberation Sans on Linux) until panel.css set them
@@ -600,12 +601,13 @@ RULES: dict[str, MinimumRule] = {
         style_default="vertical",
     ),
     "keypad": MinimumRule(
-        100, 268, (_KEY,),
-        note="100 wide on macOS and on the ubuntu CI runner alike: the columns "
-             "are the C key's glyph, a digit's, and the enter key's arrow, an "
-             "icon of fixed em size. It used to be a font's return symbol, "
-             "which few fonts carry, so each machine drew a different stand-in "
-             "at a different width and this floor ran from 98 to 110. 268 tall "
+        101, 268, (_KEY,),
+        note="101 wide, which is what Windows needs; macOS and the ubuntu CI "
+             "runner need 100. The columns are the C key's glyph, a digit's, "
+             "and the enter key's arrow, an icon of fixed em size. The arrow "
+             "used to be a font's return symbol, which few fonts carry, so "
+             "each machine drew a different stand-in at a different width and "
+             "this floor ran from 98 to 110. 268 tall "
              "on every machine measured: the label and the display are a line "
              "each, and a line is the panel's 1.2 whatever the font.",
     ),
