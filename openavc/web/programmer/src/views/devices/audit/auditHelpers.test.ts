@@ -18,6 +18,7 @@ import {
   parseCommunities,
   pauseNotice,
   publishedSecretNotices,
+  trafficEntryText,
   updateNote,
   appendTraffic,
   childCountText,
@@ -502,6 +503,19 @@ describe("the on-screen summary", () => {
 });
 
 describe("showing bytes and the connection preview", () => {
+  it("says what a web request asked, and what came of it", () => {
+    const row = (direction: string, text: string, meta: Record<string, unknown>) =>
+      trafficEntryText({ channel: "http", direction, text, hex: "", meta });
+    const asked = { method: "GET", target: "/power" };
+    expect(row("tx", "", asked)).toBe("GET /power");
+    expect(row("tx", "on", { method: "POST", target: "/power" })).toBe('POST /power, body "on"');
+    expect(row("rx", "on", { ...asked, status: 200, reason: "OK" })).toBe(
+      '200 OK for GET /power, body "on"',
+    );
+    expect(row("rx", "", { ...asked, status: 401 })).toBe("401 for GET /power");
+    expect(row("rx", "", { ...asked, error: "timed out" })).toBe("GET /power failed: timed out");
+  });
+
   it("writes text out with its line endings, and anything else as hex", () => {
     expect(displayBytes("PWR?\r", "5057523f0d")).toBe('"PWR?\\r"');
     expect(displayBytes("\xaa\x11\x01", "aa1101")).toBe("aa 11 01");

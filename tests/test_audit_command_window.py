@@ -116,11 +116,11 @@ class _Connection:
 
     # -- what the device does -------------------------------------------------
 
-    def _wire(self, direction, text, t):
+    def _wire(self, direction, text, t, meta=None):
         # Handed to the observer as the traffic recorder hands it.
         self.observer._on_traffic(TrafficEntry(
             t=time.time() if t is None else t, device_id=self.device_id,
-            direction=direction, channel="tcp", data=text.encode(),
+            direction=direction, channel="tcp", data=text.encode(), meta=meta,
         ))
 
     def fault(self, kind, detail):
@@ -130,8 +130,8 @@ class _Connection:
     def sent(self, text, t=None):
         self._wire(TX, text, t)
 
-    def heard(self, text, t=None):
-        self._wire(RX, text, t)
+    def heard(self, text, t=None, meta=None):
+        self._wire(RX, text, t, meta)
 
     def report(self, key, value):
         self.state.set(f"device.{self.device_id}.{key}", value)
@@ -1143,3 +1143,18 @@ async def test_status_queries_go_on_past_one_whose_record_broke(monkeypatch):
     await _until(lambda: commands.batch["status"] == "done")
     assert [bool(t.watch_error) for t in commands.trials] == [True] + [False] * (len(commands.trials) - 1)
     assert commands.batch["sent"] == commands.batch["total"] >= 2
+
+
+async def test_a_query_whose_request_failed_got_no_reply():
+    """The note that a request failed is not the device answering."""
+    conn = _Connection()
+    commands = _pass(conn)
+
+    async def times_out(command, params):
+        conn.sent("GET /power")
+        conn.heard("", meta={"method": "GET", "target": "/power", "error": "timed out"})
+
+    conn.call = times_out
+    trial = await _done(await commands.send("query_power"))
+    assert trial.received() == 0
+    assert trial.query["outcome"] == "no_reply"

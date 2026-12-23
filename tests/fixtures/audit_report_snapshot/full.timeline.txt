@@ -16,7 +16,7 @@ Traffic lines are what the driver sent (tx) and handled (rx); report.json holds 
 <clock>  rx udp            [Acme Widget] hex 00 01 ff
 <clock>  tx http           [Acme Widget] GET /status
 <clock>  rx http           [Acme Widget] 200 OK for GET /status, body "{"on":true}"
-<clock>  rx http           [Acme Widget] no response to POST /power: timed out
+<clock>  rx http           [Acme Widget] POST /power failed: timed out
 <clock>  rx http_listener  [Acme Widget] request, body "x=1"
 <clock>  rx http           [Acme Widget] request
 <clock>  rx mqtt           [Acme Widget] topic acme/widget/power: "on"

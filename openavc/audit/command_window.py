@@ -73,7 +73,7 @@ from typing import TYPE_CHECKING, Any
 from openavc.audit.changes import fold_change
 from openavc.audit.exchange import own_send_index
 from openavc.audit.observe import EVENT_DETAIL_KEPT, recorded
-from openavc.core.device_traffic import RX, TX
+from openavc.core.device_traffic import TX
 from openavc.drivers.reply_guard import REPLY_PROBLEM_SOURCES
 
 if TYPE_CHECKING:
@@ -152,7 +152,7 @@ class WindowRecord:
         if entry.direction == TX and entry.channel != FILE_NOTE_CHANNEL:
             self.sends.append((number, entry))
             self._received_before.append(self.received)
-        elif entry.direction == RX:
+        elif entry.answers:
             self.received += 1
 
     def _hear_event(self, _number: int, event: "ContractEvent") -> None:

@@ -602,7 +602,7 @@ def test_traffic_lines_say_what_the_bytes_do_not():
     })) == '200 OK for GET /api/status, body "{"power":"on"}"'
     assert _traffic_text(entry("http", "rx", "", {
         "method": "GET", "target": "/x", "error": "timed out",
-    })) == "no response to GET /x: timed out"
+    })) == "GET /x failed: timed out"
     assert _traffic_text(entry("udp", "rx", "\x01\x02", {"peer": "10.0.0.5:9"})) == (
         "10.0.0.5:9: hex 01 02"
     )

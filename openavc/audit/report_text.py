@@ -91,7 +91,7 @@ def _http_head(entry: dict[str, Any], meta: dict[str, Any]) -> str:
     if entry.get("direction") == "tx":
         return request
     if meta.get("error"):
-        return f"no response to {request}: {meta['error']}"
+        return f"{request} failed: {meta['error']}"
     if meta.get("status") is not None:
         return f"{meta.get('status')} {meta.get('reason', '')}".strip() + f" for {request}"
     return request or "request"

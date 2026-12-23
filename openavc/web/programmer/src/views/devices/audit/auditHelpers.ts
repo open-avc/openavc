@@ -728,7 +728,8 @@ export function displayBytes(text: string, hex: string): string {
 
 /** One traffic entry as a row reads it. A file a command took or handed
  *  back is never recorded: one entry names it, and what moved in its
- *  direction while it ran is kept as a size. */
+ *  direction while it ran is kept as a size. A web request says what was
+ *  asked, and its answer what came of it. */
 export function trafficEntryText(entry: {
   channel: string;
   direction: string;
@@ -737,15 +738,29 @@ export function trafficEntryText(entry: {
   meta?: Record<string, unknown>;
 }): string {
   const meta = entry.meta ?? {};
-  if (entry.channel === "file") {
-    const size = typeof meta.size === "number" ? `, ${describeSize(meta.size)}` : "";
-    const moved = entry.direction === "tx" ? "sent" : "received";
-    return `file ${String(meta.file ?? "")}${size} ${moved} for ${String(meta.command ?? "a command")}`;
-  }
+  if (entry.channel === "file") return fileEntryText(entry.direction, meta);
   if (typeof meta.withheld === "number") {
     return `${describeSize(meta.withheld)}, not recorded while a file command ran`;
   }
-  return displayBytes(entry.text, entry.hex);
+  const body = displayBytes(entry.text, entry.hex);
+  if (typeof meta.method !== "string") return body;
+  const head = webEntryHead(entry.direction, meta);
+  return body ? `${head}, body ${body}` : head;
+}
+
+function fileEntryText(direction: string, meta: Record<string, unknown>): string {
+  const size = typeof meta.size === "number" ? `, ${describeSize(meta.size)}` : "";
+  const moved = direction === "tx" ? "sent" : "received";
+  return `file ${String(meta.file ?? "")}${size} ${moved} for ${String(meta.command ?? "a command")}`;
+}
+
+/** A web request, or what came of it, in the report's words. */
+function webEntryHead(direction: string, meta: Record<string, unknown>): string {
+  const request = `${String(meta.method)} ${String(meta.target ?? "")}`.trim();
+  if (direction === "tx") return request;
+  if (meta.error) return `${request} failed: ${String(meta.error)}`;
+  const answer = [meta.status, meta.reason].filter(Boolean).join(" ");
+  return `${answer} for ${request}`;
 }
 
 /** The preview's stages, in the order connecting sends them. */

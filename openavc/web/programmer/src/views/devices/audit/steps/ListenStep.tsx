@@ -381,9 +381,6 @@ function TrafficPanel({ entries, listen }: { entries: audit.AuditTrafficEntry[];
                 {e.direction === "tx" ? "→" : "←"}
               </span>
               <span style={{ overflowWrap: "anywhere" }}>
-                {e.meta && typeof e.meta.method === "string"
-                  ? `${e.meta.method} ${String(e.meta.target ?? "")}${e.meta.status ? ` ${String(e.meta.status)}` : ""} `
-                  : ""}
                 {trafficEntryText(e)}
               </span>
             </div>
