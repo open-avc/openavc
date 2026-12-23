@@ -300,7 +300,8 @@ def check_python_driver_info(
     """
     walk = _PythonWalk(info, overrides_run_setup_action, overrides_set_device_setting)
     if strict:
-        return DefinitionVerdict(walk.errors + walk.shared, [])
+        walk.errors.extend(walk.shared)
+        return DefinitionVerdict(walk.errors, [])
     return DefinitionVerdict(walk.errors, walk.shared)
 
 

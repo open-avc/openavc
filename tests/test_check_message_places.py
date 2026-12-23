@@ -183,3 +183,17 @@ UNRESOLVED = "resolves to nothing"
 @pytest.mark.parametrize("strict", [False, True])
 def test_a_placeholder_lands_on_its_template(definition, place, strict):
     assert _places(definition, UNRESOLVED, strict=strict) == [place]
+
+
+def test_a_python_driver_s_strict_errors_carry_their_places():
+    """Both kinds of rule a Python driver is held to, in one list whose tags
+    still say which field each message is about."""
+    from openavc.drivers.python_info import python_driver_info_issues
+
+    errors = python_driver_info_issues({
+        "id": "acme_widget", "name": "Acme Widget", "transport": "tcp",
+        "min_platform_version": "one", "push": {"type": "udp_listener", "port": 9000},
+        "discovery": "x",
+    })
+    assert [place for place, _ in zip(errors.tags, errors)] == ["min_platform_version", "discovery"]
+    assert len(errors.tags) == len(errors)
