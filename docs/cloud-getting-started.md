@@ -97,6 +97,10 @@ To disconnect a system, click **Unpair** on its **Cloud Connection** page. It le
 **Systems** and is counted under **unpaired**. To connect it again, generate a new token and
 choose it under **Space** in the **Add System** card. Its uptime, alerts and reports are kept.
 
+If you set up computers by copying a disk or a virtual machine, copy first and then pair each
+computer with its own token. A copy of a paired computer uses the same pairing, and the two take
+turns being connected.
+
 ## More about the cloud
 
 - [Dashboard and Monitoring](cloud-monitoring.md): what the portal has about each system
