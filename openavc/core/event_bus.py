@@ -111,10 +111,12 @@ def check_event_emit(event: Any, payload: Any) -> str | None:
 
 class EventFamily(NamedTuple):
     """One family of events: its name, with ``<...>`` for the sender's id,
-    and what it means, in the words the script editor shows."""
+    what it means, in the words the script editor shows, and the fields it
+    carries, for one whose fields the macro editor names."""
 
     name: str
     description: str
+    fields: tuple[tuple[str, str], ...] = ()
 
 
 EVENTS: tuple[EventFamily, ...] = (
@@ -132,7 +134,13 @@ EVENTS: tuple[EventFamily, ...] = (
         "An audio-breakaway output was muted or unmuted",
     ),
     EventFamily("ui.submit.<element_id>", "A text input or keypad was submitted"),
-    EventFamily("ui.failed.<element_id>", "A control was used and it did not work (message says why)"),
+    EventFamily(
+        "ui.failed.<element_id>", "A control was used and it did not work (message says why)",
+        (("message", "Why it did not work, in a sentence"),
+         ("device", "The device it was for, by id"),
+         ("element_id", "The control"),
+         ("interaction", "How it was used, such as press or change")),
+    ),
     EventFamily("ui.page.<page_id>", "A panel went to this page"),
     EventFamily("ui.subpage.<element_id>", "A Sub-page Container was switched to a sub-page"),
     EventFamily("device.connected.<device_id>", "The device connected"),

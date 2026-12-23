@@ -36,6 +36,20 @@ function withChoice(automatic: ElementAutomatic | null | undefined, key: keyof E
   return { automatic: Object.keys(next).length ? (next as ElementAutomatic) : undefined };
 }
 
+const namesOf = (named: Behavior["styles"]) => named?.map(({ name }) => name).join(", ");
+
+/** What an off behavior leaves the control doing, and what to use in its place. */
+function WhenOff({ behavior }: { behavior: Behavior }) {
+  return (
+    <div style={{ ...NOTE, display: "flex", flexDirection: "column", gap: 4 }}>
+      <div>{behavior.off}</div>
+      {behavior.styles && <div>Style it with {namesOf(behavior.styles)} in the project stylesheet.</div>}
+      {behavior.keys && <div>To show it in another control, use {namesOf(behavior.keys)}.</div>}
+      {behavior.event && <div>To answer it with a macro or script, use the event {behavior.event.name}.</div>}
+    </div>
+  );
+}
+
 /** One behavior's list for this control. */
 function ChoiceRow({ behavior, label, element, onChange }: AutomaticProps & { behavior: Behavior; label: string }) {
   const key = behavior.control as keyof ElementAutomatic;
@@ -56,11 +70,7 @@ function ChoiceRow({ behavior, label, element, onChange }: AutomaticProps & { be
           {picks.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
         </select>
       </label>
-      {isOff(chosen) && behavior.styles && (
-        <div style={NOTE}>
-          Style it with {behavior.styles.map(({ name }) => name).join(", ")} in the project stylesheet.
-        </div>
-      )}
+      {isOff(chosen) && <WhenOff behavior={behavior} />}
     </div>
   );
 }

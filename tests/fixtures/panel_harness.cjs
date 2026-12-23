@@ -4855,6 +4855,25 @@ const tests = {
         assert(JSON.stringify(keys()) === '[false,0,""]', `and the keys agree, not ${JSON.stringify(keys())}`);
     },
 
+    // A macro's progress sends nothing more once it is back at 0: the peak has
+    // to fall by itself.
+    a_held_peak_falls_without_another_reading() {
+        withFakeTime((advance) => {
+            const app = mkApp();
+            renderProject(app, project({ elements: [{ id: 'lm', type: 'level_meter', min: 0, max: 100,
+                bindings: { show: { value: { key: 'system.macro.m.progress' } } } }], placements: { lm: { x: 0, y: 0, w: 50, h: 20 } } }));
+            const reads = (value) => app.handleMessage({ type: 'state.update', changes: { 'system.macro.m.progress': value } });
+            const segments = () => [...app.root.querySelectorAll('.meter-segment')];
+            const peak = () => segments().findIndex((node) => node.classList.contains('peak'));
+            reads(100);
+            advance(1000);
+            reads(0);
+            assert(peak() === segments().length - 1, `held for its time, not ${peak()}`);
+            advance(1000);
+            assert(peak() < 1, `and let go of, not left at ${peak()}`);
+        });
+    },
+
     // The color zones are in dB: on a meter from 0 to 100, both under its
     // range, they drew every segment red.
     a_level_meter_whose_zones_are_all_under_its_range_is_one_color() {

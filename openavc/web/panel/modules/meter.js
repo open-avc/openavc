@@ -62,6 +62,14 @@ export class LevelMeterControl {
         this._holdPeak(value);
         const peakIdx = this.segments > 1 ? Math.round(this._shareOf(this.peakValue, span) * (this.segments - 1)) : 0;
         this._light(litCount, peakIdx);
+        this._fallAfterHold(raw, offline, value);
+    }
+
+    /** A held peak falls once its hold has run out, with or without another reading. */
+    _fallAfterHold(raw, offline, value) {
+        clearTimeout(this.falling);
+        if (this.peakValue <= value) return;
+        this.falling = setTimeout(() => this.show(raw, offline), this.peakTime + this.peakHoldMs + 1 - Date.now());
     }
 
     /** Where a value sits along the range, 0 to 1; 0 when the range has no width. */
@@ -71,6 +79,7 @@ export class LevelMeterControl {
 
     /** Nothing lit and no peak: cleared rather than frozen at the level it last reported. */
     _clear() {
+        clearTimeout(this.falling);
         this.peakValue = -Infinity;
         for (const s of this.bar.querySelectorAll('.meter-segment')) { s.classList.remove('lit'); s.classList.remove('peak'); }
     }

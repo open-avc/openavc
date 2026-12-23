@@ -167,6 +167,7 @@ export function OwnWay({ behavior, css, onCss }: {
       {event && (
         <Part title="Answer it with a macro or script" note="Use this event in an Event trigger or a script.">
           <Names names={[event]} />
+          {behavior.tip && <div style={NOTE}>{behavior.tip}</div>}
           {script && <Example text={script.source} action={<StarterScript script={script} />} />}
         </Part>
       )}

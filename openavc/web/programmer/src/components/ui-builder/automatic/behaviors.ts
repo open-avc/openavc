@@ -149,6 +149,7 @@ export const BEHAVIORS: readonly Behavior[] = [
     showAs: "error_messages",
     anchor: "show-a-message-when-a-control-fails",
     event: { name: "ui.failed.*", means: "A step reads what it carries: $trigger.message, $trigger.device and $trigger.element_id" },
+    tip: "If the macro clears the words after a delay, set its trigger's Overlap, under Advanced, to Allow concurrent and give the macro a cancel group. Each failure is then shown for the full time.",
     script: {
       id: "failure_message",
       description: "Put why a control did not work in var.failure_message",

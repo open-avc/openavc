@@ -63,6 +63,8 @@ export interface ScriptEvent {
   /** The pattern that hears the whole family. */
   pattern: string;
   description: string;
+  /** What it carries, where the macro editor names it. */
+  fields?: { name: string; description: string }[];
 }
 
 /** What `from openavc import` offers, in `__all__`'s order. */
@@ -179,7 +181,10 @@ def surface_paths() -> list[str]:
 def render() -> str:
     names, members = surface()
     events = [
-        {"name": f.name, "pattern": event_pattern(f.name), "description": f.description}
+        {
+            "name": f.name, "pattern": event_pattern(f.name), "description": f.description,
+            **({"fields": [{"name": name, "description": words} for name, words in f.fields]} if f.fields else {}),
+        }
         for f in EVENTS
     ]
     dump = lambda value: json.dumps(value, indent=2, ensure_ascii=False)  # noqa: E731

@@ -3,6 +3,7 @@
 
 import { FIRING_CONTEXTS, type FiringContext } from "../../api/firingContext.gen";
 import { STATE_KEY_PREFIXES } from "../../api/projectValues.gen";
+import { SCRIPT_EVENTS } from "../../api/scriptApi.gen";
 
 /**
  * Human-readable header for a state-key picker group id.
@@ -77,6 +78,13 @@ export function triggerFieldRows(type?: string): TriggerFieldRow[] {
     for (const field of context.fields) {
       const row = rows.get(field.name) ?? { description: field.description, from: [] };
       row.from.push(lowerFirst(context.name));
+      rows.set(field.name, row);
+    }
+  }
+  for (const { pattern, fields = [] } of SCRIPT_EVENTS) {
+    for (const field of fields) {
+      const row = rows.get(field.name) ?? { description: field.description, from: [] };
+      row.from.push(`the ${pattern} event`);
       rows.set(field.name, row);
     }
   }

@@ -97,6 +97,7 @@ SCENARIOS = [
     "an_overlay_opened_while_disconnected_takes_touches_only_without_the_cover",
     "a_dropped_connection_reads_no_macro_running",
     "a_level_meter_whose_zones_are_all_under_its_range_is_one_color",
+    "a_held_peak_falls_without_another_reading",
     "matrix_a_chooser_has_the_touch_effects_its_matrix_has",
     "startup_uses_the_home_page_even_when_main_exists",
     "startup_keeps_main_when_it_is_home",

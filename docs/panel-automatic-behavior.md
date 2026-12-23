@@ -147,7 +147,7 @@ Every macro also has three keys. In the state picker they are under **Macro**, b
 | `system.macro.<macro_id>.progress` | How far through its steps it is, from 0 to 100 |
 | `system.macro.<macro_id>.step` | The words for the step it is on |
 
-For a bar anywhere on the page, add a **Level Meter**, set its value to `progress`, **Min** to `0`, **Max** to `100` and **Orientation** to **Horizontal**. A **Gauge** makes a ring of it. Both read 100 for a second when the macro finishes, then 0. Set a label's **Visible when** to `running` for a sentence that shows only while the macro runs.
+For a bar anywhere on the page, add a **Level Meter**, set its value to `progress` and click **Match range**, which makes it run from 0 to 100. Set **Orientation** to **Horizontal** and turn off **Hold peak level indicator**. A **Gauge** makes a ring of it. Both read 100 for a second when the macro finishes, then 0. Set a label's **Visible when** to `running` for a sentence that shows only while the macro runs.
 
 Each step is an equal share of the progress. During a **Delay** it moves steadily. During a **Wait Until** it stays where it is, because the wait has no set length, so a loading wheel suits a macro that spends its time there.
 
@@ -203,7 +203,7 @@ async def show(event):
     clearing = after(SHOW_FOR, clear)
 ```
 
-A macro can do the same without a script. Give it an **Event** trigger on **Control Events > Any control did not work**, and a **Set Variable** step with the value `$trigger.message`.
+A macro can do the same without a script. Give it an **Event** trigger on **Control Events > Any control did not work**, and a **Set Variable** step with the value `$trigger.message`. To clear the words after a few seconds, add a **Delay** and a second **Set Variable** with no value. Then set the trigger's **Overlap**, under **Advanced**, to **Allow concurrent**, and give the macro a **Cancel group** of its own. A new failure then replaces the one before it and shows for the full time.
 
 A variable shows on every panel. To open a page on only the panel that was pressed, add a macro with an **Event** trigger on `ui.failed.*`, and a **Navigate Panel** step to an overlay with **Panels** set to **The panel that was pressed**.
 

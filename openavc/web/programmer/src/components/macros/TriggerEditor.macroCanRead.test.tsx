@@ -6,6 +6,7 @@ import { render } from "@testing-library/react";
 
 import { MacroCanRead } from "./TriggerEditor";
 import { FIRING_CONTEXTS } from "../../api/firingContext.gen";
+import { SCRIPT_EVENTS } from "../../api/scriptApi.gen";
 import { triggerFieldRows, typedTriggerFieldRow } from "../shared/variableKeyPickerHelpers";
 
 describe("What a trigger type's macro can read", () => {
@@ -23,6 +24,14 @@ describe("What a trigger type's macro can read", () => {
     );
   });
 
+  it("names the fields of an event whose family lists them", () => {
+    const words = "The macro can read $trigger.event, $trigger.message, $trigger.device, $trigger.element_id and $trigger.interaction.";
+    for (const event of ["ui.failed.*", "ui.failed.projector_on"]) {
+      const { container } = render(<MacroCanRead type="event" event={event} />);
+      expect(container.textContent).toBe(words);
+    }
+  });
+
   it("shows each field's description on hover", () => {
     const { container } = render(<MacroCanRead type="schedule" />);
     const cron = Array.from(container.querySelectorAll("code")).find((c) => c.textContent === "$trigger.cron");
@@ -38,7 +47,7 @@ describe("What a trigger type's macro can read", () => {
 describe("The picker's trigger group", () => {
   it("lists every field in the table once, and no others", () => {
     const fields = new Set(
-      Object.values(FIRING_CONTEXTS).flatMap((c) => c.fields.map((f) => `trigger.${f.name}`)),
+      [...Object.values(FIRING_CONTEXTS), ...SCRIPT_EVENTS].flatMap((c) => (c.fields ?? []).map((f) => `trigger.${f.name}`)),
     );
     const keys = triggerFieldRows().map((row) => row.key);
     expect(keys).toHaveLength(fields.size);
@@ -47,6 +56,7 @@ describe("The picker's trigger group", () => {
 
   it("says what gives each field", () => {
     const rows = Object.fromEntries(triggerFieldRows().map((row) => [row.key, row.description]));
+    expect(rows["trigger.message"]).toBe("Why it did not work, in a sentence. From the ui.failed.* event.");
     expect(rows["trigger.new_value"]).toBe("Its value after the change. From a state change trigger.");
     expect(rows["trigger.trigger_type"]).toBe(
       'The kind of trigger, "schedule" or "startup". From a schedule trigger or a startup trigger.',

@@ -14,7 +14,7 @@ import { ColorBindingEditor } from "../BindingEditor/ColorBindingEditor";
 import { SelectChangeEditor } from "../BindingEditor/SelectChangeEditor";
 import { SelectFeedbackEditor } from "../BindingEditor/SelectFeedbackEditor";
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
-import { DeviceValuePicker } from "../BindingEditor/DeviceValuePicker";
+import { DeviceValuePicker, PlatformRangePrompt } from "../BindingEditor/DeviceValuePicker";
 import { ConditionGroupEditor, type ConditionGroup } from "../../shared/ConditionGroupEditor";
 import { useConnectionStore } from "../../../store/connectionStore";
 import { STATE_ICON_TYPES, STATE_IMAGE_TYPES, STATE_LABEL_TYPES } from "../../../api/uiBindingReach.gen";
@@ -456,6 +456,7 @@ function ValueSourceEditor({
       ) : (
         <>
           <VariableKeyPicker value={key} onChange={setKey} placeholder="Select state key..." />
+          <PlatformRangePrompt keyValue={key} element={element} onElementPatch={onElementPatch} />
           {hasDevices && (
             <button type="button" onClick={() => setPickerMode("device")} style={modeToggleStyle}>
               Pick a device property instead…

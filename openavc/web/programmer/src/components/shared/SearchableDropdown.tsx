@@ -16,7 +16,7 @@
  * Positioning, the viewport clamp and the close rules all come from
  * `useAnchoredPanel`, which the three dropdowns without a search box share too.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { useAnchoredPanel } from "./AnchoredPanel";
@@ -56,9 +56,10 @@ export interface SearchableDropdownProps {
   testId?: string;
 }
 
-/** Open the panel as the dropdown is first drawn, once, when asked to. */
+/** Open the panel as the dropdown is first drawn, once, when asked to: before
+ *  the next key, which is for its search box. */
 function useOpenAtFirst(wanted: boolean | undefined, openPanel: () => void) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (wanted) openPanel();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -98,8 +99,11 @@ export function SearchableDropdown({
 
   useOpenAtFirst(openAtFirst, panel.openPanel);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (panel.open) searchRef.current?.focus();
+  }, [panel.open]);
+
+  useEffect(() => {
     onOpenChangeRef.current?.(panel.open);
     // Told once per transition; a changing callback identity must not re-run it.
     // eslint-disable-next-line react-hooks/exhaustive-deps

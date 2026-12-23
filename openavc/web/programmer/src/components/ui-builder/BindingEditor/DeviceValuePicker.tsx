@@ -543,6 +543,12 @@ function isUsableNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+/** The range of a platform key that always has the same one: how far a macro
+ *  is. Null for any other key, a device's among them. */
+export function platformRange(key: string): DeviceStateVarDef | null {
+  return /^system\.macro\..+\.progress$/.test(key) ? { min: 0, max: 100 } : null;
+}
+
 /** What matching the control to the driver would set, and whether anything
  *  actually differs. Null when the element has no range fields or the var
  *  declares no usable numeric range. */
@@ -646,6 +652,16 @@ function RangeMatchPrompt({
   );
 }
 
+/** The same offer for a platform key with a range of its own. */
+export function PlatformRangePrompt({ keyValue, element, onElementPatch }: {
+  keyValue: string;
+  element: UIElement;
+  onElementPatch: (patch: Partial<UIElement>) => void;
+}) {
+  const range = platformRange(keyValue);
+  return range && <RangeMatchPrompt key={keyValue} element={element} varDef={range} onElementPatch={onElementPatch} />;
+}
+
 /** Compact "Match driver range" affordance for the Basic section — visible
  *  while the element's Value is bound to a device property with a declared
  *  range and the element's numbers differ from it. The Bindings-card prompt
@@ -683,8 +699,10 @@ export function MatchDriverRangeRow({
     };
   }, [deviceId, suffix]);
 
-  const target = varDef ? driverRangeTarget(element, varDef) : null;
-  const overreach = varDef ? driverRangeOverreach(element, varDef) : [];
+  const known = platformRange(key);
+  const declared = known ?? varDef;
+  const target = declared ? driverRangeTarget(element, declared) : null;
+  const overreach = declared ? driverRangeOverreach(element, declared) : [];
   if (!target || !target.differs) return null;
 
   return (
@@ -698,10 +716,12 @@ export function MatchDriverRangeRow({
       <button
         type="button"
         onClick={() => applyDriverRange(target, onElementPatch)}
-        title="Set Min/Max (and Step/Unit when the driver declares them) from the bound device property"
+        title={known
+          ? "Set Min and Max to the range of the value it shows"
+          : "Set Min/Max (and Step/Unit when the driver declares them) from the bound device property"}
         style={matchRowBtnStyle}
       >
-        Match driver range ({target.min} to {target.max}
+        {known ? "Match the value's range" : "Match driver range"} ({target.min} to {target.max}
         {target.unit ? ` ${target.unit}` : ""})
       </button>
     </div>

@@ -45,6 +45,12 @@ describe("a control's own automatic behavior", () => {
     expect(screen.getByText(/Style it with \.device-offline, \.action-offline/)).toBeTruthy();
   });
 
+  it("says what off leaves a button doing, and what shows its macro elsewhere", () => {
+    open(element("button", { macro_running: "off" }));
+    expect(screen.getByText(/a second press starts the macro again. To ignore that press, set the macro's Overlap to Skip/)).toBeTruthy();
+    expect(screen.getByText(/in another control, use system\.macro\.<id>\.running, system\.macro\.<id>\.progress/)).toBeTruthy();
+  });
+
   it("keeps only what differs", () => {
     const { onChange } = open(element("button", { device_away: false }));
     fireEvent.change(screen.getByLabelText("While a macro runs"), { target: { value: "progress" } });

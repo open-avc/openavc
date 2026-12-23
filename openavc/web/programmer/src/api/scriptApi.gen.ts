@@ -29,6 +29,8 @@ export interface ScriptEvent {
   /** The pattern that hears the whole family. */
   pattern: string;
   description: string;
+  /** What it carries, where the macro editor names it. */
+  fields?: { name: string; description: string }[];
 }
 
 /** What `from openavc import` offers, in `__all__`'s order. */
@@ -496,7 +498,25 @@ export const SCRIPT_EVENTS: ScriptEvent[] = [
   {
     "name": "ui.failed.<element_id>",
     "pattern": "ui.failed.*",
-    "description": "A control was used and it did not work (message says why)"
+    "description": "A control was used and it did not work (message says why)",
+    "fields": [
+      {
+        "name": "message",
+        "description": "Why it did not work, in a sentence"
+      },
+      {
+        "name": "device",
+        "description": "The device it was for, by id"
+      },
+      {
+        "name": "element_id",
+        "description": "The control"
+      },
+      {
+        "name": "interaction",
+        "description": "How it was used, such as press or change"
+      }
+    ]
   },
   {
     "name": "ui.page.<page_id>",
