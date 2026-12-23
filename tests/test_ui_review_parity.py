@@ -1278,6 +1278,21 @@ _TWO_BY_TWO = {
     "sources": {"from": {"count": 2}},
     "destinations": {"from": {"count": 2, "route_key": "device.acme.output.*.input"}},
 }
+# Rows whose value or name is a number or a boolean: both sides name them as the
+# panel writes them (1.0 is 1, true is true).
+CASES["matrix_rows_not_text"] = _project([
+    _page(
+        "main",
+        [{"id": "mtx_plain", "type": "matrix", "matrix_config": {
+            "sources": [{"value": 1, "label": "PC"}],
+            "destinations": [
+                {"value": 1.0, "label_key": "device.sw.n"}, {"value": 1, "label": True}, {"value": 2.5, "label": False},
+            ],
+        }}],
+        [_landscape({"mtx_plain": _pct_box(0, 0, 60, 90)})],
+    ),
+])
+
 CASES["matrix_cell_size_zero"] = _project([
     _page(
         "main",

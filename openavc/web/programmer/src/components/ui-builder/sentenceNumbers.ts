@@ -38,8 +38,8 @@ export function pct(value: number): string {
 
 /** An authored bound, without a trailing .0 on whole numbers.
  *
- *  The mirror of Python's `_num`, which has to strip one because a JSON `24`
- *  arrives there as a float. Numbers here are already doubles that print whole. */
+ *  The Python side asks `value_words`, which strips one because a JSON `24` can
+ *  arrive there as a float. Numbers here are already doubles that print whole. */
 export function num(value: number): string {
   return String(value);
 }

@@ -81,6 +81,7 @@ from openavc.core.ui_events import (
     actions_in_place,
 )
 from openavc.core.value_resolver import referenced_key
+from openavc.core.value_words import value_words
 from openavc.drivers.usable_number import is_number_value
 from openavc.ui.control_minimums import (
     PIXEL_SLACK,
@@ -554,13 +555,6 @@ def _pct(value: float) -> str:
     return f"{value:.2f}".rstrip("0").rstrip(".") or "0"
 
 
-def _num(value: Any) -> str:
-    """A declared bound, without a trailing .0 on whole numbers."""
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value))
-    return str(value)
-
-
 def _to_mm(px: float) -> float:
     return px / TOUCH_PX_PER_INCH * 25.4
 
@@ -852,7 +846,7 @@ def touch_finding(
         "small_touch_target",
         f"{el_id} ({el_type}) is about {width_px:.0f}x{height_px:.0f}px, roughly "
         f"{_to_mm(width_px):.1f}x{_to_mm(height_px):.1f}mm on a 10-inch panel -- under the "
-        f"{_num(TOUCH_MIN_MM)}mm comfortable touch minimum on {_joined(short)} "
+        f"{value_words(TOUCH_MIN_MM)}mm comfortable touch minimum on {_joined(short)} "
         f"({TOUCH_MIN_PX:.0f}px).",
     )
 
@@ -934,7 +928,7 @@ def _font_breach(style: Mapping[str, Any], width_px: float, height_px: float) ->
     if room is None:
         return None
     return (
-        f"font_size {_num(font.rem)} draws {font.px:.0f}px of text in a box "
+        f"font_size {value_words(font.rem)} draws {font.px:.0f}px of text in a box "
         f"{height_px:.0f}px tall",
         font.field, room, _AT_MOST,
     )
@@ -968,7 +962,7 @@ def _padding_breach(
     if room is None:
         return None
     return (
-        f"{pad.field} {_num(pad.rem)} leaves {pad.px:.0f}px {axis.where} in a "
+        f"{pad.field} {value_words(pad.rem)} leaves {pad.px:.0f}px {axis.where} in a "
         f"box {size_px:.0f}px {axis.extent}",
         pad.field, room, _LESS_THAN,
     )
@@ -992,7 +986,7 @@ def _border_breach(style: Mapping[str, Any], width_px: float, height_px: float) 
     if room is None:
         return None
     return (
-        f"border_width {_num(edge.rem)} draws a {edge.px:.0f}px border on a box "
+        f"border_width {value_words(edge.rem)} draws a {edge.px:.0f}px border on a box "
         f"{width_px:.0f}x{height_px:.0f}px",
         edge.field, room, _LESS_THAN,
     )
@@ -1007,7 +1001,7 @@ def _letter_breach(style: Mapping[str, Any], width_px: float, height_px: float) 
     if room is None:
         return None
     return (
-        f"letter_spacing {_num(gap.rem)} puts {gap.px:.0f}px between letters in a "
+        f"letter_spacing {value_words(gap.rem)} puts {gap.px:.0f}px between letters in a "
         f"box {width_px:.0f}px wide",
         gap.field, room, _AT_MOST,
     )
@@ -1080,7 +1074,7 @@ def style_finding(
         "style_too_large",
         f"{el_id} ({element.get('type', '?')}) is {width_px:.0f}x{height_px:.0f}px and its style "
         f"asks for more room than that: {reasons}. style measurements are rem, not "
-        f"pixels -- px / {_num(REM_BASE_PX)} -- so write {fixes}.",
+        f"pixels -- px / {value_words(REM_BASE_PX)} -- so write {fixes}.",
     )
 
 
@@ -2016,7 +2010,7 @@ def _sends_early(pad: _Keypad) -> Finding | None:
     return Finding(
         pad.el_id,
         "keypad_sends_early",
-        f"{pad.el_id} (keypad) sends what has been typed {_num(pad.delay)} ms after the last "
+        f"{pad.el_id} (keypad) sends what has been typed {value_words(pad.delay)} ms after the last "
         f"key press, shorter than the {KEYPAD_SEND_DELAY_DEFAULT_MS} ms default, so a "
         f"code can be sent before it is finished. Set Send Delay to "
         f"{KEYPAD_SEND_DELAY_DEFAULT_MS} ms or more; an entry of {pad.digits} digits is sent "
@@ -2072,10 +2066,11 @@ def _entry_name(entry: Mapping[str, Any]) -> str:
     ``modules/matrix.js``), which can read a live name off the device: a review
     has no state to read. Every place this side names a row asks this: the
     matrix findings, a row's own route and the reference check's path
-    (``page_references``). The Builder's twin is ``matrixEntryName``.
+    (``page_references``). A number or a boolean is spelled as the panel writes
+    it (``value_words``). The Builder's twin is ``matrixEntryName``.
     """
     label = entry.get("label")
-    return str(label if _named(label) else entry.get("value"))
+    return value_words(label if _named(label) else entry.get("value"))
 
 
 def _destinations(count: int) -> str:
@@ -2697,7 +2692,7 @@ def _range_fills(
             continue
         fills.append(Adjustment(
             el_id, field, value,
-            f"{el_id}: {field} was not set, so it was filled in as {_num(value)} from what "
+            f"{el_id}: {field} was not set, so it was filled in as {value_words(value)} from what "
             f"the driver declares for {state_key}.",
         ))
     return fills
@@ -2726,7 +2721,7 @@ def _wider_than_device(
         if is_number_value(device) and is_number_value(written) and beyond(written, device):
             findings.append(Finding(
                 el_id, "range_wider_than_device",
-                f"{el_id}: {field} {_num(written)} is {side} the {_num(device)} the driver "
+                f"{el_id}: {field} {value_words(written)} is {side} the {value_words(device)} the driver "
                 f"declares for {state_key}. The {end} of its travel commands a value the "
                 f"device refuses.",
                 key=("range_wider_than_device", el_id, field),

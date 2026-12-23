@@ -392,7 +392,7 @@ def test_a_send_delay_written_as_true_reads_as_a_number_here() -> None:
     """
     pad = {"id": "pin", "type": "keypad", "auto_send": True, "auto_send_delay_ms": True}
     assert [f.message for f in keypad_findings(pad)] == [
-        "pin (keypad) sends what has been typed True ms after the last key press, "
+        "pin (keypad) sends what has been typed true ms after the last key press, "
         "shorter than the 1500 ms default, so a code can be sent before it is finished. "
         "Set Send Delay to 1500 ms or more; an entry of 4 digits is sent as soon as "
         "the last one is pressed.",
