@@ -20,7 +20,7 @@ from typing import Any
 
 from fastapi import HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
 from openavc.utils.logger import get_logger
@@ -187,6 +187,15 @@ async def project_change_handler(request: Request, exc: Exception) -> JSONRespon
     put back or the backup failed). A client tells a refusal from a
     revision conflict by ``code``, never by status."""
     return await structured_api_error_handler(request, change_failure_error(exc))
+
+
+async def client_left_handler(request: Request, exc: Exception) -> Response:
+    """A client that left before its request had arrived (``ClientDisconnect``:
+    a panel reloaded or closed mid-request), whichever route was reading it, a
+    plugin's included. Nobody hears the answer and nothing went wrong here, so
+    it is a debug line, not a server error in the log."""
+    log.debug(f"{request.method} {request.url.path}: the client left before its request arrived")
+    return Response(status_code=499)
 
 
 def validation_error_lines(errors: list) -> list[str]:

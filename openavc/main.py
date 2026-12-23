@@ -73,6 +73,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
+from starlette.requests import ClientDisconnect
 
 from openavc import config, listen, listen_sockets, restart, runtime_flags, start_retry, status_folder
 from openavc.api import rest, ws, isc_ws, discovery as discovery_api, plugins as plugins_api, assets as assets_api, themes as themes_api, ai_proxy as ai_proxy_api, ir_learn_ws
@@ -560,6 +561,7 @@ app.include_router(network_routes.router)
 from openavc.api.errors import (
     StructuredApiError,
     add_project_change_handler,
+    client_left_handler,
     request_validation_exception_handler,
     structured_api_error_handler,
 )
@@ -576,6 +578,9 @@ app.add_exception_handler(StructuredApiError, structured_api_error_handler)
 # know 422) or a change the running system could not take (500, "Not
 # applied" and why), never a bare server error.
 add_project_change_handler(app)
+
+# A client that left before its request arrived, from any route that reads one.
+app.add_exception_handler(ClientDisconnect, client_left_handler)
 
 # CORS — allow same-origin and localhost by default.
 # Additional origins can be set via OPENAVC_CORS_ORIGINS (comma-separated).

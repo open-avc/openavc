@@ -1221,3 +1221,42 @@ def test_a_plugins_extensions_reach_a_reader_by_one_exit():
     info = loader.get_plugin_info("acme_leak")
     assert "extensions" not in info
     assert info["has_extensions"] is True
+
+
+async def test_a_panel_that_leaves_mid_request_is_no_server_error(monkeypatch, caplog):
+    """A panel reloaded while its request is on the way: the plugin's proxied
+    route reads a body that never comes. Nothing goes upstream, and the
+    server's log gets no traceback."""
+    from openavc.main import app
+
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+    monkeypatch.setattr(_FakeAsyncClient, "captured", {})
+    api, _ = _make_api("p", capabilities=["http_endpoints"])
+    router = APIRouter()
+
+    @router.delete("/session")
+    async def teardown(request: Request):
+        return await api.proxy_to("http://127.0.0.1:9000/x", request, allow_internal=True)
+
+    async def receive():
+        return {"type": "http.disconnect"}
+
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    mount_plugin_router(app, "p", router)
+    try:
+        await app({
+            "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+            "method": "DELETE", "scheme": "http", "path": "/api/plugins/p/ext/session",
+            "raw_path": b"/api/plugins/p/ext/session", "query_string": b"", "root_path": "",
+            "headers": [(b"host", b"127.0.0.1")],
+            "client": ("127.0.0.1", 50000), "server": ("127.0.0.1", 8080),
+        }, receive, send)
+    finally:
+        unmount_plugin_router(app, "p")
+    assert [m["status"] for m in sent if m["type"] == "http.response.start"] == [499]
+    assert _FakeAsyncClient.captured == {}
+    assert not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR", "CRITICAL")]
