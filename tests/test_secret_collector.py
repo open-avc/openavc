@@ -199,6 +199,8 @@ STREAM = "rtsp://op:streampw55@10.0.0.7/live"
     ("device.acme_widget.username", "operator", "operator"),
     ("device.acme_widget.level", 42, 42),
     ("device.acme_widget.has_password", True, True),
+    ("device.acme_widget.input.3.key", "0b7c1f5e-2d5a", "0b7c1f5e-2d5a"),
+    ("device.acme_widget.stream_key", "live-5521-aa", REDACTED),
 ])
 def test_a_state_value_leaves_for_the_cloud_masked(key: str, value: Any, shown: Any):
     from openavc.cloud.state_relay import cloud_state_value

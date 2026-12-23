@@ -42,16 +42,24 @@ from openavc.utils.log_redaction import (
 from openavc.utils.secret_audience import may_carry_secret
 
 
+# A credential's name in a config that is an ordinary word for a reading: a
+# device's own id for an input, a preset or a scene. A setting's credential is
+# masked wherever its value turns up (the registry), whatever its name in state.
+_READING_NAMES = frozenset({"key"})
+
+
 def named_secret_state(key: Any, value: Any, *, usernames: bool = False) -> bool:
     """Whether ``value`` is text or a number a driver wrote to state under a
     credential's name (``auth_token``, ``password``, a ``pin`` read as a
-    number: ``is_secret_key`` on the key's last part). A username names an
-    account, so it counts only for an exit about its one device
-    (``usernames``, a report)."""
+    number: ``is_secret_key`` on the key's last part, the bare word ``key``
+    aside). A username names an account, so it counts only for an exit about
+    its one device (``usernames``, a report)."""
     if not secret_text(value):
         return False
-    name = str(key).rsplit(".", 1)[-1]
-    return is_secret_key(name) and (usernames or name.lower() not in IDENTITY_KEYS)
+    name = str(key).rsplit(".", 1)[-1].lower()
+    if name in _READING_NAMES:
+        return False
+    return is_secret_key(name) and (usernames or name not in IDENTITY_KEYS)
 
 
 def state_value_as(where: Any, key: Any, value: Any) -> Any:
