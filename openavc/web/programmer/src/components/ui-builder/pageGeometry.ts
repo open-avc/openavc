@@ -378,11 +378,14 @@ export function withHidden(
  *
  * Masters carry their own orientation-keyed placements rather than living in any
  * page's layouts, because they render across pages that can be arranged
- * differently. Mirrors the panel runtime's masterPlacement, fallbacks included.
+ * differently. Mirrors the panel runtime's masterPlacement, fallbacks included:
+ * this orientation's box, then landscape, then portrait, then the first stored.
+ * The canvas, the Layout fields and the page review (`masterBox`) read it here;
+ * the AI's side is `_stored_master_box` in openavc/ui/page_review.py.
  */
 export function masterPlacement(
   master: Pick<MasterElement, "placements"> | undefined,
-  orientation: Orientation,
+  orientation: string,
 ): Placement | null {
   const p = master?.placements ?? {};
   return p[orientation] ?? p.landscape ?? p.portrait ?? Object.values(p)[0] ?? null;

@@ -1475,23 +1475,18 @@ def _stored_master_box(placements: Mapping[str, Any], orientation: str) -> Any:
     """Which of a master's stored boxes is drawn on a page arranged this way.
 
     The panel's ``masterPlacement``: this orientation's own box, then
-    landscape, then portrait, then whatever is there. A master has to be valid
+    landscape, then portrait, then the first one stored. A master has to be valid
     on every page it appears on, so it carries its own orientation-keyed boxes
     rather than borrowing a layout's -- and the panel falls back rather than
     drawing nothing, so a master with only a landscape box still appears on a
-    portrait screen. The Builder's twin is ``storedMasterBox``.
-
-    One difference from the panel: past the named orientations the panel takes
-    the first stored value and this the first that is set, so a box stored as
-    null draws nothing there and is skipped here. The project model refuses a
-    null box, so no loaded project reaches it.
+    portrait screen. A box stored as null is passed over among the named
+    orientations and draws nothing as the first stored. The Builder's twin is
+    ``masterPlacement`` (pageGeometry.ts).
     """
-    return (
-        placements.get(orientation)
-        or placements.get("landscape")
-        or placements.get("portrait")
-        or next((box for box in placements.values() if box), None)
-    )
+    for named in (orientation, "landscape", "portrait"):
+        if placements.get(named) is not None:
+            return placements[named]
+    return next(iter(placements.values()), None)
 
 
 def _drawn_box(raw: Any) -> dict[str, float] | None:

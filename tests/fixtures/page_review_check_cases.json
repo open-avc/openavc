@@ -1096,7 +1096,34 @@
       }
     },
     {
-      "name": "neither named, the first box there",
+      "name": "neither named, the first box stored",
+      "master": {
+        "id": "m",
+        "placements": {
+          "kiosk": {
+            "x": 9,
+            "y": 9,
+            "w": 9,
+            "h": 9
+          },
+          "wall": {
+            "x": 1,
+            "y": 2,
+            "w": 3,
+            "h": 4
+          }
+        }
+      },
+      "orientation": "landscape",
+      "expected": {
+        "x": 9.0,
+        "y": 9.0,
+        "w": 9.0,
+        "h": 9.0
+      }
+    },
+    {
+      "name": "neither named and the first stored is null, which draws nothing",
       "master": {
         "id": "m",
         "placements": {
@@ -1110,11 +1137,50 @@
         }
       },
       "orientation": "landscape",
+      "expected": null
+    },
+    {
+      "name": "this orientation's box null, landscape's drawn",
+      "master": {
+        "id": "m",
+        "placements": {
+          "portrait": null,
+          "landscape": {
+            "x": 1,
+            "y": 2,
+            "w": 3,
+            "h": 4
+          }
+        }
+      },
+      "orientation": "portrait",
       "expected": {
-        "x": 9.0,
-        "y": 9.0,
-        "w": 9.0,
-        "h": 9.0
+        "x": 1.0,
+        "y": 2.0,
+        "w": 3.0,
+        "h": 4.0
+      }
+    },
+    {
+      "name": "a box with no coordinates is the whole screen",
+      "master": {
+        "id": "m",
+        "placements": {
+          "portrait": {},
+          "landscape": {
+            "x": 1,
+            "y": 2,
+            "w": 3,
+            "h": 4
+          }
+        }
+      },
+      "orientation": "portrait",
+      "expected": {
+        "x": 0.0,
+        "y": 0.0,
+        "w": 100.0,
+        "h": 100.0
       }
     },
     {

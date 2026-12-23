@@ -16,12 +16,9 @@ Executed rather than read: the panel's choices are plain functions of the
 definition, so Node runs the panel's own functions over one corpus and the
 answers are compared with the Python functions over the same corpus.
 
-Left out of the corpus, because the two sides answer differently today:
-- a master's box stored as null: the panel takes the first stored value, the
-  review the first that is set (`_stored_master_box` says so; the project
-  model refuses a null box);
-- a coordinate that is not a number: the panel draws the default, the review
-  drops the box.
+Left out of the corpus, because the two sides answer differently today: a
+coordinate that is not a number, for which the panel draws the default and the
+review drops the box.
 """
 
 from __future__ import annotations
@@ -97,6 +94,13 @@ MASTERS = [
     {"square": _BOX},
     {"square": _BOX, "tall": {"x": 3}},
     {},
+    # A box stored as null, which a hand-edited file can carry: the named
+    # orientations pass over it, and the first stored value is taken as it is.
+    {"landscape": None, "portrait": _BOX},
+    {"wall": None, "kiosk": _BOX},
+    {"landscape": None},
+    # A box with nothing in it is still a box.
+    {"portrait": {}, "landscape": _BOX},
 ]
 
 #: Stored boxes with coordinates missing, as numbers and as numeric text, and

@@ -10,6 +10,7 @@ import { PAGE_RULES } from "../../api/projectValues.gen";
 import type { MasterElement, Placement, UIElement } from "../../api/types";
 import { isRegularPage } from "../shared/pageType";
 import { isPlainObject } from "./authoredValues";
+import { masterPlacement } from "./pageGeometry";
 import { RENDERED_TYPES } from "./reviewBindings";
 import type { ReviewFinding } from "./reviewFinding";
 import { overlapExtent } from "./reviewGeometry";
@@ -33,31 +34,6 @@ import { referenceBox } from "./touchTarget";
 // returned by the time this runs (its controls are not drawn at all, which is
 // the one thing it says about such a page).
 
-/**
- * Which of a master's stored boxes is drawn on a page arranged this way.
- *
- * The panel's `masterPlacement`: this orientation's own box, then landscape,
- * then portrait, then whatever is there. A master has to be valid on every page
- * it appears on, so it carries its own orientation-keyed boxes rather than
- * borrowing a layout's -- and the panel falls back rather than drawing nothing,
- * so a master with only a landscape box still appears on a portrait screen.
- *
- * The canvas reads the same chain through `masterPlacement` (pageGeometry.ts), as
- * the panel does. This one, like `_stored_master_box` on the AI side, differs
- * from both past the named orientations: they take the first stored value and
- * this the first that is set, so a box stored as null draws nothing there and
- * is skipped here. The project model refuses a null box.
- */
-function storedMasterBox(placements: Record<string, Placement>, orientation: string): Placement | null {
-  return (
-    placements[orientation] ||
-    placements.landscape ||
-    placements.portrait ||
-    Object.values(placements).find((box) => box) ||
-    null
-  );
-}
-
 /** A stored box as the panel draws it, or null when it is not numbers: the same
  *  defaults `placeElement` applies to a missing coordinate; a zero is kept, so a
  *  master drawn zero wide or tall has no area. */
@@ -71,14 +47,14 @@ function drawnBox(raw: Placement): Placement | null {
   return Object.values(box).every((n) => Number.isFinite(n)) ? box : null;
 }
 
-/** The box a master draws in on a page arranged this way. */
+/** The box a master draws in on a page arranged this way: the stored one the
+ *  canvas draws (`masterPlacement`), as numbers. */
 export function masterBox(
   master: MasterElement,
   orientation: string,
 ): Placement | null {
-  const placements = master.placements;
-  if (!isPlainObject(placements)) return null;
-  const raw = storedMasterBox(placements, orientation);
+  if (!isPlainObject(master.placements)) return null;
+  const raw = masterPlacement(master, orientation);
   return raw ? drawnBox(raw) : null;
 }
 
