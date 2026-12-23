@@ -21,8 +21,9 @@ runs when it connects. On **Systems**:
 
 ## Update one system
 
-Open the system's page and click **Update to v…** on the **System Update** card. The system has to be
-online. It installs the update at once and restarts, so check that the space is not in use.
+Open the system's page and click **Update to v…** on the **System Update** card. It installs the
+update at once and restarts, so check that the space is not in use. If the system is offline, the
+update [waits for it](#when-a-system-is-offline).
 
 ## Update many systems
 
@@ -42,9 +43,6 @@ On **Systems**, click **Update Systems**. The button is there when at least one 
    [maintenance window](cloud-organizations.md#update-policy), the form says so.
 5. Click **Start Update** or **Schedule Update**, then **View Details** to follow it.
 
-A system that is offline when the update is sent is skipped, and it is not sent the update when it
-comes back. Update it again once it is online.
-
 To update everything at one client, open the organization's page and click **Update This Org**.
 
 ### Try an update on a few systems first
@@ -62,6 +60,18 @@ With **Auto-restart after update** off, nothing is installed yet. The update app
 **Updates** view of each system's Programmer as staged from the cloud, and somebody clicks
 **Install** there when it suits the space. Until then, the update's page in the portal says
 "Waiting to be installed from the system's Programmer."
+
+### When a system is offline
+
+An update for a system that is offline waits, and is sent within a minute of the system connecting.
+The system then installs it and restarts, whatever the time of day. For a space that must not restart
+unexpectedly, send the update from **Update Systems** with **Auto-restart after update** off, and
+[install it at the system](#install-at-each-system-instead).
+
+- A newer update sent to the same system replaces the one that is waiting.
+- A system is sent one update at a time. The next goes out when the first has finished.
+- **Cancel Operation** on the update's page under **Activity** ends the wait.
+- An update that has waited 90 days is dropped.
 
 ## What happens on the system
 
@@ -81,9 +91,10 @@ Open **Activity** and click the **System Update** entry. Each system has its own
 | Status | What it means |
 |--------|---------------|
 | **pending** | Waiting for the scheduled time, or for **Continue to Phase 2**. |
+| **waiting** | The system is offline. It is sent the update when it connects. |
 | **sent** | The system has the update and has not come back on the new version yet. |
 | **succeeded** | The system is running the new version, or has the update waiting in its Programmer. The row says which. |
-| **skipped** | Nothing was sent, such as "System not connected". The row shows why. |
+| **skipped** | Nothing was sent, such as when the system already runs a newer version. The row shows why. |
 | **failed** | The update did not install, or was rolled back. The row shows why, with the reason from the system's own update history when it has one. |
 
 A system that has not come back on the new version within 30 minutes is shown as failed. If it comes
@@ -92,7 +103,7 @@ back later, the row changes to match.
 For a system that failed, fix the cause, then click **Retry Failed** or start the update again.
 [An update did not install](cloud-troubleshooting.md#an-update-did-not-install) has where to look.
 
-**Cancel** stops an update that is scheduled or still being sent. Systems it has not reached are
+**Cancel** stops an update that is scheduled, waiting or still being sent. Systems it has not reached are
 skipped, and a system that already has the update still installs it.
 
 An update has no **Rollback** in the portal. To put a system back on its previous version, open its
@@ -135,7 +146,8 @@ A touch panel that runs OpenAVC itself has panel software of its own, which upda
 system page has a **Panel Software** card. Choose **Install when nobody is using the panel**, which
 installs it once the panel has not been touched for 10 minutes, or **Wait for somebody at the panel to
 install it**, then click **Update panel software to …**. To update every panel at a client, use
-**Update Panel Software** on the organization's page.
+**Update Panel Software** on the organization's page. A panel that is offline is sent the update when it
+connects.
 
 ## Who can update systems
 
