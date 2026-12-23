@@ -128,7 +128,7 @@ async def test_a_script_cannot_stop_a_help_request_reaching_unreachable(scripts,
 
     result = await help_requests.raise_request("Projector will not turn on", cooldown=0)
 
-    assert result["delivered"] is False
+    assert result["sent"] is False
     assert state.get(KEY_STATE) == UNREACHABLE
     entry = scripts.get_runtime_errors()["front_desk"]
     assert entry["error"] == _platform_sentence(KEY_STATE)
