@@ -63,6 +63,7 @@ from pathlib import Path
 
 import yaml
 
+from openavc.drivers.driver_file_kind import is_driver_file
 from openavc.drivers.driver_warnings import credential_name_warnings, high_byte_warnings
 from openavc.drivers.python_info import (
     CLASS_DEPENDENT_CHECKS,
@@ -280,19 +281,14 @@ def scan_for_drivers(path: Path) -> DirectoryScan:
 
     A file named explicitly is always checked, whatever is in it — naming a
     path and being told nothing about it is the failure mode this command
-    exists to remove. A directory walk skips companions (``*_sim.py``,
-    ``*_discovery.py``), underscore-prefixed helpers, test modules, and any
-    ``.py`` that does not declare a ``DRIVER_INFO`` at all. A ``.py`` Python
-    cannot decode is kept, so its error is reported (``declares_driver_info``).
+    exists to remove. A directory walk skips what the loader's rule says is
+    no driver (``is_driver_file``: companions, underscore-prefixed helpers),
+    test modules, and any ``.py`` that does not declare a ``DRIVER_INFO`` at
+    all. A ``.py`` Python cannot read is kept, so its error is reported
+    (``declares_driver_info``).
     """
     if path.is_file():
         return DirectoryScan(files=[path])
-
-    # Imported here, not at module scope, for the reason the checks below
-    # give: this module stays cheap to import. The suffixes live with the
-    # runtime loader that acts on them, so there is one spelling of "this
-    # file sits beside a driver but isn't one".
-    from openavc.drivers.driver_loader import COMPANION_SUFFIXES
 
     scan = DirectoryScan()
     for candidate in sorted(path.rglob("*.avcdriver")):
@@ -301,11 +297,7 @@ def scan_for_drivers(path: Path) -> DirectoryScan:
         else:
             scan.skipped.append(candidate)
     for candidate in sorted(path.rglob("*.py")):
-        if candidate.name.startswith("_"):
-            continue
-        if candidate.name.endswith(COMPANION_SUFFIXES):
-            continue
-        if not declares_driver_info(candidate):
+        if not is_driver_file(candidate) or not declares_driver_info(candidate):
             continue
         if NON_DRIVER_DIRS.isdisjoint(candidate.parts) and not _is_test_module(
             candidate

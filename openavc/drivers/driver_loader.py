@@ -39,6 +39,11 @@ from typing import Any, Callable, Iterator, Sequence
 
 import yaml
 
+from openavc.drivers.driver_file_kind import (
+    COMPANION_SUFFIXES as COMPANION_SUFFIXES,
+    DISCOVERY_COMPANION_SUFFIX as DISCOVERY_COMPANION_SUFFIX,
+    is_driver_file as is_driver_file,
+)
 from openavc.drivers.driver_file_name import is_driver_file_stem
 from openavc.drivers.avcdriver_semantic import (
     DefinitionVerdict,
@@ -70,21 +75,6 @@ log = get_logger(__name__)
 
 # File extension for driver definitions
 DRIVER_EXTENSION = ".avcdriver"
-
-# Sibling companion files that live next to drivers but aren't drivers
-# themselves. Discovery companions (`<id>_discovery.py`) expose
-# ``async def probe(ctx)`` for the discovery engine; Python simulators
-# (`<id>_sim.py`) expose a Simulator class for the device simulator.
-# Neither has a ``DRIVER_INFO`` constant or a BaseDriver subclass, so
-# the runtime loader silently skips them — but they would otherwise
-# leak into the Code tab and the Installed Drivers panel as if they
-# were standalone Python drivers. Filter them at the listing layer
-# alongside underscore-prefixed files (which are conventional
-# helpers / private modules).
-# A YAML driver has at most one companion, the discovery file its
-# ``discovery:`` block names; a Python driver's go by name, one per suffix.
-DISCOVERY_COMPANION_SUFFIX = "_discovery.py"
-COMPANION_SUFFIXES: tuple[str, ...] = (DISCOVERY_COMPANION_SUFFIX, "_sim.py")
 
 
 def declared_driver_info(filename: str, content: bytes) -> dict[str, Any]:
@@ -201,16 +191,6 @@ def _companion_name(relpath: str) -> str | None:
     if relative.name in ("", ".."):
         return None
     return relative.name
-
-
-def is_driver_file(filepath: Path) -> bool:
-    """THE rule for which files in a driver folder are drivers, by name: every
-    definition, and every ``.py`` that is neither a companion (``_sim.py``,
-    ``_discovery.py``) nor a helper (a leading underscore)."""
-    name = filepath.name
-    if filepath.suffix != ".py":
-        return True
-    return not name.startswith("_") and not name.endswith(COMPANION_SUFFIXES)
 
 
 def driver_name_refusal(filename: str) -> str | None:
