@@ -5,14 +5,13 @@ They once went stale: the memo that built them read the log store via
 getState() and never recomputed when a new error was logged, so integrators
 debugged blind. The mark now comes from the server's record of the script's
 last failure (``GET /api/scripts/errors``, its traceback), and the view
-re-asks that record while it is open (``useScriptErrorsRefresh``): on the
-server's ``script.error`` message, and on a narrow primitive from the log store
-(latestScriptErrorId, the id of the most recent script error, which changes
-only when a new one is logged, so the view does not re-render on every line).
+re-asks that record while it is open (``useScriptErrorsRefresh``) on the
+server's ``script.errors.changed`` message. Never on a log line: a paused Log
+view keeps every one of them out.
 
 Two layers: the harness bundles the extracted pure helpers (scriptRuntimeErrors)
 with the esbuild in openavc/web/programmer/node_modules and checks the stored
-marker, the row's readable error and the log selector; source-level checks pin
+marker and the row's readable error; source-level checks pin
 ScriptView.tsx to the re-ask and the memo to the record, so the staleness
 cannot silently return. Skips when the Node toolchain or esbuild is absent
 rather than failing the Python-only CI gate.
@@ -82,8 +81,6 @@ def helper_results() -> dict:
 
 # One pytest case per harness scenario, so a failure names the exact behaviour.
 SCENARIOS = [
-    "m309_latest_id_returns_last_script_error",
-    "m309_latest_id_zero_when_none",
     # The server's own record of a runtime failure, the only place a script's
     # line is to be had: a log line carries the sentence, never the traceback.
     "stored_marker_takes_the_line_in_this_file",
@@ -118,12 +115,11 @@ def test_scriptview_reasks_the_record_while_open() -> None:
         "is open, or a failure after it opened never marks the editor"
     )
     hook = REFRESH_HOOK.read_text(encoding="utf-8")
-    assert "latestScriptErrorId(s.logEntries)" in hook and "useLogStore((s) =>" in hook, (
-        "the re-ask must follow a narrow primitive derived from the log store, "
-        "not the whole log"
-    )
     assert "useScriptErrorsStore((s) => s.heard)" in hook, (
-        "the re-ask must follow the server's script.error message too"
+        "the re-ask must follow the server's script.errors.changed message"
+    )
+    assert "useLogStore" not in hook, (
+        "the re-ask must not wait for a log line, which a paused Log view keeps out"
     )
 
 

@@ -240,15 +240,23 @@ class ScriptEngine:
         # anything downstream say a runaway exists -- nothing did, and only a
         # restart cleared it.
         self._abandoned_loads: dict[str, dict[str, Any]] = {}
+        # Called when any of the three failure records changes (install).
+        self._errors_changed: Callable[[], None] = lambda: None
 
-    def install(self) -> None:
+    def install(self, errors_changed: Callable[[], None] | None = None) -> None:
         """Wire the script-API proxies to the real subsystems.
 
         There is nothing to inject into sys.modules any more: `openavc` is a
         real package and serves these names itself. All that is left is binding
         the proxies to live objects, which is what makes them usable, and
         naming the loop a call from another thread is handed to.
+
+        ``errors_changed`` is called, on any thread, whenever what
+        ``get_load_errors``, ``get_abandoned_loads`` or ``get_runtime_errors``
+        answers may have changed (``script_errors_news``).
         """
+        if errors_changed is not None:
+            self._errors_changed = errors_changed
         script_api.configure(
             self.devices, self.state, self.events, self.macro_engine,
             project_provider=self.project_provider,
@@ -274,7 +282,9 @@ class ScriptEngine:
             Number of handlers registered.
         """
         handler_count = 0
-        self._load_errors.clear()
+        if self._load_errors:
+            self._load_errors.clear()
+            self._errors_changed()
         for script_cfg in scripts:
             if not script_cfg.get("enabled", True):
                 log.info(f"Script '{script_cfg['id']}' is disabled, skipping")
@@ -331,6 +341,7 @@ class ScriptEngine:
         scripts view reads it again later, after a secret it quoted may have
         been forgotten. Its runtime failures are kept the same way."""
         self._load_errors[script_id] = text_as(Exit.PROGRAMMER, text)
+        self._errors_changed()
 
     def get_load_errors(self) -> dict[str, str]:
         """Return dict of script_id -> error message for scripts that failed to load."""
@@ -371,6 +382,7 @@ class ScriptEngine:
         record["error"] = text_as(Exit.PROGRAMMER, error)
         record["traceback"] = text_as(Exit.PROGRAMMER, tb)
         record["at"] = time.time()
+        self._errors_changed()
 
     def get_runtime_errors(self) -> dict[str, dict[str, Any]]:
         """Per script, how many times it has failed while running and the last one.
@@ -553,6 +565,7 @@ class ScriptEngine:
             )
         if self._abandoned_loads.pop(script_id, None) is not None:
             self._publish_abandoned_count()
+            self._errors_changed()
         exc = box.get("exc")
         if exc is not None:
             raise exc
@@ -570,6 +583,7 @@ class ScriptEngine:
         )
         record["attempts"] += 1
         record["threads"].append(thread)
+        self._errors_changed()
 
     def _publish_abandoned_count(
         self, finished: threading.Thread | None = None
@@ -592,6 +606,8 @@ class ScriptEngine:
             )
         )
         self.state.set("system.abandoned_script_loads", running, source="system")
+        if any(finished in record["threads"] for record in self._abandoned_loads.values()):
+            self._errors_changed()
 
     def get_abandoned_loads(self) -> dict[str, dict[str, Any]]:
         """Loads this engine gave up on, and whether one is still running.
@@ -669,6 +685,8 @@ class ScriptEngine:
             return 0
         # First: a run of it still going asks for nothing more from here on.
         script.unloaded = True
+        if script.runtime_error is not None:
+            self._errors_changed()
         for hid in script.event_handler_ids:
             self.events.off(hid)
         for sid in script.state_sub_ids:
@@ -877,7 +895,8 @@ class ScriptEngine:
         "old_script_preserved"?}``.
         """
         script_id = script_cfg["id"]
-        self._load_errors.pop(script_id, None)
+        if self._load_errors.pop(script_id, None) is not None:
+            self._errors_changed()
         was_loaded = script_id in self._scripts
 
         if not script_cfg.get("enabled", True):

@@ -70,7 +70,8 @@ def test_a_trigger_s_last_run_is_kept_masked(registry):
 def test_a_script_s_runtime_error_is_kept_masked(registry):
     script = SimpleNamespace(unloaded=False, runtime_error=None)
 
-    ScriptEngine._record_runtime_error(None, script, "on_acme", "acme.event", SAID, f"Traceback:\n  {SAID}")
+    scripts = SimpleNamespace(_errors_changed=lambda: None)
+    ScriptEngine._record_runtime_error(scripts, script, "on_acme", "acme.event", SAID, f"Traceback:\n  {SAID}")
     _forget(registry)
 
     assert _clear(script.runtime_error["error"]) and _clear(script.runtime_error["traceback"])

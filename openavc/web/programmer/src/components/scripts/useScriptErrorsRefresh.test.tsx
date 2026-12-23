@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 
-// A script that fails while the Scripts view is open marks its row: the view
-// re-asks the server's record when the server says a script failed, whatever
-// the Log view is doing, and asks once for one failure however it heard of it.
+// A script that starts failing while the Scripts view is open marks its row:
+// the view re-asks the server's record when the server says it changed, and
+// needs no log line to hear of it, which a paused Log view keeps out.
 
 const socket = vi.hoisted(() => ({
   handlers: [] as Array<(msg: Record<string, unknown>) => void>,
@@ -38,23 +38,7 @@ function wait(ms: number) {
   act(() => { vi.advanceTimersByTime(ms); });
 }
 
-const failure = {
-  type: "script.error",
-  script_id: "room_logic",
-  handler: "on_press",
-  event: "ui.press.btn1",
-  error: "'laptop'",
-  traceback: "Traceback (most recent call last):\nKeyError: 'laptop'",
-};
-
-const failureLogged = {
-  type: "log.entry",
-  timestamp: 1700000000,
-  level: "ERROR",
-  source: "openavc.core.script_engine",
-  category: "script",
-  message: "Error in script 'room_logic' event handler for 'ui.press.btn1'",
-};
+const changed = { type: "script.errors.changed" };
 
 function openScriptsView(refresh: () => void) {
   return renderHook(() => {
@@ -73,39 +57,26 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("the Scripts view re-asks a script's failures", () => {
-  it("when the server says a script failed, with the Log view paused", () => {
+describe("the Scripts view re-asks what is failing in the scripts", () => {
+  it("when the server says what is failing changed, with the Log view paused", () => {
     // Pause keeps every incoming log line out of the log, and stays on after
-    // the Log view is left, so the failure's log line never arrives here.
+    // the Log view is left, so no log line can be what the view waits for.
     useLogStore.setState({ logPaused: true });
     const refresh = vi.fn();
     openScriptsView(refresh);
 
-    receive(failure);
-    receive(failureLogged);
+    receive(changed);
     wait(REASK_AFTER_MS);
 
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("once for a failure it hears of twice, as a message and as its log line", () => {
+  it("once for a failing handler, whose own message comes with the change", () => {
     const refresh = vi.fn();
     openScriptsView(refresh);
 
-    receive(failure);
-    receive(failureLogged);
-    wait(REASK_AFTER_MS);
-
-    expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("from a log line alone, for a failure the server sends no message for", () => {
-    // An event dropped at the chain limit, or a script that failed to load at
-    // another door: logged and recorded, with no script.error.
-    const refresh = vi.fn();
-    openScriptsView(refresh);
-
-    receive({ ...failureLogged, message: "Script 'room_logic' on_press: Event 'custom.loop' dropped" });
+    receive(changed);
+    receive({ type: "script.error", script_id: "room_logic", handler: "on_press" });
     wait(REASK_AFTER_MS);
 
     expect(refresh).toHaveBeenCalledTimes(1);
@@ -117,25 +88,24 @@ describe("the Scripts view re-asks a script's failures", () => {
 
     const tick = REASK_AFTER_MS / 5;
     for (let i = 0; i < 20; i++) {
-      receive({ ...failure, handler: "poll", event: "every() timer", timer_id: "timer_1" });
+      receive(changed);
       wait(tick);
     }
     const duringTheRun = refresh.mock.calls.length;
     expect(duringTheRun).toBeGreaterThan(0);
     expect(duringTheRun).toBeLessThanOrEqual(Math.ceil((20 * tick) / REASK_AFTER_MS));
 
-    // The last failure is read: one more ask lands after it.
-    receive({ ...failure, handler: "poll", event: "every() timer", timer_id: "timer_1" });
+    // The last change is read: one more ask lands after it.
+    receive(changed);
     wait(REASK_AFTER_MS);
     expect(refresh.mock.calls.length).toBe(duringTheRun + 1);
   });
 
-  it("nothing on opening for failures heard before the view opened", () => {
+  it("nothing on opening for changes heard before the view opened", () => {
     // The view asks for the record itself when it opens.
     const before = vi.fn();
     const first = openScriptsView(before);
-    receive(failure);
-    receive(failureLogged);
+    receive(changed);
     wait(REASK_AFTER_MS);
     first.unmount();
     socket.handlers.length = 0;
@@ -151,7 +121,7 @@ describe("the Scripts view re-asks a script's failures", () => {
     const refresh = vi.fn();
     const view = openScriptsView(refresh);
 
-    receive(failure);
+    receive(changed);
     view.unmount();
     wait(REASK_AFTER_MS);
 

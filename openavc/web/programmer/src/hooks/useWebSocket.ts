@@ -46,9 +46,10 @@ const CHANGE_NOTICES = new Map<string, () => void>([
   // that replaced this one brought its own. The UI Builder reads its theme
   // list and the theme it draws again on the store's counter.
   ["themes.changed", () => useThemeFilesStore.getState().bump()],
-  // A script failed while running, and the server has recorded it. The
-  // Scripts view re-asks the record on this (useScriptErrorsRefresh).
-  ["script.error", () => useScriptErrorsStore.getState().bump()],
+  // What is failing in the scripts changed: one failed while running, did not
+  // load, or was given up on, or stopped failing. The Scripts view re-asks the
+  // server's record on this (useScriptErrorsRefresh).
+  ["script.errors.changed", () => useScriptErrorsStore.getState().bump()],
 ]);
 
 // The project was just replaced by a refetch. Drop the UI Builder's undo
@@ -217,7 +218,11 @@ export function useWebSocket() {
       const thisConnection = ++connection;
       void waitForServerReady(() => thisConnection === connection).then((status) => {
         versionChange.heard(status);
-        if (startFailure.heard(status)) loadFromServer();
+        if (!startFailure.heard(status)) return;
+        loadFromServer();
+        // What the scripts did while the socket was down, a restart's loads
+        // included, was said to nobody.
+        useScriptErrorsStore.getState().bump();
       });
     };
 

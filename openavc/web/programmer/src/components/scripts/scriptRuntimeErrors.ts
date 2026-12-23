@@ -1,7 +1,6 @@
 // A script's failures as the Scripts view shows them: the row in the list and
 // the editor's mark, both from the server's record (`GET /api/scripts/errors`),
 // split out of ScriptView so they are unit-testable.
-import type { LogEntry } from "../../store/logStore";
 import type { RuntimeError } from "./ScriptEditor";
 
 /** The shape the server keeps for a script that failed while running. */
@@ -128,19 +127,4 @@ export function toRuntimeErrorRows(
 function fileMatches(framePath: string, scriptFile: string): boolean {
   const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
   return base(framePath) === base(scriptFile);
-}
-
-/**
- * The id of the most recent ERROR-level script-category log entry, or 0 when
- * there is none. A primitive (never a new object → no React 19 crash) that
- * changes only when a new script error is logged — the narrow useLogStore
- * subscription useScriptErrorsRefresh re-asks the record on, instead of
- * subscribing to the whole rapidly-updating logEntries array.
- */
-export function latestScriptErrorId(entries: LogEntry[]): number {
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const e = entries[i];
-    if (e.level === "ERROR" && e.category === "script") return e.id;
-  }
-  return 0;
 }

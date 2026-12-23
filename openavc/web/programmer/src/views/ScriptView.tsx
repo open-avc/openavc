@@ -145,8 +145,8 @@ export function ScriptView() {
   }, [isDirty]);
 
   // A script going bad while this view is open marks its row without anyone
-  // reaching for Reload: the server's script.error message, or the failure's
-  // log line, re-asks the record.
+  // reaching for Reload: the server says its record changed, and this asks
+  // for it again.
   useScriptErrorsRefresh(refreshScriptErrors);
 
   // The editor's marks for the selected item. A script's come from the

@@ -81,6 +81,7 @@ from openavc.core.device_sync import add_devices, work_out_each
 from openavc.core.project_unit import INSTANCE_ID_FILE
 from openavc.core.runtime_services import DID_NOT_START
 from openavc.core.script_engine import ScriptEngine
+from openavc.core.script_errors_news import ScriptErrorsNews
 from openavc.core.start_stages import GoOn, StartRun
 from openavc.core.stop_stages import StopRun
 from openavc.drivers.registry import plugin_carrying
@@ -635,7 +636,7 @@ class EngineLifecycleMixin:
             self.state, self.events, self.devices, project_dir, self.macros,
             project_provider=lambda: self.project,
         )
-        self.scripts.install()
+        self.scripts.install(ScriptErrorsNews(self.broadcast_ws).changed)
 
     def _load_scripts_at_start(self) -> None:
         """The project's scripts. A script that fails says so on its own

@@ -40,6 +40,7 @@ import { useToastStore } from "../store/toastStore";
 import { useProjectStore } from "../store/projectStore";
 import { usePluginStore } from "../store/pluginStore";
 import { usePanelDevicesStore } from "../store/panelDevicesStore";
+import { useScriptErrorsStore } from "../store/scriptErrorsStore";
 import type { StartupStatus } from "../api/startupStatus";
 
 const FAILED: StartupStatus = {
@@ -104,6 +105,17 @@ describe("useWebSocket after a restart", () => {
     await reconnect();
     expect(useToastStore.getState().toasts).toHaveLength(0);
     expect(projectLoad).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again what is failing in the scripts, which the restart's own loads said to nobody", async () => {
+    useScriptErrorsStore.setState({ heard: 0 });
+    renderHook(() => useWebSocket());
+    await act(async () => lifecycle.connect.forEach((h) => h()));
+    expect(useScriptErrorsStore.getState().heard).toBe(0);
+
+    vi.mocked(waitForServerReady).mockResolvedValueOnce(READY);
+    await reconnect();
+    expect(useScriptErrorsStore.getState().heard).toBe(1);
   });
 
   it("shows a failed start's reason while the server keeps the socket out", async () => {

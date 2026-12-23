@@ -1,10 +1,9 @@
 "use strict";
 // Loads the script editor's runtime-error helpers (scriptRuntimeErrors.ts —
 // React-free pure logic, only `import type` deps which esbuild strips) and
-// checks the editor's mark from the server's record, the row's readable error,
-// and the narrow selector the Scripts view re-asks that record on when a
-// script's error is logged. Mirrors project_import_harness.cjs. The Python wrapper skips when the Node toolchain
-// or esbuild is absent rather than failing the Python-only CI gate.
+// checks the editor's mark from the server's record and the row's readable
+// error. Mirrors project_import_harness.cjs. The Python wrapper skips when the
+// Node toolchain or esbuild is absent rather than failing the Python-only CI gate.
 const fs = require("fs");
 const path = require("path");
 
@@ -18,31 +17,9 @@ const fn = new Function("exports", "require", "module", "__filename", "__dirname
 fn(moduleObj.exports, require, moduleObj, helpersPath, path.dirname(helpersPath));
 const H = moduleObj.exports;
 
-const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const mk = (id, level, category, message) => ({
-  id, timestamp: 0, level, source: "", category, message, device: "",
-});
 const results = {};
 
-// --- latestScriptErrorId (the narrow reactive trigger) ---
-{
-  const entries = [
-    mk(10, "ERROR", "script", "s line 1"),
-    mk(11, "ERROR", "script", "s line 2"),
-    mk(12, "INFO", "script", "s ok"),   // later non-error must not change the id
-  ];
-  results.m309_latest_id_returns_last_script_error = {
-    pass: H.latestScriptErrorId(entries) === 11, detail: H.latestScriptErrorId(entries),
-  };
-}
-{
-  const entries = [mk(1, "INFO", "script", "ok"), mk(2, "ERROR", "device", "dev")];
-  results.m309_latest_id_zero_when_none = {
-    pass: H.latestScriptErrorId(entries) === 0, detail: H.latestScriptErrorId(entries),
-  };
-}
-
-// --- markerFromStoredError (the server's record, which the log ring loses) ---
+// --- markerFromStoredError (the server's record) ---
 const stored = (over) => Object.assign({
   count: 1, handler: "handle", event: "custom.boom",
   error: "kaboom", traceback: "", at: 0,

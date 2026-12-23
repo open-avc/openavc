@@ -3,8 +3,8 @@ import { act, renderHook } from "@testing-library/react";
 
 // The messages that only say something changed on the server move the counter
 // the screens that show it follow: a file in the project's ui/ folder redraws
-// the custom controls, a saved theme re-reads the Builder's themes, a script's
-// failure re-asks the Scripts view's record.
+// the custom controls, a saved theme re-reads the Builder's themes, and what is
+// failing in the scripts re-asks the Scripts view's record.
 
 const socket = vi.hoisted(() => ({
   handlers: [] as Array<(msg: Record<string, unknown>) => void>,
@@ -61,10 +61,10 @@ describe("useWebSocket — what changed on the server", () => {
     expect(useScriptErrorsStore.getState().heard).toBe(0);
   });
 
-  it("a script's failure moves the Scripts view's counter alone", () => {
+  it("a change in what is failing in the scripts moves the Scripts view's counter alone", () => {
     renderHook(() => useWebSocket());
-    receive({ type: "script.error", script_id: "room_logic", handler: "on_press" });
-    receive({ type: "script.error", script_id: "room_logic", handler: "on_press" });
+    receive({ type: "script.errors.changed" });
+    receive({ type: "script.errors.changed" });
     expect(useScriptErrorsStore.getState().heard).toBe(2);
     expect(useUiFilesStore.getState().version).toBe(0);
   });

@@ -206,6 +206,11 @@ def _is_live(loop: asyncio.AbstractEventLoop | None) -> bool:
     return loop is not None and not loop.is_closed() and loop.is_running()
 
 
+def live_loop() -> asyncio.AbstractEventLoop | None:
+    """The bound loop while it is running, from any thread, or None."""
+    return _loop if _is_live(_loop) else None
+
+
 def mark_load_thread() -> None:
     """Mark the calling thread as a script's top-level load (never hands off)."""
     _thread_role.load = True

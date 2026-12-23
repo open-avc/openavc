@@ -133,6 +133,8 @@ MESSAGE_AUDIENCE: dict[str, frozenset[str]] = {
     "error": _PROGRAMMER_ONLY,
     # A script's exception and its traceback; a panel draws nothing from it.
     "script.error": _PROGRAMMER_ONLY,
+    # What is failing in the scripts changed: the Scripts view asks again.
+    "script.errors.changed": _PROGRAMMER_ONLY,
     # A panel waiting for approval, with its code and address.
     "panel.devices.changed": _PROGRAMMER_ONLY,
     # The drivers on this server changed, so the IDE's lists reload.
