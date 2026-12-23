@@ -358,6 +358,7 @@ def test_list_python_drivers_skips_companions(tmp_path):
         '"""A real driver."""\n'
         "from openavc.drivers.base import BaseDriver\n"
         "class RealDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         '    DRIVER_INFO = {"id": "real_driver", "name": "Real Driver"}\n',
         encoding="utf-8",
     )
@@ -764,6 +765,7 @@ def test_load_python_drivers_user_copy_overrides_builtin(tmp_path):
     template = (
         "from openavc.drivers.base import BaseDriver\n"
         "class AcmeDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         '    DRIVER_INFO = {{"id": "acme_py_dup", "name": "{name}"}}\n'
     )
     (builtin / "acme_builtin.py").write_text(
@@ -855,6 +857,7 @@ def test_reload_step3_failure_preserves_old_driver(tmp_path, monkeypatch):
         '"""Reload TOCTOU driver."""\n'
         "from openavc.drivers.base import BaseDriver\n"
         "class TocTouDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         '    DRIVER_INFO = {"id": "reload_toctou", "name": "TocTou"}\n'
     )
     filepath = tmp_path / "reload_toctou.py"
@@ -890,6 +893,7 @@ def test_list_python_drivers_reports_imported_but_unregistered(tmp_path, monkeyp
     src = (
         "from openavc.drivers.base import BaseDriver\n"
         "class GhostDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         '    DRIVER_INFO = {"id": "ghost_driver", "name": "Ghost"}\n'
     )
     filepath = tmp_path / "ghost_driver.py"
@@ -914,6 +918,7 @@ def test_list_python_drivers_reports_not_loaded(tmp_path, monkeypatch):
     src = (
         "from openavc.drivers.base import BaseDriver\n"
         "class AbsentDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         '    DRIVER_INFO = {"id": "absent_driver", "name": "Absent"}\n'
     )
     filepath = tmp_path / "absent_driver.py"
@@ -947,6 +952,7 @@ def test_driver_id_from_file_python(tmp_path):
     f.write_text(
         "from openavc.drivers.base import BaseDriver\n\n"
         "class AcmeDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {'id': 'acme_widget', 'name': 'Acme'}\n",
         encoding="utf-8",
     )
@@ -962,6 +968,7 @@ def test_driver_id_from_file_python_does_not_execute_module(tmp_path):
     f.write_text(
         "raise RuntimeError('importing me explodes')\n"
         "class Boom(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {'id': 'safe_id'}\n",
         encoding="utf-8",
     )
@@ -1464,6 +1471,7 @@ def test_pre_rename_driver_says_what_to_do_about_it(tmp_path, caplog):
         "from openavc.drivers.base import BaseDriver\n"
         "from simulator.tcp_simulator import TCPSimulator\n"
         "class StaleDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         '    DRIVER_INFO = {"id": "stale_driver", "name": "Stale Driver"}\n',
         encoding="utf-8",
     )
@@ -1489,6 +1497,7 @@ def test_a_genuinely_broken_driver_still_gets_its_traceback(tmp_path, caplog):
         "import a_package_that_is_not_installed_anywhere\n"
         "from openavc.drivers.base import BaseDriver\n"
         "class NeedsLib(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         '    DRIVER_INFO = {"id": "needs_a_lib", "name": "Needs Lib"}\n',
         encoding="utf-8",
     )

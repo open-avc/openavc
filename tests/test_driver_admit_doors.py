@@ -165,6 +165,7 @@ def _python(mark: str, **info) -> bytes:
     return (
         "from openavc.drivers.base import BaseDriver\n\n\n"
         "class AcmeWidget(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {\n"
         f"        'id': {DRIVER_ID!r},\n"
         "        'name': 'Acme Widget',\n"

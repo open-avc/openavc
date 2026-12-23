@@ -85,6 +85,7 @@ def _python(driver_id: str = DRIVER_ID, name: str = "Acme Python") -> bytes:
     return (
         "from openavc.drivers.base import BaseDriver\n\n\n"
         "class AcmeDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         f"    DRIVER_INFO = {{'id': {driver_id!r}, 'name': {name!r}, 'transport': 'tcp'}}\n"
     ).encode()
 

@@ -19,6 +19,7 @@ def test_forgetting_a_file_drops_its_module(tmp_path):
     path.write_text(
         "from openavc.drivers.base import BaseDriver\n"
         "class ForgetMe(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {'id': 'pin_forget_me'}\n",
         encoding="utf-8",
     )

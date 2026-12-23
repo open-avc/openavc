@@ -245,6 +245,7 @@ def test_a_definition_file_that_raises_reads_as_none(library, monkeypatch, caplo
 PYTHON_DRIVER = (
     "from openavc.drivers.base import BaseDriver\n\n\n"
     "class AcmeWidget(BaseDriver):\n"
+    "    async def send_command(self, command, params=None): ...\n"
     "    DRIVER_INFO = {{'id': {id!r}, 'name': 'Acme Widget', 'transport': 'tcp'}}\n"
 )
 

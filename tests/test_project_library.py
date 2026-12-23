@@ -829,6 +829,7 @@ class TestBundledDriverIdDedup:
         renamed = (
             "from openavc.drivers.base import BaseDriver\n\n\n"
             "class NewDriver(BaseDriver):\n"
+            "    async def send_command(self, command, params=None): ...\n"
             "    DRIVER_INFO = {'id': 'dup_id', 'name': 'New', 'transport': 'tcp'}\n"
         )
         with zipfile.ZipFile(io.BytesIO(_zip_bytes({"drivers/renamed.py": renamed}))) as zf:
@@ -890,6 +891,7 @@ def test_export_import_carries_driver_companions(
             "uploaded.py": (
                 "from openavc.drivers.base import BaseDriver\n"
                 "class PortableDriver(BaseDriver):\n"
+                "    async def send_command(self, command, params=None): ...\n"
                 "    DRIVER_INFO = {'id': 'portable_widget', 'name': 'Portable Widget', "
                 "'transport': 'tcp', 'commands': {}, 'state_variables': {}}\n"
             ),
@@ -1131,6 +1133,7 @@ class TestAnArchiveBringsInOnlyWhatTheProjectCouldHold:
             "drivers/acme_widget.py": (
                 "from openavc.drivers.base import BaseDriver\n\n\n"
                 "class AcmeWidget(BaseDriver):\n"
+                "    async def send_command(self, command, params=None): ...\n"
                 "    DRIVER_INFO = {'id': 'acme_widget', 'name': 'Acme', 'transport': 'tcp'}\n"
             ),
         })

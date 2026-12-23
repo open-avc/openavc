@@ -90,6 +90,7 @@ def _python(body: str = "") -> bytes:
         f"{body}"
         "from openavc.drivers.base import BaseDriver\n\n\n"
         "class AcmeWidget(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         f"    DRIVER_INFO = {{'id': {DRIVER_ID!r}, 'name': 'Acme Widget', 'transport': 'tcp'}}\n"
     ).encode()
 
@@ -169,6 +170,13 @@ PYTHON_REFUSALS = {
         "ModuleNotFoundError: No module named 'acme_nonexistent_lib' (line 1)",
     ),
     "no driver class": (b"VALUE = 1\n", NO_DRIVER_CLASS),
+    "a class that leaves out send_command": (
+        b"from openavc.drivers.base import BaseDriver\n"
+        b"class AcmeWidget(BaseDriver):\n"
+        b"    DRIVER_INFO = {'id': 'acme_widget', 'name': 'Acme Widget'}\n",
+        "Its driver class AcmeWidget leaves out send_command. "
+        "No device can use the driver until the class defines it.",
+    ),
     "a syntax error": (b"def (:\n", "SyntaxError: invalid syntax (acme_widget.py, line 1)"),
     "a retired import": (
         _python("from server.drivers.base import BaseDriver as _Old\n"),

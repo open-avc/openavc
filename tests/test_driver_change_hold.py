@@ -448,6 +448,7 @@ def _python_source(driver_id: str, *, computed: bool = False) -> str:
     return (
         "from openavc.drivers.base import BaseDriver\n\n\n"
         "class AcmeDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {\n"
         f"        'id': {written},\n"
         "        'name': 'Acme Python',\n"

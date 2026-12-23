@@ -37,6 +37,7 @@ OLD = "from server.drivers.base import BaseDriver\n"
 NEW = (
     "from openavc.drivers.base import BaseDriver\n\n\n"
     "class AcmeWidget(BaseDriver):\n"
+    "    async def send_command(self, command, params=None): ...\n"
     "    DRIVER_INFO = {'id': 'acme_widget', 'name': 'Acme Widget', 'transport': 'tcp'}\n"
 )
 

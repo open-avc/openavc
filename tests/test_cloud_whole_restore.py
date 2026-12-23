@@ -137,6 +137,7 @@ async def test_a_whole_copy_with_no_saved_values_here_starts_from_its_defaults(t
 _DRIVER = (
     "from openavc.drivers.base import BaseDriver\n\n\n"
     "class AcmeWidget(BaseDriver):\n"
+    "    async def send_command(self, command, params=None): ...\n"
     "    DRIVER_INFO = {'id': 'acme_widget', 'name': 'Acme', 'transport': 'tcp'}\n"
 )
 

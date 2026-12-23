@@ -15,7 +15,7 @@ from openavc.api.models import PythonDriverCreateRequest
 from openavc.api.routes import drivers, python_drivers
 from openavc.core.installed_equipment import InstalledEquipmentError
 from openavc.drivers import registry
-from openavc.drivers.driver_loader import load_python_driver_file
+from openavc.drivers.driver_loader import list_python_drivers, load_python_driver_file
 from openavc.drivers.python_modules import forget_module, module_name
 
 PROTECTED = "acme_installed"
@@ -23,6 +23,7 @@ PROTECTED = "acme_installed"
 SERVING = (
     "from openavc.drivers.base import BaseDriver\n"
     "class AcmeWidget(BaseDriver):\n"
+    "    async def send_command(self, command, params=None): ...\n"
     '    DRIVER_INFO = {"id": "acme_widget", "name": "Acme Widget"}\n'
 )
 # The id is worked out when the file runs, so reading the file finds none.
@@ -30,6 +31,7 @@ COMPUTED_RESERVED = (
     "from openavc.drivers.base import BaseDriver\n"
     'IDENTITY = "acme_" + "installed"\n'
     "class AcmeWidget(BaseDriver):\n"
+    "    async def send_command(self, command, params=None): ...\n"
     '    DRIVER_INFO = {"id": IDENTITY, "name": "Acme Widget"}\n'
 )
 
@@ -72,6 +74,46 @@ async def test_a_refused_create_leaves_no_file(repo):
     assert not (repo / "acme_new.py").exists()
     assert module_name(repo / "acme_new.py") not in sys.modules
     assert not registry.is_driver_registered("acme_new")
+
+
+UNFINISHED = (
+    "from openavc.drivers.base import BaseDriver\n"
+    "class AcmeWidget(BaseDriver):\n"
+    '    DRIVER_INFO = {"id": "acme_widget", "name": "Acme Widget"}\n'
+)
+LEAVES_OUT = (
+    "Its driver class AcmeWidget leaves out send_command. "
+    "No device can use the driver until the class defines it."
+)
+
+
+@pytest.mark.asyncio
+async def test_a_reload_that_leaves_out_send_command_keeps_the_running_driver(repo):
+    path = repo / "acme_widget.py"
+    path.write_text(SERVING, encoding="utf-8")
+    serving = load_python_driver_file(path)
+    registry.register_driver(serving)
+
+    path.write_text(UNFINISHED, encoding="utf-8")
+    answer = await python_drivers.reload_python_driver_endpoint("acme_widget")
+
+    assert (answer["status"], answer["error"]) == ("error", LEAVES_OUT)
+    assert registry.get_driver_class("acme_widget") is serving
+
+
+@pytest.mark.asyncio
+async def test_a_created_driver_that_did_not_load_says_why_in_the_list(repo):
+    """The file is kept to be finished, and its row carries the reason, not
+    only that it did not load. Finishing it takes the reason away."""
+    await python_drivers.create_python_driver(PythonDriverCreateRequest(id="acme_widget", source=UNFINISHED))
+    (row,) = list_python_drivers([repo])
+    assert (row["loaded"], row["load_error"]) == (False, LEAVES_OUT)
+    assert not registry.is_driver_registered("acme_widget")
+
+    (repo / "acme_widget.py").write_text(SERVING, encoding="utf-8")
+    assert (await python_drivers.reload_python_driver_endpoint("acme_widget"))["status"] == "reloaded"
+    (row,) = list_python_drivers([repo])
+    assert (row["loaded"], row["load_error"]) == (True, None)
 
 
 @pytest.mark.asyncio

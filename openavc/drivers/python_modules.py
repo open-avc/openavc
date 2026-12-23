@@ -19,7 +19,12 @@ a throwaway name. The start-up pass keeps a library file's verdict in
 
 ``driver_class_in`` is the one rule for which class is the driver: the first,
 by name, defined in that module, whose ``DRIVER_INFO`` is a mapping with an id
-(any other ``DRIVER_INFO`` makes it no driver, so the scan never raises). The reload's
+(any other ``DRIVER_INFO`` makes it no driver, so the scan never raises), and
+which defines every method a driver needs. One that leaves out
+``send_command`` is a class no device can be built from, so it is refused
+here, by name (``_unfinished_reason``), rather than at each device. Only
+importing a file can tell: ``drivers.check`` and catalog CI read the source
+(``python_driver_class``) and say nothing of it. The reload's
 trial import, its final import and its reading of the previous module's id
 all ask it, so a file that passes the trial is one the final import accepts.
 
@@ -95,17 +100,43 @@ def forget_module(filepath: Path) -> None:
 
 
 def driver_class_in(module: Any, name: str) -> type | None:
-    """The driver class a module imported as ``name`` defines, or None.
+    """The driver class a module imported as ``name`` defines, or None
+    (``_unfinished_reason`` says why, for one that leaves out a method).
 
-    ``inspect.getmembers`` lists classes by name, so with two driver classes
-    in one file the alphabetically first is the driver.
+    With two driver classes in one file the alphabetically first names the
+    driver. When that one leaves out a method (a base the file's driver is
+    built on), the driver is the first with the same id that does not; a class
+    with another id is never taken for it, since the id read from the source
+    is the first class's.
     """
+    classes = _driver_classes(module, name)
+    same_id = (c for c in classes if c.DRIVER_INFO["id"] == classes[0].DRIVER_INFO["id"])
+    return next((c for c in same_id if not inspect.isabstract(c)), None)
+
+
+def _driver_classes(module: Any, name: str) -> list[type]:
+    """Every driver class a module imported as ``name`` defines, by name
+    (the order ``inspect.getmembers`` lists them in)."""
     from openavc.drivers.base import BaseDriver
 
-    for _attr, obj in inspect.getmembers(module, inspect.isclass):
-        if _is_driver_class(obj, name, BaseDriver):
-            return obj
-    return None
+    return [
+        obj for _attr, obj in inspect.getmembers(module, inspect.isclass)
+        if _is_driver_class(obj, name, BaseDriver)
+    ]
+
+
+def _unfinished_reason(module: Any, name: str) -> str | None:
+    """Why the driver class a module defines cannot be used: the methods it
+    leaves out. None when the module defines no driver class at all."""
+    classes = _driver_classes(module, name)
+    if not classes:
+        return None
+    missing = sorted(classes[0].__abstractmethods__)
+    methods = " and ".join(filter(None, (", ".join(missing[:-1]), missing[-1])))
+    return (
+        f"Its driver class {classes[0].__name__} leaves out {methods}. No device can use "
+        f"the driver until the class defines {'it' if len(missing) == 1 else 'them'}."
+    )
 
 
 def _is_driver_class(obj: type, name: str, base: type) -> bool:
@@ -234,6 +265,10 @@ def _import_driver(filepath: Path, name: str) -> PythonRead:
 
     driver_class = driver_class_in(module, name)
     if driver_class is None:
+        unfinished = _unfinished_reason(module, name)
+        if unfinished is not None:
+            log.warning(f"Driver {filepath.name} was not loaded. {unfinished}")
+            return PythonRead(None, unfinished)
         log.warning(f"No BaseDriver subclass with DRIVER_INFO found in {filepath}")
         return PythonRead(None, NO_DRIVER_CLASS)
     return PythonRead(driver_class, notices=load_notices(driver_class))
@@ -317,6 +352,7 @@ def _trial_import(filepath: Path) -> type | dict[str, Any]:
         if module is None:
             return {"status": "error", "error": f"Could not create module spec for {filepath}"}
         driver_class = driver_class_in(module, name)
+        unfinished = _unfinished_reason(module, name) if driver_class is None else None
     except SyntaxError as e:
         return {"status": "error", **syntax_error_report(e, filepath.name), "old_driver_preserved": True}
     except Exception as e:
@@ -331,7 +367,7 @@ def _trial_import(filepath: Path) -> type | dict[str, Any]:
     if driver_class is None:
         return {
             "status": "error",
-            "error": "No BaseDriver subclass with DRIVER_INFO found",
+            "error": unfinished or "No BaseDriver subclass with DRIVER_INFO found",
             "old_driver_preserved": True,
         }
     return driver_class

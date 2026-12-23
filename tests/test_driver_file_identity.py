@@ -28,6 +28,7 @@ from openavc.drivers.python_info import ExtractError, extract_python_driver_info
 from openavc.drivers.python_modules import driver_class_in, read_python_driver_file
 
 BASE = "from openavc.drivers.base import BaseDriver\n"
+SENDS = "    async def send_command(self, command, params=None): ...\n"
 
 
 @pytest.fixture
@@ -48,16 +49,19 @@ def isolated():
 SHAPES = {
     "one driver class": (
         "class AcmeWidgetDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {'id': 'acme_widget'}\n"
     ),
     "a subclass declares its own id and sorts first": (
         "class WidgetDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {'id': 'acme_widget'}\n"
         "class AcmeWidgetPro(WidgetDriver):\n"
         "    DRIVER_INFO = {'id': 'acme_widget_pro'}\n"
     ),
     "a subclass inherits the table and sorts first": (
         "class WidgetDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {'id': 'acme_widget'}\n"
         "class AcmeWidgetPro(WidgetDriver):\n"
         "    pass\n"
@@ -66,21 +70,25 @@ SHAPES = {
         "class AcmeDefaults:\n"
         "    DRIVER_INFO = {'id': 'acme_defaults'}\n"
         "class WidgetDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {'id': 'acme_widget'}\n"
     ),
     "an annotated table": (
         "from typing import Any\n"
         "class AcmeWidgetDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO: dict[str, Any] = {'id': 'acme_widget'}\n"
     ),
     "a class whose table has an empty id is passed over": (
         "class AcmeBase(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {'id': ''}\n"
         "class WidgetDriver(AcmeBase):\n"
         "    DRIVER_INFO = {'id': 'acme_widget'}\n"
     ),
     "a later key of the same name wins": (
         "class AcmeWidgetDriver(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {'id': 'acme_old', 'id': 'acme_widget'}\n"
     ),
     "a table at module level is no driver": "DRIVER_INFO = {'id': 'acme_widget'}\n",
@@ -118,6 +126,63 @@ def test_the_checked_table_is_the_one_the_runtime_registers(tmp_path, isolated, 
     assert (info.get("id") or None) == runtime
 
 
+# --- a class that leaves out a method every driver needs -------------------------
+
+
+def test_a_class_without_send_command_is_no_driver_and_says_which_method(tmp_path, isolated):
+    path = tmp_path / "acme_widget.py"
+    path.write_text(
+        BASE + "class AcmeWidget(BaseDriver):\n    DRIVER_INFO = {'id': 'acme_widget'}\n", encoding="utf-8",
+    )
+    read = read_python_driver_file(path)
+    assert (read.driver_class, read.reason) == (
+        None,
+        "Its driver class AcmeWidget leaves out send_command. "
+        "No device can use the driver until the class defines it.",
+    )
+
+
+def test_every_method_left_out_is_named(tmp_path, isolated):
+    path = tmp_path / "acme_widget.py"
+    path.write_text(
+        BASE + "from abc import abstractmethod\n"
+        "class AcmeWidget(BaseDriver):\n"
+        "    DRIVER_INFO = {'id': 'acme_widget'}\n"
+        "    @abstractmethod\n"
+        "    def frame(self): ...\n",
+        encoding="utf-8",
+    )
+    assert read_python_driver_file(path).reason == (
+        "Its driver class AcmeWidget leaves out frame and send_command. "
+        "No device can use the driver until the class defines them."
+    )
+
+
+def test_a_shared_base_that_sorts_first_gives_way_to_the_driver_built_on_it(tmp_path, isolated):
+    path = tmp_path / "acme_widget.py"
+    path.write_text(
+        BASE + "class AcmeBase(BaseDriver):\n    DRIVER_INFO = {'id': 'acme_widget'}\n"
+        "class AcmeWidget(AcmeBase):\n" + SENDS,
+        encoding="utf-8",
+    )
+    assert read_python_driver_file(path).driver_class.__name__ == "AcmeWidget"
+    assert driver_id_from_file(path) == "acme_widget"
+
+
+def test_a_driver_with_another_id_never_stands_in_for_an_unfinished_one(tmp_path, isolated):
+    """The id read from the source is the first class's, so a class with
+    another id is not registered in its place."""
+    path = tmp_path / "acme_widget.py"
+    path.write_text(
+        BASE + "class AcmeA(BaseDriver):\n    DRIVER_INFO = {'id': 'acme_a'}\n"
+        "class AcmeB(BaseDriver):\n    DRIVER_INFO = {'id': 'acme_b'}\n" + SENDS,
+        encoding="utf-8",
+    )
+    read = read_python_driver_file(path)
+    assert read.driver_class is None and "AcmeA leaves out send_command" in read.reason
+    assert driver_id_from_file(path) == "acme_a"
+
+
 def test_a_computed_id_is_not_read(tmp_path):
     path = tmp_path / "acme_widget.py"
     path.write_text(
@@ -150,6 +215,7 @@ def _python(class_name: str, driver_id: str, name: str, *, broken: bool = False)
         BASE
         + ("raise RuntimeError('broken on purpose')\n" if broken else "")
         + f"class {class_name}(BaseDriver):\n"
+        + "    async def send_command(self, command, params=None): ...\n"
         + f"    DRIVER_INFO = {{'id': {driver_id!r}, 'name': {name!r}}}\n"
     )
 

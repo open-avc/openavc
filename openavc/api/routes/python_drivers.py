@@ -362,10 +362,11 @@ async def _create_python_driver(body: PythonDriverCreateRequest) -> dict:
         raise _api_error(500, f"Could not create driver '{body.id}'.", e)
     sync_folder(filepath.parent)
 
-    # Try to load and register immediately
-    from openavc.drivers.driver_loader import load_python_driver_file
+    # Try to load and register immediately; why it did not load is kept for
+    # its row in the list.
+    from openavc.drivers.driver_loader import read_library_python_driver
 
-    driver_class = load_python_driver_file(filepath)
+    driver_class = read_library_python_driver(filepath).driver_class
     if driver_class:
         registered = driver_class.DRIVER_INFO["id"]
         _register_created(driver_class, filepath)

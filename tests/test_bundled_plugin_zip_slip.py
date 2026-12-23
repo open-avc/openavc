@@ -100,6 +100,7 @@ def test_plain_file_in_keeps_a_plain_name_in_its_folder(tmp_path, name):
 _ACME_DRIVER = (
     b"from openavc.drivers.base import BaseDriver\n\n\n"
     b"class AcmeWidget(BaseDriver):\n"
+    b"    async def send_command(self, command, params=None): ...\n"
     b"    DRIVER_INFO = {'id': 'acme_widget', 'name': 'Acme Widget', 'transport': 'tcp'}\n"
 )
 
@@ -174,6 +175,7 @@ def test_a_driver_is_read_from_a_probe_whose_name_is_never_the_arrival_name(monk
     source = (
         b"from openavc.drivers.base import BaseDriver\n\n\n"
         b"class AcmeWidget(BaseDriver):\n"
+        b"    async def send_command(self, command, params=None): ...\n"
         b"    DRIVER_INFO = {'id': 'acme_widget', 'name': 'Acme Widget'}\n"
     )
     info = declared_driver_info("D:escape.py", source)

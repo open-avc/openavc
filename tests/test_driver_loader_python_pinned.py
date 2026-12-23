@@ -52,6 +52,7 @@ def _driver(class_name: str, driver_id: str, name: str = "Pinned") -> str:
     return (
         HEADER
         + f"class {class_name}(BaseDriver):\n"
+        + "    async def send_command(self, command, params=None): ...\n"
         + f"    DRIVER_INFO = {{'id': {driver_id!r}, 'name': {name!r}}}\n"
     )
 
@@ -84,8 +85,10 @@ def test_the_driver_class_is_the_first_by_name_not_by_position(tmp_path, isolate
     path.write_text(
         HEADER
         + "class ZetaDriver(BaseDriver):\n"
+        + "    async def send_command(self, command, params=None): ...\n"
         + "    DRIVER_INFO = {'id': 'pin_two_z', 'name': 'Zeta'}\n"
         + "class AlphaDriver(BaseDriver):\n"
+        + "    async def send_command(self, command, params=None): ...\n"
         + "    DRIVER_INFO = {'id': 'pin_two_a', 'name': 'Alpha'}\n",
         encoding="utf-8",
     )
@@ -152,6 +155,7 @@ def test_a_driver_info_problem_is_a_warning_naming_the_driver(tmp_path, isolated
     path.write_text(
         HEADER
         + "class IssueDriver(BaseDriver):\n"
+        + "    async def send_command(self, command, params=None): ...\n"
         + "    DRIVER_INFO = {'id': 'pin_info_issue', 'name': 'Issue',\n"
         + "        'device_settings': {'a': {'type': 'string'}},\n"
         + "        'actions': [{'kind': 'setup', 'label': 'S', 'id': 's'}]}\n",
@@ -181,6 +185,7 @@ def test_overrides_silence_the_driver_info_warnings(tmp_path, isolated, caplog):
     path.write_text(
         HEADER
         + "class OkDriver(BaseDriver):\n"
+        + "    async def send_command(self, command, params=None): ...\n"
         + "    DRIVER_INFO = {'id': 'pin_info_ok', 'name': 'Ok',\n"
         + "        'device_settings': {'a': {'type': 'string'}},\n"
         + "        'actions': [{'kind': 'setup', 'label': 'S', 'id': 's'}]}\n"
@@ -307,8 +312,10 @@ def test_reload_picks_the_driver_class_the_way_loading_does(tmp_path, isolated):
     path.write_text(
         HEADER
         + "class ZetaDriver(BaseDriver):\n"
+        + "    async def send_command(self, command, params=None): ...\n"
         + "    DRIVER_INFO = {'id': 'pin_rl_two_z'}\n"
         + "class AlphaDriver(BaseDriver):\n"
+        + "    async def send_command(self, command, params=None): ...\n"
         + "    DRIVER_INFO = {'id': 'pin_rl_two_a'}\n",
         encoding="utf-8",
     )
@@ -325,7 +332,7 @@ def test_reload_reads_the_old_id_by_the_same_rule(tmp_path, isolated):
     from openavc.drivers.base import BaseDriver
 
     def make(name, info, module):
-        cls = type(name, (BaseDriver,), {"DRIVER_INFO": info})
+        cls = type(name, (BaseDriver,), {"DRIVER_INFO": info, "send_command": lambda *_: None})
         cls.__module__ = module
         return cls
 

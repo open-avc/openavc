@@ -245,6 +245,7 @@ async def test_an_installed_python_driver_keeps_loading_and_names_it(tmp_path, m
     (tmp_path / "acme_widget.py").write_text(
         "from openavc.drivers.base import BaseDriver\n\n\n"
         "class AcmeWidget(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {\n"
         "        'id': 'acme_widget',\n"
         "        'name': 'Acme Widget',\n"

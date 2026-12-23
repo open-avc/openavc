@@ -73,6 +73,7 @@ def _python(driver_id: str) -> str:
         "\n"
         "\n"
         "class AcmeSwitcher(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {\n"
         f"        'id': {driver_id!r},\n"
         "        'name': 'Acme Switcher',\n"

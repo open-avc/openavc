@@ -45,6 +45,7 @@ def _source(mark: str, driver_id: str = "acme_widget") -> str:
         "\n"
         "\n"
         "class AcmeWidget(BaseDriver):\n"
+        "    async def send_command(self, command, params=None): ...\n"
         "    DRIVER_INFO = {\n"
         f"        'id': {driver_id!r},\n"
         "        'name': 'Acme Widget',\n"
