@@ -83,7 +83,8 @@ async def _turns():
 async def test_a_slow_callback_ends_on_the_newest_value_and_its_page_says_so(
     loader, state, monkeypatch
 ):
-    monkeypatch.setattr(handler_changes, "GRACE_SECONDS", 0.0)
+    # Below 0: every change is late at once, however coarse the clock.
+    monkeypatch.setattr(handler_changes, "GRACE_SECONDS", -1.0)
     monkeypatch.setattr(handler_changes, "REPORT_AFTER_SECONDS", 0.0)
     monkeypatch.setattr(handler_changes, "RUNS_AT_ONCE", 3)
     plugin = SlowWatcher.running

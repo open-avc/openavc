@@ -523,7 +523,8 @@ async def test_a_slow_state_handler_ends_on_the_newest_value_with_one_run_waitin
     engine, subsystems, script_dir, gate, monkeypatch, handler
 ):
     """It used to get one queued run a change, however far behind it was."""
-    monkeypatch.setattr(handler_changes, "GRACE_SECONDS", 0.0)
+    # Below 0: every change is late at once, however coarse the clock.
+    monkeypatch.setattr(handler_changes, "GRACE_SECONDS", -1.0)
     monkeypatch.setattr(handler_changes, "REPORT_AFTER_SECONDS", 0.0)
     monkeypatch.setattr(handler_changes, "RUNS_AT_ONCE", 1)
     state, events, _ = subsystems
@@ -560,7 +561,8 @@ async def test_a_state_handler_refused_a_run_is_given_the_next_change(
     engine, subsystems, script_dir, gate, monkeypatch
 ):
     """The change it was refused does not stay waiting for later ones to join."""
-    monkeypatch.setattr(handler_changes, "GRACE_SECONDS", 0.0)
+    # Below 0: every change is late at once, however coarse the clock.
+    monkeypatch.setattr(handler_changes, "GRACE_SECONDS", -1.0)
     monkeypatch.setattr(script_runs, "MAX_STUCK_RUNS", 1)
     state, _, _ = subsystems
     engine.HANDLER_TIMEOUT = 0.05
