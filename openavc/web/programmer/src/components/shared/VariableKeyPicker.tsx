@@ -2,10 +2,10 @@
  * Searchable state key picker with grouped dropdown, live values, and inline variable creation.
  * Used in macro editors, UI Builder binding editors, and anywhere a state key is selected.
  */
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { CornerDownLeft, Plus } from "lucide-react";
-import type { VariableConfig } from "../../api/types";
 import { useProjectStore } from "../../store/projectStore";
+import { keyForEnter, useInPlaceOfBox, variableFrom } from "./stateKeyPicking";
 import { useConnectionStore } from "../../store/connectionStore";
 import { CopyButton } from "./CopyButton";
 import {
@@ -112,35 +112,6 @@ function typedFieldEntries(
 function filterEntries(entries: KeyEntry[], search: string): KeyEntry[] {
   if (!search.trim()) return entries;
   return entries.filter((e) => holdsEveryWord([e.key, e.label, e.deviceName], search));
-}
-
-/** The key Enter picks from what the search found: the one typed in full, or
- *  the only one left. */
-function keyForEnter(text: string, found: KeyEntry[]): string | undefined {
-  if (found.some((entry) => entry.key === text)) return text;
-  return text && found.length === 1 ? found[0].key : undefined;
-}
-
-/** The variable the create form describes, its default in the type's own form. */
-function variableFrom(id: string, type: string, typedDefault: string, label: string): VariableConfig {
-  let value: unknown = typedDefault;
-  if (type === "boolean") value = typedDefault === "true";
-  else if (type === "number") value = Number(typedDefault) || 0;
-  return { id, type, default: value, label: label.trim() || id };
-}
-
-/** For a picker drawn in place of the box being typed in: it opens at once,
- *  and `onGiveUp` is told when it closes with nothing picked. */
-function useInPlaceOfBox(value: string, onGiveUp: (() => void) | undefined) {
-  const wasPicked = useRef(false);
-  return {
-    openAtFirst: onGiveUp !== undefined && !value,
-    picked: () => { wasPicked.current = true; },
-    closed: () => {
-      if (!wasPicked.current && !value) onGiveUp?.();
-      wasPicked.current = false;
-    },
-  };
 }
 
 function groupEntries(entries: KeyEntry[]) {
@@ -343,7 +314,7 @@ export function VariableKeyPicker({
       showError(`Variable "${id}" already exists.`);
       return;
     }
-    storeUpdate({ variables: [...variables, variableFrom(id, newType, newDefault, newLabel)] });
+    storeUpdate({ variables: [...variables, variableFrom({ id, type: newType, typedDefault: newDefault, label: newLabel })] });
     inPlace.picked();
     onChange(`var.${id}`);
     setNewId("");
