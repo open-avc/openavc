@@ -375,16 +375,20 @@ class TestRateLimiter:
             return await sleep(delay, *args, **kwargs)
 
         monkeypatch.setattr(asyncio, "sleep", recorded_sleep)
-        granted = []
+        early, slots = [], []
         for _ in range(5):
+            slots.append(rl._next_slot)
             await rl.acquire()
-            granted.append(loop.time())
+            early.append(slots[-1] - loop.time())
         # A timer may fire up to the loop's clock resolution early (15.6 ms on
         # Windows), and the wait after it is longer by as much.
         tick = time.get_clock_info("monotonic").resolution
-        # Each grant comes at least one interval after the last ...
-        gaps = [later - earlier for earlier, later in zip(granted, granted[1:])]
-        assert min(gaps) >= 0.1 - tick - 1e-6, f"unexpected pacing: {gaps}"
+        # No grant comes before its slot, and each slot is at least one interval
+        # after the last. Read against the slot: a busy machine reads the clock
+        # late, which would shorten the gap to the next grant ...
+        assert max(early) <= tick + 1e-6, f"granted early: {early}"
+        gaps = [later - earlier for earlier, later in zip(slots[1:], slots[2:])]
+        assert min(gaps) >= 0.1 - 1e-6, f"unexpected pacing: {gaps}"
         # ... and the limiter never asks to wait longer than one interval.
         assert waits and max(waits) <= 0.1 + tick + 1e-6, f"over-paced: {waits}"
 

@@ -273,6 +273,16 @@ def _reset_log_level(_isolated_system_config):
 
 
 @pytest.fixture(autouse=True)
+def _forget_push_listeners():
+    """Drop a push listener a test left open. It belongs to that test's event
+    loop, which has ended: on Windows, a later test's cleanup fails closing it."""
+    yield
+    tcp_listener = sys.modules.get("openavc.transport.tcp_listener")
+    if tcp_listener is not None:
+        tcp_listener._registry._listeners.clear()
+
+
+@pytest.fixture(autouse=True)
 def _reset_global_state(_isolated_system_config):
     """Reset all global module-level state after each test to prevent leakage."""
     yield
