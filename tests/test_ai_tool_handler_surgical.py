@@ -3216,6 +3216,19 @@ async def test_a_routing_matrix_is_handed_how_it_routes_not_the_button_format(ha
     assert "no buttons" in words
 
 
+@pytest.mark.asyncio
+async def test_the_assistant_is_handed_the_layout_the_programmer_is_served(handler, mock_engine):
+    """Without a pattern that names state outside the plugin's own."""
+    layout = {
+        "type": "matrix", "rows_state_pattern": "device.*.name",
+        "columns_state_pattern": "plugin.acme_router.tx.*",
+        "route_state_pattern": "plugin.acme_router.route.{row}",
+    }
+    _surface_plugin("acme_router", layout)
+    result = await _surface_answer(handler, mock_engine, "acme_router")
+    assert result["surface_layout"] == {k: v for k, v in layout.items() if k != "rows_state_pattern"}
+
+
 def test_every_layout_type_has_a_format_for_the_assistant():
     from openavc.cloud.tools.plugin_tools import surface_format
     from openavc.core.plugin_extension_rules import SURFACE_LAYOUT_FIELDS

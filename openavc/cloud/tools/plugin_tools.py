@@ -23,6 +23,7 @@ from typing import Any
 from openavc.cloud.tools import ToolEditError, answered_here, apply_tool_change, apply_tool_edit
 from openavc.core import plugin_outcome
 from openavc.core.plugin_extension_rules import plugin_namespace
+from openavc.core.plugin_extensions import served_surface_layout
 from openavc.core.plugin_stop import REMOVED
 from openavc.core.project_loader import UIElement
 from openavc.core.project_reconcile import PLUGIN
@@ -377,7 +378,7 @@ class PluginToolsMixin:
             # matrix by its plugin's actions.
             surface_layout = getattr(plugin_class, "SURFACE_LAYOUT", None)
             if surface_layout:
-                result["surface_layout"] = surface_layout
+                result["surface_layout"] = served_surface_layout(plugin_id, surface_layout)
                 result.update(surface_format(surface_layout, plugin_id))
 
             # Plugin-specific AI guidance (optional, declared by plugin author)

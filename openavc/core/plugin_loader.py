@@ -41,6 +41,7 @@ from openavc.core.plugin_config import with_plugin_defaults
 from openavc.core.plugin_extensions import (
     collect_extensions,
     sandbox_permissions,
+    served_surface_layout,
     validate_extensions as validate_extensions,
 )
 from openavc.core.plugin_import import make_deps_loadable, plugin_folders
@@ -171,11 +172,11 @@ def _start_failure_text(plugin_id: str, error: Exception) -> str:
     return msg
 
 
-def _as_written(declared: Any) -> Any:
+def _as_written(_plugin_id: str, declared: Any) -> Any:
     return declared
 
 
-def _without_handlers(declared: dict) -> dict:
+def _without_handlers(_plugin_id: str, declared: dict) -> dict:
     """Each entry without its handler, a method name nothing outside the plugin needs."""
     return {
         name: {k: v for k, v in spec.items() if k != "handler"}
@@ -187,22 +188,23 @@ def _without_handlers(declared: dict) -> dict:
 # class has them: (result key, attribute, how it is shown). EXTENSIONS is not
 # among them: its one exit is the served list (core/plugin_extensions.py),
 # which holds each entry to the rule and the plugin's namespace. A
-# SURFACE_LAYOUT is handed on as written, as the start accepts it: the IDE
-# draws what it can read of one, and validate.py refuses one it cannot.
+# SURFACE_LAYOUT is handed on as the start accepts it, held to the namespace
+# only: the IDE draws what it can read of one, and validate.py refuses one it
+# cannot.
 _DESCRIBED = (
     ("config_schema", "CONFIG_SCHEMA", _as_written),
-    ("surface_layout", "SURFACE_LAYOUT", _as_written),
+    ("surface_layout", "SURFACE_LAYOUT", served_surface_layout),
     ("macro_actions", "MACRO_ACTIONS", _without_handlers),
     ("script_api", "SCRIPT_API", _without_handlers),
 )
 
 
-def _described_declarations(plugin_class: type) -> dict[str, Any]:
+def _described_declarations(plugin_id: str, plugin_class: type) -> dict[str, Any]:
     described = {}
     for key, attr, shown in _DESCRIBED:
         declared = getattr(plugin_class, attr, None)
         if declared:
-            described[key] = shown(declared)
+            described[key] = shown(plugin_id, declared)
     return described
 
 
@@ -1197,7 +1199,7 @@ class PluginLoader:
         self._add_problems(plugin_id, result)
         if is_part_of_system(plugin_id):
             result["part_of_system"] = True
-        result.update(_described_declarations(plugin_class))
+        result.update(_described_declarations(plugin_id, plugin_class))
         return result
 
     def get_plugin_status(self, plugin_id: str) -> str:

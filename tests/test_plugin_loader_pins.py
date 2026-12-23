@@ -976,6 +976,19 @@ def test_a_listed_plugin_and_its_details(loader):
     }
 
 
+def test_a_layouts_state_outside_the_plugin_is_not_in_its_details(loader):
+    register_plugin_class(type("Acme", (), {
+        "PLUGIN_INFO": _info(),
+        "SURFACE_LAYOUT": {
+            "type": "matrix", "rows_state_pattern": "plugin.acme_widget.rx.*",
+            "columns_state_pattern": "var.*", "route_state_pattern": "device.{row}.input",
+        },
+    }))
+    assert loader.get_plugin_info("acme_widget")["surface_layout"] == {
+        "type": "matrix", "rows_state_pattern": "plugin.acme_widget.rx.*",
+    }
+
+
 def test_a_bare_plugin_and_its_details(loader):
     cls = type("Bare", (), {"PLUGIN_INFO": {"id": "acme_bare"},
                             "CONFIG_SCHEMA": {}, "EXTENSIONS": {}, "MACRO_ACTIONS": {}})

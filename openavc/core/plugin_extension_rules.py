@@ -45,7 +45,7 @@ page review names each element of that type.
 is the whole rule. A ``matrix`` layout draws its rows and columns from the
 state keys two patterns match, and names one route key per row
 (``route_state_pattern``, with ``{row}``) whose value names the source routed
-to it; a crosspoint is routed when that value names the source its column's
+to it, all three the plugin's own keys; a crosspoint is routed when that value names the source its column's
 own value names, compared by the matrix route rule (``ui/matrix_model.py``'s
 ``route_matches``) in the layout's ``route_match`` mode
 (``SURFACE_ROUTE_MATCH_MODES``, its words, held to ``ROUTE_MATCH_MODES``
@@ -55,7 +55,9 @@ default mode are held to the table by ``tests/test_plugin_extension_rules.py``.
 openavc-plugins' ``validate.py`` asks the rule, through
 ``plugin_declarations``. The start does not: a plugin installed with a layout
 written before a field changed still starts, and its surface draws what this
-release can read of it.
+release can read of it. The serve leaves off a state field outside the
+plugin's namespace (``core/plugin_extensions.py``), so a matrix that names
+another key has no rows, no columns or no routes to draw.
 
 ``plugin_namespace``: THE prefix every name a plugin owns starts with,
 ``plugin.<id>.``: the state keys it may write, the events it emits, the tasks
@@ -172,6 +174,14 @@ SURFACE_LAYOUT_FIELDS: dict[str, dict[str, str]] = {
     },
 }
 
+#: The kinds that name state keys, and every field of one: each may name only
+#: the plugin's own.
+_STATE_KINDS = ("key pattern", "row key")
+SURFACE_STATE_FIELDS = tuple(
+    field for fields in SURFACE_LAYOUT_FIELDS.values()
+    for field, kind in fields.items() if kind in _STATE_KINDS
+)
+
 #: The fields a layout of a type cannot be drawn without, and what each is.
 _REQUIRED_LAYOUT_FIELDS = {
     "matrix": {
@@ -230,9 +240,9 @@ _KINDS: dict[str, tuple[str, Any]] = {
 }
 
 
-def surface_layout_problem(layout: Any) -> str | None:
-    """What keeps the IDE from drawing a ``SURFACE_LAYOUT`` as written, or
-    None. A plugin that declares none has nothing to draw."""
+def surface_layout_problem(layout: Any, plugin_id: str) -> str | None:
+    """What keeps the IDE from drawing ``plugin_id``'s ``SURFACE_LAYOUT`` as
+    written, or None. A plugin that declares none has nothing to draw."""
     if layout is None:
         return None
     if not isinstance(layout, dict):
@@ -245,6 +255,7 @@ def surface_layout_problem(layout: Any) -> str | None:
         _unknown_layout_field(layout, layout_type)
         or _missing_layout_field(layout, layout_type)
         or _layout_value_problem(layout, SURFACE_LAYOUT_FIELDS[layout_type])
+        or _layout_state_problem(layout, plugin_id)
     )
 
 
@@ -269,6 +280,16 @@ def _layout_value_problem(layout: dict, fields: dict[str, str]) -> str | None:
         words, fits = _KINDS[kind]
         if field in layout and not fits(layout[field]):
             return f"SURFACE_LAYOUT {field!r} must be {words}, not {layout[field]!r}"
+    return None
+
+
+def _layout_state_problem(layout: dict, plugin_id: str) -> str | None:
+    for field in SURFACE_STATE_FIELDS:
+        if field in layout and not in_plugin_namespace(layout[field], plugin_id):
+            return (
+                f"SURFACE_LAYOUT {field!r} must name the plugin's own state "
+                f"({plugin_namespace(plugin_id)}*), not {layout[field]!r}"
+            )
     return None
 
 

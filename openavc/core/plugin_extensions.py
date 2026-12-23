@@ -39,6 +39,7 @@ from typing import Any
 
 from openavc.core.plugin_extension_rules import (
     EXTENSION_ID_FIELD,
+    SURFACE_STATE_FIELDS,
     extensions_problem,
     in_plugin_namespace,
     is_page_file,
@@ -196,6 +197,24 @@ def _own_keys(plugin_id: str, items: Any, field: str, what: str) -> list[dict]:
                 plugin_id, what, field, item.get(field),
             )
     return kept
+
+
+def served_surface_layout(plugin_id: str, layout: Any) -> Any:
+    """A plugin's ``SURFACE_LAYOUT`` as it is handed on: as written, each state
+    field outside the plugin's namespace left off, so what it named is not
+    read and that part of the surface draws empty."""
+    if not isinstance(layout, dict):
+        return layout
+    outside = [
+        field for field in SURFACE_STATE_FIELDS
+        if field in layout and not in_plugin_namespace(layout[field], plugin_id)
+    ]
+    for field in outside:
+        log.warning(
+            "Plugin '%s' SURFACE_LAYOUT %s %r is outside its namespace; leaving it off",
+            plugin_id, field, layout[field],
+        )
+    return {k: v for k, v in layout.items() if k not in outside}
 
 
 def _own_options(plugin_id: str, settings: Any) -> list[dict]:

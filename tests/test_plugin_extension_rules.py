@@ -28,7 +28,7 @@ from openavc.core.plugin_extension_rules import (
     plugin_namespace,
     surface_layout_problem,
 )
-from openavc.core.plugin_extensions import collect_extensions
+from openavc.core.plugin_extensions import collect_extensions, served_surface_layout
 from openavc.ui.matrix_model import ROUTE_MATCH_MODES
 from openavc.ui.page_references import plugin_element_finding
 
@@ -177,7 +177,7 @@ ACME_GRID = {
     {"type": "custom", "width_px": 600, "height_px": 200, "controls": [{"id": "f1", "type": "fader"}]},
 ], ids=["none", "matrix", "matrix-default-mode", "matrix-port-mode", "grid", "static-grid", "strip", "custom"])
 def test_a_layout_the_ide_draws(layout):
-    assert surface_layout_problem(layout) is None
+    assert surface_layout_problem(layout, "acme_router") is None
 
 
 @pytest.mark.parametrize(("layout", "problem"), [
@@ -215,7 +215,34 @@ def test_a_layout_the_ide_draws(layout):
     ({"type": "grid", "controls": []}, "SURFACE_LAYOUT has 'controls', which a grid layout does not have"),
 ])
 def test_a_layout_the_ide_cannot_draw_as_written(layout, problem):
-    assert surface_layout_problem(layout) == problem
+    assert surface_layout_problem(layout, "acme_router") == problem
+
+
+@pytest.mark.parametrize(("field", "key"), [
+    ("rows_state_pattern", "device.*.name"),
+    ("columns_state_pattern", "plugin.acme_routers.tx.*"),
+    ("route_state_pattern", "var.{row}"),
+])
+def test_a_layout_names_only_the_plugins_own_state(field, key):
+    """As an extension's state fields do: another plugin's whose id starts the
+    same is outside it too."""
+    assert surface_layout_problem({**ACME_MATRIX, field: key}, "acme_router") == (
+        f"SURFACE_LAYOUT {field!r} must name the plugin's own state "
+        f"(plugin.acme_router.*), not {key!r}"
+    )
+
+
+def test_a_layout_is_served_without_the_state_that_is_not_the_plugins(caplog):
+    served = served_surface_layout("acme_router", {**ACME_MATRIX, "rows_state_pattern": "device.*.name"})
+
+    assert served == {k: v for k, v in ACME_MATRIX.items() if k != "rows_state_pattern"}
+    assert "SURFACE_LAYOUT rows_state_pattern 'device.*.name' is outside its namespace" in caplog.text
+
+
+@pytest.mark.parametrize("layout", [ACME_MATRIX, ACME_GRID, {"rows": 1}, ["not a layout"]])
+def test_any_other_layout_is_served_as_written(layout, caplog):
+    assert served_surface_layout("acme_router", layout) == layout
+    assert caplog.text == ""
 
 
 def test_the_declarations_judge_hands_on_the_layout_rule():
