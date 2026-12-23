@@ -38,7 +38,7 @@ function show(element: UIElement, masters: MasterElement[] = []) {
   return render(
     <BuilderProperties
       page={page} masters={masters} project={project} theme={THEME}
-      onThemeChange={undefined} onOpenStylesheet={vi.fn()} edits={EDITS}
+      onThemeChange={undefined} onOpenStylesheet={vi.fn()} onOpenAutomatic={vi.fn()} edits={EDITS}
     />,
   );
 }
