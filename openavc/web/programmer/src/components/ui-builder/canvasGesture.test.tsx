@@ -104,7 +104,14 @@ function press(target: Element, mods: Mods = {}) {
 
 function drag(dx: number, dy: number, mods: Mods = {}) {
   act(() => {
-    document.dispatchEvent(new MouseEvent("pointermove", { clientX: 500 + dx, clientY: 250 + dy, bubbles: true, ...mods }));
+    document.dispatchEvent(new MouseEvent("pointermove", { clientX: 500 + dx, clientY: 250 + dy, bubbles: true, buttons: 1, ...mods }));
+  });
+}
+
+/** The pointer passing over with no button held. */
+function hover(dx: number, dy: number) {
+  act(() => {
+    document.dispatchEvent(new MouseEvent("pointermove", { clientX: 500 + dx, clientY: 250 + dy, bubbles: true, buttons: 0 }));
   });
 }
 
@@ -454,6 +461,18 @@ describe("the marquee", () => {
     expect(useUIBuilderStore.getState().selectedElementIds).toEqual([]);
   });
 
+  it("a band whose release was never heard selects nothing, and the next press clears it away", () => {
+    load(twoArrangements(), { layout: "portrait" });
+    const band = () => view.container.querySelectorAll("[data-canvas-marquee]");
+    press(view.container.querySelector("[data-canvas-grid]")!);
+    drag(150, 75);
+    expect(band()).toHaveLength(1);
+    press(document.body);
+    expect(band()).toHaveLength(0);
+    release();
+    expect(useUIBuilderStore.getState().selectedElementIds).toEqual([]);
+  });
+
   it("leaves a locked control out, and with Shift adds what it touches to the selection, once each", () => {
     load(
       makePage([el("a", { locked: true }), el("b"), el("c"), el("d")], {
@@ -741,6 +760,68 @@ describe("a page gesture's keys and its end", () => {
     expect(undoLabels()).toEqual(["Move element"]);
   });
 
+  // The pointer let go where the page could not hear it (outside the window,
+  // say), so the drag is still following when the next press comes.
+  it("a drag whose release was never heard is put back by the next press, on another control", () => {
+    load(makePage([el("a"), el("b")], { a: A, b: { x: 60, y: 60, w: 10, h: 10 } }));
+    press(node("a"));
+    drag(153, 0);
+    press(node("b"));
+    expect((node("a") as HTMLElement).style.left).toBe("10%");
+    expect(posted.at(-1)).toEqual({ type: "openavc:editor-placements", placements: { a: A } });
+    release();
+    expect(stored("a")).toEqual(A);
+    expect(undoLabels()).toEqual([]);
+  });
+
+  it("a drag is put back when the pointer comes back with no button held, before any press", () => {
+    load(makePage([el("a")], { a: A }));
+    press(node("a"));
+    drag(153, 0);
+    hover(200, 0);
+    expect((node("a") as HTMLElement).style.left).toBe("10%");
+    expect(posted.at(-1)).toEqual({ type: "openavc:editor-placements", placements: { a: A } });
+    hover(250, 0);
+    expect((node("a") as HTMLElement).style.left).toBe("10%");
+    expect(stored("a")).toEqual(A);
+    expect(undoLabels()).toEqual([]);
+  });
+
+  it("a resize whose release was never heard is put back by the next press", () => {
+    load(makePage([el("a"), el("b")], { a: A, b: { x: 60, y: 60, w: 10, h: 10 } }), { selected: ["a"] });
+    press(handle(node("a"), "e"));
+    drag(50, 0);
+    press(node("b"));
+    release();
+    expect(stored("a")).toEqual(A);
+    expect(undoLabels()).toEqual([]);
+  });
+
+  it.each([
+    ["the bare canvas", () => node("a").parentElement!],
+    ["another part of the page", () => document.body],
+    ["a locked control", () => node("b")],
+  ])("a drag whose release was never heard is put back by a press on %s", (_where, target) => {
+    load(makePage([el("a"), el("b", { locked: true })], { a: A, b: { x: 60, y: 60, w: 10, h: 10 } }));
+    press(node("a"));
+    drag(153, 0);
+    press(target());
+    release();
+    expect(stored("a")).toEqual(A);
+    expect(undoLabels()).toEqual([]);
+  });
+
+  it("a drag the browser takes over is put back", () => {
+    load(makePage([el("a")], { a: A }));
+    press(node("a"));
+    drag(153, 0);
+    act(() => { document.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true })); });
+    expect((node("a") as HTMLElement).style.left).toBe("10%");
+    release();
+    expect(stored("a")).toEqual(A);
+    expect(undoLabels()).toEqual([]);
+  });
+
   it("a move pressed after an unfinished resize saves as a move, landing in a container", () => {
     load(
       makePage([el("a"), el("b"), el("g", { type: "group" })], {
@@ -942,6 +1023,16 @@ describe("moving and resizing a master element", () => {
     expect(storedMaster("m")).toEqual(M);
     expect(undoLabels()).toEqual([]);
     expect(posted.at(-1)).toEqual({ type: "openavc:editor-placements", placements: { m: M } });
+  });
+
+  it("is put back by the next press when its release was never heard", () => {
+    loadMaster(master("m", { landscape: M }), { elements: [el("a")], placements: { a: { x: 5, y: 5, w: 10, h: 10 } } });
+    press(masterNode("m"));
+    drag(-103, 0);
+    press(node("a"));
+    release();
+    expect(storedMaster("m")).toEqual(M);
+    expect(undoLabels()).toEqual([]);
   });
 
   it("keeps to one axis the moment Shift goes down mid-drag", () => {

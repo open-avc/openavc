@@ -20,7 +20,6 @@ import {
   getPlacement,
   roundPlacement,
   topmostSelection,
-  elementsIntersectingRect,
   dropTargetFor,
   toPageBox,
   absolutePlacements,
@@ -38,13 +37,16 @@ import { masterDrawsOn } from "./reviewMasters";
 import { idTable } from "./pageGeometry";
 import { getTunnelPrefix } from "../../api/restClient";
 import { resolveProjectMatrices } from "../../api/matrixPreview";
-import { PAGE_RULES } from "../../api/projectValues.gen";
 import { useConnectionStore } from "../../store/connectionStore";
 import { useUiFilesStore } from "../../store/uiFilesStore";
 import { useThemeFilesStore } from "../../store/themeFilesStore";
 import { isCustomPage } from "./customPage";
 import { usePreviewPlace } from "./previewPlace";
-import { opensOver, pageTypeOf } from "../shared/pageType";
+import { opensOver } from "../shared/pageType";
+import { EmptyPageHint, MarqueeBand, PaletteDrop, SnapGuides, SnapReadout } from "./CanvasMarks";
+import { canvasBox } from "./canvasScreen";
+import { bandAcross, bandPress, isClick, selectTouched } from "./canvasMarquee";
+import { followPointer } from "./followPointer";
 import { showError, showInfo } from "../../store/toastStore";
 
 interface CanvasProps {
@@ -103,7 +105,6 @@ export function Canvas({
   const selectedMasterElementId = useUIBuilderStore((s) => s.selectedMasterElementId);
   const activeLayoutId = useUIBuilderStore((s) => s.activeLayoutId);
   const selectElement = useUIBuilderStore((s) => s.selectElement);
-  const selectElements = useUIBuilderStore((s) => s.selectElements);
   const toggleSelectElement = useUIBuilderStore((s) => s.toggleSelectElement);
   const selectMasterElement = useUIBuilderStore((s) => s.selectMasterElement);
   const pushUndo = useUIBuilderStore((s) => s.pushUndo);
@@ -425,84 +426,31 @@ export function Canvas({
   const [marquee, setMarquee] = useState<Placement | null>(null);
   const cleanupMarqueeRef = useRef<(() => void) | null>(null);
 
-  /** Below this much travel it was a click, and a click clears the selection. */
-  const MARQUEE_THRESHOLD_PX = 3;
-
   const handleOverlayPointerDown = useCallback(
     (e: React.PointerEvent) => {
-      // Only from bare canvas: a pointer-down that landed on an element (even a
-      // locked one, which does not start a drag) is not a marquee.
-      if (previewMode || e.button !== 0 || e.target !== e.currentTarget) return;
-      const rect = overlayRef.current?.getBoundingClientRect();
-      if (!rect || !(rect.width > 0) || !(rect.height > 0)) return;
-
+      const press = previewMode ? null : bandPress(e, overlayRef.current);
+      if (!press) return;
       cleanupMarqueeRef.current?.();
-      const startX = e.clientX;
-      const startY = e.clientY;
-      const baseSelection = e.shiftKey
-        ? useUIBuilderStore.getState().selectedElementIds
-        : [];
       let live: Placement | null = null;
 
-      const toRect = (ev: PointerEvent): Placement => {
-        const x0 = ((startX - rect.left) / rect.width) * 100;
-        const y0 = ((startY - rect.top) / rect.height) * 100;
-        const x1 = ((ev.clientX - rect.left) / rect.width) * 100;
-        const y1 = ((ev.clientY - rect.top) / rect.height) * 100;
-        return { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
-      };
-
-      const onMove = (ev: PointerEvent) => {
-        if (
-          !live &&
-          Math.abs(ev.clientX - startX) < MARQUEE_THRESHOLD_PX &&
-          Math.abs(ev.clientY - startY) < MARQUEE_THRESHOLD_PX
-        ) {
-          return;
-        }
-        live = toRect(ev);
+      const apply = (_ev: PointerEvent | KeyboardEvent, dx: number, dy: number) => {
+        if (!live && isClick(dx, dy)) return;
+        live = bandAcross(press, dx, dy);
         setMarquee(live);
       };
 
-      const cleanup = () => {
-        document.removeEventListener("pointermove", onMove);
-        document.removeEventListener("pointerup", onUp);
-        document.removeEventListener("keydown", onKey);
-        cleanupMarqueeRef.current = null;
-      };
-
-      const onUp = () => {
-        cleanup();
+      const finish = () => {
         setMarquee(null);
         if (!live) return;
         swallowNextClick.current = true;
-        // A locked element cannot be picked up on the canvas, so a band that
-        // sweeps over one leaves it alone rather than quietly selecting it.
-        const hits = elementsIntersectingRect(page, live, activeLayoutId).filter(
-          (id) => !lockedElementIds.has(id),
-        );
-        if (!hits.length && !baseSelection.length) {
-          selectElement(null);
-          return;
-        }
-        const merged = [...baseSelection];
-        for (const id of hits) if (!merged.includes(id)) merged.push(id);
-        selectElements(merged);
+        selectTouched(live, press.kept, { page, layoutId: activeLayoutId, lockedElementIds });
       };
 
-      const onKey = (ev: KeyboardEvent) => {
-        if (ev.key !== "Escape") return;
-        cleanup();
-        live = null;
-        setMarquee(null);
-      };
+      const cancel = () => setMarquee(null);
 
-      cleanupMarqueeRef.current = cleanup;
-      document.addEventListener("pointermove", onMove);
-      document.addEventListener("pointerup", onUp);
-      document.addEventListener("keydown", onKey);
+      followPointer(press, { apply, finish, cancel }, cleanupMarqueeRef);
     },
-    [previewMode, page, activeLayoutId, lockedElementIds, selectElement, selectElements],
+    [previewMode, page, activeLayoutId, lockedElementIds],
   );
 
   // A band still being dragged when the canvas unmounts would leave document
@@ -856,27 +804,8 @@ export function Canvas({
     [setNodeRef],
   );
 
-  // Overlay/sidebar pages use their configured box, which is a percentage of
-  // the viewport now rather than raw px.
-  //
-  // EDIT mode only. Authoring a dialog means seeing its contents at true size,
-  // so the canvas becomes the dialog. PREVIEW means behaving like the runtime,
-  // where a dialog floats over a full screen with a backdrop behind it -- so
-  // preview keeps the whole screen and lets the panel draw the overlay itself.
-  // Shrinking it here was half of why a working Cancel button looked broken:
-  // the preview never rendered an overlay at all, it rendered the dialog's page
-  // flat inside a dialog-sized box.
-  const pageType = pageTypeOf(page);
   const isOverlay = opensOver(page);
-  const boxedOverlay = isOverlay && !previewMode;
-  const overlayWidth = boxedOverlay
-    ? Math.round((((page.overlay?.width ?? PAGE_RULES.overlay_box[pageType === "sidebar" ? "sidebar" : "overlay"].width) / 100) * screenWidth))
-    : screenWidth;
-  const overlayHeight = boxedOverlay
-    ? (pageType === "sidebar"
-        ? screenHeight
-        : Math.round((((page.overlay?.height ?? PAGE_RULES.overlay_box.overlay.height) / 100) * screenHeight)))
-    : screenHeight;
+  const box = canvasBox(page, previewMode, { width: screenWidth, height: screenHeight });
 
   // Type scales with vmin, which on real glass resolves against the SCREEN —
   // including inside an overlay, where screen-sized text is exactly right. The
@@ -919,8 +848,8 @@ export function Canvas({
     >
       <div
         style={{
-          width: overlayWidth,
-          height: overlayHeight,
+          width: box.width,
+          height: box.height,
           transform: `scale(${zoom})`,
           transformOrigin: "top center",
           flexShrink: 0,
@@ -973,24 +902,7 @@ export function Canvas({
             {/* The snap increment itself is drawn INSIDE the iframe (panel.js
                 renders it behind the elements so dropped controls aren't
                 see-through); this is just the readout. */}
-            {showGrid && (
-              <div
-                style={{
-                  position: "absolute",
-                  top: 2,
-                  left: 10,
-                  fontSize: 10,
-                  color: "rgba(255,255,255,0.3)",
-                  pointerEvents: "none",
-                  zIndex: 2,
-                  fontFamily: "monospace",
-                }}
-              >
-                {snap.enabled
-                  ? `snap ${snap.x.toFixed(2)}% × ${snap.y.toFixed(2)}%`
-                  : "snap off"}
-              </div>
-            )}
+            {showGrid && <SnapReadout snap={snap} />}
 
             {/* Master element hit-boxes. Same selection, drag and resize as a
                 page element -- what differs is where the box is stored and how
@@ -1050,179 +962,16 @@ export function Canvas({
             {/* A palette drag, previewed with the same footprint, guides and
                 snap the drop will commit — the box drawn here IS the landing
                 spot. */}
-            {paletteDragPreview && (
-              <>
-                <div
-                  style={{
-                    position: "absolute",
-                    left: `${paletteDragPreview.placement.x}%`,
-                    top: `${paletteDragPreview.placement.y}%`,
-                    width: `${paletteDragPreview.placement.w}%`,
-                    height: `${paletteDragPreview.placement.h}%`,
-                    opacity: 0.85,
-                    pointerEvents: "none",
-                    borderRadius: 8,
-                    outline: "2px solid var(--accent)",
-                    outlineOffset: -1,
-                    background: "var(--bg-elevated)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    color: "var(--text-primary)",
-                    fontSize: "var(--font-size-sm)",
-                    fontWeight: 500,
-                    textTransform: "capitalize",
-                    zIndex: 95,
-                  }}
-                >
-                  {paletteDragPreview.label.replace(/_/g, " ")}
-                </div>
-                <SnapGuides
-                  guidesX={paletteDragPreview.guidesX}
-                  guidesY={paletteDragPreview.guidesY}
-                />
-              </>
-            )}
+            {paletteDragPreview && <PaletteDrop drag={paletteDragPreview} />}
 
             {/* The rubber band itself. */}
-            {marquee && (
-              <div
-                data-canvas-marquee=""
-                style={{
-                  position: "absolute",
-                  left: `${marquee.x}%`,
-                  top: `${marquee.y}%`,
-                  width: `${marquee.w}%`,
-                  height: `${marquee.h}%`,
-                  border: "1px solid var(--accent)",
-                  background: "rgba(33, 150, 243, 0.12)",
-                  pointerEvents: "none",
-                  zIndex: 90,
-                }}
-              />
-            )}
+            {marquee && <MarqueeBand band={marquee} />}
 
             {/* Empty state */}
-            {page.elements.length === 0 && (
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "var(--text-muted)",
-                  fontSize: "var(--font-size-lg)",
-                  pointerEvents: "none",
-                  gap: "var(--space-sm)",
-                }}
-              >
-                <span>Drag elements from the palette to get started</span>
-                <a
-                  href="https://docs.openavc.com/ui-builder"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: "var(--accent)", fontSize: "var(--font-size-sm)", pointerEvents: "auto" }}
-                >
-                  Learn about the UI Builder
-                </a>
-              </div>
-            )}
+            {page.elements.length === 0 && <EmptyPageHint />}
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-/**
- * Follow a press until the pointer lets go. Every pointer move runs `apply`
- * with the travel since the press; pressing or letting go of Alt or Shift runs
- * it again at the last position, because they change the answer and the
- * pointer may not twitch; Escape ends the gesture through `cancel` and letting
- * go through `finish`, each once the listeners are gone. Until then `endRef`
- * holds what ends it early, which a new press and the canvas unmounting call.
- */
-function followPointer(
-  from: { x: number; y: number },
-  gesture: {
-    apply: (ev: PointerEvent | KeyboardEvent, dx: number, dy: number) => void;
-    finish: () => void;
-    cancel: () => void;
-  },
-  endRef: { current: (() => void) | null },
-): void {
-  let lastEvent: PointerEvent | null = null;
-  const onMove = (ev: PointerEvent) => {
-    lastEvent = ev;
-    gesture.apply(ev, ev.clientX - from.x, ev.clientY - from.y);
-  };
-  const end = () => {
-    document.removeEventListener("pointermove", onMove);
-    document.removeEventListener("pointerup", onUp);
-    document.removeEventListener("keydown", onKey);
-    // keyup too — a leaked keyup handler re-runs the snap math after the
-    // commit, so releasing Alt after the drop visibly re-snapped the
-    // element while the store kept the bypassed position.
-    document.removeEventListener("keyup", onKey);
-    endRef.current = null;
-  };
-  const onUp = () => {
-    end();
-    gesture.finish();
-  };
-  const onKey = (ev: KeyboardEvent) => {
-    if (ev.key === "Escape") {
-      end();
-      gesture.cancel();
-      return;
-    }
-    if ((ev.key === "Alt" || ev.key === "Shift") && lastEvent) {
-      gesture.apply(ev, lastEvent.clientX - from.x, lastEvent.clientY - from.y);
-    }
-  };
-  endRef.current = end;
-  document.addEventListener("pointermove", onMove);
-  document.addEventListener("pointerup", onUp);
-  document.addEventListener("keydown", onKey);
-  document.addEventListener("keyup", onKey);
-}
-
-/**
- * The lines a gesture is currently stuck to. The gesture does the snapping
- * (gestureBoxes.ts); these are its answer, drawn.
- */
-function SnapGuides({ guidesX, guidesY }: { guidesX: number[]; guidesY: number[] }) {
-  if (!guidesX.length && !guidesY.length) return null;
-  return (
-    <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 100 }}>
-      {guidesX.map((x) => (
-        <div
-          key={`v-${x}`}
-          style={{
-            position: "absolute",
-            left: `${x}%`,
-            top: 0,
-            bottom: 0,
-            width: 1,
-            background: "rgba(33, 150, 243, 0.9)",
-          }}
-        />
-      ))}
-      {guidesY.map((y) => (
-        <div
-          key={`h-${y}`}
-          style={{
-            position: "absolute",
-            top: `${y}%`,
-            left: 0,
-            right: 0,
-            height: 1,
-            background: "rgba(33, 150, 243, 0.9)",
-          }}
-        />
-      ))}
     </div>
   );
 }
