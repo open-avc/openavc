@@ -292,17 +292,25 @@ def test_the_pkg_replaces_the_app_whole():
     assert '    c["BundleOverwriteAction"] = "upgrade"\n' in build
 
 
+def test_an_older_pkg_installs_the_older_release():
+    """The other half of that step: Installer lays the app whatever version is
+    installed. With pkgbuild's default it skipped an app older than the one
+    installed and reported success, after preinstall had replaced the copy
+    Rollback offers."""
+    build = (REPO_ROOT / "installer" / "build-macos.sh").read_text(encoding="utf-8")
+    assert '    c["BundleIsVersionChecked"] = False\n' in build
+
+
 @needs_bash
 def test_the_pkg_leaves_the_app_where_it_is_for_installer(tmp_path):
-    """Installer decides whether to lay the release before preinstall runs,
-    and skips the app when a newer one is installed: an app preinstall moved
-    aside would then be left with nothing in its place."""
+    """Installer lays the release after preinstall: an app preinstall moved
+    aside would be left with nothing in its place if that failed."""
     data, app, previous = _mac_install_with_a_previous_copy(tmp_path)
     ran = _tree(app)
 
     _run_script(PREINSTALL, app, data)
 
-    assert _tree(app) == ran, "preinstall changed the app Installer may not replace"
+    assert _tree(app) == ran, "preinstall changed the app before Installer replaced it"
     assert _tree(previous) == ran
 
 

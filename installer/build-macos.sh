@@ -209,6 +209,9 @@ for c in comps:
     # before shipped and this one does not is gone after a .pkg install, as it
     # is after an in-app update (pkgbuild's default; stated so it stays).
     c["BundleOverwriteAction"] = "upgrade"
+    # Lay the app whatever version is installed. With the check on, an older
+    # .pkg leaves a newer app in place and Installer still reports success.
+    c["BundleIsVersionChecked"] = False
 with open(path, "wb") as f:
     plistlib.dump(comps, f)
 PY

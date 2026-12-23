@@ -48,11 +48,11 @@ fi
 # in-app update keeps it. An older copy goes whether or not an app is here to
 # take its place: left beside this release, it is what Rollback on the Updates
 # page would offer. The app is copied, not moved aside as an update moves it:
-# Installer decides whether to lay this release before this script runs (it
-# skips the app when a newer one is installed), so an app moved here could be
-# left with nothing in its place. When it does lay the release, it replaces
-# the whole bundle, so nothing the release before shipped and this one does
-# not is kept (build-macos.sh sets BundleOverwriteAction "upgrade"). A copy
+# Installer lays this release after this script, so an app moved here would be
+# left with nothing in its place if that failed. It lays the release whatever
+# version is installed (build-macos.sh sets BundleIsVersionChecked false), and
+# replaces the whole bundle, so nothing the release before shipped and this one
+# does not is kept (BundleOverwriteAction "upgrade"). A copy
 # that cannot be made is removed, and the install goes on with nothing to roll
 # back to rather than part of an app.
 PREVIOUS="$APP.previous"
