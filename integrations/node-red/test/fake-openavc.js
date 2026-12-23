@@ -36,6 +36,11 @@ class FakeOpenAVC {
     // code; a keyed (programmer) socket is unaffected.
     this.approvedOnly = !!opts.approvedOnly;
     this.refused = 0;
+    // notReady: a server that is not ready for a socket ("starting",
+    // "failed", "stopping"): every socket is accepted and then closed with
+    // 4503 and that phase as the reason. null once it is ready.
+    this.notReady = null;
+    this.turnedAway = [];
     this.apiKey = opts.apiKey || "k-123";
     // stallMs: every device command takes this long, holding the loop.
     this.stallMs = opts.stallMs || 0;
@@ -154,14 +159,25 @@ class FakeOpenAVC {
 
   // --- the protocol ---
 
-  _onConnection(ws, req) {
-    const url = new URL(req.url, "http://x");
-    const role = url.searchParams.get("client") || "panel";
+  // Close a socket this server does not serve, after accepting it.
+  _turnAway(ws, role) {
+    if (this.notReady) {
+      this.turnedAway.push(Date.now());
+      ws.close(4503, this.notReady);
+      return true;
+    }
     if (this.approvedOnly && role === "panel") {
       this.refused += 1;
       ws.close(4010, "Panel not approved");
-      return;
+      return true;
     }
+    return false;
+  }
+
+  _onConnection(ws, req) {
+    const url = new URL(req.url, "http://x");
+    const role = url.searchParams.get("client") || "panel";
+    if (this._turnAway(ws, role)) return;
     const conn = { ws, url: req.url, headers: req.headers, role, patterns: [], name: url.searchParams.get("name") || "", frames: 0, queue: Promise.resolve() };
     const events = url.searchParams.get("events");
     if (events) conn.patterns = events.split(",").map((s) => s.trim()).filter(Boolean);

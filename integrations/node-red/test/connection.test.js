@@ -103,6 +103,59 @@ describe("role and credential", () => {
   });
 });
 
+describe("a server that is not ready", () => {
+  // A connection to a server in `phase`, with what it said along the way.
+  async function turnedAwayBy(phase) {
+    fake.notReady = phase;
+    const errors = [];
+    const statuses = [];
+    const c = connect({ logger: { log() {}, warn() {}, error: (m) => errors.push(m) } });
+    c.on("status", (status, detail) => statuses.push([status, detail]));
+    const [code, reason] = await once(c, "close");
+    expect([code, reason]).toEqual([4503, phase]);
+    return { c, errors, statuses };
+  }
+
+  it.each([
+    ["starting", "the server is starting"],
+    ["failed", "the server could not start; open its address in a browser to see why"],
+    ["stopping", "the server is stopping"],
+    ["resting", "the server is not ready"],
+  ])("says why on the status and once in the log: %s", async (phase, why) => {
+    const { c, errors, statuses } = await turnedAwayBy(phase);
+    expect(statuses.at(-1)).toEqual(["disconnected", why]);
+    await once(c, "close");
+    expect(errors).toEqual([`OpenAVC 127.0.0.1:${fake.port}: ${why}`]);
+  });
+
+  it("never reads as connected until the server serves it", async () => {
+    const { c, statuses } = await turnedAwayBy("starting");
+    await once(c, "close");
+    expect(statuses.map(([status]) => status)).not.toContain("connected");
+    fake.notReady = null;
+    await once(c, "snapshot");
+    expect(c.status).toBe("connected");
+    expect(c.detail).toBe("");
+  });
+
+  it("is asked again every second while it starts, however long the wait had grown", async () => {
+    fake.notReady = "starting";
+    const c = new OpenAVCConnection({ host: "127.0.0.1", port: fake.port });
+    conns.push(c);
+    c._backoff = 16000; // the box was down for a while before it started
+    c.connect();
+    await fake.waitFor(() => fake.turnedAway.length >= 4, 4500);
+    const waits = fake.turnedAway.slice(1).map((t, i) => t - fake.turnedAway[i]);
+    for (const wait of waits) expect(wait).toBeLessThan(1500);
+  }, 8000);
+
+  it.each(["failed", "stopping"])("is backed off from as from a fault when it says %s", async (phase) => {
+    const { c } = await turnedAwayBy(phase);
+    await once(c, "close");
+    expect(c._backoff).toBe(4000);
+  });
+});
+
 describe("announcing a name", () => {
   it("puts the name on the connect URL, and nothing when there is none", async () => {
     const named = connect({ name: "Lobby Logic" });

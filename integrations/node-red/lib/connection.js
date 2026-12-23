@@ -26,6 +26,23 @@ const CLOSE_REASONS = {
   1013: "the server has too many connections open",
 };
 
+// The server's close for a socket it is not ready to serve: accepted, then
+// closed with where it is in its life as the reason. A server from before this
+// code closes with 1011 while it starts.
+const NOT_READY_CLOSE = 4503;
+const STARTING = "starting";
+const NOT_READY_REASONS = {
+  [STARTING]: "the server is starting",
+  failed: "the server could not start; open its address in a browser to see why",
+  stopping: "the server is stopping",
+};
+
+// Why the server closed a socket, in words, or "" for a close it did not mean.
+function closeReason(code, reason) {
+  if (code === NOT_READY_CLOSE) return NOT_READY_REASONS[reason] || "the server is not ready";
+  return CLOSE_REASONS[code] || "";
+}
+
 // The server refuses a bad credential at the HTTP upgrade, before there is a
 // socket to close, so it arrives as a status code rather than a close code.
 const HTTP_REASONS = {
@@ -235,21 +252,10 @@ class OpenAVCConnection extends EventEmitter {
       this.detail = "";
       this._lastFrameAt = Date.now();
       this._startWatchdog(ws);
-      this._setStatus("connected");
       this._sendSubscribe(true);
-      this.emit("open");
     });
     ws.on("message", (data) => {
-      // The upgrade completing is not admission: the server accepts a panel
-      // it is about to refuse and closes it with 4010 in the same breath. So
-      // the backoff and the say-it-once marker reset on the first frame the
-      // server sends (always the state snapshot), not on open; a refusal
-      // backs off like a fault and is logged once.
-      if (!this._heard) {
-        this._heard = true;
-        this._backoff = RECONNECT_MIN_MS;
-        this._lastLogged = "";
-      }
+      if (!this._heard) this._served();
       this._lastFrameAt = Date.now();
       this._onMessage(data);
     });
@@ -261,17 +267,32 @@ class OpenAVCConnection extends EventEmitter {
     });
   }
 
+  // The first frame on a socket (always the state snapshot): the server is
+  // serving it. The upgrade completing is not that: the server accepts a panel
+  // it is about to refuse (4010), and any client while it is not ready (4503),
+  // and closes it in the same breath. So "connected", the backoff and the
+  // say-it-once marker wait for this; a refusal backs off like a fault and is
+  // logged once.
+  _served() {
+    this._heard = true;
+    this._backoff = RECONNECT_MIN_MS;
+    this._lastLogged = "";
+    this._setStatus("connected");
+    this.emit("open");
+  }
+
   _onClose(ws, code, reason) {
     if (ws !== this._ws) return; // a socket close() already let go of
     this._ws = null;
     clearTimeout(this._legacyTimer);
     this._legacyTimer = null;
     this._stopWatchdog();
-    const why = CLOSE_REASONS[code] || this.detail || "";
+    const said = String(reason || "");
+    const why = closeReason(code, said) || this.detail || "";
     this.detail = why;
     this._setStatus("disconnected");
     this._rejectAll(`disconnected from OpenAVC${why ? ` (${why})` : ` (${code})`}`);
-    this.emit("close", code, String(reason || ""));
+    this.emit("close", code, said);
     if (this._closed) return;
     // Say why once, not once per retry: a wrong key is refused every attempt.
     if (why && why !== this._lastLogged) {
@@ -281,8 +302,20 @@ class OpenAVCConnection extends EventEmitter {
     this._reconnectTimer = setTimeout(() => {
       this._reconnectTimer = null;
       this._open();
-    }, this._backoff);
-    this._backoff = Math.min(this._backoff * 2, RECONNECT_MAX_MS);
+    }, this._nextWait(code, said));
+  }
+
+  // How long to wait before the next try: twice as long after each close, but
+  // the shortest wait every time while the server is starting, which takes it
+  // seconds.
+  _nextWait(code, reason) {
+    if (code === NOT_READY_CLOSE && reason === STARTING) {
+      this._backoff = RECONNECT_MIN_MS;
+      return RECONNECT_MIN_MS;
+    }
+    const wait = this._backoff;
+    this._backoff = Math.min(wait * 2, RECONNECT_MAX_MS);
+    return wait;
   }
 
   _startWatchdog(ws) {
