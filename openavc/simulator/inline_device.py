@@ -40,6 +40,7 @@ from typing import Any, NamedTuple
 from openavc.drivers.command_form import command_form
 from openavc.drivers.http_commands import request_target
 from openavc.drivers.inline_merge import own_protocol
+from openavc.drivers.pattern_fill import declared_defaults
 from openavc.drivers.reply_rule import REGEX, read_reply_rule
 from openavc.simulator.reply_rules import mappings_to_set
 from openavc.simulator.http_request_line import ANY_BODY, sent_line
@@ -66,7 +67,7 @@ def merge_inline_protocol(driver_def: dict, config: dict | None) -> InlineDevice
     merge (``inline_merge.own_protocol``), handed the settings the running
     driver merges with: the driver's ``default_config`` under the device's
     own."""
-    own = own_protocol(driver_def, {**(driver_def.get("default_config") or {}), **(config or {})})
+    own = own_protocol(driver_def, {**declared_defaults(driver_def), **(config or {})})
     if own is None:
         return InlineDevice(driver_def, False, frozenset())
     return InlineDevice(own.definition, not own.ir_only, own.authored)

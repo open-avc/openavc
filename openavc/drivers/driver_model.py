@@ -300,12 +300,9 @@ def sent_text(line: QueryLine) -> str | None:
 def _unfillable_patterns(definition: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
     """The place and words of each regex rule's pattern that compiles as
     written and not once the driver's declared defaults are filled in
-    (``pattern_fill.unfillable_pattern``), in file order. A ``default_config``
-    that is no mapping is the shape walk's to name, and gives no defaults to
-    try a pattern with."""
+    (``pattern_fill.unfillable_pattern``), in file order."""
     responses = definition.get("responses")
-    defaults = definition.get("default_config")
-    if not isinstance(responses, list) or not isinstance(defaults, (Mapping, type(None))):
+    if not isinstance(responses, list):
         return
     config = effective_config(definition)
     for i, rule in enumerate(responses):

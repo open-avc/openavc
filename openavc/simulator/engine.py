@@ -27,6 +27,7 @@ from pathlib import Path
 import yaml
 
 from openavc.core.connection_fault import SimulatorCause, simulator_error_text
+from openavc.drivers.pattern_fill import declared_defaults
 from openavc.drivers.spec import without_null_sections, without_null_settings
 from openavc.drivers.transport_choice import declared_transport
 from openavc.simulator.base import BaseSimulator
@@ -212,7 +213,7 @@ class SimulatorManager:
             name=driver_def.get("name", driver_id) + " Simulator",
             category=driver_def.get("category", "generic"),
             transport=declared_transport(driver_def),
-            default_port=driver_def.get("default_config", {}).get("port", 0),
+            default_port=declared_defaults(driver_def).get("port", 0),
             source=source,
             avcdriver_path=path,
         )

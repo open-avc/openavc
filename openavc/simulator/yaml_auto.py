@@ -60,6 +60,7 @@ from openavc.drivers.http_commands import request_target
 from openavc.drivers.json_replies import JSON_PATH_MISSING
 from openavc.drivers.line_ending import decode_delimiter, sent_line_ending
 from openavc.drivers.osc_wire import arg_value
+from openavc.drivers.pattern_fill import declared_defaults
 from openavc.drivers.send_framing import framed_send
 from openavc.drivers.spec import placeholder_names, without_null_sections
 from openavc.drivers.transport_choice import declared_transport, effective_transport
@@ -448,7 +449,7 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         instance's own setting wins over the driver's default — so the
         simulator serves the scheme the driver is about to dial.
         """
-        defaults = driver_def.get("default_config") or {}
+        defaults = declared_defaults(driver_def)
         cfg = config or {}
         return bool(cfg.get("ssl", defaults.get("ssl", False)))
 
@@ -1646,7 +1647,7 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
             "name": driver_def.get("name", "Unknown") + " Simulator",
             "category": driver_def.get("category", "generic"),
             "transport": declared_transport(driver_def),
-            "default_port": driver_def.get("default_config", {}).get("port", 0),
+            "default_port": declared_defaults(driver_def).get("port", 0),
             "delimiter": driver_def.get("delimiter"),
             "initial_state": initial_state,
             # The simulator's default reply delay (reply_delay), which a

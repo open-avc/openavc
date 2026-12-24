@@ -191,21 +191,28 @@ def derive_config(config: dict[str, Any], derived: Any) -> None:
             config[name] = safe_substitute(template, config)
 
 
+def declared_defaults(driver_def: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The driver's ``default_config``, or no defaults when it is not a
+    mapping: the shape walk names that one, and every reader of the settings
+    (this module, the driver model, the simulator) goes on without it."""
+    defaults = driver_def.get("default_config")
+    return defaults if isinstance(defaults, Mapping) else {}
+
+
 def effective_config(driver_def: Mapping[str, Any], config: Mapping[str, Any] | None = None) -> dict:
     """The config a device's templates are filled from, as the running
-    driver holds it: the driver's ``default_config``, the device's own
-    settings over it (``config``; none where no device is known, which
-    gives the driver's declared defaults), then the ``config_derived``
-    values worked out from both.
+    driver holds it: the driver's ``default_config`` (``declared_defaults``),
+    the device's own settings over it (``config``; none where no device is
+    known, which gives the driver's declared defaults), then the
+    ``config_derived`` values worked out from both.
 
     The derivation is the runtime's own (``derive_config``), run last as the
     driver runs it, so a derived template whose referenced fields are all
     non-empty is substituted, otherwise the derived value is "" (an optional
-    prefix segment simply disappears). A ``default_config`` that is no
-    mapping raises as ``dict()`` does; a reader that must not raise asks
-    first. A new dict each call, so a caller may change its copy.
+    prefix segment simply disappears). A new dict each call, so a caller may
+    change its copy.
     """
-    merged = dict(driver_def.get("default_config") or {})
+    merged = dict(declared_defaults(driver_def))
     merged.update(config or {})
     derive_config(merged, driver_def.get("config_derived"))
     return merged

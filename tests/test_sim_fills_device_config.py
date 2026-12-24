@@ -177,6 +177,17 @@ def test_effective_config_layers_defaults_the_device_and_the_derived_values():
     assert effective_config(definition) is not effective_config(definition)
 
 
+@pytest.mark.parametrize("written", [["port"], "port", 5000])
+def test_defaults_that_are_not_a_mapping_read_as_no_defaults(written):
+    """The checker names a ``default_config`` of another shape; every reader
+    of the settings goes on with the device's own."""
+    definition = {**_widget(), "default_config": written}
+    assert effective_config(definition, {"set_id": 4})["set_id"] == 4
+    simulator = _sim(definition, {"set_id": 4})
+    assert simulator.SIMULATOR_INFO["default_port"] == 0
+    assert simulator._instance_config()["set_id"] == 4
+
+
 def test_the_validator_passes_a_driver_whose_commands_name_config_fields(tmp_path):
     path = tmp_path / "acme_widget.avcdriver"
     path.write_text(yaml.safe_dump(_widget(), sort_keys=False), encoding="utf-8")

@@ -70,6 +70,12 @@ async def test_a_simulator_that_cannot_be_built_says_so_with_its_error(tmp_path)
     assert manager.list_refusals() == [refusal]
 
 
+def test_a_driver_whose_defaults_are_a_list_is_still_found(tmp_path, caplog):
+    manager = _manager(tmp_path, _DRIVER.replace("  port: 4001\n", "  - port\n"))
+    assert manager._available["acme_widget"].default_port == 0
+    assert "Failed to load YAML driver" not in caplog.text
+
+
 async def test_a_driver_with_no_simulator_says_it_has_none(tmp_path):
     manager = _manager(tmp_path)
     refusal = await _refusal(manager, "acme_absent")
