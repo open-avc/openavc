@@ -781,23 +781,24 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
                          'for you.')],
  'parsing_named_query_and_on_connect': [('warning',
                                          'response_parsing',
-                                         'Simulator answers a query this driver polls with a reply '
-                                         "no response rule reads: handler='PWR 1', "
-                                         "response='DONE'. Nothing reads that answer, so the state "
-                                         'behind the query never updates.'),
+                                         'Simulator answers a query this driver asks with a '
+                                         "reply no response rule reads: handler='PWR 1', "
+                                         "response='DONE'. Nothing reads that answer, so the "
+                                         'state behind the query never updates.'),
                                         ('warning',
                                          'response_parsing',
-                                         'Simulator answers a query this driver polls with a reply '
-                                         "no response rule reads: handler='NAME\\\\?', "
-                                         "response='NAME IS X'. Nothing reads that answer, so the "
-                                         'state behind the query never updates.'),
+                                         'Simulator answers a query this driver asks with a '
+                                         "reply no response rule reads: handler='NAME\\\\?', "
+                                         "response='NAME IS X'. Nothing reads that answer, so "
+                                         'the state behind the query never updates.'),
                                         ('info',
                                          'response_parsing',
-                                         'No driver response rule reads 1 simulator reply/replies, '
-                                         'none of them the only answer to a polled query. That is '
-                                         'the shape of a write acknowledgement, which carries no '
-                                         "state: 'ARMED'. A polled query whose answer nothing "
-                                         'parses warns instead.'),
+                                         'No driver response rule reads 1 simulator '
+                                         'reply/replies, none of them the only answer to a '
+                                         'polled query. That is the shape of a write '
+                                         "acknowledgement, which carries no state: 'ARMED'. A "
+                                         'polled query whose answer nothing parses warns '
+                                         'instead.'),
                                         ('info',
                                          'reply_framing',
                                          '2 simulator replies checked, all terminated with '
@@ -811,10 +812,10 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
                                  "'\\\\r\\\\n'.")],
  'parsing_query_answer_unread': [('warning',
                                   'response_parsing',
-                                  'Simulator answers a query this driver polls with a reply no '
+                                  'Simulator answers a query this driver asks with a reply no '
                                   "response rule reads: handler='PWR\\\\?', response='POWER IS "
-                                  "ON'. Nothing reads that answer, so the state behind the query "
-                                  'never updates.'),
+                                  "ON'. Nothing reads that answer, so the state behind the "
+                                  'query never updates.'),
                                  ('info',
                                   'reply_framing',
                                   '3 simulator replies checked, all terminated with '
@@ -839,28 +840,34 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
                                     "3 simulator replies checked, all terminated with '>'.")],
  'parsing_state_ref_resolved': [('warning',
                                  'response_parsing',
-                                 'Simulator answers a query this driver polls with a reply no '
+                                 'Simulator answers a query this driver asks with a reply no '
                                  "response rule reads: handler='LVL\\\\?', response='LEVEL=5'. "
-                                 'Nothing reads that answer, so the state behind the query never '
-                                 'updates.'),
+                                 'Nothing reads that answer, so the state behind the query '
+                                 'never updates.'),
                                 ('error',
                                  'reply_framing',
-                                 "1 of 3 simulator replies come back without the '\\\\r\\\\n' this "
-                                 'driver splits incoming bytes on, so the driver never completes a '
-                                 "frame and reads nothing they carry: 'LVL?' -> b'LEVEL=5'. A "
-                                 'reply written by hand (a respond: template or a respond() call '
-                                 'in a handler) is sent verbatim, so end it with the delimiter; '
-                                 'only the handlers the simulator generates are terminated for '
-                                 'you.')],
+                                 "1 of 3 simulator replies come back without the '\\\\r\\\\n' "
+                                 'this driver splits incoming bytes on, so the driver never '
+                                 "completes a frame and reads nothing they carry: 'LVL?' -> "
+                                 "b'LEVEL=5'. A reply written by hand (a respond: template or "
+                                 'a respond() call in a handler) is sent verbatim, so end it '
+                                 'with the delimiter; only the handlers the simulator '
+                                 'generates are terminated for you.')],
  'parsing_then_query_answer': [('warning',
                                 'response_parsing',
-                                'Simulator answers a query this driver polls with a reply no '
+                                'Simulator answers a query this driver asks with a reply no '
                                 "response rule reads: handler='LVL\\\\?', response='LEVEL 4'. "
-                                'Nothing reads that answer, so the state behind the query never '
-                                'updates.'),
-                               ('info',
+                                'Nothing reads that answer, so the state behind the query '
+                                'never updates.'),
+                               ('error',
                                 'reply_framing',
-                                "2 simulator replies checked, all terminated with '\\\\r\\\\n'.")],
+                                "1 of 3 simulator replies come back without the '\\\\r\\\\n' "
+                                'this driver splits incoming bytes on, so the driver never '
+                                "completes a frame and reads nothing they carry: 'LVL?' -> "
+                                "b'LEVEL 4'. A reply written by hand (a respond: template or a "
+                                'respond() call in a handler) is sent verbatim, so end it with '
+                                'the delimiter; only the handlers the simulator generates are '
+                                'terminated for you.')],
  'push_gate_http_http_listener': [],
  'push_gate_http_list_type': [('warning',
                                'notifications',

@@ -66,7 +66,7 @@ def check_reply_framing(
     is its protocol, anything else is a line read one reply late.
 
     So this check asks the simulator instead of reading it. It feeds the
-    driver's own liveness, poll and command strings to ``simulator``, the one
+    driver's own liveness, query and command strings to ``simulator``, the one
     the validator built from this definition (None when its build raised,
     which the validator has reported), and looks at the bytes that come back —
     which is also why it sees replies the page cannot: one built from a
@@ -83,9 +83,7 @@ def check_reply_framing(
     if delimiter is None:
         return
     raw_delimiter = reply_line_ending(driver_def, config)
-    commands = driver_def.get("commands") or {}
-    queries = (driver_def.get("polling") or {}).get("queries") or []
-    probes = probed_lines(commands, queries, driver_def)
+    probes = probed_lines(driver_def)
     if not probes:
         return
     heard = _ask_the_simulator(simulator, probes, delimiter)

@@ -223,10 +223,11 @@ CASES: dict[str, dict] = {
         ],
     ),
     # ── which queries each check reads ──
-    # Poll coverage: the poll, then_query and read_back, passing over a
-    # query_for entry and a command's name. The query-answer list: the
-    # poll, then_query and an on_connect entry with query_for. The framing
-    # probes: the liveness, the poll as written and each command's sample.
+    # All three read the poll, then_query and read_back. Poll coverage passes
+    # over a query_for entry and a command's name. The query-answer list
+    # reads an on_connect entry with query_for too, and a command's name as
+    # that command's line. The framing probes: the liveness, those queries,
+    # then each command's sample.
     "which_queries_each_check_reads": _handled(
         [
             {"receive": "ask_power", "respond": "A1"},
@@ -247,6 +248,28 @@ CASES: dict[str, dict] = {
             {"match": "^PWR (\\d)$", "set": {"power": "$1"}},
         ],
         commands=_commands(power_off={"send": "PWR 0\\r\\n", "read_back": "RB?"}),
+    ),
+    "asked_by_a_command_s_name": _handled(
+        [
+            {"receive": "#PWR\\?", "respond": "A1\r\n"},
+            {"receive": "#SRC\\?", "respond": "A2\r\n"},
+        ],
+        command_prefix="#",
+        polling={"interval": 5, "queries": ["ask_power"]},
+        commands=_commands(
+            ask_source={"send": "SRC?\\r\\n"},
+            power_off={"send": "PWR 0\\r\\n", "read_back": ["ask_source"]},
+        ),
+    ),
+    "templates_answer_before_scripts": _handled(
+        [
+            {"receive": "Q.", "handler": "respond('PWR 1\\r\\n')"},
+            {"receive": "Q\\?", "respond": "UNREAD\r\n"},
+        ],
+        polling={"interval": 5, "queries": ["Q?"]},
+    ),
+    "raw_poll_line_of_a_framed_command_is_unanswered": _with(
+        command_prefix="#", polling={"interval": 5, "queries": ["PWR?\\r\\n", "#PWR?\\r\\n"]},
     ),
     # ── malformed shapes: what each says or raises today ──
     "malformed_command_not_a_mapping": _with(commands=_commands(bad="PWR 9")),
@@ -406,22 +429,39 @@ FRAMING_ORDER: list = [('error',
 
 EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
                                              'response_parsing',
-                                             'Simulator answers a query this driver polls with a '
-                                             "reply no response rule reads: handler='INFO\\\\?', "
-                                             "response='EH'. Nothing reads that answer, so the "
-                                             'state behind the query never updates.'),
+                                             'Simulator answers a query this driver asks with '
+                                             'a reply no response rule reads: '
+                                             "handler='INFO\\\\?', response='EH'. Nothing "
+                                             'reads that answer, so the state behind the query '
+                                             'never updates.'),
                                             ('info',
                                              'response_parsing',
                                              'No driver response rule reads 1 simulator '
                                              'reply/replies, none of them the only answer to a '
                                              'polled query. That is the shape of a write '
-                                             "acknowledgement, which carries no state: 'HUH'. A "
-                                             'polled query whose answer nothing parses warns '
+                                             "acknowledgement, which carries no state: 'HUH'. "
+                                             'A polled query whose answer nothing parses warns '
                                              'instead.'),
                                             ('info',
                                              'reply_framing',
                                              '2 simulator replies checked, all terminated with '
                                              "'\\\\r\\\\n'.")],
+ 'asked_by_a_command_s_name': [('warning',
+                                'response_parsing',
+                                'Simulator answers a query this driver asks with a reply no '
+                                "response rule reads: handler='#PWR\\\\?', response='A1'. "
+                                'Nothing reads that answer, so the state behind the query '
+                                'never updates.'),
+                               ('warning',
+                                'response_parsing',
+                                'Simulator answers a query this driver asks with a reply no '
+                                "response rule reads: handler='#SRC\\\\?', response='A2'. "
+                                'Nothing reads that answer, so the state behind the query '
+                                'never updates.'),
+                               ('info',
+                                'reply_framing',
+                                '5 simulator replies checked, all terminated with '
+                                "'\\\\r\\\\n'.")],
  'command_all_covered_by_the_built_in_handlers': [('info',
                                                    'reply_framing',
                                                    '2 simulator replies checked, all terminated '
@@ -505,10 +545,10 @@ EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
                                    "'\\\\r\\\\n'.")],
  'first_matching_handler_answers': [('warning',
                                      'response_parsing',
-                                     'Simulator answers a query this driver polls with a reply no '
-                                     "response rule reads: handler='Q\\\\?', response='UNREAD'. "
-                                     'Nothing reads that answer, so the state behind the query '
-                                     'never updates.'),
+                                     'Simulator answers a query this driver asks with a reply '
+                                     "no response rule reads: handler='Q\\\\?', "
+                                     "response='UNREAD'. Nothing reads that answer, so the "
+                                     'state behind the query never updates.'),
                                     ('info',
                                      'reply_framing',
                                      '3 simulator replies checked, all terminated with '
@@ -550,7 +590,10 @@ EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
  'malformed_polling_null': [('info',
                              'reply_framing',
                              "2 simulator replies checked, all terminated with '\\\\r\\\\n'.")],
- 'malformed_polling_queries_null': ('raises', 'TypeError', "'NoneType' object is not iterable"),
+ 'malformed_polling_queries_null': [('info',
+                                     'reply_framing',
+                                     '2 simulator replies checked, all terminated with '
+                                     "'\\\\r\\\\n'.")],
  'malformed_read_back_number': [('info',
                                  'reply_framing',
                                  "2 simulator replies checked, all terminated with '\\\\r\\\\n'.")],
@@ -789,6 +832,14 @@ EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
                               ('info',
                                'reply_framing',
                                "2 simulator replies checked, all terminated with '\\\\r\\\\n'.")],
+ 'raw_poll_line_of_a_framed_command_is_unanswered': [('error',
+                                                      'poll_coverage',
+                                                      'No simulator handler matches polling '
+                                                      "query: 'PWR?'"),
+                                                     ('info',
+                                                      'reply_framing',
+                                                      '2 simulator replies checked, all '
+                                                      "terminated with '\\\\r\\\\n'.")],
  'read_back_naming_a_command': [('info',
                                  'reply_framing',
                                  "3 simulator replies checked, all terminated with '\\\\r\\\\n'.")],
@@ -798,6 +849,16 @@ EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
                           ('info',
                            'reply_framing',
                            "3 simulator replies checked, all terminated with '\\\\r\\\\n'.")],
+ 'templates_answer_before_scripts': [('warning',
+                                      'response_parsing',
+                                      'Simulator answers a query this driver asks with a reply '
+                                      "no response rule reads: handler='Q\\\\?', "
+                                      "response='UNREAD'. Nothing reads that answer, so the "
+                                      'state behind the query never updates.'),
+                                     ('info',
+                                      'reply_framing',
+                                      '3 simulator replies checked, all terminated with '
+                                      "'\\\\r\\\\n'.")],
  'then_query_unanswered': [('error',
                             'poll_coverage',
                             "No simulator handler matches then_query entry: 'WHAT?'"),
@@ -806,36 +867,43 @@ EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
                             "1 simulator reply checked, all terminated with '\\\\r\\\\n'.")],
  'which_queries_each_check_reads': [('warning',
                                      'response_parsing',
-                                     'Simulator answers a query this driver polls with a reply no '
-                                     "response rule reads: handler='Q1\\\\?', response='A2'. "
-                                     'Nothing reads that answer, so the state behind the query '
-                                     'never updates.'),
+                                     'Simulator answers a query this driver asks with a reply '
+                                     "no response rule reads: handler='Q1\\\\?', "
+                                     "response='A2'. Nothing reads that answer, so the state "
+                                     'behind the query never updates.'),
                                     ('warning',
                                      'response_parsing',
-                                     'Simulator answers a query this driver polls with a reply no '
-                                     "response rule reads: handler='OC\\\\?', response='A3'. "
-                                     'Nothing reads that answer, so the state behind the query '
-                                     'never updates.'),
+                                     'Simulator answers a query this driver asks with a reply '
+                                     "no response rule reads: handler='OC\\\\?', "
+                                     "response='A3'. Nothing reads that answer, so the state "
+                                     'behind the query never updates.'),
                                     ('warning',
                                      'response_parsing',
-                                     'Simulator answers a query this driver polls with a reply no '
-                                     "response rule reads: handler='TQ\\\\?', response='A5'. "
-                                     'Nothing reads that answer, so the state behind the query '
-                                     'never updates.'),
+                                     'Simulator answers a query this driver asks with a reply '
+                                     "no response rule reads: handler='TQ\\\\?', "
+                                     "response='A5'. Nothing reads that answer, so the state "
+                                     'behind the query never updates.'),
+                                    ('warning',
+                                     'response_parsing',
+                                     'Simulator answers a query this driver asks with a reply '
+                                     "no response rule reads: handler='RB\\\\?', "
+                                     "response='A6'. Nothing reads that answer, so the state "
+                                     'behind the query never updates.'),
                                     ('info',
                                      'response_parsing',
-                                     'No driver response rule reads 4 simulator reply/replies, '
-                                     'none of them the only answer to a polled query. That is the '
-                                     'shape of a write acknowledgement, which carries no state: '
-                                     "'A1', 'A4', 'A6', 'A7'. A polled query whose answer nothing "
-                                     'parses warns instead.'),
+                                     'No driver response rule reads 3 simulator reply/replies, '
+                                     'none of them the only answer to a polled query. That is '
+                                     'the shape of a write acknowledgement, which carries no '
+                                     "state: 'A1', 'A4', 'A7'. A polled query whose answer "
+                                     'nothing parses warns instead.'),
                                     ('error',
                                      'reply_framing',
-                                     "3 of 6 simulator replies come back without the '\\\\r\\\\n' "
-                                     'this driver splits incoming bytes on, so the driver never '
-                                     "completes a frame and reads nothing they carry: 'LIVE?' -> "
-                                     "b'A7'; 'ask_power' -> b'A1'; 'Q1?' -> b'A2'. A reply written "
-                                     'by hand (a respond: template or a respond() call in a '
-                                     'handler) is sent verbatim, so end it with the delimiter; '
-                                     'only the handlers the simulator generates are terminated for '
+                                     '4 of 7 simulator replies come back without the '
+                                     "'\\\\r\\\\n' this driver splits incoming bytes on, so "
+                                     'the driver never completes a frame and reads nothing '
+                                     "they carry: 'LIVE?' -> b'A7'; 'Q1?' -> b'A2'; 'TQ?' -> "
+                                     "b'A5'; +1 more. A reply written by hand (a respond: "
+                                     'template or a respond() call in a handler) is sent '
+                                     'verbatim, so end it with the delimiter; only the '
+                                     'handlers the simulator generates are terminated for '
                                      'you.')]}

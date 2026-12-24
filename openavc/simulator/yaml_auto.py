@@ -1665,7 +1665,8 @@ def _bare_pattern(pattern: re.Pattern) -> re.Pattern:
 
 
 #: First match wins. The simulator: section's hand-written handlers come
-#: first, then an inline device's JSON status poll (its whole reply, so the
+#: first, its templates before its scripts (the validator's
+#: ``section_handlers.in_answering_order``), then an inline device's JSON status poll (its whole reply, so the
 #: rest of the line is not read and the planner does not count it) and its
 #: response patterns, then the generated reads and commands. Child-addressed
 #: poll queries come ahead of the generated commands on purpose: a protocol

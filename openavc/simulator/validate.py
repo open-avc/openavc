@@ -95,6 +95,7 @@ from openavc.simulator.handler_checks import (
     check_handler_code,
     check_line_handlers,
 )
+from openavc.simulator.driver_sends import poll_queries
 from openavc.simulator.settings_checks import check_declared_settings, check_initial_state_types
 from openavc.simulator.python_parity import validate_python_driver
 from openavc.simulator.osc_coverage import (
@@ -151,8 +152,6 @@ def validate_yaml_driver(path: Path) -> ValidationResult:
     state_vars = driver_def.get("state_variables", {})
     commands = driver_def.get("commands", {})
     responses = driver_def.get("responses", [])
-    polling = driver_def.get("polling", {})
-    queries = polling.get("queries", [])
     sim = driver_def.get("simulator", {})
     sim_initial = sim.get("initial_state", {})
     sim_handlers = sim.get("command_handlers", [])
@@ -176,7 +175,7 @@ def validate_yaml_driver(path: Path) -> ValidationResult:
         # addresses, and its built-in system addresses.
         addresses = OscAddresses(sim_handlers, responses, driver_def)
         check_osc_command_coverage(result, commands, addresses, driver_def)
-        check_osc_poll_coverage(result, queries, commands, addresses)
+        check_osc_poll_coverage(result, poll_queries(driver_def), commands, addresses)
         check_osc_read_back_coverage(result, commands, addresses)
     else:
         # ── Check 2: Command handler coverage ──
@@ -186,7 +185,7 @@ def validate_yaml_driver(path: Path) -> ValidationResult:
         check_response_parsing(result, simulated, driver_def)
 
         # ── Check 4: Poll query coverage: the poll, then_query, read_back ──
-        check_poll_coverage(result, queries, sim_handlers, driver_def)
+        check_poll_coverage(result, sim_handlers, driver_def)
 
         # ── Check 4b: every reply ends where the driver splits the stream ──
         check_reply_framing(result, driver_def, simulator)

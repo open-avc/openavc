@@ -75,12 +75,11 @@ def _fresh(definition: dict) -> YAMLAutoSimulator:
 
 
 def _replies(definition: dict, device: Any, keys: StateKeys) -> list[Compared]:
-    queries = (definition.get("polling") or {}).get("queries") or []
     # Only ever asked which handler a line reaches, which changes nothing in
     # it: a line that draws no reply to compare costs no build of its own.
     probe = _fresh(definition)
     found = []
-    for line in probed_lines(definition.get("commands") or {}, queries, definition):
+    for line in probed_lines(definition):
         text = received_text(line.encode()).strip()
         if not _draws_a_judged_reply(probe, device, text):
             continue

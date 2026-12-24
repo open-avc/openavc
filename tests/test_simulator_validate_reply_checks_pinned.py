@@ -326,21 +326,21 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                            "'\\\\r\\\\n'.")],
  'parsing_handler_named_by_match': [('warning',
                                      'response_parsing',
-                                     'Simulator answers a query this driver polls with a reply no '
-                                     "response rule reads: handler='STATUS\\\\?', response='NOPE'. "
-                                     'Nothing reads that answer, so the state behind the query '
-                                     'never updates.'),
+                                     'Simulator answers a query this driver asks with a reply '
+                                     "no response rule reads: handler='STATUS\\\\?', "
+                                     "response='NOPE'. Nothing reads that answer, so the state "
+                                     'behind the query never updates.'),
                                     ('info',
                                      'reply_framing',
                                      '2 simulator replies checked, all terminated with '
                                      "'\\\\r\\\\n'.")],
  'parsing_handler_named_by_receive_over_match': [('warning',
                                                   'response_parsing',
-                                                  'Simulator answers a query this driver polls '
+                                                  'Simulator answers a query this driver asks '
                                                   'with a reply no response rule reads: '
-                                                  "handler='STATUS\\\\?', response='NOPE'. Nothing "
-                                                  'reads that answer, so the state behind the '
-                                                  'query never updates.'),
+                                                  "handler='STATUS\\\\?', response='NOPE'. "
+                                                  'Nothing reads that answer, so the state '
+                                                  'behind the query never updates.'),
                                                  ('info',
                                                   'reply_framing',
                                                   '2 simulator replies checked, all terminated '
@@ -351,20 +351,21 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                                 "with '\\\\r\\\\n'.")],
  'parsing_keyword_only_respond_is_passed_over': [('warning',
                                                   'response_parsing',
-                                                  'Simulator answers a query this driver polls '
+                                                  'Simulator answers a query this driver asks '
                                                   'with a reply no response rule reads: '
-                                                  "handler='STATUS\\\\?', response='NOPE'. Nothing "
-                                                  'reads that answer, so the state behind the '
-                                                  'query never updates.'),
+                                                  "handler='STATUS\\\\?', response='NOPE'. "
+                                                  'Nothing reads that answer, so the state '
+                                                  'behind the query never updates.'),
                                                  ('error',
                                                   'reply_framing',
-                                                  '1 of 2 simulator replies come back without the '
-                                                  "'\\\\r\\\\n' this driver splits incoming bytes "
-                                                  'on, so the driver never completes a frame and '
-                                                  "reads nothing they carry: 'STATUS?' -> b'X'. A "
-                                                  'reply written by hand (a respond: template or a '
-                                                  'respond() call in a handler) is sent verbatim, '
-                                                  'so end it with the delimiter; only the handlers '
+                                                  '1 of 2 simulator replies come back without '
+                                                  "the '\\\\r\\\\n' this driver splits "
+                                                  'incoming bytes on, so the driver never '
+                                                  'completes a frame and reads nothing they '
+                                                  "carry: 'STATUS?' -> b'X'. A reply written "
+                                                  'by hand (a respond: template or a respond() '
+                                                  'call in a handler) is sent verbatim, so end '
+                                                  'it with the delimiter; only the handlers '
                                                   'the simulator generates are terminated for '
                                                   'you.')],
  'parsing_method_respond_is_not_read': [('info',
@@ -393,7 +394,7 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                                  "'\\\\r\\\\n'.")],
  'parsing_handler_wins_over_respond': [('warning',
                                         'response_parsing',
-                                        'Simulator answers a query this driver polls with a '
+                                        'Simulator answers a query this driver asks with a '
                                         "reply no response rule reads: handler='STATUS\\\\?', "
                                         "response='XX'. Nothing reads that answer, so the "
                                         'state behind the query never updates.'),
@@ -411,15 +412,15 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                                             "terminated with '\\\\r\\\\n'.")],
  'parsing_script_literal_with_one_brace_is_read': [('warning',
                                                     'response_parsing',
-                                                    'Simulator answers a query this driver polls '
-                                                    'with a reply no response rule reads: '
+                                                    'Simulator answers a query this driver '
+                                                    'asks with a reply no response rule reads: '
                                                     "handler='STATUS\\\\?', response='A{B'. "
                                                     'Nothing reads that answer, so the state '
                                                     'behind the query never updates.'),
                                                    ('info',
                                                     'reply_framing',
-                                                    '2 simulator replies checked, all terminated '
-                                                    "with '\\\\r\\\\n'.")],
+                                                    '2 simulator replies checked, all '
+                                                    "terminated with '\\\\r\\\\n'.")],
  'parsing_state_ref_used_twice': [('info',
                                    'response_parsing',
                                    'No driver response rule reads 1 simulator reply/replies, none '
@@ -431,8 +432,8 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                    "1 simulator reply checked, all terminated with '\\\\r\\\\n'.")],
  'parsing_template_braces_are_read': [('warning',
                                        'response_parsing',
-                                       'Simulator answers a query this driver polls with a reply '
-                                       "no response rule reads: handler='STATUS\\\\?', "
+                                       'Simulator answers a query this driver asks with a '
+                                       "reply no response rule reads: handler='STATUS\\\\?', "
                                        "response='VAL {x}'. Nothing reads that answer, so the "
                                        'state behind the query never updates.'),
                                       ('info',

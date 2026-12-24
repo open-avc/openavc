@@ -222,7 +222,7 @@ def _warn_unread_answer(result: ValidationResult, handler_def: dict, reply: str)
     pattern_key = line_pattern(handler_def)
     result.warning(
         "response_parsing",
-        f"Simulator answers a query this driver polls with a reply no "
+        f"Simulator answers a query this driver asks with a reply no "
         f"response rule reads: handler={pattern_key!r}, "
         f"response={reply!r}. Nothing reads that answer, so "
         f"the state behind the query never updates."

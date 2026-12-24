@@ -65,24 +65,32 @@ log = get_logger("openavc.drivers.configurable")
 
 def command_prefix(config: Mapping[str, Any], definition: Mapping[str, Any]) -> str:
     """What goes before a command: the device's ``command_prefix``, else the
-    definition's."""
-    return config.get("command_prefix") or definition.get("command_prefix") or ""
+    definition's (``_affix``)."""
+    return _affix("command_prefix", config, definition)
 
 
 def command_suffix(config: Mapping[str, Any], definition: Mapping[str, Any]) -> str:
     """What goes after a command: the device's ``command_suffix``, else the
-    definition's."""
-    return config.get("command_suffix") or definition.get("command_suffix") or ""
+    definition's (``_affix``)."""
+    return _affix("command_suffix", config, definition)
+
+
+def _affix(name: str, config: Mapping[str, Any], definition: Mapping[str, Any]) -> str:
+    """The device's setting when it is text, else the definition's. A blank
+    setting is one nobody filled in, so it leaves the driver's in place, and
+    so does one that is not text, which would otherwise go out as its digits
+    (13 for a CR). A driver whose prefix a device may turn off writes it as a
+    ``{config_field}`` of its own."""
+    return _text(config.get(name)) or _text(definition.get(name))
 
 
 def inline_suffix(config: Mapping[str, Any], definition: Mapping[str, Any]) -> str:
     """What ends a command the device authored: the suffix, else the device's
     line ending (``line_ending.sent_line_ending``: the driver's delimiter,
     else the device's, else CR; none on HTTP), so a command typed in the
-    editor does not need its own \\r. A configured suffix that is not text is
-    passed over, and a line ending that is not text ends nothing (the running
+    editor does not need its own \\r. A line ending that is not text ends nothing (the running
     driver refuses the connection for it)."""
-    return _text(command_suffix(config, definition)) or sent_line_ending(definition, config)
+    return command_suffix(config, definition) or sent_line_ending(definition, config)
 
 
 def framed_send(
@@ -131,17 +139,15 @@ def _framed_file(send: Any, prefix: str, suffix: str) -> Any:
 
 
 def _text(value: Any) -> str:
-    """``value`` when it is text, else nothing: an affix of a device's own
-    command that is not text is passed over."""
+    """``value`` when it is text, else nothing."""
     return value if isinstance(value, str) else ""
 
 
-def _framed_authored(send: Any, prefix: Any, line_ending: str) -> Any:
+def _framed_authored(send: Any, prefix: str, line_ending: str) -> Any:
     """A device's own command: the prefix unless it already starts with it,
     the line ending unless it already ends with it, each compared as the
     bytes it sends, so a ``\\r`` typed as two characters is the CR the line
     ending holds."""
-    prefix = _text(prefix)
     if not isinstance(send, str):
         return send
     sent = _safe_encode_escapes(send)

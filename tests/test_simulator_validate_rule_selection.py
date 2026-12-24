@@ -78,7 +78,7 @@ def _polled(responses: list[dict[str, Any]], respond: str, **initial: Any) -> di
 
 
 _IGNORED = "which no driver response rule reads"
-_UNREAD_ANSWER = "Simulator answers a query this driver polls with a reply no response rule reads"
+_UNREAD_ANSWER = "Simulator answers a query this driver asks with a reply no response rule reads"
 
 
 # --- require: ---------------------------------------------------------------

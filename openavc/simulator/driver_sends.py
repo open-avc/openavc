@@ -21,12 +21,14 @@ a command's parameters given sample values (``command_sample``), a query's
 simulator trims a line before matching it (``_as_dispatched``), so a check
 compares what the simulator will actually see.
 
-Three checks read a driver's queries, and each reads its own set, side by
-side below: poll coverage (``polled_queries``), the query-answer list the
-response check leans on (``asked_queries``) and the framing probes
-(``probed_lines``). Each says which sources it reads and which it leaves
-out, so for a text driver a new kind of query is a decision for each of the
-three, made here; an OSC driver's checks each read their own source. Where
+Three checks read a driver's queries: poll coverage (``polled_queries``), the
+query-answer list the response check leans on (``asked_queries``) and the
+framing probes (``probed_lines``), side by side below. All three read the
+poll (``poll_queries``), the response rules' ``then_query`` and the commands'
+``read_back``; they differ in the start-up's entries, which only the
+query-answer list reads, and only one that declares ``query_for``. For a text
+driver a new kind of query is a decision for each of the three, made here; an
+OSC driver's checks each read their own source. Where
 each entry sits is the driver model's reading (``drivers/driver_model``),
 and the follow-ups and read-backs are those no earlier entry already sends
 (``reread_queries``).
@@ -46,7 +48,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from openavc.drivers.command_form import command_form
-from openavc.drivers.driver_model import POLL, START_UP, read_driver
+from openavc.drivers.driver_model import POLL, READ_BACK, START_UP, read_driver, runs_as_command
 from openavc.drivers.pattern_fill import effective_config as effective_config
 from openavc.drivers.pattern_fill import fill_pattern, safe_substitute
 from openavc.drivers.query_entry import fill_child_line
@@ -211,34 +213,47 @@ def _left_unfilled(template: str, sample: str) -> bool:
 # ── The queries each check reads ──
 
 
-def polled_queries(driver_def: dict, queries: list) -> Iterator[tuple[str, Any]]:
+def poll_queries(driver_def: dict) -> list:
+    """The poll's entries, as the file wrote them; none when it has no poll."""
+    return [line.written for line in read_driver(driver_def).wire.queries if line.origin == POLL]
+
+
+def polled_queries(driver_def: dict) -> Iterator[tuple[str, Any]]:
     """The queries poll coverage checks, each set with the name its finding
     gives an entry: the poll, the response rules' ``then_query`` and the
     commands' ``read_back``. Each set is read as it is reached, so a
     malformed one raises after the sets before it were checked. The
     start-up's entries are not among them.
     """
-    yield "polling query", queries
+    yield "polling query", poll_queries(driver_def)
     yield "then_query entry", follow_up_queries(driver_def)
     yield "read_back entry", read_back_queries(driver_def)
 
 
 def asked_queries(driver_def: dict) -> list:
     """The queries whose answer a response rule must read: the poll, the
-    response rules' ``then_query`` and an ``on_connect`` entry that declares
+    response rules' ``then_query``, the commands' ``read_back`` (one naming a
+    command among them) and an ``on_connect`` entry that declares
     ``query_for``.
 
     ``polling.queries`` is the set of strings a driver puts on the wire for
     no reason other than to learn what comes back, which is what makes an
-    unreadable answer a defect; a response rule's ``then_query`` is too. An
-    ``on_connect`` entry counts only when it declares ``query_for`` — the
+    unreadable answer a defect; a ``then_query`` and a ``read_back`` are too.
+    An ``on_connect`` entry counts only when it declares ``query_for`` — the
     rest of that block is a bring-up sequence mixing reads with arming
     writes, and a write's acknowledgement is not something a response rule
-    should match. The commands' ``read_back`` queries are not among them.
+    should match.
     """
+    commands = driver_def.get("commands")
     written = read_driver(driver_def).wire.queries
-    entries = [line.written for line in written if line.origin == POLL]
+    entries = poll_queries(driver_def)
     entries += follow_up_queries(driver_def)
+    entries += read_back_queries(driver_def)
+    entries += [
+        line.written
+        for line in written
+        if line.origin == READ_BACK and runs_as_command(commands, line.written)
+    ]
     entries += [
         line.written
         for line in written
@@ -247,11 +262,11 @@ def asked_queries(driver_def: dict) -> list:
     return entries
 
 
-def probed_lines(commands: dict, queries: list, driver_def: dict) -> list[str]:
-    """What the framing check sends a real simulator, in the driver's order:
-    its liveness probe, its poll queries as written (a ``query_for`` entry
-    and a command's name too) and a sample of each command. Neither
-    ``then_query`` nor ``read_back`` is probed.
+def probed_lines(driver_def: dict) -> list[str]:
+    """What the framing check sends a real simulator: the driver's liveness
+    probe, each query of its poll, its response rules' ``then_query`` and its
+    commands' ``read_back``, then a sample of each command. A query naming a
+    command is that command's own sample, so it is not probed twice.
 
     Normalized the same way the poll checks do it, so an each_child template
     is probed with a sample child id rather than a literal {child_id} — which
@@ -260,8 +275,10 @@ def probed_lines(commands: dict, queries: list, driver_def: dict) -> list[str]:
     """
     config = effective_config(driver_def)
     transport = declared_transport(driver_def)
+    commands = driver_def.get("commands") or {}
     probes = _liveness_probe(driver_def.get("liveness"), config, transport)
-    probes += _query_probes(queries, config, transport)
+    for _label, queries in polled_queries(driver_def):
+        probes += _query_probes(queries, commands, config, transport)
     probes += _command_probes(commands, driver_def, config)
     return probes
 
@@ -272,13 +289,13 @@ def _liveness_probe(liveness: Any, config: dict, transport: Any) -> list[str]:
     return []
 
 
-def _query_probes(queries: list, config: dict, transport: Any) -> list[str]:
-    probes: list[str] = []
-    for query in queries or []:
-        query_text = entry_text(query)
-        if isinstance(query_text, str) and query_text:
-            probes.append(query_line(query_text, config, transport))
-    return probes
+def _query_probes(queries: list, commands: dict, config: dict, transport: Any) -> list[str]:
+    texts = (entry_text(query) for query in queries)
+    return [
+        query_line(text, config, transport)
+        for text in texts
+        if isinstance(text, str) and text and not runs_as_command(commands, text)
+    ]
 
 
 def _command_probes(commands: dict, driver_def: dict, config: dict) -> list[str]:

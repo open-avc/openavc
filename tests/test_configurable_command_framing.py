@@ -196,6 +196,10 @@ FILE_FRAMINGS = {
         ACME_RECEIVER, {"command_prefix": "#"}, {"send": "PWR01"}, "#PWR01\\r"),
     "a_device_prefix_left_empty_keeps_the_driver_prefix": (
         ACME_RECEIVER, {"command_prefix": ""}, {"send": "PWR01"}, "!1PWR01\\r"),
+    "a_device_prefix_that_is_not_text_leaves_the_drivers": (
+        ACME_RECEIVER, {"command_prefix": 13}, {"send": "PWR01"}, "!1PWR01\\r"),
+    "a_device_suffix_that_is_not_text_leaves_the_drivers": (
+        ACME_RECEIVER, {"command_suffix": 13}, {"send": "PWR01"}, "!1PWR01\\r"),
     "a_prefix_set_on_the_device_only": (_PLAIN, {"command_prefix": "#"}, {"send": "PWR01"}, "#PWR01"),
     "a_suffix_that_is_not_whitespace": (
         {**ACME_RECEIVER, "command_suffix": ";\\r"}, {}, {"send": "PWR01"}, "!1PWR01;\\r"),

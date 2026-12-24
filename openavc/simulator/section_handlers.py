@@ -36,6 +36,13 @@ def line_pattern(entry: dict) -> Any:
     return entry.get("receive") or entry.get("match", "")
 
 
+def in_answering_order(entries: list[dict]) -> list[dict]:
+    """The line handlers in the order the simulator offers them a line: every
+    template before any script, each in the order written
+    (``yaml_auto._HANDLER_CHAIN``)."""
+    return sorted(entries, key=lambda entry: "handler" in entry)
+
+
 def whole_line(pattern: Any) -> str:
     """The regex a pattern is matched with: the whole line, so a flag written
     at the pattern's start (``(?i)``) is no longer at the regex's."""
