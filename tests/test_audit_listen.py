@@ -39,6 +39,7 @@ from openavc.audit.session import AuditError, AuditOptions, AuditSession, AuditT
 from openavc.core.device_traffic import get_traffic_recorder
 from openavc.drivers.base import BaseDriver
 from openavc.drivers.configurable import create_configurable_driver_class
+from openavc.drivers.push import _open_http_listener
 from openavc.drivers.registry import _DRIVER_REGISTRY
 from openavc.utils.log_redaction import get_secret_registry
 from tests.test_audit_api import wired  # noqa: F401  (the fixture)
@@ -525,12 +526,12 @@ async def test_events_the_device_has_not_sent_are_said_on_the_listen_step(driver
     session, run, _ = _session_and_run(port)
     try:
         listen = await start_listen(session, run, **FAST)
-        monkeypatch.setattr(listen.sandbox, "push_callbacks", lambda: [url])
+        monkeypatch.setattr(listen.sandbox, "push_channels", lambda: [_open_http_listener(url)])
         # Nothing listens on the callback's address (this computer only, and
         # no listener for device updates there), so none can come: said at once.
         use_bind("127.0.0.1")
         push = listen.to_dict().get("push") or {}
-        assert push.get("callbacks") == [url] and push.get("heard") is False
+        assert push.get("channels") == [{"channel": "http_listener", "where": url, "heard": False}]
         assert push.get("text", "").startswith(
             f"Acme Listen asked the device to send its events to {url}, and none has arrived"
         )

@@ -64,8 +64,9 @@ the one before.
    the driver's commands, and listens for 45 seconds or three of the driver's status polls,
    whichever is longer (**Keep listening** adds a minute at a time, up to five minutes).
    You see each status value as the device reports it, a timeline, and the traffic both ways.
-   When the driver asked the device to send its events to OpenAVC and none arrive, the step
-   says so, and what to change. Anything the driver could not handle (a reply none of its
+   When the driver listens for events the device sends on its own and none arrive, the step says
+   so, and what to check. For a device that sends events only when something changes, that is
+   after you change something in the front-panel check. The report says it either way. Anything the driver could not handle (a reply none of its
    rules matched, a status value it does not list) is listed and counts against the suggested
    confidence. A channel or zone the device reported that is not set up on this device is
    listed apart and does not count against it.

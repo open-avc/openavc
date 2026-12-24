@@ -17,6 +17,7 @@ import pytest
 
 from openavc.audit.confidence import TEST_REPORT_URL_MAX, driver_test_report, suggested_confidence
 from openavc.audit.limits import driver_limits
+from openavc.drivers.push import _open_http_listener
 from openavc.drivers.spec import CONFIDENCE_LEVELS, TEST_REPORT_FIELDS
 
 
@@ -541,7 +542,9 @@ def _limit_attempt(not_captured=False, truncated=None, callbacks=(), counts=None
     )
     return SimpleNamespace(
         to_dict=lambda: {"traffic": {"not_captured": not_captured}},
-        sandbox=SimpleNamespace(observer=observer, push_callbacks=lambda: list(callbacks)),
+        sandbox=SimpleNamespace(
+            observer=observer, push_channels=lambda: [_open_http_listener(u) for u in callbacks],
+        ),
     )
 
 
@@ -633,8 +636,8 @@ def test_a_push_limit_is_said_once_per_run(monkeypatch):
                                    _limit_attempt(callbacks=["http://other/"])])
     session = SimpleNamespace(runs=[run, _run(1, "Acme Quiet", [_limit_attempt()])])
     limits = driver_limits(session)
-    assert [(x["id"], x["run"], x["callbacks"]) for x in limits] == [
-        ("push_never_arrived", 0, [url]),
+    assert [(x["id"], x["run"], x["channels"]) for x in limits] == [
+        ("push_never_arrived", 0, [{"channel": "http_listener", "where": url}]),
     ]
 
 

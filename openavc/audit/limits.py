@@ -125,16 +125,17 @@ def _truncated_limit(run: Any, name: str) -> dict[str, Any] | None:
 
 
 def _push_limit(run: Any, name: str) -> dict[str, Any] | None:
-    """The first connection whose driver asked the device to push its events
-    to OpenAVC and heard none."""
-    from openavc.audit.listen import push_heard, push_unheard_text
+    """The first connection whose driver opened a channel for the device's
+    own events, of any shape, and heard none on it."""
+    from openavc.audit.listen import push_unheard_text, quiet_push
 
     for attempt in run.listens:
-        urls = attempt.sandbox.push_callbacks()
-        if urls and not push_heard(attempt.sandbox):
+        quiet = quiet_push(attempt.sandbox)
+        if quiet:
             return {
-                "id": "push_never_arrived", "run": run.index, "callbacks": urls,
-                "text": push_unheard_text(name, urls),
+                "id": "push_never_arrived", "run": run.index,
+                "channels": [{"channel": c.channel, "where": c.where} for c in quiet],
+                "text": push_unheard_text(name, quiet),
             }
     return None
 

@@ -38,6 +38,7 @@ from openavc.audit.report import (
 from openavc.audit.session import AuditOptions, AuditSession, AuditTarget
 from openavc.core.device_traffic import get_traffic_recorder
 from openavc.drivers.configurable import create_configurable_driver_class
+from openavc.drivers.push import _open_http_listener
 from openavc.drivers.registry import _DRIVER_REGISTRY
 from openavc.utils.log_redaction import get_secret_registry
 from tests.listen_helpers import use_bind
@@ -349,7 +350,9 @@ def _limit_attempt(not_captured=False, truncated=None, callbacks=(), traffic=(),
     )
     return SimpleNamespace(
         to_dict=lambda: {"traffic": {"not_captured": not_captured}},
-        sandbox=SimpleNamespace(observer=observer, push_callbacks=lambda: list(callbacks)),
+        sandbox=SimpleNamespace(
+            observer=observer, push_channels=lambda: [_open_http_listener(u) for u in callbacks],
+        ),
     )
 
 
@@ -383,7 +386,8 @@ def test_a_push_the_device_never_sent_is_a_limit_naming_where(monkeypatch):
     )
     use_bind("127.0.0.1")
     [limit] = driver_limits(SimpleNamespace(runs=[run], no_driver=False))
-    assert limit["id"] == "push_never_arrived" and limit["callbacks"] == [url]
+    assert limit["id"] == "push_never_arrived"
+    assert limit["channels"] == [{"channel": "http_listener", "where": url}]
     assert limit["text"].startswith(f"Acme Speaker asked the device to send its events to {url}")
     assert "OpenAVC is not listening on 192.168.1.20" in limit["text"]
 

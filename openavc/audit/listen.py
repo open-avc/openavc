@@ -67,6 +67,7 @@ from openavc.audit.setting_reading import (
     secret_status_values, shown_child_values, shown_status_records, shown_status_value,
 )
 from openavc.drivers.pattern_fill import named_address
+from openavc.drivers.push import OpenPush
 from openavc.drivers.secret_params import reported_secret_values
 from openavc.utils.log_redaction import REDACTED
 from openavc.utils.logger import get_logger
@@ -153,11 +154,15 @@ TRANSPORT_NAMES = {
 }
 
 
-def push_heard(sandbox: Any) -> bool:
-    """Whether the device sent anything to a callback the driver registered
-    with OpenAVC's HTTP listener, in this attempt, kept for the report or
-    not."""
-    return sandbox.observer.heard_on("http_listener", RX)
+def push_heard(sandbox: Any, channel: OpenPush) -> bool:
+    """Whether the device sent anything on a push channel the driver opened,
+    in this attempt, kept for the report or not."""
+    return sandbox.observer.heard_on(channel.channel, RX)
+
+
+def quiet_push(sandbox: Any) -> list[OpenPush]:
+    """The push channels the driver opened and the device sent nothing on."""
+    return [c for c in sandbox.push_channels() if not push_heard(sandbox, c)]
 
 
 def unreachable_push_hosts(urls: list[str]) -> list[str]:
@@ -178,36 +183,33 @@ def unreachable_push_hosts(urls: list[str]) -> list[str]:
     return hosts
 
 
-def push_unheard_text(name: str, urls: list[str], *, listening: bool = False) -> str:
-    """What to say when a driver asked the device to send its events to
-    OpenAVC and none came: where it asked, and the likeliest reason. The
-    report says it of the whole audit; the listen step says it while still
-    listening, when nothing listens on the callback address and none can
-    come."""
-    where = urls[0] if len(urls) == 1 else f"{urls[0]} and {len(urls) - 1} more"
+def push_unheard_text(name: str, quiet: list[OpenPush], *, listening: bool = False) -> str:
+    """What to say when a driver opened a channel for the device's own events
+    and none came (``quiet``, never empty): where it listens, and what to
+    check. The report says it of the whole audit; the listen step says it
+    while still listening, when none can come or the person has changed
+    something on the device."""
+    first = quiet[0]
+    more = sum(1 for c in quiet if c.channel == first.channel) - 1
+    where = f"{first.where} and {more} more" if more else first.where
     if listening:
         text = (
-            f"{name} asked the device to send its events to {where}, and none has arrived, "
+            f"{name} {first.asked} {where}, and none has arrived, "
             "so the driver sees only what it asks for itself."
         )
     else:
         text = (
-            f"{name} asked the device to send its events to {where}, and none arrived while "
+            f"{name} {first.asked} {where}, and none arrived while "
             "the audit ran, so the driver saw only what it asked for itself."
         )
-    unreachable = unreachable_push_hosts(urls)
+    unreachable = unreachable_push_hosts([c.url for c in quiet if c.url])
     if unreachable:
-        text += (
+        return text + (
             f" OpenAVC is not listening on {unreachable[0]}, so the device cannot "
             "deliver them. Check that no other program uses that port, restart "
             "OpenAVC, and run the audit again."
         )
-    else:
-        text += (
-            " A firewall on this computer, or between it and the device, may be blocking "
-            "the device's connection."
-        )
-    return text
+    return f"{text} {first.check}"
 
 
 def transport_name(transport: str) -> str:
@@ -731,19 +733,35 @@ class ListenPass:
         return secret_status_values(self._driver_info())
 
     def push_status(self) -> dict[str, Any]:
-        """The callbacks the driver asked the device to send its events to,
-        whether any came, and what the step says when none has: at once when
-        nothing listens on the callback address (none can come), otherwise
-        when the window ends with none heard, as the report does."""
-        urls = self.sandbox.push_callbacks()
-        heard = push_heard(self.sandbox)
+        """The channels the driver opened for the device's own events, whether
+        any came on each, and what the step says when none has
+        (:meth:`_say_push_quiet`)."""
+        quiet = quiet_push(self.sandbox)
+        listening = self.status in (CONNECTING, LISTENING, NOT_CONNECTED)
         text = ""
-        if urls and not heard:
-            listening = self.status in (CONNECTING, LISTENING, NOT_CONNECTED)
-            if not listening or unreachable_push_hosts(urls):
-                name = self.run.choice.identity.get("name") or self.run.choice.driver_id
-                text = push_unheard_text(name, urls, listening=listening)
-        return {"callbacks": urls, "heard": heard, "text": text}
+        if quiet and self._say_push_quiet(quiet, listening):
+            name = self.run.choice.identity.get("name") or self.run.choice.driver_id
+            text = push_unheard_text(name, quiet, listening=listening)
+        return {"channels": self._push_records(), "text": text}
+
+    def _push_records(self) -> list[dict[str, Any]]:
+        """Each push channel the driver opened, and whether any event came on it."""
+        return [
+            {"channel": c.channel, "where": c.where, "heard": push_heard(self.sandbox, c)}
+            for c in self.sandbox.push_channels()
+        ]
+
+    def _say_push_quiet(self, quiet: list[OpenPush], listening: bool) -> bool:
+        """Whether the step says yet that no event came: at once when nothing
+        listens on the address the device calls (none can come); for a device
+        that sends only when something changes, once the person has changed
+        something on it; otherwise when the window has ended, as the report
+        does."""
+        if unreachable_push_hosts([c.url for c in quiet if c.url]):
+            return True
+        if quiet[0].on_change:
+            return (self.front_panel or {}).get("answer") in ("showed", "did_not")
+        return not listening
 
     def from_device(self, prop: str) -> bool:
         """The device reported ``prop``: its latest value was written after the
@@ -893,8 +911,8 @@ class ListenPass:
         frames = observer.frames()
         unprompted = replies_to_nobody(frames)
         return {
-            # ``push`` is the step's live sentence; the report keeps the
-            # callbacks below and says it as a limit.
+            # ``push`` carries the step's live sentence; the report keeps the
+            # channels below and says it as a limit.
             **{k: v for k, v in live.items() if k not in ("contract", "traffic", "push")},
             "contract": {
                 "counts": dict(observer.event_counts),
@@ -912,7 +930,7 @@ class ListenPass:
             "state_changes": shown_status_records(
                 self._secret_state_keys(), [redactor.value(dict(c)) for c in self.changes],
             ),
-            "push_callbacks": self.sandbox.push_callbacks(),
+            "push_channels": self._push_records(),
             "traffic": {
                 "count": len(frames),
                 "sent": live["traffic"]["sent"],

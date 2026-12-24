@@ -30,6 +30,10 @@ The rules worth knowing before changing anything here:
   simulated device dials back from 127.0.0.1, so a listener shared by port
   number cannot tell two of them apart. One whose register command names no
   port keeps the configured port, the only one its simulator can know.
+* Each shape says what it opened (:class:`OpenPush`) as it opens it, in a
+  person's words and with the traffic channel its deliveries are recorded
+  under. The Device Audit judges whether anything arrived from that alone, so
+  a new shape reaches the audit by saying the same.
 
 ``PushChannel`` is a mixin that ``BaseDriver`` inherits, so every name stays on
 the driver object: Python drivers override ``_handle_push_datagram``,
@@ -47,6 +51,7 @@ from __future__ import annotations
 import asyncio
 import functools
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from openavc.core.condition_eval import reads_as_on
@@ -58,6 +63,69 @@ from openavc.utils.logger import get_logger
 # These lines have always logged under the driver runtime's name, which the
 # IDE's log view shows as their source.
 log = get_logger("openavc.drivers.base")
+
+
+@dataclass(frozen=True)
+class OpenPush:
+    """One push channel a driver holds open, for a reader outside the driver."""
+
+    #: The traffic channel its deliveries are recorded under (``channel`` of
+    #: ``core.device_traffic.record_traffic``).
+    channel: str
+    #: Where the device's events arrive, as a sentence names it.
+    where: str
+    #: What to look at when none arrives, as a sentence.
+    check: str
+    #: What the driver did to get them, between its name and ``where``.
+    asked: str = "listens for the device's events on"
+    #: The address the device calls, for a shape that gives it one.
+    url: str = ""
+    #: The device sends only when something on it changes, so silence while
+    #: nothing changes is no fault.
+    on_change: bool = True
+
+
+def _open_multicast(group: str, port: int) -> OpenPush:
+    return OpenPush(
+        "multicast", f"multicast group {group}, port {port}",
+        "If something on the device has changed, check that its notifications are "
+        "turned on, and that the network carries multicast from it to this computer.",
+    )
+
+
+def _open_tcp_listener(port: int) -> OpenPush:
+    return OpenPush(
+        "tcp_listener", f"TCP port {port}",
+        "If something on the device has changed, a firewall on this computer, or "
+        "between it and the device, may be blocking the device's connection.",
+    )
+
+
+def _open_udp_listener(port: int) -> OpenPush:
+    return OpenPush(
+        "udp_listener", f"UDP port {port}",
+        "If something on the device has changed, check that it is set to send to "
+        "this computer, and that no firewall is blocking the port.",
+    )
+
+
+def _open_sse(path: str) -> OpenPush:
+    return OpenPush(
+        "sse", f"its event stream {path}",
+        "If something on the device has changed, check OpenAVC's log for whether "
+        "the device opened the stream.",
+    )
+
+
+def _open_http_listener(url: str) -> OpenPush:
+    # Not on_change: a device that takes a callback usually answers it with
+    # where it stands now, so none at all is worth saying at once.
+    return OpenPush(
+        "http_listener", url,
+        "A firewall on this computer, or between it and the device, may be "
+        "blocking the device's connection.",
+        asked="asked the device to send its events to", url=url, on_change=False,
+    )
 
 
 def resolve_push_value(value: Any, config: dict[str, Any]) -> Any:
@@ -147,6 +215,8 @@ class PushChannel:
         # both disconnect paths. None when the driver declares no push block
         # or the subscription failed (polling still covers it).
         self._push_subscription: Any = None
+        # What the open subscription is, as open_push_channels says it.
+        self._push_open: list[OpenPush] = []
         # http_listener shape: the callback URL the device must deliver to,
         # rebuilt on every (re)connect. Exposed as push_callback_url so
         # registration commands can hand it to the device.
@@ -246,6 +316,8 @@ class PushChannel:
                 f"[{self.device_id}] push: could not open multicast "
                 f"listener on {group}:{port}: {e}"
             )
+            return
+        self._push_open = [_open_multicast(group, port)]
 
     async def _start_push_tcp_listener(self, push_def: dict[str, Any]) -> None:
         """Open the shared inbound listener the device dials back to.
@@ -290,6 +362,7 @@ class PushChannel:
             )
             return
         self._push_subscription = sub
+        self._push_open = [_open_tcp_listener(sub.port)]
         # Reserved substitution token: commands, on_connect entries, and poll
         # queries can reference {listener_port} to tell the device where to
         # dial back (resolves an ephemeral port-0 bind to the real port).
@@ -366,6 +439,8 @@ class PushChannel:
                 f"[{self.device_id}] push: could not listen on UDP port "
                 f"{port}: {e} ({hint}). Changes show at the next poll."
             )
+            return
+        self._push_open = [_open_udp_listener(port)]
 
     def _start_push_sse(self, push_def: dict[str, Any]) -> None:
         """Open the driver's declared SSE event stream(s).
@@ -391,10 +466,12 @@ class PushChannel:
         idle_timeout = _sse_idle_timeout(push_def)
         session = self._sse_session(push_def, paths)
         streams = []
+        opened = []
         for raw in paths:
             path = self._sse_path(raw)
             if path is None:
                 continue
+            opened.append(_open_sse(path))
             streams.append(
                 transport.open_event_stream(
                     path,
@@ -410,6 +487,7 @@ class PushChannel:
             )
         if streams:
             self._push_subscription = streams
+            self._push_open = opened
 
     def _event_stream_answer(self, path: str, status: int) -> bool:
         """One answer the event stream at ``path`` got, for the credential
@@ -514,6 +592,15 @@ class PushChannel:
         manage their own device-side registration (e.g. GENA SUBSCRIBE) read
         it after ``super().connect()``."""
         return self._push_callback_url
+
+    def open_push_channels(self) -> list[OpenPush]:
+        """Every push channel open for this device now. The HTTP callbacks are
+        the listener's own record of them: a Python driver that needs several
+        (one per service) registers each there itself."""
+        from openavc.transport import http_listener
+
+        urls = http_listener.callback_urls_for(self.device_id, self._push_source_ip())
+        return [*self._push_open, *(_open_http_listener(url) for url in urls)]
 
     # --- Registering with the device ----------------------------------------
 
@@ -661,6 +748,7 @@ class PushChannel:
         """Drop the push subscription(s) (no-op when none is active)."""
         sub = self._push_subscription
         self._push_subscription = None
+        self._push_open = []
         self._push_callback_url = ""
         self._push_register_failed.clear()
         if sub is None:

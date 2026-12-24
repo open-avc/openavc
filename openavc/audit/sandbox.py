@@ -63,6 +63,7 @@ from openavc.core.device_manager import DeviceManager
 from openavc.core.device_traffic import TrafficEntry
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
+from openavc.drivers.push import OpenPush
 from openavc.drivers.registry import get_device_transport
 from openavc.utils.logger import get_logger
 
@@ -251,9 +252,8 @@ class DriverSandbox:
         self.resolved: dict[str, Any] = {}
         self.transport = ""
         self.started = False
-        # Where the driver asked the device to send its events, kept as the
-        # device is removed (which drops the subscriptions).
-        self._push_callbacks: list[str] = []
+        # The push channels the driver was last seen holding open.
+        self._push_channels: list[OpenPush] = []
 
     # -- lifecycle ------------------------------------------------------------
 
@@ -327,7 +327,7 @@ class DriverSandbox:
         recorded ring go, and the observer keeps what the report needs."""
         if not self.started:
             return
-        self._push_callbacks = self.push_callbacks()
+        self.push_channels()  # kept: removing the device closes them
         self.started = False
         self.observer.snapshot_secrets()
         try:
@@ -364,15 +364,14 @@ class DriverSandbox:
             return None
         return time.time() - (time.monotonic() - float(began))
 
-    def push_callbacks(self) -> list[str]:
-        """The URLs the driver asked the device to send its events to (each
-        callback it registered with OpenAVC's HTTP listener)."""
-        if not self.started:
-            return list(self._push_callbacks)
-        from openavc.transport import http_listener
-
-        host = str((self.resolved.get("config") or {}).get("host") or "")
-        return http_listener.callback_urls_for(self.device_id, host)
+    def push_channels(self) -> list[OpenPush]:
+        """The channels the driver opened for the device's own events: those
+        open now, else the last seen open (a driver that is reconnecting, or
+        has stopped, holds none)."""
+        driver = self.driver if self.started else None
+        if driver is not None:
+            self._push_channels = driver.open_push_channels() or self._push_channels
+        return list(self._push_channels)
 
     def written_after(self, seq: int) -> set[str]:
         """The device's state keys (without the ``device.<id>.`` prefix)

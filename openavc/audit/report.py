@@ -114,8 +114,10 @@ reader of it relies on are the report contract's (``support/report_contract.py``
     ``unprompted_replies`` (a hint: the ``seq`` of each reply with no request
     in the ``window_seconds`` before it), ``state_changes`` (``t``, ``key``,
     ``old``, ``new``), ``front_panel`` (``answer``, ``note``, ``changes``),
-    ``push_callbacks`` (each URL the driver asked the device to send its events
-    to, through OpenAVC's HTTP listener) and ``traffic``: ``count``, ``sent``, ``received``, ``bytes``,
+    ``push_channels`` (each channel the driver opened for the device's own
+    events: the traffic ``channel`` they are recorded under, ``where`` it
+    listens, and ``heard``, whether any came) and ``traffic``: ``count``,
+    ``sent``, ``received``, ``bytes``,
     ``truncated_at``, ``dropped_entries``, ``not_captured`` (values changed
     while no traffic was recorded: a driver that manages its own connection)
     and ``entries``, each ``{"seq", "t", "direction", "channel", "hex",
