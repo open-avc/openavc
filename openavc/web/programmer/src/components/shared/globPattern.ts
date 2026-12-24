@@ -42,7 +42,7 @@ function pieceSource(piece: string, star: string): string {
   return piece.length > 1 ? oneOf(piece.slice(1, -1)) : literal(piece);
 }
 
-const literal = (c: string) => c.replace(/[\^$\\.*+?()[\]{}|/]/, "\\$&");
+const literal = (c: string) => c.replace(/[\^$\\.*+?()[\]{}|/]/g, "\\$&");
 
 /** Where the bracket opened at `start` closes, or -1 when it never does, and
  *  is a bracket like any other character. A `]` written first is one of the
@@ -69,4 +69,4 @@ function oneOf(listed: string): string {
   return `[${negated ? "^" : ""}${set}]`;
 }
 
-const inSet = (c: string) => c.replace(/[\^$\\.*+?()[\]{}|/-]/, "\\$&");
+const inSet = (c: string) => c.replace(/[\^$\\.*+?()[\]{}|/-]/g, "\\$&");
