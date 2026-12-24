@@ -49,9 +49,22 @@ describe("cloudPairing", () => {
     expect(cloudSentence(stopped)).toBe(stopped.state_sentence);
   });
 
-  it("draws a connection still being tried as a fault with its sentence", () => {
-    const trying = status({
+  it("draws a first try still under way as connecting, never as a fault", () => {
+    const first = status({
       state: "connecting",
+      enabled: true,
+      state_label: "Connecting…",
+      state_sentence: "Connecting to OpenAVC Cloud.",
+    });
+    expect(cloudPaired(first)).toBe(true);
+    expect(cloudTone(first)).toBe("connecting");
+    expect(cloudLabel(first)).toBe("Connecting…");
+    expect(cloudSentence(first)).toBe("Connecting to OpenAVC Cloud.");
+  });
+
+  it("draws a connection being tried again as a fault with its sentence", () => {
+    const trying = status({
+      state: "retrying",
       enabled: true,
       state_label: "Disconnected",
       state_sentence: "This system is trying to reach the cloud.",

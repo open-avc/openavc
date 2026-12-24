@@ -32,7 +32,8 @@ Check from the site:
 | Status | What to do |
 |--------|------------|
 | **Connected** | The system is connected. If the portal still shows it offline, reload the portal page. |
-| **Disconnected** | The system is trying to reach the cloud. The reason is in the table after this one. |
+| **Connecting…** | The system is connecting for the first time since it was paired or started. This usually takes a few seconds. Version 0.42.1 and earlier show **Disconnected** here too. |
+| **Disconnected** | The system could not reach the cloud, or lost its connection, and is trying again. The reason is in the table after this one. |
 | **Needs update** | The cloud needs a newer OpenAVC. Update OpenAVC on the system ([System Updates](updates.md)). |
 | **Not encrypted** | The cloud address is not `https://`. Unpair, then pair again with `https://cloud.openavc.com`. |
 | **Not running** | The connection did not start. Check the server log for the reason, then restart OpenAVC. |

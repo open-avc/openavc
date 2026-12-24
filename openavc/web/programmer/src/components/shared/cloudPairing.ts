@@ -1,5 +1,5 @@
 /** How a screen draws the server's pairing state: whether this system is
- *  paired with OpenAVC Cloud, connected, or stopped and why.
+ *  paired with OpenAVC Cloud, connecting, connected, or not, and why.
  *
  *  The server decides the state and its words (cloud/config.py's
  *  pairing_state, served by /api/cloud/status as `state`, `state_label` and
@@ -7,8 +7,9 @@
  *  both read it through here, so neither keeps its own test for "paired" or
  *  its own word for a stop. */
 import type { CloudStatus } from "../../api/systemClient";
+import { useConnectionStore } from "../../store/connectionStore";
 
-export type CloudTone = "connected" | "faulted" | "unset";
+export type CloudTone = "connected" | "connecting" | "faulted" | "unset";
 
 /** Not set up is a choice not yet made, never a fault: grey, not red. A
  *  system the cloud stopped accepting is not paired too, and the server says
@@ -23,7 +24,8 @@ export function cloudPaired(status: CloudStatus | null | undefined): boolean {
 
 export function cloudTone(status: CloudStatus | null | undefined): CloudTone {
   if (!cloudPaired(status)) return status?.state_sentence ? "faulted" : "unset";
-  return status!.state === "connected" ? "connected" : "faulted";
+  const { state } = status!;
+  return state === "connected" || state === "connecting" ? state : "faulted";
 }
 
 /** The short word for the state, as the server words it. */
@@ -38,9 +40,9 @@ export function cloudStopSentence(status: CloudStatus | null | undefined): strin
   return stoppedOrUnpaired ? status!.state_sentence || "" : "";
 }
 
-/** What happened and what to do, when the server has a sentence for it:
- *  a stop's reason and fix, a connection still being tried, or why a system
- *  is no longer paired. */
+/** What is happening or what to do, when the server has a sentence for it:
+ *  a stop's reason and fix, a connection being made or tried again, or why a
+ *  system is no longer paired. */
 export function cloudSentence(status: CloudStatus | null | undefined): string {
   return status?.state_sentence || "";
 }
@@ -50,4 +52,13 @@ export function cloudSentence(status: CloudStatus | null | undefined): string {
  *  while it is retrying; "" otherwise. */
 export function cloudRetryReason(serviceState: unknown, serviceReason: unknown): string {
   return serviceState === "retrying" && typeof serviceReason === "string" ? serviceReason : "";
+}
+
+/** Changes when the cloud connection does: its service record's state and
+ *  reason. A screen asks for the pairing state again when it does, so what it
+ *  shows does not wait for the screen's own timer. */
+export function useCloudConnectionMark(): string {
+  return useConnectionStore((s) =>
+    `${s.liveState["system.service.cloud_agent.state"] ?? ""}|${s.liveState["system.service.cloud_agent.reason"] ?? ""}`,
+  );
 }

@@ -4,7 +4,8 @@ import qrcode from "qrcode-generator";
 import { ViewContainer } from "../components/layout/ViewContainer";
 import { DeviceStatusDot } from "../components/shared/DeviceStatusDot";
 import { CloudUpgradeNotice } from "../components/shared/CloudUpgradeNotice";
-import { cloudLabel, cloudSentence, cloudTone } from "../components/shared/cloudPairing";
+import { cloudLabel, cloudSentence, cloudTone, type CloudTone } from "../components/shared/cloudPairing";
+import { useCloudStatus } from "../components/shared/useCloudStatus";
 import { Dialog } from "../components/shared/Dialog";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { PromptDialog } from "../components/shared/PromptDialog";
@@ -21,7 +22,7 @@ import { StatusCardSlot } from "../components/plugins/PluginExtensions";
 import { copyToClipboard } from "../components/shared/clipboard";
 import { showError } from "../store/toastStore";
 import * as api from "../api/restClient";
-import type { CloudStatus, PanelDevice, TlsStatus } from "../api/restClient";
+import type { PanelDevice, TlsStatus } from "../api/restClient";
 import { panelAccess } from "./panelAccessUrls";
 import { ProjectNotices } from "./ProjectNotices";
 import { UpdateAvailableCard } from "./UpdateAvailableCard";
@@ -839,6 +840,16 @@ function StatCard({ icon, label, value, valueColor, hint, hintTitle, onClick }: 
   );
 }
 
+/** The Cloud tile's figure. Grey, not red, for a system nobody has said belongs
+ *  on the cloud: an unmade choice must not wear the colour of a fault. Nor must
+ *  a connection still being made for the first time. */
+const CLOUD_VALUE_COLOR: Record<CloudTone, string> = {
+  connected: "var(--color-success)",
+  connecting: "var(--text-secondary)",
+  faulted: "var(--color-error)",
+  unset: "var(--text-muted)",
+};
+
 export function DashboardView() {
   const projectName = useProjectStore((s) => s.project?.project?.name);
   const devices = useProjectStore((s) => s.project?.devices);
@@ -848,7 +859,7 @@ export function DashboardView() {
   const monitors = useProjectStore((s) => s.project?.monitors);
   const isc = useProjectStore((s) => s.project?.isc);
   const liveState = useConnectionStore((s) => s.liveState);
-  const [cloudStatus, setCloudStatus] = useState<CloudStatus | null>(null);
+  const cloudStatus = useCloudStatus(30000);
   const [systemStatus, setSystemStatus] = useState<Record<string, unknown> | null>(null);
   const [tlsStatus, setTlsStatus] = useState<TlsStatus | null>(null);
   const [, setRefreshTick] = useState(0);
@@ -857,7 +868,6 @@ export function DashboardView() {
   useEffect(() => {
     const fetchAll = () => {
       api.getSystemStatus().then(s => { setSystemStatus(s); setFetchError(null); }).catch(e => setFetchError(`Unable to reach server: ${parseApiError(e)}`));
-      api.getCloudStatus().then(s => setCloudStatus(s)).catch(() => {});
       api.getTlsStatus().then(s => setTlsStatus(s)).catch(() => {});
       setRefreshTick(t => t + 1);
     };
@@ -1013,9 +1023,7 @@ export function DashboardView() {
               icon={<Cloud size={14} style={{ color: cloudToneNow === "connected" ? "var(--color-success)" : "var(--text-muted)" }} />}
               label="Cloud"
               value={cloudLabel(cloudStatus)}
-              // Grey, not red. Nobody has said this system belongs on the
-              // cloud, so an unmade choice must not wear the colour of a fault.
-              valueColor={cloudToneNow === "unset" ? "var(--text-muted)" : cloudToneNow === "connected" ? "var(--color-success)" : "var(--color-error)"}
+              valueColor={CLOUD_VALUE_COLOR[cloudToneNow]}
               hint={cloudToneNow === "unset" ? "Remote access and alerts" : cloudSentenceNow || undefined}
               hintTitle={cloudSentenceNow || undefined}
               onClick={() => useNavigationStore.getState().navigateTo("cloud")}

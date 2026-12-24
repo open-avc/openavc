@@ -51,9 +51,10 @@ log = logging.getLogger(__name__)
 
 CLOUD_CONFIG_FILE = CLOUD_PAIRING_FILE
 
-# The four pairing states.
+# The five pairing states.
 NOT_PAIRED = "not_paired"
-CONNECTING = "connecting"  # paired, the agent trying to reach the cloud
+CONNECTING = "connecting"  # paired, the first try still under way: nothing has failed
+RETRYING = "retrying"  # paired, a try failed or the connection dropped: trying again
 CONNECTED = "connected"
 STOPPED = "stopped"  # paired, nothing trying: STOP_REASONS says why
 
@@ -108,9 +109,11 @@ UNPAIRED_WORDS: dict[str, StopReason] = {
 }
 
 _CONNECTED_LABEL = "Connected"
-_CONNECTING_LABEL = "Disconnected"
-# Also the cloud agent's service record while it connects (cloud/agent.py).
-CONNECTING_SENTENCE = (
+_CONNECTING_LABEL = "Connecting…"
+# Also the cloud agent's service record until its first try ends (cloud/agent.py).
+CONNECTING_SENTENCE = "Connecting to OpenAVC Cloud. This usually takes a few seconds."
+_RETRYING_LABEL = "Disconnected"
+RETRYING_SENTENCE = (
     "This system is trying to reach the cloud and reconnects on its own once "
     "the cloud answers."
 )
@@ -258,6 +261,8 @@ def _agent_pairing(status: dict[str, Any]) -> PairingState:
         return PairingState(
             STOPPED, STOP_REASONS[reason].label, status.get("stop_detail") or "", reason, **ids,
         )
+    if status.get("tries_failed"):
+        return PairingState(RETRYING, _RETRYING_LABEL, RETRYING_SENTENCE, **ids)
     return PairingState(CONNECTING, _CONNECTING_LABEL, CONNECTING_SENTENCE, **ids)
 
 

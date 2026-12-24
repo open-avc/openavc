@@ -22,6 +22,7 @@ from openavc.cloud.config import (
     CONNECTED,
     CONNECTING,
     NOT_PAIRED,
+    RETRYING,
     STOP_REASONS,
     STOPPED,
     pairing_state,
@@ -45,12 +46,13 @@ class _State:
 class _Agent:
     """Only what pairing_state reads: the agent's own status."""
 
-    def __init__(self, connected=False, stop_reason="", stop_detail="",
+    def __init__(self, connected=False, stop_reason="", stop_detail="", tries_failed=0,
                  system_id=SYSTEM_ID, endpoint="wss://cloud.example.test/agent/v1"):
         self._status = {
             "connected": connected,
             "stop_reason": stop_reason,
             "stop_detail": stop_detail,
+            "tries_failed": tries_failed,
             "system_id": system_id,
             "endpoint": endpoint,
             "session_id": "sess-1" if connected else None,
@@ -179,14 +181,54 @@ def test_a_system_paired_through_the_environment_is_paired(saved):
     assert state.sentence == ""
 
 
-def test_an_agent_still_trying_is_connecting(saved):
+def test_a_first_try_under_way_is_connecting_not_disconnected(saved):
+    """Just paired, or just started: nothing has failed, so nothing says it has."""
     saved(PAIRED_FILE)
     state = pairing_state(_Agent(connected=False))
     assert state.state == CONNECTING
     assert state.paired is True
     assert state.reason == ""
+    assert state.label == "Connecting…"
+    assert state.sentence
+
+
+def test_an_agent_trying_again_after_a_failure_is_disconnected(saved):
+    saved(PAIRED_FILE)
+    state = pairing_state(_Agent(connected=False, tries_failed=1))
+    assert state.state == RETRYING
+    assert state.paired is True
+    assert state.reason == ""
     assert state.label == "Disconnected"
     assert state.sentence
+
+
+@pytest.mark.asyncio
+async def test_the_running_agent_says_whether_a_try_has_failed(saved, monkeypatch):
+    """Through the agent's own loop: connecting until its first try ends,
+    disconnected once that failed and once a connection drops, connected
+    between the two."""
+    saved(PAIRED_FILE)
+    agent = CloudAgent(_State(), None, None, {
+        "endpoint": "wss://cloud.example.test/agent/v1", "system_key": "ab" * 32, "system_id": SYSTEM_ID,
+    })
+    seen = [pairing_state(agent).state]
+
+    async def one_connection():
+        if len(seen) == 2:  # the second try connects, then drops
+            agent._connected = True
+            agent._reconnect.succeeded()
+            seen.append(pairing_state(agent).state)
+        return OSError("no route")
+
+    async def wait(_seconds):
+        seen.append(pairing_state(agent).state)
+        agent._running = len(seen) < 4
+
+    monkeypatch.setattr(agent, "_one_connection", one_connection)
+    monkeypatch.setattr("openavc.cloud.agent.asyncio.sleep", wait)
+    agent._running = True
+    await agent._connection_loop()
+    assert seen == [CONNECTING, RETRYING, CONNECTED, RETRYING]
 
 
 @pytest.mark.parametrize("reason", sorted(set(STOP_REASONS) - {"not_started"}))
@@ -272,6 +314,7 @@ class _Engine:
     (PAIRED_FILE, None, STOPPED, True),
     (None, _Agent(connected=True, system_id="env-system"), CONNECTED, True),
     (PAIRED_FILE, _Agent(connected=False), CONNECTING, True),
+    (PAIRED_FILE, _Agent(connected=False, tries_failed=2), RETRYING, True),
     (PAIRED_FILE, _Agent(stop_reason="version_mismatch", stop_detail="d"), STOPPED, True),
 ])
 async def test_the_status_route_serves_the_one_state(saved, monkeypatch, contents, agent, state, enabled):

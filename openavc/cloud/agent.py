@@ -1679,6 +1679,8 @@ class CloudAgent:
             "enabled_capabilities": self._enabled_capabilities,
             "buffer_count": self._sequencer.buffer_count,
             "reconnect_count": self._reconnect_count,
+            # Since it last connected, or started: 0 while a first try is under way.
+            "tries_failed": self._reconnect.attempt,
             "last_heartbeat": last_hb,
             "uptime": uptime,
             "config": {

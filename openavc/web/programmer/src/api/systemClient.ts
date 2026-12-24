@@ -11,7 +11,9 @@ export interface CloudStatus {
   /** Paired: `state` is anything but "not_paired". */
   enabled: boolean;
   connected: boolean;
-  state: "not_paired" | "connecting" | "connected" | "stopped";
+  /** "connecting": the first try is under way, nothing has failed. "retrying":
+   *  a try failed or the connection dropped, and it is trying again. */
+  state: "not_paired" | "connecting" | "retrying" | "connected" | "stopped";
   /** The short word for the state, as a screen shows it. */
   state_label: string;
   /** What happened and what to do; empty when there is nothing to say. */

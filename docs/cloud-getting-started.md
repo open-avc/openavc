@@ -68,7 +68,8 @@ the time shown above it, so create it when you are ready to paste it in.
 
 ![The Programmer's Cloud Connection page with a pairing token pasted in](images/cloud-programmer-pair.png)
 
-**Status** is **Disconnected** at first and changes to **Connected** within ten seconds. Under **Next step: get a trusted
+**Status** is **Connecting…** at first and changes to **Connected** within a few seconds. (Version
+0.42.1 and earlier show **Disconnected** until the system connects.) Under **Next step: get a trusted
 certificate**, **Open Security settings** goes to the optional
 [trusted HTTPS certificate](it-network-guide.md#trusted-certificates-cloud-issued-optional).
 
@@ -87,7 +88,7 @@ the portal. [Dashboard and Monitoring](cloud-monitoring.md) covers what the port
 - **cloud.openavc.com refused the pairing: Invalid or already used pairing token**: check that
   the whole token was pasted. A token that already paired a system cannot pair another; generate
   a new one.
-- **Status stays Disconnected**: the system needs to reach `cloud.openavc.com` on port 443. The
+- **Status is Disconnected**: the system needs to reach `cloud.openavc.com` on port 443. The
   [Network & Security Cut Sheet](it-network-guide.md#cloud-platform-optional) lists what to
   allow through a firewall or proxy.
 

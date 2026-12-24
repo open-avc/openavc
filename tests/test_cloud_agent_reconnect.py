@@ -19,6 +19,7 @@ from openavc.cloud.crypto import (
     generate_nonce,
 )
 from openavc.cloud.protocol import SESSION_ROTATE, SESSION_INVALID
+from openavc.core.supervision import Supervisor
 
 
 # ===========================================================================
@@ -979,6 +980,7 @@ class TestVersionMismatchStopsTheLoop:
         agent._enabled_capabilities = []
         agent._sequencer = Sequencer()
         agent._reconnect_count = 3
+        agent._reconnect = Supervisor(RECONNECT)
         agent._config = {}
         agent._stop_reason = "version_mismatch"
         agent._stop_detail = "Update OpenAVC on this instance to reconnect."
