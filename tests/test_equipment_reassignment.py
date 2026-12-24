@@ -127,3 +127,11 @@ async def test_reassignment_validates_device_fields_before_applying(equipment, c
         await engine.reassign_installed_equipment("local", **changes)
     assert engine.project.model_dump() == before
     engine._reconcile.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_reassignment_saves_the_name_and_enabled_it_is_given(equipment):
+    engine, _, _ = equipment
+    await engine.reassign_installed_equipment("local", name="Stage amplifier", enabled=True)
+    saved = load_project(engine.project_path)
+    assert [(device.id, device.name, device.enabled) for device in saved.devices] == [("local", "Stage amplifier", True)]

@@ -751,7 +751,7 @@ async def test_a_pushed_copy_holding_an_old_login_keeps_the_current_one(engine, 
     engine.device_logins.save("proj1", DRIVER, {"password": "Current-Pass"})
     try:
         with patch("openavc.transport.tcp.TCPTransport.create", AsyncMock()):
-            await engine.apply_project(_project("Pushed-Old"), origin=ProjectOrigin.LOAD, persist=True)
+            await engine.apply_project(_project("Pushed-Old"), origin=ProjectOrigin.LOAD)
         assert _on_disk(engine.project_path)["connections"]["proj1"]["password"] == SAVED_LOGIN
         assert DeviceLogins(data).login("proj1", DRIVER, "password") == "Current-Pass"
     finally:

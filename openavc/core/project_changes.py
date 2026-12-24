@@ -14,12 +14,13 @@ Every refusal comes before that move, so a refused change has filed nothing.
 THE change door is ``_change_locked``: a change given as ``mutate(project)``
 runs under ``_reload_lock`` against a copy of the project current at that
 moment, never one taken before the lock, then the take-in and the save.
-``apply_project_edit`` and both bookkeeping saves are its callers; the
-whole-project doors (``apply_project``, ``apply_named_save``,
-``replace_project``, ``reassign_installed_equipment``) end in the same
-take-in. What a replace keeps of the project it replaces (the cloud push's
-rollback copy, a backup) is taken under the lock before anything changes,
-never before the lock, so an edit saved while the replace waited is in it.
+``apply_project_edit``, ``reassign_installed_equipment`` and both
+bookkeeping saves are its callers; the whole-project doors
+(``apply_project``, which ``apply_named_save`` calls, and
+``replace_project``) end in the same take-in. What a replace keeps of the
+project it replaces (the cloud push's rollback copy, a backup) is taken
+under the lock before anything changes, never before the lock, so an edit
+saved while the replace waited is in it.
 A change built elsewhere on a read of the project (the cloud's template
 merge) reads it with ``read_saved_project`` (``core/project_revision.py``)
 and is sent back with that revision as its expected one, so a save made in
@@ -389,7 +390,7 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         *,
         expected_revision: str | None = None,
         origin: ProjectOrigin = ProjectOrigin.EDIT,
-        persist: bool = True,
+        operation: str | None = None,
     ) -> ApplyOutcome:
         """The one way a project change enters the engine.
 
@@ -406,27 +407,27 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         both pass the compare and the loser's edit is silently overwritten —
         the exact race the 409 contract exists to prevent. Raises
         :class:`ProjectRevisionConflictError` on mismatch.
-        """
-        async with self._lock_for_a_change():
-            self._check_revision(expected_revision)
-            return await self._apply_project_locked(new_project, origin, persist)
 
-    async def apply_named_save(
-        self, new_project: ProjectConfig, expected_revision: str | None, operation: str | None,
-    ) -> ApplyOutcome:
-        """An edit applied as :meth:`apply_project` applies it, named by
-        ``operation`` (the Programmer's id for one save). The same save sent
-        again under the same id, because its answer was lost, is answered
-        with what it did rather than applied twice or refused as another
-        session's change (:meth:`_resent_outcome`)."""
+        ``operation`` is the id its sender gave this change, when it gave
+        one: the same change sent again under the same id, because its answer
+        was lost, is answered with what it did rather than applied twice or
+        refused as another session's change (:meth:`_resent_outcome`).
+        """
         async with self._lock_for_a_change():
             resent = self._resent_outcome(operation)
             if resent is not None:
                 return resent
             self._check_revision(expected_revision)
-            outcome = await self._apply_project_locked(new_project, ProjectOrigin.EDIT, True)
+            outcome = await self._apply_project_locked(new_project, origin, persist=True)
             self._last_named_save = _NamedSave(operation, outcome) if operation else None
             return outcome
+
+    async def apply_named_save(
+        self, new_project: ProjectConfig, expected_revision: str | None, operation: str | None,
+    ) -> ApplyOutcome:
+        """The Programmer's whole-project save: an edit through
+        :meth:`apply_project`, named by ``operation`` (its id for one save)."""
+        return await self.apply_project(new_project, expected_revision=expected_revision, operation=operation)
 
     def _resent_outcome(self, operation: str | None) -> ApplyOutcome | None:
         """What the save named ``operation`` did, when it is the one that
@@ -488,6 +489,7 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
 
     async def _change_locked(
         self, mutate, *, reconcile: bool, files: ChangeFiles | None = None,
+        reassigned_equipment: str | None = None,
     ) -> ApplyOutcome:
         """THE change door: ``mutate`` run against a copy of the project
         current now, under ``_reload_lock`` (the caller holds it), then the
@@ -501,12 +503,14 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         leaves the running project, the file and the login file as they
         were, raising it; the files ``mutate`` wrote beside the project
         (``files``) are put back too, and the ones it removes go only once
-        the project file holds the change."""
+        the project file holds the change. ``reassigned_equipment`` is the
+        device an edit moves the installed equipment off, which the take-in
+        otherwise refuses to let go."""
         with (files or ChangeFiles()).following():
             proposed = self.project.model_copy(deep=True)
             mutate(proposed)
             if reconcile:
-                return await self._apply_project_locked(proposed, ProjectOrigin.EDIT, persist=True)
+                return await self._apply_project_locked(proposed, ProjectOrigin.EDIT, True, reassigned_equipment)
             return await self._keep_locked(proposed)
 
     async def _keep_locked(self, proposed: ProjectConfig) -> ApplyOutcome:
@@ -538,25 +542,23 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         return ApplyOutcome(self._project_revision, changed=ProjectDiff.compute(previous[0], self.project).sections())
 
     async def reassign_installed_equipment(self, device_id, *, name=None, enabled=None) -> ApplyOutcome:
-        """Explicitly apply a product's product hardware to existing programming."""
+        """Put this product's hardware on ``device_id``, a device the project
+        already programs, with the ``name`` and ``enabled`` given. An edit
+        through the change door (:meth:`_change_locked`), told which device
+        the hardware leaves."""
         async with self._lock_for_a_change():
-            proposed = self.project.model_copy(deep=True)
-            target = next((device for device in proposed.devices if self.installed_equipment.matches(device)), None)
-            if target is None:
+            leaving = next((device for device in self.project.devices if self.installed_equipment.matches(device)), None)
+            if leaving is None:
                 raise ValueError("This server has no product hardware to assign.")
-            information = self.devices.get_device_info(target.id)
-            previous_id = self.installed_equipment.reassign(proposed, device_id, information, self.project_path.parent / "scripts")
-            selected = next(device for device in proposed.devices if device.id == device_id)
-            values = selected.model_dump()
-            if name is not None:
-                values["name"] = name
-            if enabled is not None:
-                values["enabled"] = enabled
-            proposed.devices[proposed.devices.index(selected)] = type(selected).model_validate(values)
-            return await self._apply_project_locked(
-                proposed, ProjectOrigin.EDIT, persist=True,
-                reassigned_equipment=previous_id,
-            )
+            information = self.devices.get_device_info(leaving.id)
+            given = {field: value for field, value in (("name", name), ("enabled", enabled)) if value is not None}
+
+            def reassign(project: ProjectConfig) -> None:
+                self.installed_equipment.reassign(project, device_id, information, self.project_path.parent / "scripts")
+                index, selected = next((i, d) for i, d in enumerate(project.devices) if d.id == device_id)
+                project.devices[index] = type(selected).model_validate({**selected.model_dump(), **given})
+
+            return await self._change_locked(reassign, reconcile=True, reassigned_equipment=leaving.id)
 
     async def _apply_project_locked(
         self,
