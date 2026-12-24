@@ -28,7 +28,14 @@ The rules worth knowing before changing anything here:
   outside it: a failure once a transport opens is the transport's to word.
   Each refusal is written once (:class:`SettingRefused`) and says where to
   change the setting in its reader's words: Edit Device on the device card,
-  the draft's Connection tab in the Driver Builder (``in_the_authors_words``).
+  the draft's Connection tab in the Driver Builder (``in_the_authors_words``),
+  and the driver itself for a value only its ``default_config`` holds, which
+  Edit Device does not show (:func:`_naming_the_driver_s_own`): that one is
+  marked as the driver's, and the device page offers Report a problem.
+* A number a transport takes (a timeout, a delay between commands, a count of
+  retries) is read by the usable-number rule through :func:`_number`: text
+  that reads as a number is that number, blank or null is the default, and
+  anything else is refused as above.
 * THE line settings a serial port opens with are
   :func:`serial_line_settings`' (read by the contract's table in
   ``serial_line.py``, refused as above). The tests that open a port without
@@ -67,9 +74,12 @@ from openavc.core.connection_fault import (
     no_port_message,
     no_serial_port_message,
 )
+from openavc.drivers.param_labels import param_label
 from openavc.drivers.serial_line import SERIAL_LINE_SETTINGS, read_line_setting
 from openavc.drivers.spec import transport_has
+from openavc.drivers.transport_choice import declared_transport
 from openavc.drivers.truth_words import read_truth
+from openavc.drivers.usable_number import usable_number
 from openavc.transport.frame_parsers import FrameParser
 from openavc.utils.logger import get_logger
 
@@ -109,7 +119,8 @@ def _refused(message: str) -> ConnectionFaultError:
 # and Test Connection are read by someone who changes the device's own
 # settings; the Driver Builder's Live Test by a driver's author, whose settings
 # are the draft's, on its Connection tab, except the port a test dials, which
-# is typed in Live Test itself.
+# is typed in Live Test itself. A value only the driver holds is changed in the
+# driver.
 _DEVICE_PLACES = {
     "settings": "in Edit Device",
     "line_ending": "on the device page",
@@ -121,17 +132,31 @@ _AUTHOR_PLACES = {
     **dict.fromkeys(_DEVICE_PLACES, "on the Connection tab"),
     "port": "in Live Test's Port field",
 }
+_DRIVER_PLACES = dict.fromkeys(_DEVICE_PLACES, "in the device's driver")
 
 
 class SettingRefused(ConnectionFaultError):
     """A setting no connection can be built from (``invalid_config``), written
     once, as a template over the places a reader changes it, and worded for
     each reader: ``str()`` for the device card's, ``for_author`` for the
-    Driver Builder's (:func:`in_the_authors_words`)."""
+    Driver Builder's (:func:`in_the_authors_words`), ``as_the_drivers`` for
+    the card of a device whose driver alone holds the value. ``setting`` is
+    the config key refused, None when no one key is."""
 
-    def __init__(self, template: str, **fields: Any) -> None:
-        super().__init__(template.format(**fields, **_DEVICE_PLACES), code=INVALID_CONFIG)
+    def __init__(
+        self, template: str, *, setting: str | None = None,
+        places: dict[str, str] = _DEVICE_PLACES, **fields: Any,
+    ) -> None:
+        super().__init__(template.format(**fields, **places), code=INVALID_CONFIG)
+        self.setting = setting
         self.for_author = template.format(**fields, **_AUTHOR_PLACES)
+        self._written = (template, fields)
+
+    def as_the_drivers(self) -> ConnectionFaultError:
+        template, fields = self._written
+        return _the_drivers(SettingRefused(
+            template, setting=self.setting, places=_DRIVER_PLACES, **fields,
+        ))
 
 
 def _the_drivers(refusal: ConnectionFaultError) -> ConnectionFaultError:
@@ -181,6 +206,45 @@ def _refusing_unusable(sentence: str) -> Iterator[None]:
         raise SettingRefused(sentence, reason=_in_words(exc)) from exc
 
 
+@contextmanager
+def _naming_the_driver_s_own(driver: TransportLadder) -> Iterator[None]:
+    """Run a step that reads settings, turning the refusal of a value only
+    the driver holds into the driver's: the card says so, and the device page
+    offers Report a problem."""
+    try:
+        yield
+    except SettingRefused as refusal:
+        if refusal.setting is None or not _only_the_driver_holds(driver, refusal.setting):
+            raise
+        raise refusal.as_the_drivers() from refusal
+
+
+def _only_the_driver_holds(driver: TransportLadder, key: str) -> bool:
+    """Whether the device runs at its driver's own default for ``key`` and
+    nobody can change it on the device. A device saved with a copy of the
+    default is on it too: adding a device saves every default."""
+    info = driver.DRIVER_INFO
+    defaults = info.get("default_config") or {}
+    if key not in defaults or _device_settings_show(info, key):
+        return False
+    return str(defaults[key]).strip() == str(driver.config.get(key)).strip()
+
+
+def _device_settings_show(info: dict[str, Any], key: str) -> bool:
+    """Whether the Programmer gives a device of this driver somewhere to
+    change ``key``: a field the driver declares, the connection picker's own
+    fields for a driver that takes a serial port, and the Line ending of a
+    device that writes its own protocol."""
+    from openavc.core.required_config import PICKER_OWNED_FIELDS
+
+    if key in (info.get("config_schema") or {}):
+        return True
+    if key == "delimiter":
+        return bool(info.get("inline_protocol"))
+    transports = {declared_transport(info), *(str(t).lower() for t in info.get("transports") or [])}
+    return "serial" in transports and key in PICKER_OWNED_FIELDS
+
+
 _FRAMING_UNUSABLE = (
     "This device's message framing can't be used: {reason}. Check the line "
     "ending and packet framing {framing}."
@@ -191,13 +255,19 @@ _SETTINGS_UNUSABLE = (
 )
 
 
+def _as_port(value: object) -> int | None:
+    """``value`` as the number a socket takes, or None."""
+    try:
+        number = int(value)  # type: ignore[call-overload]
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if 0 <= number <= 65535 else None
+
+
 def _port_number(port: object) -> int:
     """``port`` as the number a socket takes, or the typed refusal naming it."""
-    try:
-        number = int(port)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        number = -1
-    if not 0 <= number <= 65535:
+    number = _as_port(port)
+    if number is None:
         raise _not_a_port(port)
     return number
 
@@ -206,8 +276,62 @@ def _not_a_port(port: object) -> ConnectionFaultError:
     return SettingRefused(
         "This device's Port setting is {value!r}, which is not a port "
         "number. Enter a number from 1 to 65535 {port}.",
-        value=port,
+        setting="port", value=port,
     )
+
+
+def _is_unset(value: object) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _setting_label(driver: TransportLadder, key: str) -> str:
+    """The name Edit Device gives ``key``."""
+    return param_label(key, (driver.DRIVER_INFO.get("config_schema") or {}).get(key))
+
+
+def _number(driver: TransportLadder, key: str, default: float) -> float:
+    """The number a setting reads as (``usable_number``), ``default`` when it
+    is absent, blank or null, or the typed refusal naming it."""
+    raw = driver.config.get(key)
+    if _is_unset(raw):
+        return default
+    number = usable_number(raw)
+    if number is None:
+        raise SettingRefused(
+            "This device's {label} setting is {value!r}, which is not a "
+            "number. Enter a number {settings}.",
+            setting=key, label=_setting_label(driver, key), value=raw,
+        )
+    return number
+
+
+def _listen_port(driver: TransportLadder) -> int:
+    """The port an OSC device's replies are heard on, 0 (the port it sends
+    from) when none is set."""
+    raw = driver.config.get("listen_port")
+    if _is_unset(raw):
+        return 0
+    number = _as_port(raw)
+    if number is None:
+        raise SettingRefused(
+            "This device's {label} setting is {value!r}, which is not a port "
+            "number. Enter a number from 0 to 65535 {settings}.",
+            setting="listen_port", label=_setting_label(driver, "listen_port"), value=raw,
+        )
+    return number
+
+
+def _default_headers(driver: TransportLadder) -> dict[str, Any]:
+    """The headers every HTTP request carries."""
+    raw = driver.config.get("default_headers") or {}
+    try:
+        return dict(raw)
+    except (TypeError, ValueError):
+        raise SettingRefused(
+            "This device's {label} setting is {value!r}, which is not a set of "
+            "headers. Enter each header as a name and a value {settings}.",
+            setting="default_headers", label=_setting_label(driver, "default_headers"), value=raw,
+        ) from None
 
 
 def _delimiter_not_text(delimiter: object, from_driver: bool) -> ConnectionFaultError:
@@ -220,7 +344,7 @@ def _delimiter_not_text(delimiter: object, from_driver: bool) -> ConnectionFault
     return SettingRefused(
         "This device's line ending is set to {value!r}, which is not "
         "text. Choose a line ending {line_ending}.",
-        value=delimiter,
+        setting="delimiter", value=delimiter,
     )
 
 
@@ -236,7 +360,7 @@ def _serial_refused(key: str, value: object) -> ConnectionFaultError:
     return SettingRefused(
         "This device's {label} setting is {value!r}, which a serial port "
         "can't use. {label} must be {allowed}. Set it {settings}.",
-        label=setting["label"], value=value, allowed=setting["allowed"],
+        setting=key, label=setting["label"], value=value, allowed=setting["allowed"],
     )
 
 
@@ -372,10 +496,10 @@ async def _tcp(driver: TransportLadder, asked: _Asked) -> dict[str, Any]:
         on_disconnect=driver._handle_transport_disconnect,
         delimiter=asked.delimiter,
         frame_parser=asked.frame_parser,
-        inter_command_delay=config.get("inter_command_delay", 0.0),
+        inter_command_delay=_number(driver, "inter_command_delay", 0.0),
         name=driver.device_id,
         local_addr=(asked.control_ip, 0) if asked.control_ip else None,
-        timeout=config.get("timeout", 5.0),
+        timeout=_number(driver, "timeout", 5.0),
         ssl=config.get("ssl", False),
         ssl_verify=config.get("verify_ssl", True),
         # On unless the device or driver says a false word (truth_words): a
@@ -398,7 +522,7 @@ async def _serial(driver: TransportLadder, asked: _Asked) -> dict[str, Any]:
         on_disconnect=driver._handle_transport_disconnect,
         delimiter=asked.delimiter,
         frame_parser=asked.frame_parser,
-        inter_command_delay=config.get("inter_command_delay", 0.0),
+        inter_command_delay=_number(driver, "inter_command_delay", 0.0),
         bytesize=bytesize,
         parity=parity,
         stopbits=stopbits,
@@ -416,7 +540,7 @@ async def _udp(driver: TransportLadder, asked: _Asked) -> dict[str, Any]:
         port=driver._required_port(),
         on_data=driver.on_data_received,
         on_disconnect=driver._handle_transport_disconnect,
-        inter_command_delay=config.get("inter_command_delay", 0.0),
+        inter_command_delay=_number(driver, "inter_command_delay", 0.0),
         name=driver.device_id,
     )
     return kwargs
@@ -432,10 +556,10 @@ async def _osc(driver: TransportLadder, asked: _Asked) -> dict[str, Any]:
     kwargs = dict(
         host=host,
         port=port,
-        listen_port=config.get("listen_port", 0),
+        listen_port=_listen_port(driver),
         on_data=driver.on_data_received,
         on_disconnect=driver._handle_transport_disconnect,
-        inter_command_delay=config.get("inter_command_delay", 0.0),
+        inter_command_delay=_number(driver, "inter_command_delay", 0.0),
         name=driver.device_id,
         tcp=osc_tcp,
     )
@@ -456,12 +580,12 @@ async def _http(driver: TransportLadder, asked: _Asked) -> dict[str, Any]:
         auth_type=auth_type,
         credentials=_http_credentials(config, auth_type),
         verify_ssl=endpoint.verify,
-        default_headers=config.get("default_headers", {}),
-        timeout=config.get("timeout", 10.0),
+        default_headers=_default_headers(driver),
+        timeout=_number(driver, "timeout", 10.0),
         name=driver.device_id,
         local_address=asked.control_ip,
         max_response_bytes=driver._http_max_response_bytes(),
-        inter_command_delay=config.get("inter_command_delay", 0.0),
+        inter_command_delay=_number(driver, "inter_command_delay", 0.0),
     )
     return kwargs
 
@@ -499,8 +623,8 @@ async def _ssh(driver: TransportLadder, asked: _Asked) -> dict[str, Any]:
         key_path=key_path,
         known_hosts_path=known_hosts,
         host_key_policy=config.get("host_key_policy", "accept-new"),
-        connect_timeout=float(config.get("connect_timeout", 15.0)),
-        inter_command_delay=config.get("inter_command_delay", 0.0),
+        connect_timeout=_number(driver, "connect_timeout", 15.0),
+        inter_command_delay=_number(driver, "inter_command_delay", 0.0),
         name=driver.device_id,
         extra_ssh_options=_ssh_option_list(config.get("extra_ssh_options")),
         legacy_algorithms=config.get("ssh_legacy_algorithms", True) is not False,
@@ -529,7 +653,7 @@ async def _mqtt(driver: TransportLadder, asked: _Asked) -> dict[str, Any]:
         client_key=_set_or_none(config, "client_key"),
         ca_cert=_set_or_none(config, "ca_cert"),
         ciphers=_set_or_none(config, "ciphers"),
-        keepalive=int(config.get("keepalive", 60) or 60),
+        keepalive=int(_number(driver, "keepalive", 60)) or 60,
         protocol_version=str(config.get("mqtt_version", "3.1.1")),
         on_message=driver.on_mqtt_message,
         on_disconnect=driver._handle_transport_disconnect,
@@ -553,10 +677,10 @@ async def _snmp(driver: TransportLadder, asked: _Asked) -> dict[str, Any]:
         port=_port_number(config.get("port") or implied_port("snmp", config)),
         community=config.get("community", "public"),
         write_community=_set_or_none(config, "write_community"),
-        timeout=float(config.get("timeout", 2.0) or 2.0),
-        retries=int(config.get("retries", 1) or 0),
+        timeout=_number(driver, "timeout", 2.0) or 2.0,
+        retries=int(_number(driver, "retries", 1)),
         on_disconnect=driver._handle_transport_disconnect,
-        inter_command_delay=config.get("inter_command_delay", 0.0),
+        inter_command_delay=_number(driver, "inter_command_delay", 0.0),
         name=driver.device_id,
     )
     return kwargs
@@ -638,8 +762,16 @@ async def transport_settings(driver: TransportLadder, transport_type: str) -> di
     (``drivers/dry_run.py``), so it carries what the device will get (an HTTP
     request's headers and sign-in, an OSC connect's mode and listen port)."""
     asked = _Asked(frame_parser=None, delimiter=None, control_ip=None)
+    return await _built_settings(driver, transport_type, asked)
+
+
+async def _built_settings(
+    driver: TransportLadder, transport_type: str, asked: _Asked,
+) -> dict[str, Any]:
+    """The settings half of a transport: its builder's reads, then the
+    driver's ``_transport_kwargs`` hook, refused as the module docstring says."""
     settings = _BUILDERS[transport_type][0]
-    with _refusing_unusable(_SETTINGS_UNUSABLE):
+    with _naming_the_driver_s_own(driver), _refusing_unusable(_SETTINGS_UNUSABLE):
         return driver._transport_kwargs(transport_type, await settings(driver, asked))
 
 
@@ -679,7 +811,7 @@ class TransportLadder:
         ``invalid_config`` before the dial (the module docstring has the
         rule); a failure in the dial itself is left as the transport raised it.
         """
-        with _refusing_unusable(_FRAMING_UNUSABLE):
+        with _naming_the_driver_s_own(self), _refusing_unusable(_FRAMING_UNUSABLE):
             frame_parser = self._create_frame_parser()
             delimiter = self._resolve_delimiter()
         asked = _Asked(
@@ -699,10 +831,8 @@ class TransportLadder:
                 "OpenAVC can't connect over. Choose another {settings}.",
                 value=transport_type,
             )
-        settings, dial = build
-        with _refusing_unusable(_SETTINGS_UNUSABLE):
-            kwargs = self._transport_kwargs(transport_type, await settings(self, asked))
-        await dial(self, kwargs, asked)
+        kwargs = await _built_settings(self, transport_type, asked)
+        await build[1](self, kwargs, asked)
 
     def _bind_address(self, transport_type: str) -> str | None:
         """The local IP this connection leaves from (:meth:`local_address`),

@@ -777,3 +777,34 @@ async def test_a_driver_frame_parser_and_kwargs_hook_reach_the_transport(monkeyp
     assert kwargs["frame_parser"] is parser
     assert kwargs["delimiter"] is None
     assert kwargs["timeout"] == 9.0
+
+
+# --- a number written as text, blank or null -----------------------------------------
+
+_TCP = "openavc.transport.tcp.TCPTransport.create"
+
+
+@pytest.mark.parametrize("written, delay", [("0.1", 0.1), (" 0.25 ", 0.25), ("", 0.0), (None, 0.0), (0, 0)])
+async def test_a_delay_is_the_number_it_reads_as(monkeypatch, control_ip, written, delay):
+    """As text it reached the send, which failed after the command was on the wire."""
+    config = {"host": "192.0.2.10", "port": 23, "inter_command_delay": written}
+    _, kwargs = await _build_created(monkeypatch, _TCP, "tcp", config)
+    assert kwargs["inter_command_delay"] == delay
+    assert not isinstance(kwargs["inter_command_delay"], str)
+
+
+@pytest.mark.parametrize("written, seconds", [("2.5", 2.5), ("", 5.0), (None, 5.0), (3, 3)])
+async def test_a_timeout_is_the_number_it_reads_as_and_blank_is_the_default(
+    monkeypatch, control_ip, written, seconds,
+):
+    config = {"host": "192.0.2.10", "port": 23, "timeout": written}
+    _, kwargs = await _build_created(monkeypatch, _TCP, "tcp", config)
+    assert kwargs["timeout"] == seconds
+
+
+async def test_an_osc_listen_port_written_as_text_is_a_port(monkeypatch, control_ip):
+    config = {"host": "192.0.2.10", "port": 9000, "listen_port": "9001"}
+    _, built = await _build_constructed(
+        monkeypatch, "openavc.transport.osc.OSCTransport", "osc", config,
+    )
+    assert built.kwargs["listen_port"] == 9001

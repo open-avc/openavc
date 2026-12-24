@@ -31,6 +31,7 @@ from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.base import BaseDriver, ConnectionFaultError
 from openavc.drivers.registry import _DRIVER_REGISTRY
+from openavc.drivers.transport_ladder import in_the_authors_words
 from openavc.transport.frame_parsers import build_frame_parser
 
 DRIVER_ID = "acme_widget_unusable"
@@ -218,6 +219,67 @@ async def test_a_transport_openavc_does_not_have():
     assert "'carrier_pigeon'" in str(refusal)
 
 
+# --- the other numbers a transport takes ---------------------------------------------
+
+
+OSC = "openavc.transport.osc.OSCTransport.open"
+HTTP = "openavc.transport.http_client.HTTPClientTransport.open"
+UDP = "openavc.transport.udp.UDPTransport.open"
+SNMP = "openavc.transport.snmp.SNMPTransport.open"
+MQTT = "openavc.transport.mqtt.MQTTTransport.create"
+SSH = "openavc.transport.ssh.SSHTransport.create"
+
+_ADDRESSED = {"host": "192.0.2.10", "port": 5500, "username": "admin", "ssh_auth_method": "password"}
+
+
+@pytest.mark.parametrize(
+    "transport, dial, setting, label",
+    [
+        ("tcp", TCP, "timeout", "Timeout"),
+        ("tcp", TCP, "inter_command_delay", "Inter Command Delay"),
+        ("serial", SERIAL, "inter_command_delay", "Inter Command Delay"),
+        ("udp", UDP, "inter_command_delay", "Inter Command Delay"),
+        ("osc", OSC, "inter_command_delay", "Inter Command Delay"),
+        ("http", HTTP, "timeout", "Timeout"),
+        ("http", HTTP, "inter_command_delay", "Inter Command Delay"),
+        ("ssh", SSH, "connect_timeout", "Connect Timeout"),
+        ("ssh", SSH, "inter_command_delay", "Inter Command Delay"),
+        ("mqtt", MQTT, "keepalive", "Keepalive"),
+        ("snmp", SNMP, "timeout", "Timeout"),
+        ("snmp", SNMP, "retries", "Retries"),
+        ("snmp", SNMP, "inter_command_delay", "Inter Command Delay"),
+    ],
+)
+@pytest.mark.parametrize("value", ["abc", float("inf"), float("nan"), True])
+async def test_a_number_setting_that_is_not_a_number_names_itself(
+    transport, dial, setting, label, value, monkeypatch, tmp_path,
+):
+    monkeypatch.setattr("openavc.system_config.get_data_dir", lambda: tmp_path)
+    refusal = await _refused(_driver({**_ADDRESSED, setting: value}, transport=transport), dial)
+    assert f"This device's {label} setting is {value!r}, which is not a number." in str(refusal)
+    assert "in Edit Device" in str(refusal)
+
+
+async def test_a_number_setting_is_named_as_edit_device_names_it():
+    schema = {"timeout": {"type": "number", "label": "Reply wait (sec)"}}
+    refusal = await _refused(
+        _driver({**_ADDRESSED, "timeout": "abc"}, transport="tcp", config_schema=schema), TCP,
+    )
+    assert "Reply wait (sec) setting is 'abc'" in str(refusal)
+
+
+@pytest.mark.parametrize("port", ["telnet", 70000, -1])
+async def test_an_osc_listen_port_that_is_not_a_port_number(port):
+    refusal = await _refused(_driver({**_ADDRESSED, "listen_port": port}, transport="osc"), OSC)
+    assert f"Listen Port setting is {port!r}" in str(refusal)
+
+
+@pytest.mark.parametrize("headers", ["abc", 7])
+async def test_http_headers_that_are_not_headers(headers):
+    refusal = await _refused(_driver({**_ADDRESSED, "default_headers": headers}, transport="http"), HTTP)
+    assert f"Default Headers setting is {headers!r}" in str(refusal)
+
+
 # --- what the guard covers --------------------------------------------------------
 
 
@@ -364,6 +426,66 @@ async def test_a_setting_the_driver_file_holds_is_said_to_be_the_driver_s(manage
 async def test_a_setting_the_device_holds_is_not_said_to_be_the_driver_s(manager):
     _, settled = manager
     assert "driver_at_fault" not in await settled(_yaml_widget(), delimiter=13)
+
+
+@pytest.mark.parametrize("setting, value", [
+    ("timeout", "abc"), ("inter_command_delay", "x"), ("port", "abc"), ("delimiter", 13),
+])
+async def test_a_default_the_device_s_settings_do_not_show_is_the_driver_s(manager, setting, value):
+    """Edit Device lists no such field, so nobody can put it right there: the
+    card says where it is and the page offers Report a problem."""
+    dm, settled = manager
+    defaults = {"host": "192.0.2.10", "port": 5500, setting: value}
+    schema = {"host": {"type": "string", "label": "IP Address"}}
+    info = await settled(_yaml_widget(default_config=defaults, config_schema=schema), **{setting: value})
+    assert info["driver_at_fault"] is True
+    detail = dm.state.get("device.w1.offline_detail")
+    assert "in the device's driver" in detail
+    assert "Edit Device" not in detail and "Connection Settings" not in detail
+
+
+async def test_a_default_edit_device_shows_is_the_device_s_to_change(manager):
+    dm, settled = manager
+    driver = _yaml_widget(
+        default_config={"host": "192.0.2.10", "port": 5500, "timeout": "abc"},
+        config_schema={"timeout": {"type": "number", "label": "Timeout"}},
+    )
+    assert "driver_at_fault" not in await settled(driver, timeout="abc")
+    assert "in Edit Device" in dm.state.get("device.w1.offline_detail")
+
+
+async def test_a_line_ending_the_device_page_sets_is_the_device_s_to_change(manager):
+    """The device page's own Line ending control writes it."""
+    _, settled = manager
+    driver = _yaml_widget(
+        default_config={"host": "192.0.2.10", "port": 5500, "delimiter": 13}, inline_protocol=True,
+    )
+    assert "driver_at_fault" not in await settled(driver, delimiter=13)
+
+
+async def test_a_value_the_device_sets_over_a_good_default_is_the_device_s(manager):
+    _, settled = manager
+    driver = _yaml_widget(default_config={"host": "192.0.2.10", "port": 5500, "timeout": 5})
+    assert "driver_at_fault" not in await settled(driver, timeout="abc")
+
+
+async def test_a_serial_default_the_connection_picker_shows_is_the_device_s():
+    """Edit Device draws the serial line settings for any driver that takes a
+    serial port, declared in its config_schema or not."""
+    refusal = await _refused(
+        _driver({"port": "/dev/ttyUSB0", "parity": "X"}, default_config={"parity": "X"}), SERIAL,
+    )
+    assert refusal.from_driver is False
+    assert "in Edit Device" in str(refusal)
+
+
+async def test_the_driver_builder_still_names_its_own_tab():
+    """Live Test runs a draft, whose author changes the value there."""
+    refusal = await _refused(
+        _driver({**_ADDRESSED, "timeout": "abc"}, transport="tcp", default_config={"timeout": "abc"}), TCP,
+    )
+    assert refusal.from_driver is True
+    assert "on the Connection tab" in in_the_authors_words(refusal)
 
 
 async def test_the_mark_goes_with_the_fault(manager):
