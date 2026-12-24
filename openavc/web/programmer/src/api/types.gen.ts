@@ -2074,8 +2074,9 @@ export interface DriverBridgePortDef {
   /** Port id referenced by a downstream device's bridge_port (e.g. "serial:1"). */
   id: string;
   /**
-   * Port kind. A serial port vends a transparent TCP pass-through; ir/relay
-   * ports route commands through the bridge at send time.
+   * Port kind. A serial port vends a transparent TCP pass-through; an ir port
+   * sends each code through the bridge at send time. A relay port can be
+   * declared, but no device connects through one yet.
    */
   kind: "serial" | "ir" | "relay";
   /**

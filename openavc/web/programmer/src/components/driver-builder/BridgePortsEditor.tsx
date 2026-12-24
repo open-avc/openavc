@@ -108,8 +108,9 @@ export function BridgePortsEditor({ draft, onUpdate }: BridgePortsEditorProps) {
       </label>
       <div style={{ ...helpStyle, marginTop: 0, marginBottom: "var(--space-md)" }}>
         A bridge advertises typed ports (a serial-to-Ethernet or IR bridge).
-        A serial port vends a transparent TCP pass-through; IR and relay
-        ports route commands through the bridge at send time.
+        A serial port vends a transparent TCP pass-through; an IR port sends
+        each code through the bridge. A relay port can be declared, but no
+        device connects through one yet.
       </div>
 
       {enabled && (

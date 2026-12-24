@@ -681,8 +681,9 @@ export interface DeviceSettingValue extends Omit<DeviceSettingDef, "state_key"> 
 /** A typed port a bridge device advertises (from a driver's
  *  DRIVER_INFO["bridge"]["ports"]). Other devices connect *through* these.
  *  Serial ports carry a `passthrough_port` (the TCP port on the bridge host
- *  that transparently pipes that serial line, e.g. 4999); IR / relay ports
- *  route commands through the bridge at send time and omit it. */
+ *  that transparently pipes that serial line, e.g. 4999); an IR port sends
+ *  each code through the bridge at send time and omits it; no device connects
+ *  through a relay port yet. */
 export interface BridgePort {
   id: string;
   kind: string; // "serial" | "ir" | "relay"

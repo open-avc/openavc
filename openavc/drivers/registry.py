@@ -201,9 +201,9 @@ def get_driver_bridge_ports(driver_id: str) -> dict[str, dict[str, Any]]:
     A *bridge* driver declares ``DRIVER_INFO["bridge"]["ports"]``: a list of
     typed ports (``serial`` / ``ir`` / ``relay``) that other devices connect
     *through*. Serial ports carry a ``passthrough_port`` (the TCP port on the
-    bridge host that transparently pipes that serial line, e.g. 4999); IR /
-    relay ports route commands through the bridge's command socket instead and
-    omit it. Used by ``core.device_config`` to rewrite a
+    bridge host that transparently pipes that serial line, e.g. 4999); IR
+    ports send each code through the bridge's command socket instead and omit
+    it; no device connects through a relay port yet. Used by ``core.device_config`` to rewrite a
     bridge-bound downstream device's transport, and by the device manager to
     order bridges ahead of their dependents.
     """

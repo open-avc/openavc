@@ -297,8 +297,9 @@ PYTHON_ONLY_TRANSPORTS: tuple[str, ...] = tuple(
 INTERCHANGEABLE_TRANSPORTS: tuple[str, ...] = transports_where("interchangeable")
 
 # Port kinds a bridge driver may advertise (bridge.ports[].kind). A serial
-# port vends a transparent TCP pass-through; ir/relay ports route commands
-# through the bridge at send time.
+# port vends a transparent TCP pass-through; an ir port sends each code through
+# the bridge at send time. A relay port can be declared, and no device connects
+# through one yet.
 BRIDGE_PORT_KINDS: tuple[str, ...] = ("serial", "ir", "relay")
 
 # Driver ids with these prefixes are authoring templates (the built-in
@@ -1432,7 +1433,7 @@ FIELDS = {
                         'kind': {
                             'type': 'string',
                             'enum': BRIDGE_PORT_KINDS,
-                            'doc': 'Port kind. A serial port vends a transparent TCP pass-through; ir/relay ports route commands through the bridge at send time.',
+                            'doc': 'Port kind. A serial port vends a transparent TCP pass-through; an ir port sends each code through the bridge at send time. A relay port can be declared, but no device connects through one yet.',
                         },
                         'passthrough_port': {
                             'type': 'integer',
