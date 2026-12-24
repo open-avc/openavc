@@ -21,7 +21,8 @@ never against the state keys: a Python simulator fills its state in code, so
 its seeds are not the whole set); the two ids; state coverage, counted; each
 seed's type (``settings_checks``, as for a YAML driver); whether it writes its
 state through ``set_state``, which holds a number to the driver's declared
-range (``state_write_checks``); the two transports; whether each command's
+range (``state_write_checks``); the two transports, any the driver offers
+counted (``transport_choice.offered_transports``); whether each command's
 name appears in the simulator's source.
 
 A Python simulator's ``state_machines`` are not checked here, though
@@ -37,11 +38,11 @@ from pathlib import Path
 from typing import Any
 
 from openavc.drivers.avcdriver_semantic import UNEVALUATED_KEY
-from openavc.drivers.python_info import UNEVALUATED, ExtractError
+from openavc.drivers.python_info import UNEVALUATED, ExtractError, holds_unread
 from openavc.drivers.python_source import python_source
 from openavc.drivers.simulator_info import companion_simulator, read_simulator_info
 from openavc.drivers.spec import simulator_stand_in, transport_traits, without_null_settings
-from openavc.drivers.transport_choice import declared_transport
+from openavc.drivers.transport_choice import declared_transport, offered_transports
 from openavc.simulator.control_checks import check_controls
 from openavc.simulator.settings_checks import check_declared_settings, check_initial_state_types
 from openavc.simulator.state_write_checks import check_state_writes
@@ -130,7 +131,7 @@ def _check_pair(
         result, source, driver_info.get("state_variables", {}),
         driver_info.get("child_entity_types", {}),
     )
-    _check_transports(result, driver_transport, _declared(sim_info))
+    _check_transports(result, driver_info, _declared(sim_info))
     if not chip:
         _check_command_names(result, source, driver_info.get("commands", {}))
 
@@ -293,7 +294,7 @@ def check_state_coverage(
     )
 
 
-def _check_transports(result: ValidationResult, driver_transport: Any, sim_transport: Any) -> None:
+def _check_transports(result: ValidationResult, driver_info: dict, sim_transport: Any) -> None:
     """The driver's transport against its simulator's.
 
     A simulator on the server that stands in for the driver's transport is
@@ -303,29 +304,65 @@ def _check_transports(result: ValidationResult, driver_transport: Any, sim_trans
     table's ``simulator`` column, which ``core/simulation.py`` asks too). A
     driver declaring ``serial`` or ``ssh`` beside a ``tcp`` simulator is
     therefore correct, and erroring on it would ask the author to break a
-    working simulator. Any other difference is a simulator its device never
-    reaches.
+    working simulator. So is a simulator on another transport the driver
+    offers (``transport_choice.offered_transports``), or on its stand-in: a
+    device set to that one is answered. Any other difference is a simulator
+    its device never reaches.
     """
+    driver_transport = _declared(driver_info)
     if driver_transport == sim_transport:
         return
+    if UNEVALUATED in (driver_transport, sim_transport):
+        _say_computed(result, driver_transport, sim_transport)
+    elif simulator_stand_in(driver_transport) == sim_transport:
+        result.info(
+            "transport_match",
+            f"Driver transport {driver_transport!r} has no simulator server, "
+            f"so it is simulated over {sim_transport.upper()}. That is the supported "
+            f"substitution, not a mismatch."
+        )
+    else:
+        _check_offered(result, driver_info, driver_transport, sim_transport)
+
+
+def _say_computed(result: ValidationResult, driver_transport: Any, sim_transport: Any) -> None:
+    """The two transports, one or both of them built in code."""
     computed = [
         side for side, value in (("DRIVER_INFO", driver_transport), ("SIMULATOR_INFO", sim_transport))
         if value is UNEVALUATED
     ]
-    if computed:
+    result.info(
+        "transport_match",
+        f"{' and '.join(computed)} transport {'is' if len(computed) == 1 else 'are'} "
+        f"computed, so the two transports could not be compared."
+    )
+
+
+def _check_offered(
+    result: ValidationResult, driver_info: dict, driver_transport: str, sim_transport: str,
+) -> None:
+    """A simulator that is not on the driver's own transport: noted when a
+    device can be set to the one it serves, an error when none can."""
+    offered = offered_transports(driver_info)
+    reached = [t for t in offered if sim_transport in (t, simulator_stand_in(t))]
+    if reached:
         result.info(
             "transport_match",
-            f"{' and '.join(computed)} transport {'is' if len(computed) == 1 else 'are'} "
-            f"computed, so the two transports could not be compared."
+            f"The simulator serves {sim_transport!r}, which answers a device set to "
+            f"{_either(reached)}. A device left on the driver's own transport, "
+            f"{driver_transport!r}, is not answered in simulation."
         )
-        return
-    stand_in = simulator_stand_in(driver_transport)
-    if stand_in is not None and sim_transport == stand_in:
+    elif holds_unread([driver_info.get("transports"), driver_info.get("config_schema")]):
         result.info(
             "transport_match",
-            f"Driver transport {driver_transport!r} has no simulator server, "
-            f"so it is simulated over {stand_in.upper()}. That is the supported "
-            f"substitution, not a mismatch."
+            f"The transports DRIVER_INFO offers beside {driver_transport!r} are computed, so "
+            f"SIMULATOR_INFO transport ({sim_transport!r}) could not be compared with them."
+        )
+    elif len(offered) > 1:
+        result.error(
+            "transport_match",
+            f"SIMULATOR_INFO transport ({sim_transport!r}) is none of the transports "
+            f"DRIVER_INFO offers ({', '.join(map(repr, offered))})"
         )
     else:
         result.error(
@@ -333,6 +370,10 @@ def _check_transports(result: ValidationResult, driver_transport: Any, sim_trans
             f"DRIVER_INFO transport ({driver_transport!r}) != "
             f"SIMULATOR_INFO transport ({sim_transport!r})"
         )
+
+
+def _either(names: list[str]) -> str:
+    return " or ".join(map(repr, names))
 
 
 def _check_command_names(result: ValidationResult, sim_source: str, driver_commands: Any) -> None:

@@ -275,6 +275,8 @@ def _literal(value) -> str:
     if isinstance(value, dict):
         items = ", ".join(f"{_literal(k)}: {_literal(v)}" for k, v in value.items())
         return "{" + items + "}"
+    if isinstance(value, list):
+        return "[" + ", ".join(map(_literal, value)) + "]"
     return repr(value)
 
 
@@ -468,6 +470,22 @@ PYTHON_CASES: dict[str, tuple[str, str | None]] = {
     ),
     "transport_driver_computed": _pair({"transport": _Code("COMPUTED")}),
     "transport_sim_computed": _pair(sim={"transport": _Code("DEFAULTS")}),
+    # A transport the driver lists beside its own, which a device can be set to.
+    "transport_listed": _pair({"transports": ["tcp", "udp"]}, {"transport": "udp"}),
+    "transport_listed_through_its_stand_in": _pair(
+        {"transport": "udp", "transports": ["udp", "Serial"]}, {"transport": "tcp"},
+    ),
+    "transport_choice_of_the_config_schema": _pair(
+        {"config_schema": {"transport": {"type": "enum", "values": ["tcp", {"value": "udp"}]}}},
+        {"transport": "udp"},
+    ),
+    "transport_default_with_others_listed": _pair({"transports": ["tcp", "udp"]}),
+    "transport_not_listed": _pair({"transports": ["tcp", "serial"]}, {"transport": "udp"}),
+    "transport_list_null": _pair({"transports": None}, {"transport": "udp"}),
+    "transport_list_computed": _pair({"transports": _Code("COMPUTED")}, {"transport": "udp"}),
+    "transport_list_holds_a_computed_name": _pair(
+        {"transports": ["tcp", _Code("COMPUTED")]}, {"transport": "udp"},
+    ),
     # ── command names ──
     "commands_all_mentioned": _pair(),
     "commands_none_mentioned": _pair(body="    pass\n"),
@@ -1504,6 +1522,14 @@ PYTHON_EXPECTED: dict = {'capacity_and_single_client_bad_with_missing_name': {'d
                                           'DRIVER_INFO state_variables are computed, so state '
                                           'coverage and initial-state types could not be '
                                           'checked.')]},
+ 'transport_choice_of_the_config_schema': {'driver_id': 'acme_widget',
+                                           'issues': [('info',
+                                                       'transport_match',
+                                                       "The simulator serves 'udp', which answers "
+                                                       "a device set to 'udp'. A device left on "
+                                                       "the driver's own transport, 'tcp', is not "
+                                                       'answered in simulation.')]},
+ 'transport_default_with_others_listed': {'driver_id': 'acme_widget', 'issues': []},
  'transport_driver_absent_sim_udp': {'driver_id': 'acme_widget',
                                      'issues': [('error',
                                                  'transport_match',
@@ -1519,6 +1545,42 @@ PYTHON_EXPECTED: dict = {'capacity_and_single_client_bad_with_missing_name': {'d
                                             'transport_match',
                                             "DRIVER_INFO transport ('http') != SIMULATOR_INFO "
                                             "transport ('tcp')")]},
+ 'transport_list_computed': {'driver_id': 'acme_widget',
+                             'issues': [('info',
+                                         'transport_match',
+                                         "The transports DRIVER_INFO offers beside 'tcp' are "
+                                         "computed, so SIMULATOR_INFO transport ('udp') could not "
+                                         'be compared with them.')]},
+ 'transport_list_holds_a_computed_name': {'driver_id': 'acme_widget',
+                                          'issues': [('info',
+                                                      'transport_match',
+                                                      'The transports DRIVER_INFO offers beside '
+                                                      "'tcp' are computed, so SIMULATOR_INFO "
+                                                      "transport ('udp') could not be compared "
+                                                      'with them.')]},
+ 'transport_list_null': {'driver_id': 'acme_widget',
+                         'issues': [('error',
+                                     'transport_match',
+                                     "DRIVER_INFO transport ('tcp') != SIMULATOR_INFO transport "
+                                     "('udp')")]},
+ 'transport_listed': {'driver_id': 'acme_widget',
+                      'issues': [('info',
+                                  'transport_match',
+                                  "The simulator serves 'udp', which answers a device set to "
+                                  "'udp'. A device left on the driver's own transport, 'tcp', is "
+                                  'not answered in simulation.')]},
+ 'transport_listed_through_its_stand_in': {'driver_id': 'acme_widget',
+                                           'issues': [('info',
+                                                       'transport_match',
+                                                       "The simulator serves 'tcp', which answers "
+                                                       "a device set to 'serial'. A device left on "
+                                                       "the driver's own transport, 'udp', is not "
+                                                       'answered in simulation.')]},
+ 'transport_not_listed': {'driver_id': 'acme_widget',
+                          'issues': [('error',
+                                      'transport_match',
+                                      "SIMULATOR_INFO transport ('udp') is none of the transports "
+                                      "DRIVER_INFO offers ('tcp', 'serial')")]},
  'transport_same': {'driver_id': 'acme_widget', 'issues': []},
  'transport_serial_over_tcp': {'driver_id': 'acme_widget',
                                'issues': [('info',

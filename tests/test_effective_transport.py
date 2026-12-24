@@ -33,6 +33,7 @@ from openavc.drivers.transport_choice import (
     configured_transport,
     declared_transport,
     effective_transport,
+    offered_transports,
 )
 
 PACKAGE = Path(__file__).resolve().parents[1] / "openavc"
@@ -232,8 +233,6 @@ _NOT_A_RESOLUTION = {
     ("utils/outbound.py", 'kwargs.get("transport")'),
     # The simulation keeps the device's own setting, to put back afterwards.
     ("core/simulation.py", 'driver.config.get("transport")'),
-    # A driver's own Connection setting, as its config_schema declares it.
-    ("drivers/registry.py", '(info.get("config_schema") or {}).get("transport")'),
     # A report repeats the connection record it was handed.
     ("audit/confidence.py", 'connection.get("transport")'),
     ("audit/report.py", "connection.get('transport')"),
@@ -318,3 +317,19 @@ def test_every_exception_is_still_there():
         for _, read in _transport_reads((PACKAGE / rel).read_text(encoding="utf-8"))
     }
     assert _NOT_A_RESOLUTION - found == set()
+
+
+@pytest.mark.parametrize("info, offered", [
+    ({}, ("tcp",)),
+    ({"transport": "udp"}, ("udp",)),
+    ({"transport": "tcp", "transports": ["tcp", "Serial"]}, ("tcp", "serial")),
+    ({"transport": "serial", "transports": None}, ("serial",)),
+    ({"transport": "tcp", "transports": "udp"}, ("tcp",)),
+    (
+        {"transport": "tcp", "config_schema": {"transport": {"values": ["ssh", {"value": "HTTP", "label": "Web"}]}}},
+        ("tcp", "ssh", "http"),
+    ),
+    ({"transport": "tcp", "transports": [None, ""], "config_schema": {"transport": None}}, ("tcp",)),
+])
+def test_what_a_driver_offers_is_its_own_transport_then_each_a_device_can_pick(info, offered):
+    assert offered_transports(info) == offered

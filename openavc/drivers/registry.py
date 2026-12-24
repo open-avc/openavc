@@ -20,7 +20,11 @@ from __future__ import annotations
 
 from typing import Any, TYPE_CHECKING
 
-from openavc.drivers.transport_choice import declared_transport, effective_transport
+from openavc.drivers.transport_choice import (
+    declared_transport,
+    effective_transport,
+    offered_transports,
+)
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -240,13 +244,8 @@ def _ssh_transports(info: dict[str, Any]) -> tuple[bool, bool]:
     """(connects over ssh, also connects some other way): the driver's
     transport, its ``transports``, and the choices of a ``transport`` field
     in its own schema (a device's Connection setting)."""
-    names = {declared_transport(info)}
-    names.update(str(t).lower() for t in info.get("transports") or [])
-    choice = (info.get("config_schema") or {}).get("transport")
-    if isinstance(choice, dict):
-        for value in choice.get("values") or []:
-            names.add(str(value.get("value") if isinstance(value, dict) else value).lower())
-    return "ssh" in names, len(names - {"ssh"}) > 0
+    names = offered_transports(info)
+    return "ssh" in names, any(name != "ssh" for name in names)
 
 
 def config_schema_of(info: dict[str, Any]) -> dict[str, Any]:

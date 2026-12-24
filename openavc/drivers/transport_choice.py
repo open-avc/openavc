@@ -14,6 +14,10 @@ read. A name is read lower-cased, as the transports are lower-case words and
 every transport builder is keyed by one, so ``Serial`` in a hand-written
 project connects as serial, the way Edit Device shows it.
 
+``offered_transports`` is every transport a driver's devices can be set to:
+the declared one, then its ``transports`` and the choices of a ``transport``
+field in its own config schema.
+
 Every reader asks this: the connect, the YAML runtime's choice of wire form,
 a device's connection record (``core/device_config.connection_of``), the
 connection test, the audit, the web page probe, discovery's hints and the
@@ -50,6 +54,25 @@ def declared_transport(info: Mapping[str, Any] | None) -> str:
     if not isinstance(info, Mapping):
         return DEFAULT_TRANSPORT
     return _named(info.get("transport")) or DEFAULT_TRANSPORT
+
+
+def offered_transports(info: Mapping[str, Any]) -> tuple[str, ...]:
+    """Each transport a device on this driver can connect over, the declared
+    one first: the driver's ``transports``, and the choices of a
+    ``transport`` field in its config schema (a device's Connection
+    setting). A name it cannot read is no choice."""
+    listed = info.get("transports")
+    schema = info.get("config_schema")
+    field = schema.get("transport") if isinstance(schema, Mapping) else None
+    choices = field.get("values") if isinstance(field, Mapping) else None
+    names = [declared_transport(info)]
+    for choice in [*_entries(listed), *_entries(choices)]:
+        names.append(_named(choice.get("value") if isinstance(choice, Mapping) else choice))
+    return tuple(dict.fromkeys(name for name in names if name))
+
+
+def _entries(value: Any) -> list[Any]:
+    return list(value) if isinstance(value, (list, tuple)) else []
 
 
 def effective_transport(
