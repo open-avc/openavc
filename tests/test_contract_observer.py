@@ -467,7 +467,7 @@ def test_a_push_heard_past_the_traffic_cap_is_still_heard(recorder):
     from types import SimpleNamespace
 
     from openavc.audit.listen import quiet_push
-    from openavc.drivers.push import _open_http_listener
+    from openavc.drivers.push_open import http_listener
 
     obs = AuditObserver("audit-x", cap_bytes=4)
     obs.start()
@@ -475,7 +475,7 @@ def test_a_push_heard_past_the_traffic_cap_is_still_heard(recorder):
     recorder.record("audit-x", RX, b"{}", channel="http_listener")
     obs.stop()
     assert obs.traffic == [] and obs.truncated_at is not None
-    opened = _open_http_listener("http://192.168.1.20:8080/api/push/audit-x")
+    opened = http_listener("http://192.168.1.20:8080/api/push/audit-x")
     assert quiet_push(SimpleNamespace(observer=obs, push_channels=lambda: [opened])) == []
 
 

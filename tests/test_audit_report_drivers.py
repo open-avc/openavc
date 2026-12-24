@@ -38,7 +38,7 @@ from openavc.audit.report import (
 from openavc.audit.session import AuditOptions, AuditSession, AuditTarget
 from openavc.core.device_traffic import get_traffic_recorder
 from openavc.drivers.configurable import create_configurable_driver_class
-from openavc.drivers.push import _open_http_listener
+from openavc.drivers.push_open import http_listener
 from openavc.drivers.registry import _DRIVER_REGISTRY
 from openavc.utils.log_redaction import get_secret_registry
 from tests.listen_helpers import use_bind
@@ -351,7 +351,7 @@ def _limit_attempt(not_captured=False, truncated=None, callbacks=(), traffic=(),
     return SimpleNamespace(
         to_dict=lambda: {"traffic": {"not_captured": not_captured}},
         sandbox=SimpleNamespace(
-            observer=observer, push_channels=lambda: [_open_http_listener(u) for u in callbacks],
+            observer=observer, push_channels=lambda: [http_listener(u) for u in callbacks],
         ),
     )
 

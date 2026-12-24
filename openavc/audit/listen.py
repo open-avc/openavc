@@ -67,7 +67,7 @@ from openavc.audit.setting_reading import (
     secret_status_values, shown_child_values, shown_status_records, shown_status_value,
 )
 from openavc.drivers.pattern_fill import named_address
-from openavc.drivers.push import OpenPush
+from openavc.drivers.push_open import OpenPush
 from openavc.drivers.secret_params import reported_secret_values
 from openavc.utils.log_redaction import REDACTED
 from openavc.utils.logger import get_logger

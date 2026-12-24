@@ -17,7 +17,7 @@ import pytest
 
 from openavc.audit.confidence import TEST_REPORT_URL_MAX, driver_test_report, suggested_confidence
 from openavc.audit.limits import driver_limits
-from openavc.drivers.push import _open_http_listener
+from openavc.drivers.push_open import http_listener
 from openavc.drivers.spec import CONFIDENCE_LEVELS, TEST_REPORT_FIELDS
 
 
@@ -543,7 +543,7 @@ def _limit_attempt(not_captured=False, truncated=None, callbacks=(), counts=None
     return SimpleNamespace(
         to_dict=lambda: {"traffic": {"not_captured": not_captured}},
         sandbox=SimpleNamespace(
-            observer=observer, push_channels=lambda: [_open_http_listener(u) for u in callbacks],
+            observer=observer, push_channels=lambda: [http_listener(u) for u in callbacks],
         ),
     )
 

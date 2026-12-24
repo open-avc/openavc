@@ -63,7 +63,7 @@ from openavc.core.device_manager import DeviceManager
 from openavc.core.device_traffic import TrafficEntry
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
-from openavc.drivers.push import OpenPush
+from openavc.drivers.push_open import OpenPush
 from openavc.drivers.registry import get_device_transport
 from openavc.utils.logger import get_logger
 
