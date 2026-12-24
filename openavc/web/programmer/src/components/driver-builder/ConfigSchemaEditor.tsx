@@ -7,7 +7,6 @@ import { IdRenameInput, type RenameResult } from "./IdRenameInput";
 import {
   type ConfigFieldDef as ConfigField,
   BUILTIN_CONFIG_KEYS,
-  NUMERIC_CONFIG_TYPES,
   applyConfigFieldTypeChange,
   applyConfigSecretToggle,
   coerceConfigDefault,
@@ -15,6 +14,7 @@ import {
 import { BooleanOptions } from "../shared/BooleanOptions";
 import { EnumValuesEditor } from "../shared/EnumValuesEditor";
 import { normalizeOptionList } from "../shared/paramOptions";
+import { isNumericType } from "../shared/valueTypeTraits";
 import { ChoiceOptions } from "./ChoiceOptions";
 import { CONFIG_FIELD_TYPE_CHOICES } from "./contractChoices";
 
@@ -280,7 +280,7 @@ export function ConfigSchemaEditor({ draft, onUpdate }: ConfigSchemaEditorProps)
                     ) : (
                       <input
                         type={
-                          NUMERIC_CONFIG_TYPES.has(field.type)
+                          isNumericType(field.type)
                             ? "number"
                             : "text"
                         }
@@ -421,7 +421,7 @@ export function ConfigSchemaEditor({ draft, onUpdate }: ConfigSchemaEditorProps)
                       so a value chosen before the equipment existed is
                       corrected. Never filled in from the simulator.
                     </div>
-                    {field.learned_from && NUMERIC_CONFIG_TYPES.has(field.type) && (
+                    {field.learned_from && isNumericType(field.type) && (
                       <div
                         style={{
                           display: "grid",

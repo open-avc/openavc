@@ -6,6 +6,7 @@
 
 import type { EnumOption } from "../../api/types";
 import { SERIAL_LINE_SETTINGS } from "../../api/types.gen";
+import { isNumericType } from "../shared/valueTypeTraits";
 
 /** Config keys the Builder owns rather than listing as Configuration Fields:
  *  the connection fields its transport writes, and the settings the
@@ -36,15 +37,6 @@ export interface ConfigFieldDef {
   learned_from?: string;
 }
 
-/** Config-field types whose values are numbers. `float` is the runtime's
- *  alias for `number` (driver_loader.py accepts both), so it renders and
- *  coerces the same way. */
-export const NUMERIC_CONFIG_TYPES: ReadonlySet<string> = new Set([
-  "integer",
-  "number",
-  "float",
-]);
-
 /**
  * Coerce the Default Value widget's string form into the typed value stored
  * in default_config, per the field's declared type. `undefined` means "no
@@ -66,7 +58,7 @@ export function coerceConfigDefault(
     if (raw === "false") return false;
     return undefined;
   }
-  if (NUMERIC_CONFIG_TYPES.has(fieldType)) {
+  if (isNumericType(fieldType)) {
     const n = fieldType === "integer" ? parseInt(raw, 10) : parseFloat(raw);
     return Number.isFinite(n) ? n : undefined;
   }
@@ -88,7 +80,7 @@ export function applyConfigFieldTypeChange(
 ): { field: ConfigFieldDef; defaultValue: string | number | boolean | undefined } {
   const next = { ...field, type: newType } as Record<string, unknown>;
   if (newType !== "enum") delete next.values;
-  if (!NUMERIC_CONFIG_TYPES.has(newType)) {
+  if (!isNumericType(newType)) {
     delete next.min;
     delete next.max;
   }

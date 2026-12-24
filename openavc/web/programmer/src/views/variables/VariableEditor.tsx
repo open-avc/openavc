@@ -5,6 +5,7 @@ import { ConfirmDialog } from "../../components/shared/ConfirmDialog";
 import { Modal } from "../../components/shared/Modal";
 import { VariableKeyPicker } from "../../components/shared/VariableKeyPicker";
 import { MonitorControl } from "../../components/shared/MonitorControl";
+import { isNumericType } from "../../components/shared/valueTypeTraits";
 import { useMonitorEdits } from "../../components/shared/useMonitorEdits";
 import {
   dropMonitorsForVariable, renameMonitorKey,
@@ -42,26 +43,12 @@ function coerceToBool(value: unknown): boolean {
 }
 
 /**
- * The type family this editor's three choices cover.
- *
- * A variable's `type` is free text in the project format, and the starter
- * templates ship `integer` — which is a number, but is not the literal string
- * this editor used to compare against. So every numeric branch fell through:
- * `var.volume` drew as a String in the picker, its Default Value lost its
- * number input, and its Validation Rules said *"Boolean variables don't need
- * validation rules"* under a badge reading INTEGER. Nothing was corrupted, but
- * the editor was describing the variable wrongly, and picking any option in
- * that dropdown would then have made the description true.
+ * Which of this editor's three choices covers the variable's declared type. The
+ * type is free text in the project format, and the starter templates ship
+ * `integer`, so every number type reads as Number here.
  */
-const NUMERIC_VAR_TYPES = new Set(["number", "integer", "float"]);
-
-function isNumericVar(type: string | undefined): boolean {
-  return NUMERIC_VAR_TYPES.has(type ?? "");
-}
-
-/** Which of the three choices represents this variable's declared type. */
 function typeChoice(type: string | undefined): string {
-  if (isNumericVar(type)) return "number";
+  if (isNumericType(type)) return "number";
   return type === "boolean" ? "boolean" : "string";
 }
 
@@ -605,14 +592,14 @@ export function VariablesSubTab() {
                 ) : (
                   <input
                     style={detailInput}
-                    type={isNumericVar(selectedVar.type) ? "number" : "text"}
+                    type={isNumericType(selectedVar.type) ? "number" : "text"}
                     value={selectedVar.default != null ? String(selectedVar.default) : ""}
                     onChange={(e) => {
                       const v = e.target.value;
-                      if (isNumericVar(selectedVar.type)) handleUpdate(selectedVar.id, { default: v === "" ? 0 : Number(v) });
+                      if (isNumericType(selectedVar.type)) handleUpdate(selectedVar.id, { default: v === "" ? 0 : Number(v) });
                       else handleUpdate(selectedVar.id, { default: v });
                     }}
-                    placeholder={isNumericVar(selectedVar.type) ? "0" : ""}
+                    placeholder={isNumericType(selectedVar.type) ? "0" : ""}
                   />
                 )}
               </div>
@@ -645,7 +632,7 @@ export function VariablesSubTab() {
                             const val = prompt("Set value for var." + selectedVar.id + ":", String(selectedLiveValue ?? ""));
                             if (val === null) return;
                             let parsed: unknown = val;
-                            if (isNumericVar(selectedVar.type)) parsed = Number(val) || 0;
+                            if (isNumericType(selectedVar.type)) parsed = Number(val) || 0;
                             setStateValue(`var.${selectedVar.id}`, parsed).catch(() => showError("Failed to set value"));
                           }}
                           style={{ ...iconBtn, fontSize: 11, padding: "1px 6px", border: "1px solid var(--border-color)", borderRadius: "var(--border-radius)" }}
@@ -674,7 +661,7 @@ export function VariablesSubTab() {
             {/* Validation rules (10.3) */}
             <div style={{ maxWidth: 500, marginBottom: "var(--space-xl)" }}>
               <label style={detailLabel}>Validation Rules</label>
-              {isNumericVar(selectedVar.type) ? (
+              {isNumericType(selectedVar.type) ? (
                 <div style={{ display: "flex", gap: "var(--space-md)", alignItems: "center" }}>
                   <div style={{ flex: 1 }}>
                     <label style={{ ...miniLabel, marginBottom: 2 }}>Min</label>
@@ -732,7 +719,7 @@ export function VariablesSubTab() {
               {selectedLiveValue !== undefined && (() => {
                 const v = selectedVar.validation;
                 if (!v) return null;
-                if (isNumericVar(selectedVar.type) && typeof selectedLiveValue === "number") {
+                if (isNumericType(selectedVar.type) && typeof selectedLiveValue === "number") {
                   if (v.min != null && selectedLiveValue < v.min) return <div style={{ fontSize: 12, color: "#ef4444", fontWeight: 500, marginTop: 4 }}>Current value {selectedLiveValue} is below minimum ({v.min})</div>;
                   if (v.max != null && selectedLiveValue > v.max) return <div style={{ fontSize: 12, color: "#ef4444", fontWeight: 500, marginTop: 4 }}>Current value {selectedLiveValue} is above maximum ({v.max})</div>;
                 }

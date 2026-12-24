@@ -6,6 +6,7 @@ import type {
   DriverQueryEntry,
   DriverWhenState,
 } from "../../api/types";
+import { isNumericType } from "../shared/valueTypeTraits";
 import { oscArgsAsText, type OscArgText } from "./fieldText";
 
 /**
@@ -245,7 +246,7 @@ export function stateGateVariables(draft: DriverDefinition): StateGateVariable[]
 export function firstGateValue(v: StateGateVariable): string | number | boolean {
   if (v.type === "boolean") return false;
   if (v.type === "enum") return v.values[0] ?? "";
-  if (v.type === "integer" || v.type === "number" || v.type === "float") return 0;
+  if (isNumericType(v.type)) return 0;
   return "";
 }
 
@@ -261,7 +262,7 @@ export function firstGateEntry(
   const rank = (v: StateGateVariable) => {
     if (v.type === "boolean") return 0;
     if (v.type === "enum" && v.values.length) return 1;
-    if (v.type === "integer" || v.type === "number" || v.type === "float") return 2;
+    if (isNumericType(v.type)) return 2;
     return 3;
   };
   const open = variables.filter((v) => !used.has(v.name));
@@ -289,7 +290,7 @@ export function parseGateValues(
     .split(",")
     .map((t) => t.trim())
     .filter((t) => t !== "");
-  if (type === "integer" || type === "number" || type === "float") {
+  if (isNumericType(type)) {
     return parts
       .map((t) => Number(t))
       .filter((n) => Number.isFinite(n) && (type !== "integer" || Number.isInteger(n)));

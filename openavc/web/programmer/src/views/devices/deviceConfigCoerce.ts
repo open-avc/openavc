@@ -11,6 +11,7 @@
 
 import { CONNECTION_FIELDS } from "../../api/types.gen";
 import { isSecretSetting, secretBox, type SecretBox } from "../../components/shared/secretSetting";
+import { isNumericType } from "../../components/shared/valueTypeTraits";
 
 export type CoerceResult =
   | { ok: true; value: unknown }
@@ -155,7 +156,7 @@ export function configFieldKind(
   if (fieldType === "table") return "table";
   const values = f.values as unknown[] | undefined;
   if (Array.isArray(values) && values.length > 0) return "select";
-  if (fieldType === "integer" || fieldType === "number" || fieldType === "float") {
+  if (isNumericType(fieldType)) {
     return "number";
   }
   if (fieldType === "text" || fieldType === "object" || fieldType === "json") {
@@ -177,7 +178,7 @@ export function coerceConfigValue(
   if (fieldType === "boolean") {
     return { ok: true, value: val === "true" };
   }
-  if (fieldType === "integer" || fieldType === "number" || fieldType === "float") {
+  if (isNumericType(fieldType)) {
     return { ok: true, value: SIMPLE_NUMBER.test(val) ? Number(val) : val };
   }
   if (fieldType === "text") {
@@ -340,9 +341,6 @@ export function requiredFieldsMessage(labels: string[]): string {
   return `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]} are required.`;
 }
 
-// The schema types a person types a single value into.
-const TRIMMED_SCHEMA_TYPES = new Set(["string", "integer", "number", "float"]);
-
 // Whether a value saved under `key` loses the spaces around it: a space typed
 // or pasted around an IP address, a port or a login is invisible and never
 // meant, and a TCP device cannot dial " 192.0.2.10". Every connection field
@@ -359,7 +357,9 @@ export function trimsTypedValue(
   if (CONNECTION_FIELDS.has(key)) return true;
   if (!field) return false;
   if (Array.isArray(field.values) && field.values.length > 0) return false;
-  return TRIMMED_SCHEMA_TYPES.has(String(field.type || "string"));
+  // The types a person types a single value into.
+  const type = field.type || "string";
+  return type === "string" || isNumericType(type);
 }
 
 // The Add and Edit dialogs' form back into a typed config: every key coerced

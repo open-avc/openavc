@@ -4,6 +4,7 @@ import { useProjectStore, syncDeviceConfig } from "../../store/projectStore";
 import * as api from "../../api/restClient";
 import { parseApiError } from "../../api/errors";
 import { RequiredMark } from "../../components/shared/RequiredMark";
+import { isNumericType } from "../../components/shared/valueTypeTraits";
 
 // Generic device-page editor for a `type: "table"` config field. A driver
 // declares a repeatable typed-row config (the columns it wants) in its
@@ -33,8 +34,6 @@ export interface ColumnDef {
 // in a number cell doesn't churn types); coerced to typed values on save.
 export type TableRow = Record<string, string>;
 type Row = TableRow;
-
-const NUMERIC = new Set(["integer", "number", "float"]);
 
 function optionValue(v: string | { value?: unknown; label?: unknown }): string {
   return v !== null && typeof v === "object" ? String(v.value ?? "") : String(v);
@@ -103,7 +102,7 @@ export function buildTableValue(
       }
       if (type === "boolean") {
         obj[k] = s === "true";
-      } else if (NUMERIC.has(type)) {
+      } else if (isNumericType(type)) {
         const n = Number(s);
         if (!Number.isFinite(n)) {
           return { error: `${rowLabel} ${i + 1}: "${col.label || k}" must be a number.` };
@@ -315,7 +314,7 @@ export function TableRowsEditor({
   // A minimum width per column so many columns scroll horizontally rather than
   // crushing (a register map is wide). The trailing 28px is the remove button.
   const gridTemplate = `${colKeys
-    .map((k) => (NUMERIC.has(String(columns[k].type)) ? "minmax(90px, 0.7fr)" : "minmax(120px, 1fr)"))
+    .map((k) => (isNumericType(columns[k].type) ? "minmax(90px, 0.7fr)" : "minmax(120px, 1fr)"))
     .join(" ")} 28px`;
 
   return (
@@ -432,7 +431,7 @@ function TableCell({ column, name, value, style, onChange }: {
       onChange={(e) => onChange(e.target.checked ? "true" : "false")}
       style={{ justifySelf: "start" }} />;
   }
-  return <input type={NUMERIC.has(type) ? "number" : "text"} aria-label={name}
+  return <input type={isNumericType(type) ? "number" : "text"} aria-label={name}
     value={value} onChange={(e) => onChange(e.target.value)}
     placeholder={column.default != null ? String(column.default) : ""} style={style} />;
 }

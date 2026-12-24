@@ -19,7 +19,7 @@ import { EntryRowHeader } from "./EntryRowHeader";
 import { IdRenameInput, type RenameResult } from "./IdRenameInput";
 import { BUILTIN_CONFIG_KEYS } from "./configSchemaHelpers";
 import { ValueConversionFields } from "./ValueConversionFields";
-import { VALUE_TYPE_OPTIONS } from "../shared/valueTypeTraits";
+import { VALUE_TYPE_OPTIONS, isNumericType } from "../shared/valueTypeTraits";
 import { EnumValuesEditor } from "../shared/EnumValuesEditor";
 import { ChoiceOptions } from "./ChoiceOptions";
 import {
@@ -848,7 +848,7 @@ function StateVarsSection({
 
       {varNames.map((name) => {
         const v = vars[name];
-        const isNumeric = v.type === "integer" || v.type === "number" || v.type === "float";
+        const isNumeric = isNumericType(v.type);
         const isEnum = v.type === "enum";
         return (
           <div key={name} style={{ marginBottom: "var(--space-xs)" }}>

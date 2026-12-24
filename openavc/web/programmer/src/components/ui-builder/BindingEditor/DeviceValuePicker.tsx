@@ -35,6 +35,7 @@ import { valueText } from "../../shared/booleanWords";
 import { driverLabel } from "../../shared/driverLabel";
 import { presenceIn, presenceNote } from "../../shared/devicePresence";
 import { useLiveChildNames } from "../../shared/useLiveChildNames";
+import { isNumericType } from "../../shared/valueTypeTraits";
 
 /** Shape of one entry in DRIVER_INFO.state_variables (per-device, from
  *  getDevice — instance-building drivers only populate it there). Child
@@ -56,7 +57,6 @@ export interface DeviceStateVarDef {
   control?: boolean;
 }
 
-const NUMERIC_TYPES = new Set(["int", "integer", "float", "number"]);
 const STRING_TYPES = new Set(["string", "str", "text"]);
 
 /** Read-outs and device info that are rarely what a control shows. Demoted
@@ -68,6 +68,12 @@ function isEnumDef(def: DeviceStateVarDef): boolean {
   return (def.type || "").toLowerCase() === "enum" || (def.values?.length ?? 0) > 0;
 }
 
+/** A number type. A Python driver may still write "int", which has no row in
+ *  the value type table. */
+function isNumericVarType(type: string): boolean {
+  return isNumericType(type) || type === "int";
+}
+
 /** Does this state var's declared type fit what the element displays? */
 function varMatchesElement(elementType: string, def: DeviceStateVarDef): boolean {
   const t = (def.type || "").toLowerCase();
@@ -76,7 +82,7 @@ function varMatchesElement(elementType: string, def: DeviceStateVarDef): boolean
     case "fader":
     case "gauge":
     case "level_meter":
-      return NUMERIC_TYPES.has(t);
+      return isNumericVarType(t);
     case "select":
     case "list":
       return isEnumDef(def);

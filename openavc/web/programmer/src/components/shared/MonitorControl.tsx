@@ -29,6 +29,7 @@ import { booleanWord } from "./booleanWords";
 import { choiceValue } from "./keptChoices";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { NumericInput } from "./NumericInput";
+import { isNumericType } from "./valueTypeTraits";
 import type { MonitorEdit } from "./useMonitorEdits";
 
 /** The range a monitor's decimals take: the project schema's. */
@@ -64,12 +65,6 @@ interface Props {
   onOpenChange?: (open: boolean) => void;
   /** Draw the toggle only, and leave the panel to the caller. */
   toggleOnly?: boolean;
-}
-
-const NUMERIC_TYPES = new Set(["number", "integer", "float"]);
-
-function isNumeric(type: string | undefined): boolean {
-  return NUMERIC_TYPES.has(type ?? "");
 }
 
 /** The values a "normal is..." picker can offer: what the driver declares, in
@@ -355,7 +350,7 @@ function MonitorLimits({
   candidates: string[];
 }) {
   const type = monitor.type || declared?.type || "string";
-  const numeric = isNumeric(type);
+  const numeric = isNumericType(type);
   const name = readingName(monitor.key, monitor, declared);
   const typing = useTypingRun();
   const typed = (next: Partial<MonitorConfig>, description: string) =>

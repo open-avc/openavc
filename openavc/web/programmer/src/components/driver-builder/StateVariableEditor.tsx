@@ -7,7 +7,7 @@ import {
   nextStateVariableName,
 } from "./stateVariableHelpers";
 import type { DriverDraft } from "../../store/driverBuilderStore.helpers";
-import { VALUE_TYPE_OPTIONS } from "../shared/valueTypeTraits";
+import { VALUE_TYPE_OPTIONS, isNumericType } from "../shared/valueTypeTraits";
 import { EnumValuesEditor } from "../shared/EnumValuesEditor";
 
 const sanitizeVariableName = (raw: string) =>
@@ -110,7 +110,7 @@ export function StateVariableEditor({
 
       {varNames.map((name) => {
         const v = vars[name];
-        const isNumeric = v.type === "integer" || v.type === "number" || v.type === "float";
+        const isNumeric = isNumericType(v.type);
         return (
           <div key={name} style={{ marginBottom: "var(--space-xs)" }}>
             <div

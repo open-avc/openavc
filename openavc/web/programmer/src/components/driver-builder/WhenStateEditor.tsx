@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import type { DriverDefinition, DriverWhenState } from "../../api/types";
+import { isNumericType } from "../shared/valueTypeTraits";
 import {
   firstGateEntry,
   firstGateValue,
@@ -37,8 +38,7 @@ function GateTextInput({
   onCommit: (picked: GateScalar[]) => void;
 }) {
   const [text, setText] = useState(values.map(String).join(", "));
-  const numeric =
-    variable.type === "integer" || variable.type === "number" || variable.type === "float";
+  const numeric = isNumericType(variable.type);
   return (
     <input
       value={text}

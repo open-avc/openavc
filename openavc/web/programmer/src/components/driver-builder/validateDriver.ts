@@ -14,6 +14,7 @@ import {
 } from "../../api/types";
 import { parseApiError } from "../../api/errors";
 import { isSecretSetting } from "../shared/secretSetting";
+import { isNumericType } from "../shared/valueTypeTraits";
 import { hiddenVisibilityIssues } from "./actionsEditorHelpers";
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -544,10 +545,7 @@ export function validateDriver(
         field: `config_schema.${fieldName}`,
         message: `Config field "${fieldName}" default is ${typeof configDefault} but the field type is boolean. Re-enter the default in the Config editor so it saves as true/false.`,
       });
-    } else if (
-      (declaredType === "integer" || declaredType === "number" || declaredType === "float") &&
-      typeof configDefault !== "number"
-    ) {
+    } else if (isNumericType(declaredType) && typeof configDefault !== "number") {
       issues.push({
         severity: "warning",
         section: "connection",

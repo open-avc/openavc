@@ -289,31 +289,33 @@ def _python_lists() -> list[str]:
 
 _TS_COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
 _TS_NAME = "|".join(spec.NUMERIC_TYPES)
-# A list of two of them, or a comparison of one side against two of them.
-_TS_LIST = re.compile(
-    rf"[\[\(\{{]\s*([\"'])({_TS_NAME})\1\s*,\s*([\"'])({_TS_NAME})\3"
-    rf"|===\s*([\"'])({_TS_NAME})\5\s*\|\|\s*[\w.?]+\s*===\s*([\"'])({_TS_NAME})\7"
+# An array holding two of them, wherever they sit in it.
+_TS_ARRAY = re.compile(r"\[([^\[\]]*)\]")
+_TS_QUOTED = re.compile(rf"([\"'])({_TS_NAME})\1")
+# The first two arguments of a call, or one value compared with two of them
+# (is one or the other; is neither).
+_TS_PAIR = re.compile(
+    rf"[\(\{{]\s*([\"'])({_TS_NAME})\1\s*,\s*([\"'])({_TS_NAME})\3"
+    rf"|[!=]==\s*([\"'])({_TS_NAME})\5\s*(?:\|\||&&)\s*[\w.?]+\s*[!=]==\s*([\"'])({_TS_NAME})\7"
 )
 
-# The Programmer's own copies, moved onto valueTypeTraits.ts one at a time; a
-# file leaves this list in the change that stops it holding one.
-_PROGRAMMER = "openavc/web/programmer/src"
-_PROGRAMMER_COPIES = {
-    f"{_PROGRAMMER}/components/driver-builder/ChildEntityTypesEditor.tsx",
-    f"{_PROGRAMMER}/components/driver-builder/DeviceSettingsEditor.tsx",
-    f"{_PROGRAMMER}/components/driver-builder/StateVariableEditor.tsx",
-    f"{_PROGRAMMER}/components/driver-builder/WhenStateEditor.tsx",
-    f"{_PROGRAMMER}/components/driver-builder/configSchemaHelpers.ts",
-    f"{_PROGRAMMER}/components/driver-builder/paramEdits.ts",
-    f"{_PROGRAMMER}/components/driver-builder/queryEntryHelpers.ts",
-    f"{_PROGRAMMER}/components/driver-builder/validateDriver.ts",
-    f"{_PROGRAMMER}/components/macros/StepEditor.tsx",
-    f"{_PROGRAMMER}/components/shared/MonitorControl.tsx",
-    f"{_PROGRAMMER}/components/shared/ParamInput.tsx",
-    f"{_PROGRAMMER}/views/devices/ConfigTableEditor.tsx",
-    f"{_PROGRAMMER}/views/devices/deviceConfigCoerce.ts",
-    f"{_PROGRAMMER}/views/variables/VariableEditor.tsx",
+# A list naming two of integer, number and float that is not of value types,
+# and why.
+_TS_NOT_VALUE_TYPES = {
+    # A plugin's macro action parameter types (text, integer, float, select).
+    "openavc/web/programmer/src/components/macros/StepEditor.tsx",
 }
+
+
+def _ts_numeric_lists(text: str) -> list[tuple[int, str]]:
+    """Each hand-written list of numeric types in ``text``: where it starts,
+    and the list."""
+    arrays = [
+        (m.start(), m.group(0)) for m in _TS_ARRAY.finditer(text)
+        if len({name for _, name in _TS_QUOTED.findall(m.group(1))}) >= 2
+    ]
+    return sorted(arrays + [(m.start(), m.group(0)) for m in _TS_PAIR.finditer(text)])
+
 
 def _typescript_lists() -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
@@ -327,10 +329,10 @@ def _typescript_lists() -> dict[str, list[str]]:
             text = _TS_COMMENT.sub(
                 lambda m: "\n" * m.group(0).count("\n"), path.read_text(encoding="utf-8")
             )
-            for match in _TS_LIST.finditer(text):
-                line = text.count("\n", 0, match.start()) + 1
-                rel = path.relative_to(_ROOT).as_posix()
-                found.setdefault(rel, []).append(f"{line} {match.group(0)}")
+            rel = path.relative_to(_ROOT).as_posix()
+            for start, written in _ts_numeric_lists(text):
+                line = text.count("\n", 0, start) + 1
+                found.setdefault(rel, []).append(f"{line} {written}")
     return found
 
 
@@ -340,19 +342,40 @@ def test_no_module_lists_value_types_for_itself():
     the types that are numbers: a list of its own is the copy that missed
     float."""
     assert _python_lists() == []
-    outside = {rel: hits for rel, hits in _typescript_lists().items() if rel not in _PROGRAMMER_COPIES}
-    assert outside == {}
+    of_value_types = {
+        rel: hits for rel, hits in _typescript_lists().items() if rel not in _TS_NOT_VALUE_TYPES
+    }
+    assert of_value_types == {}
 
 
-def test_the_programmer_copies_listed_still_hold_one():
-    stale = sorted(_PROGRAMMER_COPIES - set(_typescript_lists()))
-    assert stale == [], f"no longer holds a copy, so leaves _PROGRAMMER_COPIES: {stale}"
+def test_a_file_let_off_the_scan_still_holds_a_list():
+    stale = sorted(_TS_NOT_VALUE_TYPES - set(_typescript_lists()))
+    assert stale == [], f"holds no list any more, so leaves _TS_NOT_VALUE_TYPES: {stale}"
 
 
 def test_the_scan_finds_a_list():
     tree = ast.parse('X = ("integer", "number")\nY = ("integer", "string")\n')
     lists = [names for node in ast.walk(tree) if len(names := _numeric_names(node)) >= 2]
     assert lists == [["integer", "number"]]
-    assert _TS_LIST.search('if (t === "integer" || t === "float") {')
-    assert _TS_LIST.search('const N = ["number", "integer"];')
-    assert not _TS_LIST.search('t === "integer" ? 1 : 0.1')
+
+
+@pytest.mark.parametrize("written", [
+    'if (t === "integer" || t === "float") {',
+    'if (t !== "integer" && t !== "number") {',
+    'const N = ["number", "integer"];',
+    "const N = ['string', 'integer', 'number'];",
+    'const N = new Set([\n  "int",\n  "float",\n  "number",\n]);',
+    'oneOf("integer", "number")',
+])
+def test_the_scan_finds_a_typescript_list(written):
+    assert len(_ts_numeric_lists(written)) == 1
+
+
+@pytest.mark.parametrize("written", [
+    't === "integer" ? 1 : 0.1',
+    'const T = ["string", "integer"];',
+    '[["integer", readWhole], ["number", readReal]]',
+    'const N = ["number", "number"];',
+])
+def test_the_scan_passes_one_type_named_alone(written):
+    assert _ts_numeric_lists(written) == []

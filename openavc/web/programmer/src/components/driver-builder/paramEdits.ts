@@ -10,6 +10,7 @@
  *  editable rather than silently kept. */
 
 import { PARAM_TYPES, type DriverParamDef } from "../../api/types";
+import { isNumericType, isRealType } from "../shared/valueTypeTraits";
 
 export type Params = Record<string, DriverParamDef>;
 
@@ -93,7 +94,8 @@ export function paramMerged(def: DriverParamDef, partial: Partial<DriverParamDef
   return merged as unknown as DriverParamDef;
 }
 
-const NUMERIC: readonly string[] = ["integer", "number"];
+const NUMERIC: readonly string[] = PARAM_TYPES.filter((type) => isNumericType(type));
+const REAL: readonly string[] = PARAM_TYPES.filter((type) => isRealType(type));
 
 /** The fields that belong to some parameter types only. */
 const TYPE_FIELDS = {
@@ -101,7 +103,7 @@ const TYPE_FIELDS = {
   max: NUMERIC,
   scale: NUMERIC,
   offset: NUMERIC,
-  decimals: ["number"],
+  decimals: REAL,
   values: ["enum"],
   child_type: ["child_id"],
 } as const satisfies Partial<Record<keyof DriverParamDef, readonly string[]>>;

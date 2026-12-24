@@ -16,6 +16,7 @@
  *  `_addressed_child_vars` in `openavc/drivers/command_checks.py`. */
 
 import type { DriverCommandDef, DriverDefinition } from "../../api/types";
+import { isRealType } from "../shared/valueTypeTraits";
 import { childVariables } from "./childVariables";
 
 export type SetValue = string | number | boolean;
@@ -85,19 +86,18 @@ export function nothingToDeclare(scope: CommandStateScope, sets: SetsTable, quer
 const readNumber = (trimmed: string) =>
   trimmed !== "" && Number.isFinite(Number(trimmed)) ? Number(trimmed) : undefined;
 
-/** How a trimmed literal reads as each type, or undefined when it does not. */
+/** How a trimmed literal reads as each type that is not a real number
+ *  (readNumber is theirs), or undefined when it does not. */
 const LITERAL_READERS = new Map<string, (trimmed: string) => SetValue | undefined>([
   ["boolean", (t) => (t === "true" || t === "false" ? t === "true" : undefined)],
   ["integer", (t) => (/^-?\d+$/.test(t) ? parseInt(t, 10) : undefined)],
-  ["number", readNumber],
-  ["float", readNumber],
 ]);
 
 /** A literal typed for a variable, read as the variable's declared type:
  *  "true"/"false" for a boolean, a whole number for an integer, any finite
  *  number for a number or float. Anything else is kept as typed. */
 export function coerceLiteral(raw: string, varType: string | undefined): SetValue {
-  const read = LITERAL_READERS.get(varType ?? "");
+  const read = isRealType(varType) ? readNumber : LITERAL_READERS.get(varType ?? "");
   return read?.(raw.trim()) ?? raw;
 }
 

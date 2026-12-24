@@ -22,7 +22,7 @@ import { BooleanOptions } from "../shared/BooleanOptions";
 import { isSecretSetting, PASSWORD_FIELD } from "../shared/secretSetting";
 import { oscArgsAsText } from "./fieldText";
 import { HttpWriteFields } from "./SettingHttpWriteFields";
-import { VALUE_TYPE_OPTIONS } from "../shared/valueTypeTraits";
+import { VALUE_TYPE_OPTIONS, isNumericType } from "../shared/valueTypeTraits";
 import { ChoiceOptions } from "./ChoiceOptions";
 import { OSC_ARG_TYPE_CHOICES } from "./contractChoices";
 
@@ -278,7 +278,7 @@ export function DeviceSettingsEditor({ draft, onUpdate }: DeviceSettingsEditorPr
                           <option key={o.value} value={o.value}>{o.label}</option>
                         ))}
                       </select>
-                    ) : setting.type === "integer" || setting.type === "number" || setting.type === "float" ? (
+                    ) : isNumericType(setting.type) ? (
                       <input
                         type="number"
                         value={setting.default === undefined ? "" : String(setting.default)}
@@ -308,7 +308,7 @@ export function DeviceSettingsEditor({ draft, onUpdate }: DeviceSettingsEditorPr
                     </div>
                   </div>
 
-                  {setting.type === "integer" || setting.type === "number" || setting.type === "float" ? (
+                  {isNumericType(setting.type) ? (
                     <div
                       style={{
                         display: "grid",

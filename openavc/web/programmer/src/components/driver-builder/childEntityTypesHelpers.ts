@@ -2,6 +2,7 @@
 // tested without React (see openavc/tests/test_child_entity_types_helpers.py).
 // The editor component imports these; keep this file free of React/DOM imports.
 import type { DriverChildStateVarDef } from "../../api/types";
+import { isNumericType } from "../shared/valueTypeTraits";
 
 export const CHILD_TYPE_ID_RE = /^[a-z][a-z0-9_]*$/;
 
@@ -66,7 +67,7 @@ const NUMERIC_ONLY_FIELDS = ["min", "max", "step", "unit", "scale", "offset", "u
 /**
  * Compute the updated child state-var def when its `type` changes, as a SINGLE
  * object so the write is atomic. Drops numeric bounds when leaving
- * integer/number/float and enum values when leaving enum. Replaces the old
+ * a number type and enum values when leaving enum. Replaces the old
  * sequence of updateVar() calls that each read a stale snapshot and clobbered
  * the type back to its previous value.
  */
@@ -75,7 +76,7 @@ export function applyChildVarTypeChange(
   newType: string,
 ): DriverChildStateVarDef {
   const next = { ...current, type: newType } as Record<string, unknown>;
-  if (newType !== "integer" && newType !== "number" && newType !== "float") {
+  if (!isNumericType(newType)) {
     for (const f of NUMERIC_ONLY_FIELDS) delete next[f];
   }
   if (newType !== "enum") {
