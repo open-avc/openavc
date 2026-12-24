@@ -11,6 +11,7 @@ since at the device's own screen going back is not offered.
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -77,6 +78,14 @@ def server(server_factory, tmp_path: Path):
     )
 
 
+def _wait_for_file(page: Page, path: Path) -> None:
+    """The page says the address is changing as it asks for the change; the
+    server writes the file once it has heard."""
+    deadline = time.monotonic() + EXPECT_TIMEOUT / 1000
+    while not path.exists() and time.monotonic() < deadline:
+        page.wait_for_timeout(50)
+
+
 def test_an_address_is_kept_once_the_programmer_is_heard_after_the_change(server, page: Page) -> None:
     marker = server.data_dir / "network-safety-net.json"
     page.goto(f"{server.base_url}/programmer/#settings")
@@ -96,6 +105,7 @@ def test_an_address_is_kept_once_the_programmer_is_heard_after_the_change(server
     moving = page.get_by_test_id("address-moving")
     expect(moving).to_contain_text("eth0 is changing to 192.168.1.60.")
     expect(moving.get_by_role("link", name="Open the Programmer at 192.168.1.60")).to_be_visible()
+    _wait_for_file(page, marker)
     assert json.loads(marker.read_text(encoding="utf-8"))["previous"]["addresses"] == ["192.168.1.20/24"]
 
     expect(page.get_by_test_id("address-notice")).to_contain_text(

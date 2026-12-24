@@ -53,7 +53,9 @@ def test_a_panel_opened_while_one_is_held_shows_every_value(
     state = f"{handle.base_url}/api/state"
     json_body = {"Content-Type": "application/json"}
     page.request.put(f"{state}/var.room", data='{"value": "Ready"}', headers=json_body)
-    answer = page.request.put(f"{state}/var.level", data=f'{{"value": {sent}}}', headers=json_body)
+    # As bytes: Playwright sends text that is not strict JSON as one quoted string.
+    body = f'{{"value": {sent}}}'.encode()
+    answer = page.request.put(f"{state}/var.level", data=body, headers=json_body)
     assert answer.status == 200, answer.text()
     assert answer.json()["value"] == held
 
