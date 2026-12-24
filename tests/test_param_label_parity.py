@@ -71,3 +71,9 @@ def test_the_corpus_reaches_every_branch():
     labelled = [c for c in CASES if "label" in c]
     assert any(c["expected"] == c["label"] for c in labelled), "no label that wins"
     assert any(c["expected"] != c["label"] for c in labelled), "no label that counts as none"
+
+
+@pytest.mark.parametrize("step", ["[0-9][A-Z]", "[0-9][a-z]"])
+def test_the_corpus_has_a_key_with_a_letter_after_a_digit(step):
+    """A capital starts a new word there and a small letter does not."""
+    assert any(re.search(step, c["key"]) for c in CASES if "label" not in c)
