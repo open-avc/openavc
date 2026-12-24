@@ -199,3 +199,24 @@ def test_the_copy_that_is_checked_is_closed_to_every_other_account(tmp_path, as_
 
     assert seen.read_text().startswith("drwx------")
     assert "2.0.0" in (app / "openavc" / "version.py").read_text()
+
+
+def test_the_logins_are_put_back_by_the_service_account(tmp_path, as_root):
+    """Before an earlier release goes in. The project files stay that
+    account's, and root runs nothing it can change."""
+    run, handed_over = as_root
+    data, app = tmp_path / "data", tmp_path / "app"
+    data.mkdir()
+    (tmp_path / "release").mkdir()
+    _build_fake_install(app, "2.0.0")
+    artifact = _build_update_tarball(tmp_path / "release", "1.0.0")
+    (data / "apply-update.json").write_text(json.dumps({
+        "artifact": str(artifact), "to_version": "1.0.0", "put_back_logins": "/srv/hall/project.avc",
+    }))
+
+    run("update-helper.sh", data, app)
+
+    asked = [line for line in handed_over().splitlines() if "--put-back-logins" in line]
+    assert len(asked) == 1
+    assert asked[0].startswith(f"-u svc -- env OPENAVC_DATA_DIR={data} ")
+    assert asked[0].endswith(f"{app}/venv/bin/python3 -m openavc.main --put-back-logins /srv/hall/project.avc")

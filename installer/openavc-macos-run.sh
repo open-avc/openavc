@@ -220,6 +220,12 @@ restart_menu_bar_after_swap() {
     return 0
 }
 
+# Have the bundle still in place put the saved logins back into the project
+# file at $1 (the apply library's put_logins_back).
+run_put_back() {
+    OPENAVC_DATA_DIR="$DATA_DIR" "$SERVER" --put-back-logins "$1"
+}
+
 handle_update() {
     read_instruction
 
@@ -238,6 +244,10 @@ handle_update() {
     fi
 
     echo "$LOG_TAG: applying update to v$TO_VER from $ARTIFACT"
+
+    # For an earlier release, the saved logins first, while the bundle that
+    # can put them back is the one in place.
+    put_logins_back run_put_back
 
     # Unpack the release into $APP.new and check it, keep the running bundle as
     # $APP.previous and swap (apply-lib.sh has the order, what each failure
@@ -268,6 +278,10 @@ handle_rollback() {
     fi
 
     echo "$LOG_TAG: rolling back to previous version"
+    if [ -n "$APPLY_LIB" ]; then
+        read_put_back "$ROLLBACK_FILE"
+        put_logins_back run_put_back
+    fi
     FAILED="$APP.failed"
     rm -rf "$FAILED"
     if ! mv "$APP" "$FAILED"; then

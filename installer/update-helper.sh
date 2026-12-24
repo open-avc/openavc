@@ -133,6 +133,16 @@ venv_runs() {
     in_venv "$1" python3 -c 'import sys' >/dev/null 2>&1
 }
 
+# Have the install still in place put the saved logins back into the project
+# file at $1 (the apply library's put_logins_back). As the account that owns
+# the data folder, which is the server's, so the files stay that account's.
+# The data folder is named because a supervisor other than the stock unit may
+# run this with no environment.
+run_put_back() {
+    (cd "$APP_DIR" && as_owner_of "$DATA_DIR" env OPENAVC_DATA_DIR="$DATA_DIR" PYTHONDONTWRITEBYTECODE=1 \
+        "$APP_DIR/venv/bin/python3" -m openavc.main --put-back-logins "$1")
+}
+
 # True if $1 is a mount point. Reads /proc/self/mountinfo (always present under
 # systemd) rather than the `mountpoint` binary, which minimal images may lack.
 # Field 5 of each mountinfo line is the mount point path.
@@ -354,6 +364,10 @@ apply_staged_update() {
     # renames don't fail with EBUSY on a mountpoint.
     prepare_legacy_repos
 
+    # For an earlier release, the saved logins first, while the install that
+    # can put them back is the one in place.
+    put_logins_back run_put_back
+
     # 1-5. Unpack the release into $APP_DIR.new and check it, carry the
     #    PRESERVE_DIRS into it, keep the running install as $APP_DIR.previous
     #    and swap (installer/apply-lib.sh has the order, what each failure
@@ -437,6 +451,10 @@ handle_rollback() {
     fi
 
     echo "$LOG_TAG: rolling back to previous version"
+    if [ -n "$APPLY_LIB" ]; then
+        read_put_back "$ROLLBACK_FILE"
+        put_logins_back run_put_back
+    fi
 
     FAILED="$APP_DIR.failed"
     rm -rf "$FAILED"

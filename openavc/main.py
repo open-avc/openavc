@@ -35,10 +35,11 @@ if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-V"):
 # their place; this writes each saved login back into the project and the
 # Project Library copies, as Rollback does, and exits without starting the
 # server. Run with OpenAVC stopped: a running server would move the logins
-# straight back out on its next save.
+# straight back out on its next save. The update helper runs it too, naming
+# the project file, before it puts an earlier version in place.
 if len(sys.argv) > 1 and sys.argv[1] == "--put-back-logins":
-    from openavc.cli_put_back import main as _put_back_main
-    sys.exit(_put_back_main())
+    from openavc.cli_put_back import main as _put_back_main, put_back_for_helper as _for_helper
+    sys.exit(_for_helper(sys.argv[2]) if len(sys.argv) > 2 else _put_back_main())
 
 # CA trust store for stdlib `ssl` in the frozen macOS app. A PyInstaller .app has
 # no OpenSSL-readable CA bundle, and macOS keeps its roots in the Keychain rather

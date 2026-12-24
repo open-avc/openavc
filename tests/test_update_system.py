@@ -401,6 +401,19 @@ class TestApplyLinuxWritesInstruction:
         # The artifact path must be absolute so update-helper.sh can find it
         assert Path(data["artifact"]).is_absolute()
 
+    def test_only_an_earlier_release_names_the_project(self, tmp_path):
+        """The helper has the logins put back into it before the swap."""
+        project = tmp_path / "elsewhere" / "project.avc"
+        mgr = UpdateManager(state_store=None, data_dir=tmp_path, project_path=project)
+
+        def instruction(to_version: str) -> dict:
+            with patch("openavc.updater.manager.__version__", "2.0.0"):
+                mgr._apply_linux(tmp_path / "release.tar.gz", to_version)
+            return json.loads((tmp_path / "apply-update.json").read_text(encoding="utf-8"))
+
+        assert "put_back_logins" not in instruction("2.0.1")
+        assert instruction("1.9.0")["put_back_logins"] == str(project)
+
     def test_instruction_file_is_valid_json_for_python3_parser(self, tmp_path):
         """The helper script parses the instruction with:
             python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['artifact'])"
@@ -445,6 +458,13 @@ class TestRollbackLinuxWritesMarker:
         marker = tmp_path / "apply-rollback"
         assert marker.exists()
         assert marker.read_text() == ""
+
+    def test_a_rollback_a_person_asked_for_names_the_project(self, tmp_path):
+        """The helper has the logins put back into it before the swap."""
+        assert _rollback_linux(tmp_path, "1.0.0", "2.0.0", False, tmp_path / "project.avc")
+
+        marker = json.loads((tmp_path / "apply-rollback").read_text(encoding="utf-8"))
+        assert marker == {"put_back_logins": str(tmp_path / "project.avc")}
 
     def test_clears_pending_update_marker(self, tmp_path):
         """The pending-update marker must be cleared BEFORE the rollback

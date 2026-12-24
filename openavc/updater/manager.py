@@ -1001,12 +1001,20 @@ class UpdateManager:
         caller ends the process through the restart door (``_end_process``),
         so the service manager relaunches and the helper applies the staged
         update.
+
+        One to an earlier release than this names the running project file
+        (``put_back_logins``): the helper has this version put the saved
+        logins back into it before the swap, at whichever start that is. It
+        is named because the helper can run without this process's
+        environment, which says where the project is.
         """
         instruction = {
             "artifact": str(artifact_path),
             "from_version": __version__,
             "to_version": to_version,
         }
+        if is_newer(__version__, to_version):
+            instruction["put_back_logins"] = str(self._project_path)
         instruction_path = self._data_dir / "apply-update.json"
         atomic_write_text(instruction_path, json.dumps(instruction), 0o644)
         log.info("Wrote update instruction: %s -> v%s (%s)", __version__, to_version, instruction_path)
@@ -1143,6 +1151,7 @@ class UpdateManager:
                 from_version=target_version or "unknown",
                 to_version=__version__,
                 automatic=False,
+                project_path=self._project_path,
             )
         except InstallerSignatureError as e:
             return self._rollback_failed(str(e))

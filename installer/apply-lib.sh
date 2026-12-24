@@ -46,6 +46,10 @@
 # take it (no room for the staging folder, the older copy or the install
 # could not be moved) is set aside.
 #
+# Before an earlier release goes in, by an update or a rollback, the running
+# install puts the logins saved on this system back into the project
+# (put_logins_back): an earlier release reads them there.
+#
 # On Linux it also decides what a swap carries across (LINUX_KEPT_DIRS) and
 # the systemd unit written for the host (host_unit), so a re-run of install.sh
 # and an update leave the same install behind.
@@ -76,6 +80,12 @@ MAX_UPDATE_ATTEMPTS=3
 # Failed attempts already spent on the instruction now in $UPDATE_FILE, read
 # back by promote_deferred_update. Zero for a freshly staged one.
 RETRY_ATTEMPTS=0
+
+# The project file the logins go back into before the release now being put in
+# place, as the instruction has it: a JSON string, quotes and all, so the
+# record defer_update writes can repeat it. Empty when they stay where they
+# are: the release is a later one, or a rollback whose start put them back.
+PUT_BACK=""
 
 # What apply_release returns when the release was good and this install could
 # not take it now, with the reason, a literal, in APPLY_FAILURE.
@@ -298,11 +308,38 @@ apply_take_back() {
 }
 
 # Read the update instruction in $UPDATE_FILE: $ARTIFACT, the release's file,
-# and $TO_VER, its version. Both are empty when it cannot be read. The system
-# Python, not the install's, which an update may be replacing.
+# $TO_VER, its version, and $PUT_BACK. All are empty when it cannot be read.
+# The system Python, not the install's, which an update may be replacing.
 read_instruction() {
+    read_put_back "$UPDATE_FILE"
     ARTIFACT=$("$PYTHON" -c "import json,sys; print(json.load(open(sys.argv[1]))['artifact'])" "$UPDATE_FILE" 2>/dev/null)
     TO_VER=$("$PYTHON" -c "import json,sys; print(json.load(open(sys.argv[1]))['to_version'])" "$UPDATE_FILE" 2>/dev/null)
+}
+
+# Read $PUT_BACK from FILE, an update instruction or a rollback marker. The
+# server names the project file in it (put_back_logins) when what goes in is
+# an earlier release (updater/manager.py); an empty marker names none.
+read_put_back() {
+    PUT_BACK=$("$PYTHON" -c \
+        "import json,sys; v = json.load(open(sys.argv[1])).get('put_back_logins'); print(json.dumps(v) if v and isinstance(v, str) else '')" \
+        "$1" 2>/dev/null)
+}
+
+# Before the swap to an earlier release: the logins saved on this system go
+# back into the project file $PUT_BACK names and the Project Library, where
+# that release reads them. The server does this as it ends, but a newer version
+# that ran since (the update was set aside, or was asked for while the server
+# was still starting) has moved them out again. RUN names the caller's function
+# that has the install still in place do it (openavc/cli_put_back.py, which
+# keeps its own time limit), given the file. The release goes in either way.
+put_logins_back() {
+    local run="$1" project
+    [ -n "$PUT_BACK" ] || return 0
+    project=$("$PYTHON" -c "import json,sys; print(json.loads(sys.argv[1]))" "$PUT_BACK" 2>/dev/null)
+    if [ -z "$project" ] || ! "$run" "$project"; then
+        echo "$LOG_TAG: the saved logins could not be put back into the project; enter them again on the earlier version"
+    fi
+    return 0
 }
 
 # How many attempts the instruction in FILE has already cost. One that cannot
@@ -382,10 +419,14 @@ defer_update() {
     # second copy of it has to exist in the server or the IDE.
     local final=false
     [ "$attempts" -ge "$MAX_UPDATE_ATTEMPTS" ] && final=true
+    # An earlier release needs the logins put back at whichever start it goes
+    # in (put_logins_back).
+    local put_back=""
+    [ -n "$PUT_BACK" ] && put_back=", \"put_back_logins\": $PUT_BACK"
 
     local record
-    printf -v record '{"artifact": "%s", "to_version": "%s", "attempts": %s, "reason": "%s", "final": %s}' \
-        "$ARTIFACT" "$TO_VER" "$attempts" "$reason" "$final"
+    printf -v record '{"artifact": "%s", "to_version": "%s", "attempts": %s, "reason": "%s", "final": %s%s}' \
+        "$ARTIFACT" "$TO_VER" "$attempts" "$reason" "$final" "$put_back"
     if data_write "$RETRY_FILE" "$record" 2>/dev/null; then
         rm -f "$UPDATE_FILE"
         if [ "$attempts" -ge "$MAX_UPDATE_ATTEMPTS" ]; then

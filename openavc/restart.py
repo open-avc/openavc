@@ -28,8 +28,8 @@ exit code the install's service manager reads, and a last step of its own
 after the stop (the rollback's device logins put back). It is never refused:
 the update is applied by then. An exit or a stop already under way takes it
 on (``_Ending``), so whatever ends the process first ends it the way the
-update needs; a door not armed yet ends nothing, and the update takes effect
-at the next start.
+update needs. A door not armed yet ends nothing: the update takes effect at
+the next start, and the stop that comes first still ends the way it needs.
 
 An accepted request ends this process. Whatever manages it (NSSM, systemd,
 launchd, Docker's restart policy, appliance hardware's device supervisor)
@@ -301,16 +301,18 @@ def exit_for_update(source: str, code: int, last=None) -> bool:
 
     Never refused, since the update is applied already: an exit or a stop
     already under way takes on ``code`` and ``last`` and ends the process
-    with them (a service stop through ``stop_for_service``). False, and
-    nothing done, only when the door is not armed yet (the server's start is
-    still running); the update then takes effect at the next start."""
+    with them (a service stop through ``stop_for_service``). False only when
+    the door is not armed yet (the server's start is still running): nothing
+    ends now, the update takes effect at the next start, and whatever ends
+    this process first (a restart asked for later, the Windows installer
+    stopping the service) takes on ``code`` and ``last`` the same way."""
     engine = _engine
+    _ending.take_on(code, last)
     if engine is None:
         log.warning(
             "Not restarting for the %s: the server has not finished starting", source,
         )
         return False
-    _ending.take_on(code, last)
     if _exiting or engine.stopping:
         log.warning(
             "The %s ends the process with the stop already under way (exit %d)", source, code,

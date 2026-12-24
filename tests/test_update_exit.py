@@ -319,6 +319,28 @@ async def test_before_the_door_is_armed_nothing_ends_and_the_update_stays_in_fli
     assert "takes effect when the server next starts" in caplog.text
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stopped_by", ["the service", "a restart"])
+async def test_the_stop_that_follows_an_update_the_door_was_not_armed_for_runs_its_last_step(door, stopped_by):
+    """The Windows installer it scheduled stops the service seconds later, and
+    an earlier version then reads the logins that last step puts back."""
+    restart.reset()
+    assert not restart.exit_for_update(
+        "update", 42, lambda end: (door.order.append("last"), end()),
+    )
+    assert door.order == []
+
+    restart.accept_restarts(door.engine)
+    if stopped_by == "the service":
+        with pytest.raises(_Exited):
+            await restart.stop_for_service(door.engine)
+    else:
+        assert restart.request_exit("hard", "api").accepted
+        assert await _the_exit() == 42
+
+    assert door.order == ["stop", "last", ("exit", 42)]
+
+
 def test_the_watchdog_ends_the_process_when_the_last_step_hangs(monkeypatch):
     import threading
 

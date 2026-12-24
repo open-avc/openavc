@@ -15,17 +15,29 @@ the logins out again on its next save. On Docker::
     docker compose stop
     docker compose run --rm openavc --put-back-logins
     (change the image tag back, then)  docker compose up -d
+
+The update helper runs it with the project file named
+(``--put-back-logins <file>``, ``put_back_for_helper``) before it puts an
+earlier version in place, at whichever start that is (installer/apply-lib.sh,
+``put_logins_back``).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import socket
+import threading
 from pathlib import Path
 
 from openavc.config import HTTP_PORT, PROJECT_PATH
 from openavc.core.device_logins import SAVED_LOGIN, put_back_for_rollback
 from openavc.system_config import get_data_dir
+
+
+#: How long the helper's put-back may take. The helper waits for it, and the
+#: server, whichever version, starts after the helper.
+HELPER_SECONDS = 60
 
 
 def _server_answers(port: int) -> bool:
@@ -47,6 +59,36 @@ def _logins(count: int) -> str:
     return f"{count} login" if count == 1 else f"{count} logins"
 
 
+def _put_back(project: Path) -> tuple[int, int]:
+    """Put the logins back into ``project`` and the Project Library copies:
+    how many were saved on the system before, and how many still say so."""
+    data_dir = get_data_dir()
+    files = [project] + sorted((data_dir / "saved_projects").glob("*/project.avc"))
+    before = sum(_markers_in(f) for f in files)
+    put_back_for_rollback(data_dir, project)
+    return before, sum(_markers_in(f) for f in files)
+
+
+def _give_up() -> None:
+    print(f"The logins were not put back within {HELPER_SECONDS} seconds.", flush=True)
+    os._exit(1)
+
+
+def put_back_for_helper(project: str) -> int:
+    """The update helper's: into the project file it names, which the server
+    that asked for the earlier version ran. The helper runs before the server
+    starts, so nothing is asked of the port: whatever answers there is some
+    other program."""
+    limit = threading.Timer(HELPER_SECONDS, _give_up)
+    limit.daemon = True
+    limit.start()
+    before, left = _put_back(Path(project))
+    limit.cancel()
+    if before:
+        print(f"Put back {before - left} of {_logins(before)} for the earlier version.")
+    return 1 if left and left == before else 0
+
+
 def main() -> int:
     if _server_answers(HTTP_PORT):
         print(
@@ -55,12 +97,7 @@ def main() -> int:
         )
         return 1
 
-    data_dir = get_data_dir()
-    project = Path(PROJECT_PATH)
-    files = [project] + sorted((data_dir / "saved_projects").glob("*/project.avc"))
-    before = sum(_markers_in(f) for f in files)
-    put_back_for_rollback(data_dir, project)
-    left = sum(_markers_in(f) for f in files)
+    before, left = _put_back(Path(PROJECT_PATH))
 
     if before == 0:
         print("No login here is saved on the system. Nothing to put back.")
