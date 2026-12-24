@@ -236,6 +236,45 @@ async def test_a_python_simulator_is_handed_the_path_its_server_decodes(rigs: li
 # ── What the generated simulator now answers ──
 
 
+class _SilentSimulator(HTTPSimulator):
+    SIMULATOR_INFO = {"driver_id": "acme_widget", "name": "Acme Widget", "transport": "http"}
+
+    def handle_request(self, method: str, path: str, headers: dict, body: str) -> tuple:
+        return (200, "") if path == "/quiet" else (204, "") if path == "/none" else (200, {"power": 1})
+
+
+def _replies(sim: Any) -> list[str]:
+    """What the Protocol Log shows the device answering, in order."""
+    return [entry["data_text"] for entry in sim.get_protocol_log() if entry["direction"] == "out"]
+
+
+async def test_an_empty_reply_is_logged_as_its_status_alone(rigs: list[Rig]) -> None:
+    """The bar in a logged line stands before a body, as it does in the
+    request's line; a reply with no body has none."""
+    definition = _definition(simulator={"command_handlers": [
+        {"match": "GET /quiet", "handler": 'respond("")'},
+        {"match": "GET /full", "handler": 'respond("OK")'},
+    ]})
+    rig = await _started(rigs, definition)
+    for path in ("/quiet", "/full", "/nowhere"):
+        await rig.transport.request("GET", path)
+    assert _replies(rig.sim) == ["200", "200 | OK", "404"]
+
+
+async def test_a_python_simulators_empty_reply_is_logged_the_same_way() -> None:
+    sim = _SilentSimulator("sim1")
+    await sim.start(0)
+    try:
+        transport = HTTPClientTransport(base_url=f"http://127.0.0.1:{sim.port}")
+        await transport.open()
+        for path in ("/quiet", "/none", "/full"):
+            await transport.request("GET", path)
+        await transport.close()
+    finally:
+        await sim.stop()
+    assert _replies(sim) == ["200", "204", '200 | {"power": 1}']
+
+
 async def test_a_setting_write_with_a_spaced_json_body_lands(rigs: list[Rig]) -> None:
     rig = await _started(rigs, _definition(device_settings={
         "gain": {"type": "integer", "label": "Gain", "state_key": "gain",

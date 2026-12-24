@@ -137,6 +137,11 @@ class HTTPServerMixin:
         """Answer one request. The preamble has already run by the time it's called."""
         raise NotImplementedError
 
+    def log_reply(self, status: int, body: str = "") -> None:
+        """The answer's line in the Protocol Log: its status, then ``|`` and
+        the start of its body when it has one, as a request's line reads."""
+        self.log_protocol("out", f"{status} | {body[:200]}" if body else str(status))
+
     def request_path(self, request: web.Request) -> str:
         """The path (and query) a request is answered for: as the web server
         decodes it, a query's ``%26``, ``%3D`` and ``%2B`` kept as they came.
@@ -393,8 +398,7 @@ class HTTPSimulator(HTTPServerMixin, BaseSimulator):
             response_text = str(response_body)
             content_type = "text/plain"
 
-        # Log outgoing response
-        self.log_protocol("out", f"{status_code} | {response_text[:200]}")
+        self.log_reply(status_code, response_text)
 
         return web.Response(
             status=status_code,

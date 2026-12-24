@@ -553,11 +553,11 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
             return web.Response(status=500, text="Simulator error")
 
         if response_bytes is None:
-            self.log_protocol("out", "404")
+            self.log_reply(404)
             return web.Response(status=404, text="")
 
         response_text = response_bytes.decode("utf-8", errors="replace")
-        self.log_protocol("out", f"200 | {response_text[:200]}")
+        self.log_reply(200, response_text)
         return web.Response(status=200, text=response_text)
 
     # ── UDP / OSC transport ──
