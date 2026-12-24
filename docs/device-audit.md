@@ -186,8 +186,8 @@ the multicast queries, and the driver catalog.
   the page it redirects to when that page is on the same address and port (one redirect, never
   another address); the certificate on TLS ports.
 - SNMP v2c reads (UDP 161) with `public`, then any community you added.
-- mDNS and SSDP queries, and listening for mDNS, SSDP and AMX DDP announcements until the audit
-  ends.
+- mDNS queries (each up to five times in the first 30 seconds) and SSDP queries, and listening
+  for mDNS, SSDP and AMX DDP announcements until the audit ends.
 - A WS-Discovery question (UDP 3702) for each device type a catalog driver names, such as a
   network camera. It goes to the device's address and, when the device is on this computer's
   network, to the WS-Discovery multicast group (239.255.255.250). The audit waits up to four

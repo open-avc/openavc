@@ -458,6 +458,21 @@ class MDNSResult:
 
 # --- mDNS Scanner ---
 
+# The wait before each time a listener asks for its service types again. A
+# question and its answer are multicast, with nothing to say one was lost, and
+# on Wi-Fi a few in a hundred are: asked once, a device that offers several
+# services is found without one of them. The first wait is over a second
+# because a device does not repeat an answer within a second of giving it;
+# each later one is twice the last, which keeps the traffic down and still
+# reaches a device that sleeps between listens.
+REASK_GAPS = (1.5, 3.0, 6.0, 12.0)
+
+# Between two questions, so that a list of them is not sent as one burst.
+QUESTION_SPACING = 0.05
+
+# How often the asking looks for a type to ask for that a device just listed.
+QUEUE_CHECK_SECONDS = 0.25
+
 # Flood guards, mirroring amx_ddp_scanner.MAX_BEACON_SOURCES and
 # ssdp_scanner.MAX_SSDP_SOURCES: every accumulator here can be grown by
 # hostile multicast traffic, and unlike the sibling listeners a SINGLE
@@ -544,8 +559,8 @@ class MDNSScanner:
         self._query_enumerated = query_enumerated_types
         self._enumerated_from = frozenset(enumerated_from)
         # Enumerated types waiting for their own PTR query, and every type
-        # ever queued, so each is queried once (only used when
-        # query_enumerated_types is on).
+        # ever queued, so each is queued once and asked for again with the
+        # rest (only used when query_enumerated_types is on).
         self._query_queue: list[str] = []
         self._queued_types: set[str] = set()
         self._cap_warned = False
@@ -583,12 +598,14 @@ class MDNSScanner:
         """Run mDNS discovery for the specified duration.
 
         1. Creates UDP multicast socket on 224.0.0.251:5353
-        2. Sends PTR queries for each AV service type
+        2. Sends PTR queries for each AV service type, and again after each
+           of ``REASK_GAPS`` while it listens
         3. Listens for responses, parsing DNS records
         4. Returns discovered devices keyed by IP
 
         Args:
-            duration: How long to listen in seconds.
+            duration: How long to listen in seconds, once every service type
+                has been asked for the first time.
 
         Returns:
             Dict of IP -> MDNSResult for discovered devices. A cancelled
@@ -615,12 +632,10 @@ class MDNSScanner:
             self.env_error = f"mDNS listener unavailable: {e}"
             return {}
 
+        # Asked beside the listening, so an answer is read as it comes.
+        asking = asyncio.create_task(self._ask())
         try:
-            # Send queries for all AV service types
-            await self._send_queries()
-
-            # Listen for responses
-            await self._listen(duration)
+            await self._listen(duration + len(self._service_types) * QUESTION_SPACING)
         except asyncio.CancelledError:
             # The cancel goes on to the caller once the socket is closed: a
             # task awaiting a lookup (a driver's reconnect at a stop) ends
@@ -632,6 +647,7 @@ class MDNSScanner:
             log.warning("mDNS scan error", exc_info=True)
         finally:
             self._running = False
+            asking.cancel()
             self._close_socket()
 
         log.info("mDNS scan found %d devices", len(self._results))
@@ -642,8 +658,32 @@ class MDNSScanner:
         self._running = False
         self._close_socket()
 
+    async def _ask(self) -> None:
+        """Ask for every service type, again after each of ``REASK_GAPS``,
+        and for each type a device lists as it is queued.
+
+        The one place that sends: a question is sent with the socket pinned
+        to one interface at a time, so two senders would send each other's
+        questions out of the wrong one.
+        """
+        loop = asyncio.get_running_loop()
+        try:
+            await self._send_queries()
+            for gap in REASK_GAPS:
+                due = loop.time() + gap
+                while (left := due - loop.time()) > 0:
+                    await self._send_queued_queries()
+                    await asyncio.sleep(min(left, QUEUE_CHECK_SECONDS))
+                await self._send_queries()
+            while self._query_enumerated and self._running:
+                await self._send_queued_queries()
+                await asyncio.sleep(QUEUE_CHECK_SECONDS)
+        except Exception:
+            log.warning("mDNS queries stopped", exc_info=True)
+
     async def _send_queries(self) -> None:
-        """Send PTR queries for every configured service type.
+        """Send PTR queries for every configured service type, and every type
+        a device listed that was queued for a query of its own.
 
         Each query goes out once per joined interface (IP_MULTICAST_IF
         pinned per send) so it reaches every attached network even when
@@ -653,10 +693,10 @@ class MDNSScanner:
         if not self._sock:
             return
 
-        for service_type in self._service_types:
+        self._query_queue.clear()
+        for service_type in [*self._service_types, *sorted(self._queued_types)]:
             await self._send_query(service_type)
-            # Small delay between queries to avoid flooding
-            await asyncio.sleep(0.05)
+            await asyncio.sleep(QUESTION_SPACING)
 
     async def _send_query(self, service_type: str) -> None:
         """PTR-query one service type on every joined interface."""
@@ -681,7 +721,7 @@ class MDNSScanner:
         """Query the enumerated types queued since the last pass."""
         while self._query_queue and self._running:
             await self._send_query(self._query_queue.pop(0))
-            await asyncio.sleep(0.05)
+            await asyncio.sleep(QUESTION_SPACING)
 
     async def _listen(self, duration: float) -> None:
         """Listen for mDNS responses for the specified duration."""
@@ -692,8 +732,6 @@ class MDNSScanner:
         end_time = loop.time() + duration
 
         while self._running and loop.time() < end_time:
-            if self._query_queue:
-                await self._send_queued_queries()
             remaining = end_time - loop.time()
             if remaining <= 0:
                 break
