@@ -940,7 +940,8 @@ export interface DriverResponseDef {
    * Shorthand mapping state variables to values. For regex responses, values
    * are capture groups ("$1") or static values. For a json: true response,
    * values are JSON field names (dot path allowed) or {key, type, map,
-   * contains} specs.
+   * contains} specs. Not read on an OSC rule (address), nor on a json: true
+   * rule that has mappings: write the values in mappings there.
    */
   set?: Record<string, unknown>;
   /** Verbose mapping form, supporting type coercion and value maps. */

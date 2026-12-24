@@ -7,6 +7,9 @@ so a driver that loaded before still does and the door can say what is wrong.
   type can hold (text on a type with integer ids, a boolean, a float). The
   runtime places it by the rule the json form's check reads at every door
   (``response_rule_checks.literal_id_errors``), so every reply passes over it.
+* A ``set:`` the rule's reader never reads: any on an OSC rule, and one beside
+  a ``mappings:`` list on a json rule (``reply_rule``). Nothing it names is
+  ever written.
 * A json rule's value spec as ``json_value_spec`` reads it without complaint:
   a flat ``set:`` spec's key or path that is not text (read as its text, so
   ``key: 0`` reads the field ``"0"``), and a ``map`` that is not an object in
@@ -25,6 +28,7 @@ from typing import Any
 from openavc.drivers.capture_ref import names_a_capture
 from openavc.drivers.declared_names import declared_id_kind
 from openavc.drivers.json_value_spec import FLAT, UNNAMED, written_key
+from openavc.drivers.reply_rule import JSON, OSC, listed_mappings, rule_form
 from openavc.drivers.response_rule_checks import literal_id_errors
 
 
@@ -34,9 +38,30 @@ def authored_rule_errors(index: int, rule: Any, child_types: dict[str, Any]) -> 
     where = f"Response {index}"
     if not isinstance(rule, dict):
         return []
-    if "address" in rule or not rule.get("json"):
-        return _literal_child_id_errors(where, rule.get("child_set"), child_types)
-    return _flat_spec_errors(where, rule) + _child_map_errors(where, rule.get("child_set"))
+    unread = _unread_set_errors(where, rule)
+    if rule_form(rule) != JSON:
+        return unread + _literal_child_id_errors(where, rule.get("child_set"), child_types)
+    return unread + _flat_spec_errors(where, rule) + _child_map_errors(where, rule.get("child_set"))
+
+
+def _unread_set_errors(where: str, rule: dict[str, Any]) -> list[str]:
+    """A ``set:`` holding values that no reader of the rule's form takes."""
+    written = rule.get("set")
+    if not isinstance(written, dict) or not written:
+        return []
+    name = next(iter(written))
+    if rule_form(rule) == OSC:
+        return [
+            f"{where}: set is not read on an OSC rule (address:), so its values are never "
+            f"stored; write each one in mappings:, as {{ arg: 0, state: {name} }}"
+        ]
+    if rule_form(rule) == JSON and listed_mappings(rule):
+        return [
+            f"{where}: set is not read on a json: true rule that has mappings:, so its values "
+            f"are never stored; move each one into mappings:, as "
+            f"{{ key: <JSON field>, state: {name} }}"
+        ]
+    return []
 
 
 def _child_set_entries(child_set: Any) -> list[tuple[int, dict[str, Any]]]:
