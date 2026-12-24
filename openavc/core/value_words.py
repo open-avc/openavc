@@ -74,7 +74,9 @@ def _number_words(number: float) -> str:
 #: disagreeing about a reading neither of them should be judging. Each digit
 #: has one place it can match, so text a device sent that is no number fails
 #: in time in proportion to its length (tests/test_number_reader_is_linear.py).
-_NUMERIC_RE = re.compile(r"^[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
+#: ``re.ASCII``: JavaScript's ``\d`` is 0-9 alone, where Python's is every
+#: script's digits.
+_NUMERIC_RE = re.compile(r"^[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?$", re.ASCII)
 
 
 def as_number(value: Any) -> float | None:

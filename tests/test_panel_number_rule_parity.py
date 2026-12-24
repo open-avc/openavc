@@ -33,6 +33,8 @@ VALUES = [
     "55", " 7 ", "\t7\n", ".5", "5.", "1e3", "1E-3", "-20", "+3", "-.5", "007",
     "", " ", "abc", "0x10", "Infinity", "-Infinity", "NaN", "1,000", "1_000",
     "5 dB", "1e", "e3", ".", "+", "--5", "1.2.3", "1e400", "-1e400",
+    # Digits of another script: JavaScript's \d reads none of them.
+    "\u0661\u0662", "\uff11\uff12", "1e\u0663", ".\u0665",
     True, False, None, [], {}, [5], {"v": 5},
 ]
 

@@ -408,8 +408,8 @@ _LIGHT_IDS = frozenset({"minimal"})
 
 _HEX = re.compile(r"#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})")
 _FUNCTION = re.compile(r"rgba?\(([^)]+)\)")
-# The leading number JavaScript's parseFloat reads from a channel.
-_LEADING_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?")
+# The leading number JavaScript's parseFloat reads from a channel, 0-9 alone.
+_LEADING_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?", re.ASCII)
 
 
 def _leading_number(text: str) -> float | None:

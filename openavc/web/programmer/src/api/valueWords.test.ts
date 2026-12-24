@@ -20,5 +20,6 @@ describe("asNumber", () => {
     expect(asNumber(true)).toBeNull();
     expect(asNumber("1_000")).toBeNull();
     expect(asNumber("inf")).toBeNull();
+    expect(asNumber("\u0661\u0662")).toBeNull();
   });
 });

@@ -611,6 +611,15 @@
       "reading": "N/A C"
     },
     {
+      "name": "a reading in another script's digits is no number, though Python's float() reads one",
+      "monitor": { "key": "device.amp.temp", "unit": "C", "type": "number", "normal_max": 50 },
+      "alert_raised_by": 72,
+      "value": "\u0661\u0662",
+      "status": "unset",
+      "word": null,
+      "reading": "\u0661\u0662 C"
+    },
+    {
       "name": "a reading of 1_000 is no number, though Python's float() reads one",
       "monitor": { "key": "device.amp.temp", "unit": "C", "type": "number", "normal_max": 50 },
       "alert_raised_by": 72,
