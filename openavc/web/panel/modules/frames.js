@@ -24,11 +24,18 @@
  * The node a frame draws carries what the panel and its tests read off it:
  * `_pluginIframe`, `_pluginMessageHandler`, `_pluginConfig`, `_grant`,
  * `_ownNamespace`, `_stateFilter` and `_toldTheme` (the theme it was last
- * told, set when it opens: `retellTheme`). A frame stops (its listener and its
- * status waiter) when the surface it is drawn on, a page or an overlay, ends
- * (the host's `onEnd`, modules/surface.js). The grant is read off the node
- * each time a message arrives, never a copy, so a re-render that changes it
- * is obeyed.
+ * told, set when it opens: `retellTheme`). A frame stops (its listener, its
+ * status waiter and its watch) when the surface it is drawn on, a page or an
+ * overlay, ends (the host's `onEnd`, modules/surface.js). The grant is read off
+ * the node each time a message arrives, never a copy, so a re-render that
+ * changes it is obeyed.
+ *
+ * Somebody using a frame is using the panel, and two things say so. The
+ * browser reports a tap, a click or a key inside it (the host's `watch`, a
+ * WebFrameWatch, modules/web.js), so an author has nothing to add. A message
+ * from it counts too, while it has the focus (`receive`): that covers what the
+ * browser does not report, such as a long drag or a scroll, and a browser too
+ * old to say.
  *
  * The theme a frame is told is this module's too: the variables as the
  * document draws them (`themeOnPage`), in the opening message and again, as
@@ -252,7 +259,8 @@ class PanelFrame {
         this.element = element;
         this.source = source;
         this.who = source.pluginId ? `plugin '${source.pluginId}'` : `custom control '${element.id}'`;
-        // What stops this frame: its listener and its status waiter.
+        // What stops this frame: its listener, its status waiter and the
+        // watch for somebody touching it.
         this._stops = [];
         this.stopped = false;
         this.node = this._drawBox();
@@ -263,6 +271,7 @@ class PanelFrame {
         this._register();
         this.iframe.addEventListener('load', () => this.open());
         this._listen();
+        this._stops.push(host.watch(this.iframe));
         applyStyle(this.node, host.themedStyle(source.styleType, element.style));
         // It stops when the surface it is drawn on ends.
         host.onEnd(() => this._stop());
@@ -452,12 +461,10 @@ class PanelFrame {
         // Read off the node, not a copy: a re-render replaces the grant, and a
         // stale copy would keep answering for a grant already taken away.
         const grant = this.node._grant || NO_GRANT;
-        // Somebody using this frame is using the panel. Nothing inside a
-        // cross-origin sandboxed frame reaches the document listeners that
-        // reset the idle timer, so without this a person working a custom page
-        // is invisible to it. Any message counts, but only while the frame HAS
-        // FOCUS, so a frame nobody is touching cannot hold a panel unlocked
-        // forever by posting in a loop.
+        // Somebody using this frame is using the panel (the module docstring).
+        // Any message counts, but only while the frame HAS FOCUS, so a frame
+        // nobody is touching cannot hold a panel unlocked forever by posting
+        // in a loop.
         this.host.noteActivity(this.iframe);
         this.handle(msg, grant);
     }

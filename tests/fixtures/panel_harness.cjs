@@ -1767,6 +1767,66 @@ const tests = {
         assert(resets === 2, 'and so does anything else it does, with no extra line to write');
     },
 
+    // The browser says somebody touched something inside a frame without the
+    // page in it saying anything, so an author has nothing to add for a tap to
+    // count. Asked only while a frame is on screen.
+    a_touch_in_a_control_counts_without_a_message() {
+        const realSet = window.setInterval;
+        const realClear = window.clearInterval;
+        const asking = new Map();
+        let next = 0;
+        window.setInterval = (fn, ms) => { next += 1; asking.set(next, { fn, ms }); return next; };
+        window.clearInterval = (id) => { asking.delete(id); };
+        const ask = () => { for (const { fn, ms } of asking.values()) if (ms === 2000) fn(); };
+        try {
+            for (const def of [
+                { id: 'map', type: 'custom', custom_file: 'a/index.html' },
+                { id: 'tile', type: 'plugin', plugin_id: 'p1', plugin_type: 'tile' },
+            ]) {
+                const app = mkApp();
+                let resets = 0;
+                let told = 0;
+                app.resetIdleTimer = () => { resets++; };
+                app._personWatch = { seen: () => { told++; }, stop() {} };
+                const show = (elements) => renderProject(app, project({
+                    elements,
+                    placements: Object.fromEntries(elements.map((e) => [e.id, { x: 5, y: 5, w: 40, h: 40 }])),
+                }));
+                show([def]);
+                const iframe = app.root.querySelector('iframe');
+                assert(iframe, `${def.type}: no frame was drawn`);
+                resets = 0;
+                told = 0;
+                const activation = { isActive: false };
+                Object.defineProperty(window.navigator, 'userActivation', { configurable: true, value: activation });
+                Object.defineProperty(document, 'activeElement', { configurable: true, get: () => iframe });
+                try {
+                    ask();
+                    window.dispatchEvent(new window.Event('blur'));
+                    assert(resets === 0, `${def.type}: a frame nobody touched kept the panel awake`);
+                    activation.isActive = true;
+                    ask();
+                    assert(resets === 1, `${def.type}: a touch the browser reports counts, got ${resets}`);
+                    window.dispatchEvent(new window.Event('blur'));
+                    assert(resets === 2, `${def.type}: and so does the touch that moves the focus in, got ${resets}`);
+                    assert(told === 2, `${def.type}: a Remote Access session hears of both, got ${told}`);
+                    // The idle return loads a used Web Page afresh; a control keeps running.
+                    assert(!app._webWatch.anyUsed(), `${def.type}: a used control counts as a used Web Page`);
+                    show([{ id: 'lbl', type: 'label', text: 'x' }]);
+                    ask();
+                    window.dispatchEvent(new window.Event('blur'));
+                    assert(resets === 2, `${def.type}: still asked with no frame on screen, got ${resets}`);
+                } finally {
+                    delete document.activeElement;
+                    delete window.navigator.userActivation;
+                }
+            }
+        } finally {
+            window.setInterval = realSet;
+            window.clearInterval = realClear;
+        }
+    },
+
     // The offline notice outranks an open dialog. It sat below the overlay
     // stack, so a dialog left open when the room dropped drew straight over
     // "System Offline": the panel was dead and the screen said nothing.

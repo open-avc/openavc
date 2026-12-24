@@ -146,6 +146,7 @@ SCENARIOS = [
     "custom_overlay_page_renders_a_frame",
     "frame_navigation_tells_the_server",
     "frame_activity_resets_the_idle_timer_only_when_focused",
+    "a_touch_in_a_control_counts_without_a_message",
     "offline_overlay_outranks_an_open_dialog",
     "m001_l003_countdown",
     "m004_text_loose_compare",

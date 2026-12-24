@@ -58,8 +58,9 @@
  *   `navigator.userActivation.isActive` reads true for a few seconds after
  *   each tap, click or key inside any frame of the page, which a page cannot
  *   fake. A page can move the focus itself, so the focus counts only with the
- *   second (where the browser has it). Both are asked only while a Web Page
- *   frame is on screen.
+ *   second (where the browser has it). Both are asked only while a frame is
+ *   on screen. A custom control's and a plugin element's frames are watched
+ *   the same way (modules/frames.js), by a watch of their own.
  *
  * - A REDRAW DOES NOT LOAD THE PAGE AGAIN, where the browser can help it
  *   (`KeptFrames`). The panel draws the page on screen again on a save, a
@@ -240,11 +241,11 @@ export function frameBox(view, boxWidth, boxHeight) {
 const ASK_EVERY_MS = 2000;
 
 /**
- * THE panel's word that somebody is using a Web Page frame (the module
+ * THE panel's word that somebody is using a frame on the page (the module
  * docstring says how it can tell). `onPerson` is called for each sign of one;
  * nothing is listened to or asked while no frame is watched. The frame that
- * has the focus at a sign is the one being used (`used`), which the idle
- * return loads again at its own address.
+ * has the focus at a sign is the one being used (`used`): a Web Page's is
+ * loaded again at its own address by the idle return.
  */
 export class WebFrameWatch {
     constructor(win, onPerson) {

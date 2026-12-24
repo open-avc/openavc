@@ -11,14 +11,14 @@
  * idle time from the last one.
  *
  * What counts is a touch, a click, a key or a scroll wheel, anywhere on the
- * page, and a person the page sees some other way (`seen`): a message from a
- * control it hosts in a frame while that frame has focus, the rule the panel's
- * idle timer already keeps (panel.js `_frameHost` noteActivity), since nothing
- * done inside a frame reaches this window. The note goes at most once a
- * minute, the first input after a quiet minute sending it at once, so the
- * session's last-used time is right to within that minute. A note that could
- * not leave (the socket was not open) does not count as sent, and the next
- * input tries again.
+ * page, and a person the page sees some other way (`seen`): a touch inside a
+ * frame it hosts, or a message from a control's frame while that frame has
+ * focus, the rule the panel's idle timer already keeps (panel.js
+ * `_personIsHere`), since nothing done inside a frame reaches this window. The
+ * note goes at most once a minute, the first input after a quiet minute sending
+ * it at once, so the session's last-used time is right to within that minute. A
+ * note that could not leave (the socket was not open) does not count as sent,
+ * and the next input tries again.
  *
  * The rule worth knowing before changing anything here: the message's name,
  * the minute and the inputs are the Programmer's as well

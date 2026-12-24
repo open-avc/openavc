@@ -243,8 +243,11 @@ class PanelApp {
         this._pluginExtensions = {};
         // What each frame's own request answered, for its file check.
         this._frameStatus = new FrameStatusWatch();
-        // Somebody using a page in a Web Page element is using the panel.
+        // Somebody using a page in a Web Page element is using the panel, and
+        // so is somebody in a custom control or a plugin's element. A watch
+        // each: the idle return loads a used Web Page afresh, never a control.
         this._webWatch = new WebFrameWatch(window, () => this._personIsHere());
+        this._controlWatch = new WebFrameWatch(window, () => this._personIsHere());
     }
 
     /** The bindings a control being drawn registers: the surface being drawn's.
@@ -707,7 +710,7 @@ class PanelApp {
      *  says so to the session (modules/person_here.js). The Builder's canvas
      *  and Preview hand it to the Programmer that frames them, which says it
      *  for both; a panel on the system's own address says nothing. A control
-     *  in a frame counts too, through the frames' noteActivity. */
+     *  in a frame counts too (`_personIsHere`). */
     _watchForPerson() {
         if (this.embedded) {
             this._personWatch = watchForPerson(window, () => {
@@ -2473,7 +2476,8 @@ class PanelApp {
     }
 
     /** Somebody is at the panel, by a sign that reached no listener of its
-     *  own: a message from a frame they are in, a touch inside a Web Page. */
+     *  own: a touch inside a frame (a Web Page, a custom control, a plugin's
+     *  element), or a message from a control's frame while they are in it. */
     _personIsHere() {
         this.resetIdleTimer();
         this._personWatch?.seen();
@@ -2553,6 +2557,7 @@ class PanelApp {
                 app._lastTouchedElementId = elementId;
                 app._landedOn.node = node;
             },
+            watch: (iframe) => app._controlWatch.watch(iframe),
             noteActivity: (iframe) => {
                 if (app._frameHasFocus(iframe)) app._personIsHere();
             },

@@ -14,6 +14,7 @@ Every device and control here is invented. This tests a platform capability.
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -264,6 +265,29 @@ def test_touching_a_custom_page_keeps_the_panel_awake(panel) -> None:
     panel.frames[1].evaluate("() => window.__ask({type: 'openavc:activity'})")
     panel.wait_for_timeout(50)
     assert panel.evaluate("() => window.__resets") >= 1, (
+        "the panel would have idled out under somebody using it"
+    )
+
+
+def test_a_click_in_a_page_that_says_nothing_keeps_the_panel_awake(panel) -> None:
+    """The page posts no message at all. The browser tells the panel that
+    somebody clicked inside it, so an author has nothing to add."""
+    _render(panel, _project())
+    panel.frame_locator('#panel-root .panel-custom iframe').locator("#room").wait_for(timeout=5000)
+    # A test's own read of the page counts as use for a few seconds in this
+    # browser, so the panel writes down when it was reset and is read at the end.
+    panel.evaluate("""() => {
+        window.__resets = [];
+        window.__openavcPanel.resetIdleTimer = () => { window.__resets.push(Date.now()); };
+    }""")
+    panel.wait_for_timeout(8000)
+    clicked = time.time() * 1000
+    panel.mouse.click(REF_W / 2, REF_H / 2)
+    panel.wait_for_timeout(2500)
+    resets = panel.evaluate("() => window.__resets")
+    quiet = [at for at in resets if clicked - 1500 < at < clicked - 50]
+    assert not quiet, "the panel was held awake before anybody clicked"
+    assert [at for at in resets if at >= clicked - 50], (
         "the panel would have idled out under somebody using it"
     )
 

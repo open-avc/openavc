@@ -221,6 +221,7 @@ Outgoing messages use `type: "openavc:action"` for both device commands and stat
 | `openavc:action` | `macro.run` | Run a macro | `{macro}` |
 | `openavc:navigate` | — | Navigate to a page | `{page}` |
 | `openavc:request-init` | — | Ask the panel to re-send `openavc:init` with a freshly-minted `ext_token` — send it when an `/ext/*` call starts returning 401 mid-session (the token expired; panels often outlive the token lifetime) | — |
+| `openavc:activity` | — | Say somebody is using the element (see [Keeping the Panel Awake](#keeping-the-panel-awake)) | — |
 
 What these can reach is set on the element, not by your plugin. Whoever places it on a page ticks the devices and variables it may touch and the switches for running a macro and changing pages, in **Can reach** in the UI Builder properties panel. Your plugin's `capabilities` gate the Python API on the server; they do not gate this bridge.
 
@@ -229,6 +230,22 @@ What these can reach is set on the element, not by your plugin. Whoever places i
 - `macro.run` and `openavc:navigate` need their switches.
 
 An element can be placed with nothing ticked, so read `grant` from `openavc:init` and hide what you cannot use. A dropped action writes a `[panel]` warning to the browser console.
+
+### Keeping the Panel Awake
+
+A panel with an idle timeout returns to its idle page, and locks again if a PIN is set, after a stretch with nobody using it. A panel opened through Remote Access ends its session after an hour with nobody using it.
+
+In OpenAVC releases after 0.42.1, a tap, a click or a key inside your element counts as somebody using the panel. You do not need to send anything.
+
+Send `openavc:activity` for what the panel cannot see: somebody scrolling your element, or holding a drag for more than a few seconds.
+
+```javascript
+document.addEventListener('scroll', () => {
+  parent.postMessage({ type: 'openavc:activity' }, '*');
+}, { capture: true, passive: true });
+```
+
+On OpenAVC 0.42.1 and earlier, and on a tablet whose browser is too old to report a tap, the panel hears only what your element sends. Any message counts, so send this one on `pointerdown` too if your element has controls that send the panel nothing, such as buttons that only call your plugin's own routes. A message counts only while your element has the focus, which it gets from a tap inside it and loses to a tap anywhere else.
 
 ### Example: Custom Status Display
 

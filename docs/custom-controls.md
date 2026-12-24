@@ -176,15 +176,19 @@ parent.postMessage({ type: 'openavc:navigate', page: 'lighting' }, '*');
 parent.postMessage({ type: 'openavc:activity' }, '*');
 ```
 
-A panel with an idle timeout returns to its idle page, and re-locks if a PIN is set, after a stretch with nothing happening. From OpenAVC 0.42.0, a panel opened through Remote Access also ends its session after an hour with nobody using it. Taps inside your page do not reach the panel, so send this while somebody is working in it and the panel stays where they are. Anything else you send counts too, so a control with buttons in it needs nothing extra. A page that only draws should send one on `pointerdown`:
+A panel with an idle timeout returns to its idle page, and re-locks if a PIN is set, after a stretch with nothing happening. From OpenAVC 0.42.0, a panel opened through Remote Access also ends its session after an hour with nobody using it. In OpenAVC releases after 0.42.1, a tap, a click or a key inside your page counts as somebody using the panel, with nothing for you to send.
+
+Send this message for what the panel cannot see: somebody scrolling, or holding a drag for more than a few seconds.
 
 ```javascript
-document.addEventListener('pointerdown', () => {
+document.addEventListener('scroll', () => {
   parent.postMessage({ type: 'openavc:activity' }, '*');
-});
+}, { capture: true, passive: true });
 ```
 
-It only counts while somebody is actually in your page, so this cannot hold a panel awake on its own.
+On OpenAVC 0.42.1 and earlier, and on a tablet whose browser is too old to report a tap, the panel hears only what your page sends. Any message counts, so a control with buttons in it needs nothing extra. For a page that only draws, send one on `pointerdown` too.
+
+A message counts only while your page has the focus, which it gets from a tap inside it and loses to a tap anywhere else. So this cannot hold a panel awake on its own.
 
 ## What it is allowed to reach
 
@@ -292,7 +296,7 @@ Everything above is the same: same folder, same messages, same grant, same rules
 - **Your page fills the screen**, so size from `100%` and `100vh` rather than from the element box.
 - **The grant is on the page**, in the same **Can reach** section, and it covers everything your page does.
 - **Master elements still draw over it.** A nav bar you put on every page is on this one too, which is usually how somebody gets back off it. If your page has no master element on it, give it a way out: `openavc:navigate` with the *Change pages* switch on.
-- **Send `openavc:activity`.** A full page is where this matters most, because every tap a person makes is inside it and none of them reach the panel.
+- **Send `openavc:activity` if people scroll it.** A full page is where this matters most, because everything a person does is inside it. Taps count without it in OpenAVC releases after 0.42.1.
 
 Controls already placed on the page stay in the project and are not drawn. Switch **Contents** back and they return, so the change is reversible.
 
