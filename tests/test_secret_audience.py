@@ -85,12 +85,19 @@ def test_an_exit_that_may_not_carry_one_masks_every_device_secret(registry):
     assert registry.to_mask(Exit.CLOUD) == {PASSWORD}
 
 
-def test_one_device_s_exit_masks_its_username_too(registry):
+@pytest.mark.parametrize("where", [Exit.LOG, Exit.REPORT, Exit.PROGRAMMER])
+def test_one_device_s_traffic_masks_its_username_too(registry, where):
     line = f"login {USERNAME} {PASSWORD} sent"
-    assert registry.masked(Exit.SENTENCE, line, "acme_widget") == (
-        f"login {REDACTED} {REDACTED} sent"
-    )
-    assert registry.to_mask(Exit.REPORT, "acme_widget") == {PASSWORD, USERNAME}
+    assert registry.masked(where, line, "acme_widget") == f"login {REDACTED} {REDACTED} sent"
+    assert registry.to_mask(where, "acme_widget") == {PASSWORD, USERNAME}
+
+
+def test_a_sentence_about_one_device_names_its_username(registry):
+    line = f"login {USERNAME} {PASSWORD} sent"
+    assert registry.masked(Exit.SENTENCE, line, "acme_widget") == f"login {USERNAME} {REDACTED} sent"
+    assert registry.to_mask(Exit.SENTENCE, "acme_widget") == {PASSWORD}
+    # Asking for one leaves the other as it was.
+    assert registry.masked(Exit.LOG, line, "acme_widget") == f"login {REDACTED} {REDACTED} sent"
 
 
 def test_an_exit_that_may_carry_one_is_given_it_as_it_is(registry):

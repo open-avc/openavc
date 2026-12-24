@@ -409,6 +409,7 @@ async def test_any_other_parameter_is_not_registered(engine, registry):
 def test_a_value_already_known_keeps_the_compiled_masking(registry):
     registry.add_runtime_secret("acme1", KEY)
     assert registry.masked(Exit.LOG, KEY, "acme1") == REDACTED
-    compiled = registry._device_patterns["acme1"]
+    compiled = dict(registry._device_patterns)
+    assert compiled
     registry.add_runtime_secret("acme1", KEY)
-    assert registry._device_patterns.get("acme1") is compiled
+    assert registry._device_patterns == compiled

@@ -24,7 +24,7 @@ from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.base import ConnectionFaultError
 from openavc.drivers.configurable import create_configurable_driver_class
-from openavc.utils.log_redaction import get_secret_registry
+from openavc.utils.log_redaction import get_secret_registry, register_config_secrets
 
 _AUTH = {
     "type": "telnet_login",
@@ -132,6 +132,43 @@ def test_a_driver_fault_carrying_the_password_is_masked_when_published():
     manager = DeviceManager(StateStore(), EventBus())
     manager._set_offline_reason("dev1", driver)
     assert manager.state.get("device.dev1.offline_detail") == "refused ***"
+
+
+def test_the_card_names_the_account_a_refused_login_was_for():
+    """A username names an account rather than unlocking one, and which one
+    was refused is what the reader has to check."""
+    driver = _driver(username="admin", password="S3cretPass")
+    _, sentence = _card(driver, ConnectionFaultError(
+        "The widget refused the login for admin with S3cretPass.", code="auth_failed",
+    ))
+    assert sentence == "The widget refused the login for admin with ***."
+
+
+async def test_the_sign_in_quotes_the_username_the_device_echoes():
+    driver = _driver(username="operator")
+    exc = await _sign_in_fault(
+        driver, b"\r\noperator S3cretPass\r\nLogin incorrect\r\n", failure="incorrect",
+    )
+    assert "operator ***" in str(exc)
+
+
+def test_a_username_that_is_also_the_password_stays_masked_on_the_card():
+    driver = _driver(username="admin", password="admin")
+    _, sentence = _card(
+        driver, ConnectionFaultError("The widget refused the login for admin.", code="auth_failed"),
+    )
+    assert sentence == "The widget refused the login for ***."
+
+
+def test_a_username_the_driver_marks_secret_stays_masked_on_the_card():
+    driver = _driver(username="operator")
+    register_config_secrets(
+        "dev1", driver.config, {"username": {"type": "string", "secret": True}},
+    )
+    _, sentence = _card(
+        driver, ConnectionFaultError("The widget refused the login for operator.", code="auth_failed"),
+    )
+    assert sentence == "The widget refused the login for ***."
 
 
 def test_the_card_masks_the_systems_own_secrets_but_not_another_devices():

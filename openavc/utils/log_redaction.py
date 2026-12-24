@@ -51,7 +51,9 @@ password cannot blank unrelated log text.
 rather than unlocking one, and it is often a plain word ("admin"), so masking
 it in every line hid that word all over the log. It is still masked where the
 login goes over the wire (that device's TX/RX lines and its traffic view) and
-wherever a config is shown by field (:func:`redact_config`).
+wherever a config is shown by field (:func:`redact_config`). A sentence about
+the device is not its traffic: which account a refused login was for is what
+its reader has to check, so it is named there (:data:`NAMES_THE_ACCOUNT`).
 
 **What a secret is.** One definition, asked by every reader (the logs, the
 traffic recorder, problem reports, device audits, the login file, the space
@@ -139,6 +141,10 @@ _WORD_EDGE = re.compile(r"\w")
 # Credential field names whose values name an account rather than unlock it:
 # masked in the device's own traffic, not in every log line (module docstring).
 IDENTITY_KEYS = frozenset({"username", "user"})
+
+# The exits about one device that show no traffic of its own, so they name its
+# account (module docstring).
+NAMES_THE_ACCOUNT = frozenset({Exit.SENTENCE})
 
 
 def is_secret_key(key: Any) -> bool:
@@ -702,7 +708,8 @@ class SecretRegistry:
         self._identity: dict[str, set[str]] = {}
         # The secrets no one device holds, by source ("project", "system").
         self._shared: dict[str, frozenset[str]] = {}
-        self._device_patterns: dict[str, re.Pattern[str] | None] = {}
+        # By device, and whether its username is masked too.
+        self._device_patterns: dict[tuple[str, bool], re.Pattern[str] | None] = {}
         self._all_pattern: re.Pattern[str] | None = None
         self._all_dirty = True
 
@@ -769,13 +776,15 @@ class SecretRegistry:
         self._all_pattern = None
         self._all_dirty = True
 
-    def secrets_for(self, device_id: str) -> set[str]:
+    def secrets_for(self, device_id: str, *, username: bool = True) -> set[str]:
         """What to mask in this device's own traffic: its secrets, its
-        username and the project's secrets."""
+        username and the project's secrets. Without ``username``, what to mask
+        in a sentence about it: a username that is a secret too (the same word
+        as the password, or marked secret by the driver) is still in."""
         return (
             self._config.get(device_id, set())
             | self._runtime.get(device_id, set())
-            | self._identity.get(device_id, set())
+            | (self._identity.get(device_id, set()) if username else set())
             | self._shared_values()
         )
 
@@ -788,13 +797,16 @@ class SecretRegistry:
                 values |= entry
         return values
 
-    def redact_for(self, device_id: str, text: str) -> str:
-        """Mask one device's secrets in ``text`` (the TX/RX formatter's path)."""
-        if device_id not in self._device_patterns:
-            self._device_patterns[device_id] = compile_secret_pattern(
-                self.secrets_for(device_id)
+    def redact_for(self, device_id: str, text: str, *, username: bool = True) -> str:
+        """Mask one device's secrets in ``text`` (the TX/RX formatter's path),
+        its username among them unless ``username`` is False
+        (:meth:`secrets_for`)."""
+        kept = (device_id, username)
+        if kept not in self._device_patterns:
+            self._device_patterns[kept] = compile_secret_pattern(
+                self.secrets_for(device_id, username=username)
             )
-        pattern = self._device_patterns[device_id]
+        pattern = self._device_patterns[kept]
         return text if pattern is None else pattern.sub(REDACTED, text)
 
     def redact_any(self, text: str) -> str:
@@ -813,23 +825,30 @@ class SecretRegistry:
         """The values the exit ``where`` must not carry
         (:mod:`~openavc.utils.secret_audience`): none for an exit that may
         carry a secret; else one device's own (:meth:`secrets_for`) when
-        ``device_id`` is given, and every device's (:meth:`all_secrets`)
-        otherwise."""
+        ``device_id`` is given, its username among them unless the exit names
+        the account (:data:`NAMES_THE_ACCOUNT`), and every device's
+        (:meth:`all_secrets`) otherwise."""
         if may_carry_secret(where):
             return set()
-        return self.secrets_for(device_id) if device_id else self.all_secrets()
+        if not device_id:
+            return self.all_secrets()
+        return self.secrets_for(device_id, username=where not in NAMES_THE_ACCOUNT)
 
     def masked(self, where: Any, text: str, device_id: str | None = None) -> str:
         """``text`` as the exit ``where`` may carry it: as it is when that
         exit may carry a secret; else with one device's own secrets masked
-        (:meth:`redact_for`) when ``device_id`` is given, and every device's
-        (:meth:`redact_any`) otherwise."""
+        (:meth:`redact_for`) when ``device_id`` is given, its username as
+        :meth:`to_mask` says, and every device's (:meth:`redact_any`)
+        otherwise."""
         if may_carry_secret(where):
             return text
-        return self.redact_for(device_id, text) if device_id else self.redact_any(text)
+        if not device_id:
+            return self.redact_any(text)
+        return self.redact_for(device_id, text, username=where not in NAMES_THE_ACCOUNT)
 
     def _invalidate(self, device_id: str) -> None:
-        self._device_patterns.pop(device_id, None)
+        for username in (True, False):
+            self._device_patterns.pop((device_id, username), None)
         self._all_dirty = True
 
 
