@@ -223,14 +223,125 @@ async def test_a_device_whose_settings_cannot_be_worked_out_says_why_on_its_card
         engine.devices.get_device_settings("unset")
 
 
-async def test_a_disabled_device_whose_settings_cannot_be_worked_out_is_still_disabled_in_the_listing(engine):
-    engine.project.devices[4].enabled = False
+async def _turn_off(engine, device_id: str, *, enabled: bool = False) -> None:
+    next(d for d in engine.project.devices if d.id == device_id).enabled = enabled
     await engine._sync_devices()
-    entry = {e["id"]: e for e in engine.devices.list_devices()}["unset"]
-    assert entry["status"] == "settings_failed"
-    assert entry["enabled"] is False
+
+
+async def _says_it_is_only_disabled(engine, device_id: str) -> None:
+    """Every reader says of the device what it says of any disabled one."""
+    entry = {e["id"]: e for e in engine.devices.list_devices()}[device_id]
+    assert entry["status"] == "disabled" and entry["enabled"] is False
+    assert entry["connected"] is False and entry["connection"] is None
+    assert engine.devices.get_driver(device_id) is None
+    assert engine.devices.why_not_running(device_id) is None
+
+    keys = engine.state.get_namespace(f"device.{device_id}.")
+    assert keys["presence"] == "disabled"
+    assert keys["enabled"] is False and keys["connected"] is False
+    assert not [k for k in ("offline_reason", "offline_detail", "reconnect_failed") if keys.get(k)]
+    assert "driver_at_fault" not in engine.devices.get_device_info(device_id)
+    # Nothing worked its settings out, so there is nothing to simulate.
+    assert device_id not in engine.simulation._project_device_ids()
+
+
+async def test_a_disabled_device_whose_settings_cannot_be_worked_out_is_only_disabled(engine):
+    await _turn_off(engine, "unset")
+    await _says_it_is_only_disabled(engine, "unset")
     health = (await system_routes.health_check())["devices"]
-    assert health["disabled"] == 1  # only "off": the listing's status decides
+    assert health["disabled"] == 2 and health["disconnected"] == 1  # "off" and "unset"; "broken"
+    assert HeartbeatCollector(engine.state, engine.devices)._get_devices_error() == 1  # "broken"
+
+    # A save after it leaves it as it is.
+    await engine._sync_devices()
+    await _says_it_is_only_disabled(engine, "unset")
+
+
+async def test_enabled_again_it_says_why(engine):
+    await _turn_off(engine, "unset")
+    await _turn_off(engine, "unset", enabled=True)
+    assert engine.devices.status_of("unset") == "settings_failed"
+    assert engine.state.get("device.unset.offline_reason") == INVALID_CONFIG
+    assert engine.state.get("device.unset.presence") == "offline"
+
+
+async def test_a_start_does_not_name_a_disabled_device_it_could_not_work_out(engine, caplog):
+    import logging
+
+    for device_id in ("unset", "broken", "lost"):
+        await engine.devices.remove_device(device_id)
+    engine.project.devices = [
+        DeviceConfig(id="unset", driver=BAD, name="Amplifier", enabled=False),
+        DeviceConfig(id="split", driver=SPLIT, name="Bridge", enabled=False),
+    ]
+    run = StartRun()
+    with caplog.at_level(logging.INFO):
+        await engine._add_devices_at_start(run)
+    assert run.named == []
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING
+                and ("'unset'" in r.getMessage() or "'split'" in r.getMessage())]
+    # The log still holds why, for whoever looks before turning it on.
+    assert [r for r in caplog.records
+            if "'unset'" in r.getMessage() and "could not be worked out" in r.getMessage()]
+    for device_id in ("unset", "split"):
+        await _says_it_is_only_disabled(engine, device_id)
+
+
+async def test_a_running_device_turned_off_stops_though_its_settings_can_no_longer_be_worked_out(engine):
+    driver = engine.devices.get_driver("live")
+    registry.register_driver(_driver_class(GOOD, default_config="port=23"))
+    await _turn_off(engine, "live")
+    await _says_it_is_only_disabled(engine, "live")
+    assert not driver.get_state("connected")
+
+
+async def test_its_driver_put_right_works_out_a_disabled_device_too(engine):
+    await _turn_off(engine, "unset")
+    registry.register_driver(_driver_class(BAD, default_config={"port": 23}))
+    assert await engine.devices.reload_driver(BAD) == []
+    assert engine.devices.status_of("unset") == "disabled"
+    assert engine.devices.device_record("unset").resolved
+    assert "unset" in engine.simulation._project_device_ids()
+
+
+# --- whose mistake it is ------------------------------------------------------
+
+
+async def test_a_mistake_in_the_driver_is_said_to_be_the_driver_s(engine):
+    """Its defaults written as text, or its bridge ports as a map: no device
+    on it can be worked out, so its page offers Report a problem and its card
+    does not send the integrator to Edit."""
+    engine.project.devices.append(DeviceConfig(id="split", driver=SPLIT, name="Bridge"))
+    await engine._sync_devices()
+    for device_id, driver_id in (("unset", BAD), ("split", SPLIT)):
+        assert engine.devices.get_device_info(device_id)["driver_at_fault"] is True, device_id
+        detail = engine.state.get(f"device.{device_id}.offline_detail")
+        assert f"The cause is in the driver '{driver_id}'" in detail
+        assert "Check them under Edit" not in detail
+        assert "driver_at_fault" not in engine.state.get_namespace(f"device.{device_id}.")
+
+
+async def test_a_mistake_in_its_bridge_s_driver_is_not_said_to_be_its_own_driver_s(engine):
+    engine.project.devices += [
+        DeviceConfig(id="split", driver=SPLIT, name="Bridge"),
+        DeviceConfig(id="behind", driver=GOOD, name="Screen"),
+    ]
+    engine.project.connections["behind"] = {"bridge": "split", "bridge_port": "p1"}
+    await engine._sync_devices()
+    assert engine.devices.status_of("behind") == "settings_failed"
+    assert "driver_at_fault" not in engine.devices.get_device_info("behind")
+    detail = engine.state.get("device.behind.offline_detail")
+    assert GOOD not in detail
+    assert "check the bridge's device page" in detail
+
+
+async def test_the_driver_s_mistake_is_forgotten_once_the_driver_is_put_right(engine):
+    assert engine.devices.get_device_info("unset")["driver_at_fault"] is True
+    registry.register_driver(_driver_class(BAD, default_config={"port": 23}))
+    await engine.devices.reconnect_device("unset")
+    await engine.wait_for_device_bringup()
+    assert engine.state.get("device.unset.connected") is True
+    assert "driver_at_fault" not in engine.devices.get_device_info("unset")
 
 
 # --- a device whose settings cannot be worked out, over time ----------------

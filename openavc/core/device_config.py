@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any, Iterable, Mapping, Protocol
 
 from openavc.core.bridge_binding import ROUTE_KEY, bridge_binding, resolve_bridge_binding
@@ -120,6 +121,19 @@ def resolve_device_config(device, project) -> dict:
     driver_transport = get_driver_transport(cfg.get("driver", ""))
     cfg["config"] = resolve_usb_binding(cfg["config"], driver_transport)
     return cfg
+
+
+def driver_is_unusable(driver_id: str) -> bool:
+    """Whether no device on this driver can be worked out, whatever it sets:
+    a device that sets nothing cannot be either, so the value of the wrong
+    kind is in what the driver declares (its default settings written as
+    text, its bridge ports as a map)."""
+    bare = {"id": "", "driver": driver_id}
+    try:
+        is_bridge_config(resolve_device_config(bare, SimpleNamespace(devices=[], connections={})))
+    except Exception:  # Catch-all: a driver can declare a value of any wrong kind
+        return True
+    return False
 
 
 def split_connection_fields(config: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:

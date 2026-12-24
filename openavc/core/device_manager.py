@@ -302,7 +302,7 @@ class DeviceManager(
         self, device_id: str, device_config: dict[str, Any], name: str,
     ) -> None:
         """Keep a disabled device's record and publish it, connecting nothing."""
-        self._keep_record(device_id, DISABLED, device_config)
+        self._keep_disabled(device_id, device_config)
         self.state.set(f"device.{device_id}.name", name, source="config")
         self._set_device_state(device_id, "connected", False, source="config")
         self._set_device_state(device_id, "enabled", False, source="config")

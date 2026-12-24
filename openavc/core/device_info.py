@@ -220,6 +220,7 @@ class DeviceInfoMixin:
                 "commands": {},
                 "command_confirms": {},
                 "driver_info": {},
+                **self._fault_owner(device_id),
             }
 
         from openavc.drivers.actions import resolve_device_actions
@@ -256,12 +257,17 @@ class DeviceInfoMixin:
             # Names only, never a value.
             "needs_login": marked_fields(driver.config),
         }
-        # Offline for something the driver's own file holds, which no setting
-        # of the device changes: the page offers Report a problem.
-        if self.driver_at_fault(device_id):
-            info["driver_at_fault"] = True
+        info.update(self._fault_owner(device_id))
         info.update(_description_notes(driver))
         return info
+
+    def _fault_owner(self, device_id: str) -> dict[str, bool]:
+        """``driver_at_fault`` while the device is offline for something its
+        driver's own file holds, which no setting of the device changes: the
+        page offers Report a problem. Nothing otherwise, and nothing once the
+        fault is cleared, which a replacement does with the device's keys."""
+        offline = self.state.get(f"device.{device_id}.offline_reason")
+        return {"driver_at_fault": True} if offline and self.driver_at_fault(device_id) else {}
 
     def _link_config(self, device_id: str, driver: BaseDriver) -> dict[str, Any]:
         """The config a link action's URL is built from: the driver's own,

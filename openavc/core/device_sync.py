@@ -7,7 +7,8 @@ own (``resolve_each``) and split into its batch on its own: one whose settings
 cannot be worked out, or whose driver cannot say whether it is a bridge, is
 reported failed with why (``UnresolvedDevice``), kept by the device manager
 with that reason (``DeviceManager.keep_unresolved``, core/device_records.py)
-and never costs the others theirs. ``work_out`` asks both questions of one
+and never costs the others theirs. One the project turns off is kept disabled
+and is no failure to name. ``work_out`` asks both questions of one
 device, for the device manager to try one such device again. Devices are added bridges first and then the devices that route
 through them, each batch in parallel, and a device that fails to add never
 stops the others. A running device is
@@ -82,12 +83,16 @@ class UnresolvedDevice(Exception):
     because working it out raised: its settings, or whether its driver is a
     bridge. ``device_id`` names it and ``entry`` holds the project's id,
     name, driver and enabled for it; the message says which of the two
-    failed, then what raised (also its ``__cause__``)."""
+    failed, then what raised (also its ``__cause__``). ``from_driver`` is
+    true when the device's own driver is what raises, whatever the device
+    sets, and ``enabled`` false when the project turns the device off."""
 
     def __init__(self, device: Any, step: str, cause: BaseException) -> None:
         super().__init__(f"{step}: {cause}")
         self.entry = _entry_of(device)
         self.device_id = self.entry["id"]
+        self.enabled: bool = self.entry["enabled"]
+        self.from_driver = device_config.driver_is_unusable(self.entry["driver"])
         self.__cause__ = cause
 
 
@@ -177,10 +182,22 @@ async def keep_unresolved_at_sync(devices, failed: dict[str, UnresolvedDevice]) 
     running with the settings it has, since it is still in the project and
     nothing better is known."""
     for did, error in failed.items():
-        if await devices.keep_unresolved(error):
-            log_failed_sync_add(did, error)
-        else:
+        if not await devices.keep_unresolved(error):
             log.error(f"Device '{did}' keeps running with the settings it had: {error}")
+        elif error.enabled:
+            log_failed_sync_add(did, error)
+
+
+async def keep_unresolved_on_add(
+    devices, failed: dict[str, UnresolvedDevice], on_failure: Callable[[str, Exception], None],
+) -> None:
+    """Keep each device being added that could not be worked out, with why,
+    and hand each to ``on_failure(device_id, error)`` but the ones the project
+    turns off."""
+    for did, error in failed.items():
+        await devices.keep_unresolved(error)
+        if error.enabled:
+            on_failure(did, error)
 
 
 async def add_devices(devices, resolved: dict[str, dict], *, undialed: Container[str], on_failure) -> None:
@@ -198,9 +215,7 @@ async def add_devices(devices, resolved: dict[str, dict], *, undialed: Container
     cannot be split is kept by the device manager with why.
     """
     batches, unsplit = bridges_first(resolved)
-    for did, error in unsplit.items():
-        await devices.keep_unresolved(error)
-        on_failure(did, error)
+    await keep_unresolved_on_add(devices, unsplit, on_failure)
     for batch in batches:
         results = await asyncio.gather(
             *(devices.add_device(

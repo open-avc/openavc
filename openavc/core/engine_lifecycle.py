@@ -77,7 +77,7 @@ import asyncio
 import time
 from pathlib import Path
 
-from openavc.core.device_sync import add_devices, work_out_each
+from openavc.core.device_sync import add_devices, keep_unresolved_on_add, work_out_each
 from openavc.core.project_unit import INSTANCE_ID_FILE
 from openavc.core.runtime_services import DID_NOT_START
 from openavc.core.script_engine import ScriptEngine
@@ -591,9 +591,7 @@ class EngineLifecycleMixin:
             run.name(f"Device '{device_id}': {error}")
             log.error(f"Failed to add device '{device_id}': {error}")
 
-        for device_id, error in resolved.failed.items():
-            await self.devices.keep_unresolved(error)
-            failed(device_id, error)
+        await keep_unresolved_on_add(self.devices, resolved.failed, failed)
         # Under a returning simulation every device waits for the bring-up
         # round below, which dials none of them if the simulator fails to
         # start; otherwise only a plugin's waits, for the plugins' start.
