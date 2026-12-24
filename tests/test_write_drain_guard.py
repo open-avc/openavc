@@ -18,7 +18,9 @@ product or address is named.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import socket
+from collections.abc import AsyncIterator
 
 import pytest
 
@@ -133,38 +135,55 @@ class _SilentPeer:
         self._srv.close()
 
 
-async def _stall_a_real_socket(monkeypatch) -> tuple[TCPTransport, ConnectionFaultError]:
+@contextlib.asynccontextmanager
+async def _stalled_socket(monkeypatch) -> AsyncIterator[tuple[TCPTransport, ConnectionFaultError]]:
+    """A transport whose send has just stalled on a real socket, and the fault.
+
+    Closed before the peer goes away: one left for the garbage collector closes
+    itself whenever that runs, and on Windows doing so while the loop reads the
+    peer's reset fails the loop itself (``InvalidStateError``).
+    """
     monkeypatch.setattr(
         "openavc.transport.write_drain.WRITE_DRAIN_TIMEOUT_S", 0.25
     )
+    monkeypatch.setattr(
+        "openavc.transport.write_drain.CLOSE_FLUSH_TIMEOUT_S", 0.25
+    )
     peer = _SilentPeer()
     accepting = asyncio.create_task(peer.accept_one())
+    transport = None
     try:
         transport = await TCPTransport.create(
             "127.0.0.1", peer.port, lambda _d: None, lambda: None,
             delimiter=b"\n", timeout=5.0, name=DEVICE,
         )
         await accepting
-        chunk = b"A" * 65536
-        # Write until backpressure bites. Bounded so a kernel with an enormous
-        # buffer fails the test instead of running forever.
-        for _ in range(400):
-            try:
-                await transport.send(chunk)
-            except ConnectionFaultError as e:
-                return transport, e
-        pytest.fail("the peer absorbed 25 MB without stalling — guard never ran")
+        yield transport, await _first_fault(transport)
     finally:
         accepting.cancel()
+        if transport is not None:
+            await transport.close()
         peer.close()
+
+
+async def _first_fault(transport: TCPTransport) -> ConnectionFaultError:
+    """Write until backpressure bites. Bounded so a kernel with an enormous
+    buffer fails the test instead of running forever."""
+    chunk = b"A" * 65536
+    for _ in range(400):
+        try:
+            await transport.send(chunk)
+        except ConnectionFaultError as e:
+            return e
+    pytest.fail("the peer absorbed 25 MB without stalling — guard never ran")
 
 
 @pytest.mark.asyncio
 async def test_a_real_unread_socket_fails_the_send_instead_of_hanging(monkeypatch):
-    transport, err = await _stall_a_real_socket(monkeypatch)
-    assert err.fault_code == WRITE_STALLED
-    assert transport.last_fault is not None
-    assert transport.last_fault.code == WRITE_STALLED
+    async with _stalled_socket(monkeypatch) as (transport, err):
+        assert err.fault_code == WRITE_STALLED
+        assert transport.last_fault is not None
+        assert transport.last_fault.code == WRITE_STALLED
 
 
 @pytest.mark.asyncio
@@ -172,19 +191,19 @@ async def test_a_stalled_device_stops_reporting_itself_connected(monkeypatch):
     """The half of this that a user sees: before the guard, the send blocked
     forever, so nothing ever ran the disconnect path and the device card kept
     its green 'connected' while every command aimed at it hung."""
-    transport, _ = await _stall_a_real_socket(monkeypatch)
-    assert transport.connected is False
+    async with _stalled_socket(monkeypatch) as (transport, _):
+        assert transport.connected is False
 
 
 @pytest.mark.asyncio
 async def test_a_stalled_send_wakes_a_parked_send_and_wait(monkeypatch):
     """send_and_wait holds the lock across send+wait, so a send that never
     returned used to strand every later caller behind it too."""
-    transport, _ = await _stall_a_real_socket(monkeypatch)
-    with pytest.raises((ConnectionError, OSError)):
-        await asyncio.wait_for(
-            transport.send_and_wait(b"ping\n", timeout=0.25), timeout=5.0
-        )
+    async with _stalled_socket(monkeypatch) as (transport, _):
+        with pytest.raises((ConnectionError, OSError)):
+            await asyncio.wait_for(
+                transport.send_and_wait(b"ping\n", timeout=0.25), timeout=5.0
+            )
 
 
 # --- Closing, which is what actually lets the device come back -------------
@@ -233,12 +252,44 @@ async def test_close_never_raises():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("overlapping", [True, False], ids=["at once", "one after the other"])
+async def test_a_stalled_connection_closed_twice_never_raises(overlapping):
+    """Both closes wait on the stream's one closed future, as a drop's teardown
+    and a disconnect do. Giving up on it cancels it, and that must not reach the
+    other caller as its own cancellation, which would end a reconnect."""
+
+    class _Shared(_NeverCloses):
+        def __init__(self) -> None:
+            super().__init__()
+            self.waiter = asyncio.get_running_loop().create_future()
+
+        async def wait_closed(self) -> None:
+            await self.waiter
+
+    writer = _Shared()
+    first = close_or_abandon(writer, DEVICE, timeout=0.05)
+    second = close_or_abandon(writer, DEVICE, timeout=0.2)
+    if overlapping:
+        assert await asyncio.gather(first, second, return_exceptions=True) == [None, None]
+    else:
+        await first
+        await second
+    assert writer.aborted
+
+
+@pytest.mark.asyncio
+async def test_a_close_that_is_itself_cancelled_still_is():
+    closing = asyncio.create_task(close_or_abandon(_NeverCloses(), DEVICE, timeout=5.0))
+    await asyncio.sleep(0.02)
+    closing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await closing
+
+
+@pytest.mark.asyncio
 async def test_a_stalled_device_still_gets_torn_down_and_can_reconnect(monkeypatch):
     """The whole point of bounding close: the disconnect has to complete, or
     nothing downstream ever runs and the device is offline for good."""
-    monkeypatch.setattr(
-        "openavc.transport.write_drain.CLOSE_FLUSH_TIMEOUT_S", 0.25
-    )
-    transport, _ = await _stall_a_real_socket(monkeypatch)
-    await asyncio.wait_for(transport.close(), timeout=5.0)
-    assert transport.connected is False
+    async with _stalled_socket(monkeypatch) as (transport, _):
+        await asyncio.wait_for(transport.close(), timeout=5.0)
+        assert transport.connected is False

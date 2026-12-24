@@ -41,6 +41,7 @@ back.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable
 from typing import Protocol
 
 from openavc.core.connection_fault import WRITE_STALLED, ConnectionFaultError
@@ -127,7 +128,8 @@ async def close_or_abandon(
 
     Never raises: closing is already the failure path, and the caller's next
     move — emitting the disconnect that starts the reconnect — must happen
-    whether or not the socket went quietly.
+    whether or not the socket went quietly, and whether or not another caller
+    is closing the same connection.
 
     Args:
         writer: The stream to close.
@@ -143,24 +145,41 @@ async def close_or_abandon(
     wait_closed = getattr(writer, "wait_closed", None)
     if wait_closed is None:
         return
+    if await _closed_within(limit, wait_closed()):
+        return
+    # The peer never took the queued bytes. Abort the socket so the fd is
+    # released now; without this the teardown parks here and the reconnect
+    # behind it never runs.
+    log.warning(
+        "[%s] close timed out after %gs — the device never took the "
+        "queued bytes; dropping the connection.",
+        name,
+        limit,
+    )
+    _abort(writer, name)
+
+
+async def _closed_within(limit: float, wait_closed: Awaitable[None]) -> bool:
+    """Whether a closing stream finished within ``limit`` seconds, cleanly or
+    not. Waited on in a task of its own: a second close of the same connection
+    waits on the same future, and giving up on it here cancels it there. That
+    must not reach the other caller as its own cancellation."""
+    closing = asyncio.ensure_future(wait_closed)
     try:
-        await asyncio.wait_for(wait_closed(), timeout=limit)
-    except asyncio.TimeoutError:
-        # The peer never took the queued bytes. Abort the socket so the fd is
-        # released now; without this the teardown parks here and the reconnect
-        # behind it never runs.
-        log.warning(
-            "[%s] close timed out after %gs — the device never took the "
-            "queued bytes; dropping the connection.",
-            name,
-            limit,
-        )
-        transport = getattr(writer, "transport", None)
-        abort = getattr(transport, "abort", None)
-        if abort is not None:
-            try:
-                abort()
-            except Exception:  # nothing left to salvage; teardown continues
-                log.debug("[%s] abort() failed during close", name, exc_info=True)
-    except (ConnectionError, OSError, AttributeError):
-        pass
+        closed, _ = await asyncio.wait({closing}, timeout=limit)
+    finally:
+        closing.cancel()
+    if closed and not closing.cancelled():
+        closing.exception()  # read, so a link that broke while closing is not reported as unhandled
+    return bool(closed)
+
+
+def _abort(writer: _Closeable, name: str) -> None:
+    """Drop a stream's connection now, whatever is still queued on it."""
+    abort = getattr(getattr(writer, "transport", None), "abort", None)
+    if abort is None:
+        return
+    try:
+        abort()
+    except Exception:  # nothing left to salvage; teardown continues
+        log.debug("[%s] abort() failed during close", name, exc_info=True)
