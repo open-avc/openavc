@@ -350,9 +350,9 @@ def test_a_settings_http_write_takes_query_params_as_a_command_does() -> None:
     definition = {
         **HTTP,
         "device_settings": {
-            "name": {"type": "string", "label": "Name", "write": {"path": "/name", "query_params": {"v": "{value}"}}},
+            "unit_name": {"type": "string", "label": "Name", "write": {"path": "/name", "query_params": {"v": "{value}"}}},
         },
-        "state_variables": {"name": {"type": "string", "label": "Name"}},
+        "state_variables": {"unit_name": {"type": "string", "label": "Name"}},
     }
     assert _strict(definition) == []
 

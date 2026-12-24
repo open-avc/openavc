@@ -36,6 +36,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
 
+from openavc.drivers.declared_names import DeclaredSections
 from openavc.drivers.setting_checks import python_setting_map_errors
 from openavc.drivers.spec import CONVERSION_KEYS, NUMERIC_TYPES, PARAM_CONVERSION_KEYS
 
@@ -139,18 +140,18 @@ class _Site(NamedTuple):
 
 
 def _variable_sites(driver_def: dict[str, Any]) -> Iterator[_Site]:
-    for name, decl in _entries(driver_def.get("state_variables")):
+    for name, decl in DeclaredSections(driver_def).state_variables.items():
         yield _Site(f"state_variables.{name}", f"State variable '{name}'", decl)
 
 
 def _child_variable_sites(driver_def: dict[str, Any]) -> Iterator[_Site]:
-    for ctype, name, decl in _inner_entries(driver_def.get("child_entity_types"), "state_variables"):
+    for ctype, name, decl in _inner_entries(DeclaredSections(driver_def).child_types, "state_variables"):
         place = f"child_entity_types.{ctype}.state_variables.{name}"
         yield _Site(place, place, decl)
 
 
 def _command_param_sites(driver_def: dict[str, Any]) -> Iterator[_Site]:
-    for cmd_name, pname, pdef in _inner_entries(driver_def.get("commands"), "params"):
+    for cmd_name, pname, pdef in _inner_entries(DeclaredSections(driver_def).commands, "params"):
         yield _Site(
             f"commands.{cmd_name}.params.{pname}", f"Command '{cmd_name}' param '{pname}'", pdef,
             keys=PARAM_CONVERSION_KEYS,
@@ -185,11 +186,11 @@ _PLACES: tuple[Callable[[dict[str, Any]], Iterator[_Site]], ...] = (
 )
 
 
-def _inner_entries(block: Any, key: str) -> Iterator[tuple[Any, Any, Any]]:
+def _inner_entries(block: dict[Any, Any], key: str) -> Iterator[tuple[Any, Any, Any]]:
     """Each entry of each mapping's ``key`` block, with the mapping's name: a
     child type's variables, a command's parameters. An entry that is not a
     mapping has none."""
-    for owner, owner_def in _entries(block):
+    for owner, owner_def in block.items():
         if isinstance(owner_def, dict):
             for name, decl in _entries(owner_def.get(key)):
                 yield owner, name, decl

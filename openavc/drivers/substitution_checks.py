@@ -48,6 +48,7 @@ from openavc.drivers.declared_names import (
     LISTENER_PORT,
     PLATFORM_SUBSTITUTIONS,
     UNEVALUATED_KEY,
+    DeclaredSections,
     closest_name,
     config_field_names,
 )
@@ -176,18 +177,19 @@ def _template_positions(driver_def: dict[str, Any]) -> Iterator[_Position]:
     the OSC start-up messages'), the response patterns', then the query
     lists'."""
     config_names = {name for name in config_field_names(driver_def) if isinstance(name, str)}
-    judged = {name: params for name, _, params in _commands_with_params(driver_def.get("commands"))}
+    declared = DeclaredSections(driver_def)
+    judged = dict(_commands_with_params(declared.commands))
     for send in sends(driver_def):
-        yield from _send_positions(send, config_names, judged, driver_def.get("commands"))
+        yield from _send_positions(send, config_names, judged, declared.commands)
     in_config = config_names | {LISTENER_PORT}
     patterns = _Fills(in_config, _CFG_SOURCES, "the pattern would look for it as written")
-    for where, template in _response_patterns(driver_def.get("responses")):
+    for where, template in _response_patterns(declared.responses):
         yield _Position(where, template, patterns)
     yield from _query_positions(driver_def, in_config)
 
 
 def _send_positions(
-    send: Send, config_names: set[str], judged: dict[Any, dict[Any, Any]], commands: Any,
+    send: Send, config_names: set[str], judged: dict[Any, dict[Any, Any]], commands: dict[Any, Any],
 ) -> Iterator[_Position]:
     """One send's templates, filled from what ``spec.SEND_FILLS`` says its
     origin fills from. A command is judged only when it declares params
@@ -214,7 +216,7 @@ def _send_fills(send: Send, config_names: set[str], judged: dict[Any, dict[Any, 
     return _Fills(_fill_names(COMMAND, config_names, judged[send.name]), _CMD_SOURCES)
 
 
-def _command_positions(send: Send, fills: _Fills, commands: Any) -> Iterator[_Position]:
+def _command_positions(send: Send, fills: _Fills, commands: dict[Any, Any]) -> Iterator[_Position]:
     """A command's read-back queries, then its ``udp:`` block's templates
     (``send_shape.command_side_templates``)."""
     for where, text in command_side_templates(send, commands):
@@ -236,7 +238,7 @@ def _every_door(send: Send, template: Template) -> bool:
     return send.origin == COMMAND and template.field in _EVERY_DOOR_FIELDS
 
 
-def _commands_with_params(commands: Any) -> Iterator[tuple[Any, dict[str, Any], dict[Any, Any]]]:
+def _commands_with_params(commands: dict[Any, Any]) -> Iterator[tuple[Any, dict[Any, Any]]]:
     """Each command whose placeholders are judged, with its parameters.
 
     A computed commands or params block (``UNEVALUATED_KEY``) is a SUBSET of
@@ -253,14 +255,14 @@ def _commands_with_params(commands: Any) -> Iterator[tuple[Any, dict[str, Any], 
     outside that set sitting beside a near-identical one inside it is the typo
     this rule exists to catch.
     """
-    if not isinstance(commands, dict) or UNEVALUATED_KEY in commands:
+    if UNEVALUATED_KEY in commands:
         return
     for name, cmd in commands.items():
         if not isinstance(cmd, dict):
             continue
         params = _declared_params(cmd.get("params"))
         if params:
-            yield name, cmd, params
+            yield name, params
 
 
 def _declared_params(params: Any) -> dict[Any, Any] | None:
@@ -270,10 +272,8 @@ def _declared_params(params: Any) -> dict[Any, Any] | None:
     return params
 
 
-def _response_patterns(responses: Any) -> Iterator[tuple[str, Any]]:
+def _response_patterns(responses: list[Any]) -> Iterator[tuple[str, Any]]:
     """Each response rule's ``match`` pattern."""
-    if not isinstance(responses, list):
-        return
     for i, response in enumerate(responses):
         if isinstance(response, dict):
             yield f"responses[{i}].match", response.get("match")

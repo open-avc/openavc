@@ -76,6 +76,9 @@ class _Commands:
     """
 
     def __init__(self, driver_def: dict[str, Any]) -> None:
+        # As written, not through declared_names.DeclaredSections: there a
+        # block that could not be read is an empty mapping, and here "no
+        # commands to see" (None) proves nothing about a name.
         commands = driver_def.get("commands")
         self._commands = commands if isinstance(commands, dict) else None
         names = set(commands.keys()) if isinstance(commands, dict) else set()

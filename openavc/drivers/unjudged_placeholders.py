@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from typing import Any, Iterator
 
-from openavc.drivers.declared_names import UNEVALUATED_KEY, substitution_names
+from openavc.drivers.declared_names import UNEVALUATED_KEY, DeclaredSections, substitution_names
 from openavc.drivers.send_shape import COMMAND, command_side_templates, sends, send_templates
 from openavc.drivers.spec import placeholder_names
 from openavc.drivers.substitution_checks import _commands_with_params
@@ -34,11 +34,11 @@ from openavc.drivers.substitution_checks import _commands_with_params
 def unjudged_placeholder_issues(driver_def: dict[str, Any]) -> list[dict[str, str]]:
     """``{severity, message, path}`` for each placeholder in a command the
     checker leaves unjudged that names nothing the platform fills."""
-    commands = driver_def.get("commands")
-    if isinstance(commands, dict) and UNEVALUATED_KEY in commands:
+    commands = DeclaredSections(driver_def).commands
+    if UNEVALUATED_KEY in commands:
         return []  # a computed block: what it holds is not known here
     names = substitution_names(driver_def)
-    judged = {name for name, _, _ in _commands_with_params(commands)}
+    judged = {name for name, _ in _commands_with_params(commands)}
     issues: list[dict[str, str]] = []
     for send in sends(driver_def):
         if send.origin == COMMAND and send.name not in judged:
@@ -46,7 +46,7 @@ def unjudged_placeholder_issues(driver_def: dict[str, Any]) -> list[dict[str, st
     return issues
 
 
-def _command_issues(send: Any, names: set[str], commands: Any) -> list[dict[str, str]]:
+def _command_issues(send: Any, names: set[str], commands: dict[Any, Any]) -> list[dict[str, str]]:
     """One warning per name the command's templates leave unfilled, at the
     first template that names it."""
     first: dict[str, str] = {}
@@ -63,7 +63,7 @@ def _command_issues(send: Any, names: set[str], commands: Any) -> list[dict[str,
     ]
 
 
-def _unfilled(send: Any, names: set[str], commands: Any) -> Iterator[tuple[str, str]]:
+def _unfilled(send: Any, names: set[str], commands: dict[Any, Any]) -> Iterator[tuple[str, str]]:
     """(the template's place, the name) for each placeholder of the send's
     templates, then those beside them, that names nothing in ``names``, in
     order."""

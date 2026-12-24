@@ -420,6 +420,8 @@ def child_param_reference_errors(
     """
     errors: list[str] = []
     skipped: list[str] = []
+    # As written, not through declared_names.DeclaredSections: a block that is
+    # not a mapping is one a Python driver computes, and is named as skipped.
     commands = driver_def.get("commands")
     if commands is None:
         return errors, skipped

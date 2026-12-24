@@ -46,6 +46,7 @@ from __future__ import annotations
 from typing import Any, Callable, Iterator, NamedTuple
 
 from openavc.drivers.child_ids import page_starts
+from openavc.drivers.declared_names import DeclaredSections
 from openavc.drivers.needed_params import needed_unmarked, unsendable_query_lines
 from openavc.drivers.param_aid_checks import judge_every, param_sites
 from openavc.drivers.roster_source import config_child_ids
@@ -172,7 +173,7 @@ def unlabeled_param_warnings(driver_def: dict[str, Any]) -> Iterator[tuple[Any, 
 def _command_params(driver_def: dict[str, Any]) -> Iterator[tuple[Any, Any, Any]]:
     """Each parameter a command declares, as (command, parameter, its
     definition)."""
-    for cmd_name, cmd_def in _mapping(driver_def.get("commands")).items():
+    for cmd_name, cmd_def in DeclaredSections(driver_def).commands.items():
         params = cmd_def.get("params") if isinstance(cmd_def, dict) else None
         for param_name, param_def in _mapping(params).items():
             yield cmd_name, param_name, param_def
@@ -320,7 +321,7 @@ def poll_length_warnings(driver_def: dict[str, Any]) -> list[str]:
     cycle = _poll_cycle(at)
     if cycle is None:
         return []
-    child_types = _mapping(driver_def.get("child_entity_types"))
+    child_types = DeclaredSections(driver_def).child_types
     at_default = cycle.verdict(_poll_lines(at.queries, child_types, at.config))
     if at_default:
         return [
@@ -522,8 +523,7 @@ def _reads_replies_unprobed(driver_def: dict[str, Any]) -> bool:
     """A driver with response rules to read and no liveness block."""
     if driver_def.get("liveness"):
         return False
-    responses = driver_def.get("responses")
-    return isinstance(responses, list) and bool(responses)
+    return bool(DeclaredSections(driver_def).responses)
 
 
 def _unwatched_message(over: str, polls: bool) -> str:
