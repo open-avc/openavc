@@ -191,7 +191,7 @@ opened: update OpenAVC on that system first, or enter the logins on it after the
 |-----|-----------------|--------------------------|---------|
 | An owner or admin on your account | Yes | Yes | Yes |
 | A viewer on your account | Yes | No | No |
-| A client organization's admin | Yes | With **Programming UI** | With **Deploy Templates** |
+| A client organization's admin | Yes | With **Programming UI** | With **Restore Projects** |
 | A client organization's viewer | Yes | No | No |
 
 A client organization's switches are set on its permissions page
