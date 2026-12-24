@@ -763,9 +763,9 @@ def test_read_back_queries_every_shape():
     ]
 
 
-def test_read_back_queries_skip_what_the_poll_start_up_and_follow_ups_send():
+def test_read_back_queries_skip_what_the_poll_start_up_and_follow_ups_answer():
     definition = _read_back_definition(
-        polling={"queries": [{"send": "VOL?"}, {"query_for": "x"}, 7]},
+        polling={"queries": [{"send": "VOL?", "query_for": "volume"}, {"query_for": "x"}, 7]},
         on_connect=["PWR?"],
         responses=[
             {"match": "Z(\\d+)", "child_set": [{"type": "zone", "id": "$1", "state": {"level": "$1"}}],

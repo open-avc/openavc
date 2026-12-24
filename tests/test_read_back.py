@@ -659,6 +659,76 @@ def test_a_read_back_the_poll_already_sends_is_left_out() -> None:
     assert not any("GV" in str(e) for e in entries)
 
 
+def _bare_poll() -> dict[str, Any]:
+    """An Acme unit whose poll reads two values without naming them, and whose
+    commands name both in what they set."""
+    definition = _routed()
+    definition["polling"] = {"queries": ["GV\r", {"each_child": "output", "send": "R{child_id:02d}?\r"}]}
+    return definition
+
+
+def test_a_read_back_that_names_the_variable_answers_a_line_the_poll_sends_bare() -> None:
+    """The poll's own entries name nothing, so nothing else says what the
+    lines read."""
+    from openavc.simulator.reread_queries import read_back_queries
+    from openavc.simulator.yaml_auto import YAMLAutoSimulator
+
+    definition = _bare_poll()
+    entries = read_back_queries(definition)
+    assert {"send": "GV\r", "query_for": "volume"} in entries
+    assert {"each_child": "output", "send": "R{child_id:02d}?\r", "query_for": "input"} in entries
+
+    sim = YAMLAutoSimulator("sim1", {}, driver_def=copy.deepcopy(definition))
+    sim.handle_command(b"SV042\r")
+    assert sim.handle_command(b"GV\r") == b"VOL42\r"
+
+
+@pytest.mark.parametrize("polled", [
+    {"send": "GV\r", "query_for": "volume"},
+    {"send": "GV\r", "query_for": "input"},
+])
+def test_a_read_back_is_left_out_when_the_poll_names_what_the_line_reads(polled: dict) -> None:
+    """The poll's entry comes first, so its variable is the line's."""
+    from openavc.simulator.reread_queries import read_back_queries
+
+    definition = _bare_poll()
+    definition["polling"]["queries"][0] = polled
+    assert not any("GV" in str(e) for e in read_back_queries(definition))
+
+
+def test_a_line_read_back_after_two_variables_is_left_out_of_a_line_already_sent() -> None:
+    """A status line several commands read back: which variable it reports is
+    not known from any one of them."""
+    from openavc.simulator.reread_queries import read_back_queries
+
+    definition = _bare_poll()
+    definition["state_variables"]["lamp"] = {"type": "boolean", "label": "Lamp"}
+    definition["commands"]["lamp_on"] = {
+        "label": "Lamp On", "send": "LMP1\r", "sets": {"lamp": True}, "read_back": "GV\r",
+    }
+    assert not any("GV" in str(e) for e in read_back_queries(definition))
+
+
+def test_a_line_read_back_among_others_is_left_out_of_a_line_already_sent() -> None:
+    """A command that reads several lines back does not say which one reads
+    what it set."""
+    from openavc.simulator.reread_queries import read_back_queries
+
+    definition = _bare_poll()
+    definition["commands"]["set_volume"]["read_back"] = ["LVL\r", "GV\r"]
+    entries = read_back_queries(definition)
+    assert {"send": "LVL\r", "query_for": "volume"} in entries
+    assert not any("GV" in str(e) for e in entries)
+
+
+def test_a_read_back_that_names_nothing_is_left_out_of_a_line_already_sent() -> None:
+    from openavc.simulator.reread_queries import read_back_queries
+
+    definition = _bare_poll()
+    del definition["commands"]["set_volume"]["sets"]
+    assert not any("GV" in str(e) for e in read_back_queries(definition))
+
+
 def test_the_simulator_answers_the_read_back() -> None:
     from openavc.simulator.yaml_auto import YAMLAutoSimulator
 

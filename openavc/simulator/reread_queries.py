@@ -5,7 +5,7 @@ of their own. The runtime sends them (``openavc.drivers.rereads``); the
 auto-generated simulator (``yaml_auto``) needs a reply handler for each, and
 the validator (``validate``) checks that it has one. ``follow_up_queries`` and
 ``read_back_queries`` list them in the shapes a poll entry takes, leaving out
-a line the poll, the start-up or an earlier entry already sends, so each reply
+a line the poll, the start-up or an earlier entry already answers, so each reply
 gets one handler. Which lines those are, and every entry that sends each, is
 the driver model's reading (``openavc.drivers.driver_model.query_lines``),
 compared by the line sent however each entry is written.
@@ -169,8 +169,6 @@ class _ReadBackScope:
     child_types: dict[str, Any]
     #: The driver's own state variables.
     declared: dict[str, Any]
-    #: The text of every query the poll, start-up and follow-ups already send.
-    sent_texts: set[str]
 
 
 @dataclass
@@ -224,7 +222,7 @@ def _each_child_read_back(
 ) -> dict[str, Any] | None:
     """A query filled from the command's child_id parameter, answered for
     every child of its type with the value the command set; None when the
-    line cannot be enumerated ahead, or its template is already sent."""
+    line cannot be enumerated ahead."""
     name = used[0]
     pdef = command.params.get(name)
     ctype = pdef.get("child_type") if isinstance(pdef, dict) else None
@@ -233,17 +231,12 @@ def _each_child_read_back(
     if not (_fills_one_child_id(used, pdef) and _sets_one_child_variable(command, cvars)):
         return None
     template = rename_placeholder(line, name, "child_id")
-    if template in scope.sent_texts:
-        return None
     return {"each_child": ctype, "send": template, "query_for": command.set_vars[0]}
 
 
 def _plain_read_back(line: str, command: _ReadBackCommand, scope: _ReadBackScope) -> Any:
     """A query with no parameter in it: answered with the value the command
-    set when it sets exactly one declared variable, else as written; None when
-    it is already sent."""
-    if line in scope.sent_texts:
-        return None
+    set when it sets exactly one declared variable, else as written."""
     set_vars = command.set_vars
     if len(set_vars) == 1 and set_vars[0] in scope.declared:
         return {"send": line, "query_for": set_vars[0]}
@@ -267,14 +260,51 @@ def _read_back_command(cmd_def: dict[str, Any]) -> _ReadBackCommand:
     )
 
 
-def _driver_read_backs(scope: _ReadBackScope, model: DriverModel) -> Iterator[Any]:
-    """Every command's read-back queries that are not left out, in order:
-    the model's read-back lines that are queries of their own."""
+@dataclass
+class _ReadBack:
+    """One command's read-back query."""
+
+    #: As the simulator answers it.
+    entry: Any
+    #: The only line its command reads back.
+    alone: bool
+
+    @property
+    def line(self) -> str:
+        return self.entry["send"] if isinstance(self.entry, dict) else self.entry
+
+    @property
+    def variable(self) -> str | None:
+        return self.entry["query_for"] if isinstance(self.entry, dict) else None
+
+
+def _driver_read_backs(scope: _ReadBackScope, model: DriverModel) -> Iterator[_ReadBack]:
+    """Every command's read-back queries that can be enumerated ahead, in
+    order: the model's read-back lines that are queries of their own."""
     for line in model.wire.queries:
         if line.origin == READ_BACK and _is_query_line(line.written, scope.commands):
-            entry = _read_back_entry(line.written, _read_back_command(scope.commands[line.source]), scope)
+            cmd_def = scope.commands[line.source]
+            entry = _read_back_entry(line.written, _read_back_command(cmd_def), scope)
             if entry is not None:
-                yield entry
+                yield _ReadBack(entry, alone=len(_read_back_lines(cmd_def)) == 1)
+
+
+def _still_unanswered(
+    read_backs: list[_ReadBack], sent: tuple[SentLine, ...],
+) -> Iterator[_ReadBack]:
+    """``read_backs`` without the lines already ``sent``, unless one is what
+    says which variable such a line reads. The entry the line is answered from
+    names none; the command reads back that line and no other; and no other
+    command's read-back of it names a different variable."""
+    names_its_own = {line.text: _names_its_variable(_answered_from(line)) for line in sent}
+    named: dict[str, set[str]] = {}
+    for one in read_backs:
+        if one.variable is not None:
+            named.setdefault(one.line, set()).add(one.variable)
+    for one in read_backs:
+        says_which = one.alone and named.get(one.line) == {one.variable}
+        if one.line not in names_its_own or (says_which and not names_its_own[one.line]):
+            yield one
 
 
 def read_back_queries(definition: dict[str, Any]) -> list[Any]:
@@ -295,19 +325,24 @@ def read_back_queries(definition: dict[str, Any]) -> list[Any]:
     A query the poll, the start-up or a response rule's follow-ups already
     send is left out, compared by the line sent, as ``follow_up_queries``
     compares (after a child parameter's placeholder is written as
-    ``{child_id}``). Unlike a follow-up, it is left out even when it names
-    the variable and the entry already sending the line does not."""
+    ``{child_id}``). Like a follow-up, it is kept for a line already sent when
+    it names the variable the line reads and no earlier entry does. When its
+    command reads back several lines, or the commands that read it back set
+    different variables, what the line reads is not known, and it is left
+    out."""
     commands = definition.get("commands")
     if not isinstance(commands, dict):
         return []
     model = read_driver(definition)
     scope = _ReadBackScope(
         commands=commands,
-        sent_texts={sent.text for sent in _sent_before_the_read_backs(definition, model)},
         child_types=_dict_or_empty(definition.get("child_entity_types")),
         declared=_dict_or_empty(definition.get("state_variables")),
     )
-    return _first_of_each(_driver_read_backs(scope, model))
+    kept = _still_unanswered(
+        list(_driver_read_backs(scope, model)), _sent_before_the_read_backs(definition, model)
+    )
+    return _first_of_each(one.entry for one in kept)
 
 
 def every_query_entry(definition: dict[str, Any]) -> list[Any]:
