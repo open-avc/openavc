@@ -315,3 +315,27 @@ def test_the_validator_finds_the_osc_command_answered(tmp_path: Path) -> None:
     path.write_text(yaml.safe_dump(_osc_widget("A*")), encoding="utf-8")
     result = validate_yaml_driver(path)
     assert not [i for i in result.issues if "set_level" in str(i)], result.issues
+
+
+# --- a Generic device's own reply patterns -----------------------------------
+
+
+async def test_a_generic_devices_regex_reply_naming_a_setting_is_answered_and_read_back() -> None:
+    definition = _widget([])
+    config = {
+        "host": "127.0.0.1", "unit": "A.1", "delimiter": "\r",
+        "commands": {"level_5": {"label": "Level 5", "send": "{unit}LVL5"}},
+        "responses": [{"mode": "regex", "pattern": r"{unit}LVL(\d+)", "group": 1,
+                       "state": "level", "type": "integer"}],
+    }
+    sim = YAMLAutoSimulator("w1", config, driver_def=definition)
+    assert sim.handle_command(b"AX1LVL5") is None
+    reply = sim.handle_command(b"A.1LVL5")
+    assert reply is not None and sim.get_state("level") == 5
+
+    state = StateStore()
+    events = EventBus()
+    state.set_event_bus(events)
+    driver = create_configurable_driver_class(definition)("w1", config, state, events)
+    await driver.on_data_received(reply.strip())
+    assert state.get("device.w1.level") == 5
