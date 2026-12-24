@@ -62,6 +62,7 @@ from openavc.drivers.child_type_checks import (
 )
 from openavc.drivers.command_checks import CommandSection
 from openavc.drivers.conversion_checks import (
+    action_param_map_issues,
     param_unknown_issues,
     value_conversion_errors as value_conversion_errors,
     value_conversion_issues,
@@ -342,7 +343,7 @@ class _DefinitionWalk:
             (self.discovery_authored, "discovery"),
             (self.model_problems, ""),
             (self.transport_named, "transport"),
-            (self.param_unknowns, "commands"),
+            (self.params_unread, "commands"),
             (self.secret_types, "commands"),
             (self.seed_keys, "simulator"),
         ]
@@ -361,10 +362,11 @@ class _DefinitionWalk:
                     f'simulator.initial_state: the key {key} is not text; write it in quotes, as "{key}"'
                 )
 
-    def param_unknowns(self) -> None:
-        """A command parameter's ``unknown``, which no load reads
-        (``conversion_checks.param_unknown_issues``)."""
-        self.authored.at_each(param_unknown_issues(self.driver_def))
+    def params_unread(self) -> None:
+        """A command parameter's ``unknown`` and an action parameter's
+        ``map``, which nothing reads (``conversion_checks``)."""
+        for found in (param_unknown_issues, action_param_map_issues):
+            self.authored.at_each(found(self.driver_def))
 
     def secret_types(self) -> None:
         """A command's or action's secret parameter that takes no text

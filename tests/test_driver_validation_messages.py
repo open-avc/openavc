@@ -975,6 +975,9 @@ CASES: dict[str, Any] = {
         actions=[{"id": "backup", "command": "dump"}],
         quick_actions=["dump"],
     ),
+    "action_param_map": _d(
+        actions=[{"id": "noop", "params": {"level": {"type": "string", "map": {"a": "1"}}}}]
+    ),
     "action_params_not_mapping": _d(actions=[{"id": "noop", "params": ["level"]}]),
     "action_url_on_command_kind": _d(actions=[{"id": "noop", "url": "http://x"}]),
     "action_link_url_empty": _d(actions=[{"id": "web", "kind": "link", "url": ""}]),

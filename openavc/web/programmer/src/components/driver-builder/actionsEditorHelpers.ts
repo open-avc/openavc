@@ -1,5 +1,6 @@
 import type {
   DriverActionDef,
+  DriverParamDef,
   DriverVisibleWhen,
   DriverVisibleWhenCondition,
 } from "../../api/types";
@@ -33,6 +34,20 @@ export function convertQuickActionsToActions(
     converted.push({ id, kind: "command" });
   }
   return [...existing, ...converted];
+}
+
+/** An action's own input fields, copied from its command's to start from:
+ *  each one's own copy, without what only the command converts. */
+export function overrideParams(
+  commandParams: Record<string, DriverParamDef> | undefined,
+): Record<string, DriverParamDef> {
+  const copied: Record<string, DriverParamDef> = structuredClone(commandParams ?? {});
+  for (const def of Object.values(copied)) {
+    delete def.scale;
+    delete def.offset;
+    delete def.map;
+  }
+  return copied;
 }
 
 /** The editing mode a visible_when block is in. "always" = no condition. */

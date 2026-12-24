@@ -224,6 +224,35 @@
   },
   "transport": "tcp"
  },
+ "action_param_map": {
+  "actions": [
+   {
+    "id": "noop",
+    "params": {
+     "level": {
+      "map": {
+       "a": "1"
+      },
+      "type": "string"
+     }
+    }
+   }
+  ],
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "action_param_offset": {
   "actions": [
    {

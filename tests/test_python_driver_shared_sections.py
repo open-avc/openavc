@@ -104,6 +104,12 @@ def test_a_parameter_s_map_is_refused_as_nothing_applies_it(value_map: Any) -> N
     assert issues(commands={"set": {"params": {"input": pdef}}}) == [_NO_MAP]
 
 
+def test_an_action_s_parameter_map_is_refused_the_same_way() -> None:
+    action = {"id": "pick", "label": "Pick", "kind": "command", "command": "power_on",
+              "params": {"input": {"type": "string", "map": {"hdmi1": "1"}}}}
+    assert issues(actions=[action]) == [_NO_MAP.replace("Command 'set'", "Action 'pick'")]
+
+
 def test_a_mapped_parameter_s_other_aids_are_still_judged() -> None:
     pdef = {"type": "integer", "min": 9, "max": 1, "map": UNEVALUATED}
     assert issues(commands={"set": {"params": {"input": pdef}}}) == [

@@ -240,7 +240,7 @@ def check_python_driver_info(
     has always been held to here (``_PythonWalk``). The checks of the sections
     both kinds of driver declare alike (``_SHARED_SECTIONS``: the state
     variables, the child types, each command's parameter aids and its
-    ``sets:`` and ``query_for:``, a command parameter's ``map``, a secret parameter's type, the push block, the shape of ``bridge`` and ``default_config``, the serial line settings in
+    ``sets:`` and ``query_for:``, a parameter's ``map``, a secret parameter's type, the push block, the shape of ``bridge`` and ``default_config``, the serial line settings in
     ``default_config``, the ``discovery:`` block, the ``transport``, a ``values:`` list naming one option twice, a command's ``restarts_device_for`` outside 1 to 600 (``restart_window``), the routing block's own ``params``; the rest of the routing block is of the first kind) refuse only in ``strict`` mode, where a driver is written
     (``drivers.check``, catalog CI, the Code view's save). Where a driver is
     loaded or a device connects they are the ``notices``, so a driver that

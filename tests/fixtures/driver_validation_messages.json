@@ -31,6 +31,9 @@
  "action_not_mapping": [
   "actions[0]: must be a mapping"
  ],
+ "action_param_map": [
+  "Action 'noop' param 'level': put map on the command's own parameter; an action's parameters are not converted"
+ ],
  "action_param_offset": [
   "Action 'noop' param 'x': put scale and offset on the command's own parameter; an action's parameters are not converted"
  ],

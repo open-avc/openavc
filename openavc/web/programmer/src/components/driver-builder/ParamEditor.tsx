@@ -3,7 +3,7 @@
  *  and each parameter's row. The row places its header (name, label, type,
  *  required), the fields its type decides (`ParamTypeFields.tsx`), the value
  *  conversion, where its choices come from (`ParamOptionsEditor.tsx`) and its
- *  wire value map. The list's rules and the type's are `paramEdits.ts`. */
+ *  wire value map (the two conversions a command's only). The list's rules and the type's are `paramEdits.ts`. */
 
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
@@ -13,6 +13,8 @@ import { ValueConversionFields } from "./ValueConversionFields";
 import { WireValueMapEditor } from "./WireValueMapEditor";
 import {
   PARAM_TYPE_OPTIONS,
+  conversionsHeld,
+  conversionsOffered,
   newParamName,
   paramMerged,
   paramType,
@@ -164,6 +166,7 @@ function ParamRow({
   childTypes,
   stateKeys,
   siblings,
+  converts,
   tryRename,
   onUpdate,
   onRemove,
@@ -175,10 +178,12 @@ function ParamRow({
   /** Every param of this command, this one included: where its choices come
    *  from may cascade off a sibling. */
   siblings: Params;
+  converts: boolean;
   tryRename: TryRename;
   onUpdate: ParamUpdate;
   onRemove: () => void;
 }) {
+  const shown = converts ? conversionsOffered(def) : conversionsHeld(def);
   return (
     <div
       style={{
@@ -198,7 +203,7 @@ function ParamRow({
         onRemove={onRemove}
       />
       <ValueRow name={name} def={def} onUpdate={onUpdate} />
-      {typeHas(def, "scale") && (
+      {shown.number && (
         <ValueConversionFields
           forParam
           scale={def.scale}
@@ -218,7 +223,7 @@ function ParamRow({
         stateKeys={stateKeys}
         onUpdate={onUpdate}
       />
-      <WireValueMapEditor map={def.map} onChange={(map) => onUpdate({ map })} />
+      {shown.map && <WireValueMapEditor map={def.map} onChange={(map) => onUpdate({ map })} />}
     </div>
   );
 }
@@ -227,6 +232,7 @@ export function ParamEditor({
   params,
   childTypes,
   stateKeys,
+  converts = true,
   onChange,
   onRename,
 }: {
@@ -238,6 +244,9 @@ export function ParamEditor({
    *  publishes. Only suggested: the key is device-relative and may name a
    *  state the driver writes at runtime without declaring it. */
   stateKeys: string[];
+  /** Whether these parameters' values are converted before they are sent:
+   *  a command's are, an action's are not. */
+  converts?: boolean;
   onChange: (params: Params) => void;
   /** A rename, with the renamed params: a command also renames the
    *  parameter's placeholder in its own strings. Without it, onChange. */
@@ -277,6 +286,7 @@ export function ParamEditor({
           childTypes={childTypes}
           stateKeys={stateKeys}
           siblings={params}
+          converts={converts}
           tryRename={(next) => renameParam(name, next)}
           onUpdate={(partial) => onChange({ ...params, [name]: paramMerged(params[name], partial) })}
           onRemove={() => removeParam(name)}

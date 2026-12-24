@@ -17,6 +17,7 @@ import {
   convertQuickActionsToActions,
   hiddenPartsNote,
   hiddenVisibleWhenParts,
+  overrideParams,
   visibleWhenConditions,
   visibleWhenMode,
   coerceConditionValue,
@@ -582,13 +583,7 @@ function ActionCard({
                   <button
                     onClick={() =>
                       onUpdate({
-                        params: JSON.parse(
-                          JSON.stringify(
-                            (targetCommand &&
-                              commands[targetCommand]?.params) ??
-                              {},
-                          ),
-                        ),
+                        params: overrideParams(targetCommand ? commands[targetCommand]?.params : undefined),
                       })
                     }
                     style={{
@@ -606,6 +601,7 @@ function ActionCard({
                     params={action.params ?? {}}
                     childTypes={Object.keys(draft.child_entity_types ?? {})}
                     stateKeys={Object.keys(draft.state_variables ?? {})}
+                    converts={false}
                     onChange={(params) => onUpdate({ params })}
                   />
                   <button

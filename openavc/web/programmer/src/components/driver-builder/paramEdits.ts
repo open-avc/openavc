@@ -180,6 +180,24 @@ export function showsTextAids(def: DriverParamDef): boolean {
   return def.pattern !== undefined || def.trim !== undefined || def.secret !== undefined;
 }
 
+/** Which value conversions a parameter's row shows. */
+export interface Conversions {
+  number: boolean;
+  map: boolean;
+}
+
+/** The conversions a command's parameter may have, by its type. */
+export function conversionsOffered(def: DriverParamDef): Conversions {
+  return { number: typeHas(def, "scale"), map: true };
+}
+
+/** The conversions a parameter already holds: all an action's row shows, to
+ *  be removed, since an action's parameter is sent to its command as picked. */
+export function conversionsHeld(def: DriverParamDef): Conversions {
+  const scaled = def.scale !== undefined || def.offset !== undefined;
+  return { number: typeHas(def, "scale") && scaled, map: def.map !== undefined };
+}
+
 const numberOrText = (n: number, raw: string) => (Number.isFinite(n) ? n : raw);
 
 /** How a typed default reads for each type; the others keep the text. */

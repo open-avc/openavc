@@ -10,7 +10,9 @@ rather than silently doing nothing, and so is a device setting's ``map``,
 which only the YAML write applies (``setting_checks.python_setting_map_errors``,
 reported last). A command parameter's ``map`` is the YAML runtime's too, so a
 Python driver's is refused where a driver is written and only named where one
-loads (``python_param_map_errors``). On a YAML driver all three need a numeric type, a scale of 0
+loads (``python_param_map_errors``), and so is a ``map`` on an action's
+parameter, which no driver applies (``action_param_map_issues`` for a YAML
+one). On a YAML driver all three need a numeric type, a scale of 0
 cannot be converted back, and an action's parameters are never converted (the
 command's own are).
 
@@ -91,15 +93,35 @@ def param_unknown_issues(driver_def: Any) -> list[tuple[str, str]]:
 
 
 def python_param_map_errors(info: dict[str, Any]) -> list[str]:
-    """A Python driver's command parameters, refused a ``map``: only the YAML
-    runtime's send applies it, so on a Python driver the device would be sent
-    the value as picked. Any ``map`` key is refused, whatever it holds."""
+    """A Python driver's parameters, a command's and an action's, refused a
+    ``map``: only the YAML runtime's send applies one, so on a Python driver
+    the device would be sent the value as picked. Any ``map`` key is refused,
+    whatever it holds."""
     return [
         f"{site.where}: remove map; the platform maps a parameter's value only for "
         f"YAML drivers, and a Python driver maps it in its own code"
-        for site in _command_param_sites(info)
-        if isinstance(site.decl, dict) and "map" in site.decl
+        for sites in (_command_param_sites, _action_param_sites)
+        for site in sites(info)
+        if _maps(site)
     ]
+
+
+def action_param_map_issues(driver_def: Any) -> list[tuple[str, str]]:
+    """Each parameter of a YAML driver's actions that declares a ``map``, by
+    its place. The action hands its values to the command as they were
+    picked, and only the command's own parameter is mapped."""
+    if not isinstance(driver_def, dict):
+        return []
+    return [
+        (site.place, f"{site.where}: put map on the command's own parameter; an action's "
+         "parameters are not converted")
+        for site in _action_param_sites(driver_def)
+        if _maps(site)
+    ]
+
+
+def _maps(site: _Site) -> bool:
+    return isinstance(site.decl, dict) and "map" in site.decl
 
 
 class _Site(NamedTuple):
