@@ -13,7 +13,8 @@
  * "Keep the screen's shape" the sub-page keeps that shape inside the box. The
  * sub-page is drawn inside the container's own border and over its padding,
  * so the border is taken off the box and the padding is not. The border is the
- * container's own style's; one a theme gives every container is not read.
+ * one the panel draws: the container's own style's, over the one the theme
+ * gives every container.
  *
  * A sub-page no container shows, or shown only by containers that draw nothing
  * (hidden in the arrangement, no box, no size, or sitting on that same
@@ -31,12 +32,13 @@ import { PAGE_RULES } from "../../api/projectValues.gen";
 import { REM_BASE_PX } from "../../api/uiMinimums.gen";
 import type { Layout, MacroConfig, MasterElement, Placement, UIPage } from "../../api/types";
 import { isSubpage, opensOver, pageTypeOf } from "../shared/pageType";
-import { own } from "./authoredValues";
+import { isPlainObject, own } from "./authoredValues";
 import { absolutePlacements, resolveHidden } from "./pageGeometry";
 import { screenFrame, type PageFrame } from "./reviewFinding";
 import { masterBox } from "./reviewMasters";
 import { fixed } from "./sentenceNumbers";
 import { subpageShows, type Held, type ShowsSource, type SubpageShows } from "./subpageShows";
+import type { ThemeDefaults } from "./themeReferences";
 import { referenceBox } from "./touchTarget";
 
 /** The fit that keeps the screen's shape inside the container's box. */
@@ -47,11 +49,12 @@ const NO_LINE = new Set(["none", "hidden"]);
 
 /** The border the panel draws on each side of a container's box, in pixels:
  *  `max(1px, border_width rem)` where the style names a width and draws a line
- *  (web/panel/modules/paint.js `paintBorder`), else none. */
-export function borderPx(element: { style?: unknown }): number {
-  const style = element.style;
-  if (!style || typeof style !== "object") return 0;
-  const { border_style: line, border_width: width } = style as Record<string, unknown>;
+ *  (web/panel/modules/paint.js `paintBorder`), else none. The style is the
+ *  container's own over the theme's `defaults` for every container
+ *  (web/panel/modules/theme.js `styleFor`). */
+export function borderPx(element: { style?: unknown }, defaults: Record<string, unknown> | undefined): number {
+  const own = isPlainObject(element.style) ? element.style : {};
+  const { border_style: line, border_width: width }: Record<string, unknown> = { ...defaults, ...own };
   if (typeof line === "string" && NO_LINE.has(line.trim().toLowerCase())) return 0;
   return typeof width === "number" && width > 0 ? Math.max(1, width * REM_BASE_PX) : 0;
 }
@@ -110,9 +113,12 @@ function boxOn(page: UIPage, elementId: string, orientation: string): Placement 
   return own(absolutePlacements(page, layout.id), elementId) ?? null;
 }
 
+/** `themeDefaults` is what the project's theme gives each control type
+ *  (`ownDefaults`, views/ui-builder/builderTheme.ts), none when left out. */
 export function pageFrames(
   ui: ShowsSource | null | undefined,
   macros: readonly MacroConfig[] | null | undefined = [],
+  themeDefaults?: ThemeDefaults,
 ): PageFrames {
   const shows: SubpageShows = subpageShows(ui, macros);
 
@@ -149,7 +155,7 @@ export function pageFrames(
     const outer = outerBox(held, containerId, orientation, inside);
     if (!outer) return null;
     const [box, outerPx] = outer;
-    const border = borderPx(held.element);
+    const border = borderPx(held.element, themeDefaults?.[PAGE_RULES.subpage_container]);
     const width = (box.w / 100) * outerPx.width - 2 * border;
     const height = (box.h / 100) * outerPx.height - 2 * border;
     if (!(width > 0 && height > 0)) return null;

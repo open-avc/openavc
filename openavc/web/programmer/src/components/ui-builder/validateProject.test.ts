@@ -63,7 +63,7 @@ function checked(
   held?: PageIssue[],
   missing?: MissingPage[],
 ) {
-  return validateProject(p, answers, held, missing).filter(
+  return validateProject(p, { commandSaid: answers, held, missing }).filter(
     (i) => !(i.elementId && i.message.startsWith(`${i.elementId} (`)),
   );
 }

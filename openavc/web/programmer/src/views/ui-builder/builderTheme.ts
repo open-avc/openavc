@@ -31,6 +31,11 @@
  *
  * `blankLook` is what the panel draws for a project that leaves its accent or
  * its font blank, which Panel Settings shows in those two fields.
+ *
+ * `projectElementDefaults` is each type's defaults as the theme holds them,
+ * read once for a project, for Validate (projectIssues.ts), which also runs
+ * where the Builder is not open. The server's twin is `project_element_defaults`
+ * in openavc/core/themes.py.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { blankDrawn } from "../../api/projectValues";
@@ -41,11 +46,9 @@ import { themeAddress, type ThemeSummary } from "../../api/systemClient";
 import type { UISettings } from "../../api/types";
 import { showError } from "../../store/toastStore";
 import { useThemeFilesStore } from "../../store/themeFilesStore";
-import { drawnElementDefaults, followedVariables } from "../../components/ui-builder/themeReferences";
+import { drawnElementDefaults, followedVariables, type ThemeDefaults } from "../../components/ui-builder/themeReferences";
 
-export type ThemeDefaults = Record<string, Record<string, unknown>>;
-
-export type { ThemeSummary };
+export type { ThemeDefaults, ThemeSummary };
 
 interface ThemeFile {
   variables?: Record<string, unknown>;
@@ -135,6 +138,18 @@ function themeVariablesOver(theme: ThemeFile | null | undefined, settings: Theme
  *  style (theme.js `styleFor`). */
 function ownDefaultsOf(theme: ThemeFile | null | undefined, settings: ThemeSettings): ThemeDefaults {
   return drawnElementDefaults(theme?.element_defaults, themeVariablesOver(theme, settings));
+}
+
+/** The theme with this id, read from the server; null for one that cannot be read. */
+function readTheme(themeId: string): Promise<ThemeFile | null> {
+  return fetch(`${getTunnelPrefix()}/api${themeAddress(themeId)}`)
+    .then((res) => (res.ok ? res.json() : null))
+    .catch(() => null);
+}
+
+/** Each type's defaults as the theme a project draws holds them, read now. */
+export async function projectElementDefaults(settings: Partial<UISettings> | undefined): Promise<ThemeDefaults> {
+  return ownDefaultsOf(await readTheme(projectThemeId(settings)), settings);
 }
 
 /** Every type's effective defaults for a theme (`null`: one that cannot be
@@ -275,10 +290,7 @@ export function useBuilderTheme(settings: Partial<UISettings> | undefined) {
   useEffect(() => { loadThemes(); }, [loadThemes, themesChanged]);
 
   useEffect(() => {
-    fetch(`${getTunnelPrefix()}/api${themeAddress(themeId)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((read: ThemeFile | null) => setTheme(read))
-      .catch(() => setTheme(null));
+    void readTheme(themeId).then(setTheme);
   }, [themeId, fetchKey, themesChanged]);
 
   const defaults = useMemo(

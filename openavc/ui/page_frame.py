@@ -17,9 +17,9 @@ are shares of, in reference pixels, for the page review.
   (``web/panel/modules/subpage.js`` ``keepScreenShape``). The sub-page is
   drawn inside the container's own border and over its padding, so the
   border is taken off the box and the padding is not (measured in Chromium:
-  ``tests/e2e/test_subpage_container.py``). The border is the container's own
-  style's, as the review's style check reads it; one a theme gives every
-  container is not read.
+  ``tests/e2e/test_subpage_container.py``). The border is the one the panel
+  draws: the container's own style's, over the one the theme gives every
+  container (``container_defaults``).
 
 A sub-page no container shows, or shown only by containers that draw nothing
 (hidden in the arrangement, no box, no size, or sitting on that same sub-page,
@@ -28,7 +28,7 @@ canvas draws it. Two sub-pages that show each other are each measured in the
 other's container with the other taken at the size of the screen: the walk
 outward stops where it would come round.
 
-``PageFrames(ui, macros).of(page)`` is what ``page_review.review_page`` takes
+``PageFrames(ui, macros, container_defaults).of(page)`` is what ``page_review.review_page`` takes
 as ``frame``; ``ui`` and ``page`` are a loaded project's. The Builder's twin is
 ``pageFrame.ts``; ``tests/test_ui_review_parity.py`` runs a project through
 both, and ``tests/fixtures/page_frame_cases.json`` holds both to one set of
@@ -54,10 +54,17 @@ NO_LINE = frozenset({"none", "hidden"})
 
 
 class PageFrames:
-    """How large each page of one project is drawn."""
+    """How large each page of one project is drawn.
 
-    def __init__(self, ui: Any, macros: Any = ()) -> None:
+    ``container_defaults`` is what the project's theme gives every Sub-page
+    Container (``core/themes.project_element_defaults``), none when left out.
+    """
+
+    def __init__(
+        self, ui: Any, macros: Any = (), container_defaults: Mapping[str, Any] | None = None,
+    ) -> None:
         self._shows = SubpageShows(ui, macros)
+        self._container_defaults = container_defaults or {}
 
     def of(self, page: Any) -> Callable[[str], PageFrame]:
         """``page``'s frame for each way round the screen is turned."""
@@ -100,7 +107,7 @@ class PageFrames:
             return None
         box, (outer_width, outer_height) = outer
         element = _mapping(held.element)
-        border = border_px(element)
+        border = border_px(element, self._container_defaults)
         width = box["w"] / 100 * outer_width - 2 * border
         height = box["h"] / 100 * outer_height - 2 * border
         if not (width > 0 and height > 0):
@@ -130,13 +137,14 @@ class PageFrames:
         return box, (frame.width_px, frame.height_px)
 
 
-def border_px(element: Mapping[str, Any]) -> float:
+def border_px(element: Mapping[str, Any], defaults: Mapping[str, Any]) -> float:
     """The border the panel draws on each side of a container's box, in
     pixels: ``max(1px, border_width rem)`` where the style names a width and
-    draws a line (``web/panel/modules/paint.js`` ``paintBorder``), else none."""
-    style = element.get("style")
-    if not isinstance(style, Mapping):
-        return 0.0
+    draws a line (``web/panel/modules/paint.js`` ``paintBorder``), else none.
+    The style is the container's own over the theme's ``defaults`` for every
+    container (``web/panel/modules/theme.js`` ``styleFor``)."""
+    own = element.get("style")
+    style = {**defaults, **(own if isinstance(own, Mapping) else {})}
     line = style.get("border_style")
     if isinstance(line, str) and line.strip().lower() in NO_LINE:
         return 0.0

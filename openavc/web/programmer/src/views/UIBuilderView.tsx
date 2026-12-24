@@ -117,7 +117,7 @@ export function UIBuilderView() {
             edits={edits}
           />
         }
-        canvas={<BuilderCanvas page={currentPage} masters={project.ui?.master_elements} />}
+        canvas={<BuilderCanvas page={currentPage} masters={project.ui?.master_elements} themeDefaults={theme.ownDefaults} />}
         right={
           <BuilderProperties
             page={currentPage}

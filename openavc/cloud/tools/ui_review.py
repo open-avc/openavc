@@ -35,6 +35,7 @@ from openavc.cloud.tools.ui_lookups import (
     range_lookup,
     reference_lookups,
 )
+from openavc.core.themes import project_element_defaults
 from openavc.ui.missing_pages import (
     IDLE_PAGE_MISSING,
     MACRO_PAGE_MISSING,
@@ -45,6 +46,7 @@ from openavc.ui.page_frame import PageFrames
 from openavc.ui.page_references import reference_findings
 from openavc.ui.page_review import review_master_element, review_page
 from openavc.ui.page_report import reported_issues
+from openavc.ui.page_rules import SUBPAGE_CONTAINER
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -150,36 +152,15 @@ class WriteNotes:
         return result
 
 
-def project_theme(project: Any) -> dict | None:
-    """The project's own theme overrides a slider is measured against.
-
-    Only one control minimum moves with the theme (a slider's thumb), and only
-    ``thumb_size`` in ``element_defaults`` moves it. A custom theme FILE that
-    changed it would not be seen here -- reading it would mean disk access on a
-    write path -- but every built-in theme ships the 44px default, so the
-    override in the project is the case that can actually differ.
-    """
-    try:
-        overrides = project.ui.settings.theme_overrides or {}
-        defaults = (overrides.get("element_defaults") or {}).get("slider")
-        return defaults if isinstance(defaults, dict) else None
-    except Exception:  # pragma: no cover - defensive
-        return None
-
-
-def master_findings(project: Any, master: Any) -> list:
-    """What a master element will draw wrong, against the project's theme."""
-    return review_master_element(master, project_theme(project))
-
-
 class UIReview:
     """The page review, the reference check and the masters' review, asked of one
     project with one set of lookups.
 
     Built once per write and once per whole-project review, so the ``ui/``
     folder is listed once and each bound key's declared range is asked of its
-    driver once, however many pages or controls read it. Both are built on
-    first use: a review that refuses a page it cannot find asks nothing.
+    driver once, however many pages or controls read it, and the theme the
+    project draws is read once. Each is built on first use: a review that
+    refuses a page it cannot find asks nothing.
     """
 
     def __init__(self, engine: Any, devices: Any, project: Any) -> None:
@@ -196,10 +177,23 @@ class UIReview:
         return reference_lookups(self.engine, self.devices, self.project, self.device_ids)
 
     @cached_property
+    def theme_defaults(self) -> dict[str, dict[str, Any]]:
+        """What the project's theme gives each control type, as the panel
+        draws it. Two sizes the review measures move with it: a slider's thumb
+        and a Sub-page Container's border."""
+        return project_element_defaults(self.project, getattr(self.engine, "project_path", None))
+
+    @cached_property
     def frames(self) -> PageFrames:
         """The box each page is drawn in: a dialog, a sidebar and a sub-page
         are measured in theirs."""
-        return PageFrames(self.project.ui, self.project.macros)
+        return PageFrames(
+            self.project.ui, self.project.macros, self.theme_defaults.get(SUBPAGE_CONTAINER),
+        )
+
+    def master(self, master: Any) -> list:
+        """What a master element will draw wrong, against the project's theme."""
+        return review_master_element(master, self.theme_defaults.get("slider"))
 
     def write(self, page: Any, touched: set[str], *, ranges: bool = True) -> tuple[list, list]:
         """Measure what a write just did to a page, and fix what is unambiguous.
@@ -282,7 +276,7 @@ class UIReview:
         held = [issue.message for issue in issues if issue.page is None]
         return held + [
             f.message for master in self.project.ui.master_elements
-            for f in master_findings(self.project, master)
+            for f in self.master(master)
         ]
 
     def _pages(self, pages: list, issues: list) -> dict[str, list[str]]:
@@ -310,7 +304,7 @@ class UIReview:
         findings, adjustments = review_page(
             page,
             touched=touched,
-            theme=project_theme(self.project),
+            theme=self.theme_defaults.get("slider"),
             declared_range=declared_range,
             set_field=set_field,
             masters=self.project.ui.master_elements,

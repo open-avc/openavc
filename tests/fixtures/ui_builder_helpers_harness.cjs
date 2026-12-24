@@ -2514,7 +2514,7 @@ const variantPage = () => ({
     code: "inherits_missing", page: page.id, element: null, layout: "broken",
     message: "Layout 'broken': inherits 'gone', which is not an arrangement on this page",
   }];
-  const issues = H.validateProject(proj, undefined, held);
+  const issues = H.validateProject(proj, { held });
   const oob = issues.filter((i) => /extends beyond/.test(i.message));
   const dangling = issues.filter((i) => /inherits 'gone'/.test(i.message) && i.severity === "error" &&
     i.location.endsWith("> broken"));

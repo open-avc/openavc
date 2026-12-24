@@ -13,6 +13,7 @@
 import type { MasterElement, UIPage } from "../../api/types";
 import { Canvas } from "../../components/ui-builder/Canvas";
 import { canvasScreen, useChosenScreen } from "../../components/ui-builder/canvasScreen";
+import type { ThemeDefaults } from "../../components/ui-builder/themeReferences";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import { BuilderNote } from "./BuilderNote";
 
@@ -22,9 +23,11 @@ export interface BuilderCanvasProps {
   /** The masters as the project holds them: none at all, rather than an
    *  empty list, when it has no list. */
   masters: MasterElement[] | undefined;
+  /** Each type's defaults as the theme holds them (`ownDefaults`, builderTheme.ts). */
+  themeDefaults?: ThemeDefaults;
 }
 
-export function BuilderCanvas({ page, masters }: BuilderCanvasProps) {
+export function BuilderCanvas({ page, masters, themeDefaults }: BuilderCanvasProps) {
   const previewMode = useUIBuilderStore((s) => s.previewMode);
   const showGrid = useUIBuilderStore((s) => s.showGrid);
   const zoom = useUIBuilderStore((s) => s.zoom);
@@ -42,6 +45,7 @@ export function BuilderCanvas({ page, masters }: BuilderCanvasProps) {
       screenWidth={screen.width}
       screenHeight={screen.height}
       masterElements={masters}
+      themeDefaults={themeDefaults}
     />
   );
 }

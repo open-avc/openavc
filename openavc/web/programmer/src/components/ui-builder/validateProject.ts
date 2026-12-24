@@ -62,13 +62,13 @@ import type { ElementDefaults } from "./controlMinimums";
 import {
   reviewMasterElement,
   reviewPage,
-  sliderThemeDefaults,
   type ReviewOptions,
 } from "./pageReview";
 import { pageFrames } from "./pageFrame";
 import { showOf } from "./reviewFinding";
 import { matrixEntryName } from "./reviewMatrix";
 import { subpageShows, type SubpageShows } from "./subpageShows";
+import type { ThemeDefaults } from "./themeReferences";
 
 export interface ValidationIssue {
   severity: "error" | "warning";
@@ -608,24 +608,27 @@ function heldByPage(held: readonly PageIssue[]): Map<string | null, PageIssue[]>
   return byPage;
 }
 
-/**
- * @param commandIssues What the platform says about each `device.command` in
- *   the project, keyed by the action object (see `api/commandIssues.ts`).
- *   Omitted means it was not asked or could not be reached, and nothing is
- *   claimed either way -- this file cannot see the drivers, and guessing is
- *   how Validate came to answer "No Issues" for a control the device refuses.
- * @param held What the platform says the pages and master elements hold that
- *   they may not (`api/pageIssues.ts`). Omitted, likewise, claims nothing.
- * @param missing Each page the platform says the idle page, a master or a
- *   macro step names that is not there (`api/pageIssues.ts`). Omitted, the
- *   same: nothing here judges those.
- */
-export function validateProject(
-  project: ProjectConfig,
-  commandIssues?: Map<Record<string, unknown>, string[]>,
-  held: readonly PageIssue[] = [],
-  missing: readonly MissingPage[] = [],
-): ValidationIssue[] {
+/** What the platform was asked about a project. Anything left out was not
+ *  asked or could not be reached, and nothing is claimed about it either way. */
+export interface PlatformAnswers {
+  /** What it says about each `device.command` in the project, keyed by the
+   *  action object (`api/commandIssues.ts`). This file cannot see the drivers,
+   *  and guessing is how Validate came to answer "No Issues" for a control the
+   *  device refuses. */
+  commandSaid?: Map<Record<string, unknown>, string[]>;
+  /** What the pages and master elements hold that they may not (`api/pageIssues.ts`). */
+  held?: readonly PageIssue[];
+  /** Each page the idle page, a master or a macro step names that is not there
+   *  (`api/pageIssues.ts`). */
+  missing?: readonly MissingPage[];
+  /** What the project's theme gives each control type (`projectElementDefaults`,
+   *  views/ui-builder/builderTheme.ts). Left out, a slider is measured with the
+   *  panel's own thumb. */
+  themeDefaults?: ThemeDefaults;
+}
+
+export function validateProject(project: ProjectConfig, answers: PlatformAnswers = {}): ValidationIssue[] {
+  const { commandSaid: commandIssues, held = [], missing = [], themeDefaults } = answers;
   const refs: ProjectRefs = {
     ...bindingRefIds(project),
     groupIds: new Set((project.device_groups ?? []).map((g) => g.id)),
@@ -633,10 +636,10 @@ export function validateProject(
     commandIssues,
     around: subpageShows(project.ui, project.macros).chainAround,
   };
-  const theme = sliderThemeDefaults(project);
+  const theme = themeDefaults?.slider;
   const review = { theme, masters: project.ui.master_elements ?? [] };
   // A dialog, a sidebar and a sub-page are measured in the box each is drawn in.
-  const frames = pageFrames(project.ui, project.macros);
+  const frames = pageFrames(project.ui, project.macros, themeDefaults);
   const byPage = heldByPage(held);
   const byPlace = missingByPlace(missing);
   const onPages = project.ui.pages.flatMap((page) => {

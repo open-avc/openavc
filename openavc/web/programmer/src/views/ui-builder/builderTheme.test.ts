@@ -13,7 +13,7 @@ vi.mock("../../api/restClient", () => ({
   listThemes: vi.fn(() => Promise.resolve([])),
 }));
 
-import { blankThemeId, projectThemeId, useBuilderTheme } from "./builderTheme";
+import { blankThemeId, projectElementDefaults, projectThemeId, useBuilderTheme } from "./builderTheme";
 import { listThemes } from "../../api/restClient";
 import { useThemeFilesStore } from "../../store/themeFilesStore";
 
@@ -87,6 +87,22 @@ describe("useBuilderTheme", () => {
     act(() => useThemeFilesStore.getState().bump());
     await waitFor(() => expect(result.current.variables).toEqual({ accent: "#222222" }));
     expect(vi.mocked(listThemes)).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("projectElementDefaults", () => {
+  it("reads the theme the project draws, its settings over the variables a default names", async () => {
+    answer({ variables: { accent: "#2196f3" }, element_defaults: { slider: { thumb_size: 5 }, gauge: { gauge_color: "var(accent)" } } });
+    const read = await projectElementDefaults({ theme_id: "luxury", accent_color: "#e91e63" });
+    expect(read).toEqual({ slider: { thumb_size: 5 }, gauge: { gauge_color: "#e91e63" } });
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith("/api/themes/luxury?written=true");
+  });
+
+  it("gives nothing for a theme that cannot be read", async () => {
+    answer(null, false);
+    expect(await projectElementDefaults({ theme_id: "gone" })).toEqual({});
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
+    expect(await projectElementDefaults({ theme_id: "luxury" })).toEqual({});
   });
 });
 

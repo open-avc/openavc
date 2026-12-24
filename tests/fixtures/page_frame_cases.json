@@ -845,5 +845,39 @@
         "said": " Measured at 200x384px, as Sub-page Container 'framed_none' draws this sub-page (the smallest box that shows it)."
       }
     }
+  },
+  "themed": {
+    "theme_defaults": {
+      "subpage_container": {
+        "border_width": 1
+      }
+    },
+    "frames": {
+      "sub_half": {
+        "width": 612.0,
+        "height": 372.0,
+        "said": " Measured at 612x372px, as Sub-page Container 'half' draws this sub-page (the smallest box that shows it)."
+      },
+      "sub_framed": {
+        "width": 626.0,
+        "height": 226.0,
+        "said": " Measured at 626x226px, as Sub-page Container 'framed' draws this sub-page (the smallest box that shows it)."
+      },
+      "sub_framed_none": {
+        "width": 320.0,
+        "height": 240.0,
+        "said": " Measured at 320x240px, as Sub-page Container 'framed_none' draws this sub-page (the smallest box that shows it)."
+      },
+      "sub_nested": {
+        "width": 278.0,
+        "height": 158.0,
+        "said": " Measured at 278x158px, as Sub-page Container 'inner' draws this sub-page (the smallest box that shows it)."
+      },
+      "main": {
+        "width": 1280,
+        "height": 800,
+        "said": ""
+      }
+    }
   }
 }

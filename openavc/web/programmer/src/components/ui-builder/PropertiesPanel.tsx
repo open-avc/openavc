@@ -32,7 +32,6 @@ import {
   layoutById,
 } from "./uiBuilderHelpers";
 import { pageFrames } from "./pageFrame";
-import { sliderThemeDefaults } from "./pageReview";
 import { referenceBox, referenceParentBox } from "./touchTarget";
 
 interface ThemeSummary {
@@ -50,7 +49,8 @@ interface PropertiesPanelProps {
   project: ProjectConfig;
   themeDefaults?: Record<string, Record<string, unknown>>;
   /** Each type's defaults as the theme holds them, which the panel merges
-   *  under a control's style (the shadow swatch's glow reads its text colour). */
+   *  under a control's style (the shadow swatch's glow reads its text colour,
+   *  the Layout section a slider's thumb and a Sub-page Container's border). */
   themeOwnDefaults?: Record<string, Record<string, unknown>>;
   themes?: ThemeSummary[];
   /** The theme the project draws, which the theme list marks (builderTheme.ts projectThemeId). */
@@ -361,10 +361,10 @@ export function PropertiesPanel({
           placement={getPlacement(page, element.id, activeLayoutId)}
           containers={containerChoices(page, element.id)}
           parentPx={referenceParentBox(
-            page, element.id, activeLayoutId, pageFrames(project.ui, project.macros).of(page),
+            page, element.id, activeLayoutId, pageFrames(project.ui, project.macros, themeOwnDefaults).of(page),
           )}
           orientation={layoutOrientation(page, activeLayoutId)}
-          theme={sliderThemeDefaults(project)}
+          theme={themeOwnDefaults?.slider}
           onChangePlacement={(placement) => {
             // Geometry lives in the page's layout, so a typed coordinate is a
             // page change, not an element change.
@@ -607,6 +607,7 @@ function MasterElementProperties({
           // reference screen — turned, when the arrangement is portrait.
           parentPx={referenceBox(masterOrientation)}
           orientation={masterOrientation}
+          theme={themeOwnDefaults?.slider}
           onChangePlacement={handlePlacementChange}
           onChange={handleElementChange}
           // A master is not on any page's element tree, so it has no container

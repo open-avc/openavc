@@ -1,0 +1,13 @@
+{
+  "name": "Acme Studio",
+  "id": "acme-studio",
+  "version": "1.0.0",
+  "variables": {
+    "panel_bg": "#101010"
+  },
+  "element_defaults": {
+    "slider": {
+      "thumb_size": 80
+    }
+  }
+}

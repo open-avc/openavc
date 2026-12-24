@@ -89,7 +89,7 @@ describe("validateProject with what the platform answered", () => {
   it("reports the refusal against the control that causes it", () => {
     const el = fader({ do: { change: [SET_FADER] } });
     const answers = new Map([[SET_FADER, ["Set Fader: Channel is required."]]]);
-    const issues = validateProject(project([el]), answers as never);
+    const issues = validateProject(project([el]), { commandSaid: answers as never });
     expect(issues).toContainEqual({
       severity: "error",
       message: "Set Fader: Channel is required.",
@@ -104,7 +104,7 @@ describe("validateProject with what the platform answered", () => {
     const p = project([]);
     p.macros = [{ id: "m", name: "Startup", steps: [step] }] as never;
     const answers = new Map([[step, ["Set Fader: Channel is required."]]]);
-    const issues = validateProject(p, answers as never);
+    const issues = validateProject(p, { commandSaid: answers as never });
     expect(issues).toContainEqual({
       severity: "error",
       message: "Set Fader: Channel is required.",

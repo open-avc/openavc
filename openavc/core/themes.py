@@ -12,6 +12,12 @@ whether a theme is light or dark.
   (``api/themes.py``), the AI's theme tools (``cloud/tools/system_tools.py``)
   and the walk of what still shows an uploaded file (``api/assets.py``) all
   look a theme up here.
+- **A project's own look.** :func:`project_element_defaults` is each control
+  type's theme defaults as the panel draws one project: its theme's, each one
+  naming a variable drawn as that variable with the project's settings over
+  it. The AI's page review measures a slider's thumb and a Sub-page
+  Container's border from it; the Builder's reads ``ownDefaults``
+  (``views/ui-builder/builderTheme.ts``).
 - **Who draws one.** :func:`project_draws` is whether the running project draws
   a theme: the one its settings name, or with none the one a project with no
   theme id draws. The delete door (``api/themes.py``) refuses while it does, as
@@ -74,7 +80,7 @@ __all__ = [
     "SettingOverTheme", "ThemeRefused", "ThemeVariable", "all_themes",
     "blank_settings_over_theme", "check_theme", "drawn_defaults", "find_theme", "for_older_panels",
     "is_builtin", "light_fallback",
-    "project_draws", "project_themes_dir", "settings_set_over_theme",
+    "project_draws", "project_element_defaults", "project_themes_dir", "settings_set_over_theme",
     "relative_luminance", "rgb_channels", "theme_file", "theme_mode",
     "theme_values",
 ]
@@ -174,9 +180,14 @@ def settings_set_over_theme(settings: Any) -> list[str]:
 # --- The lookup ---------------------------------------------------------------
 
 
+def _themes_beside(project_path: str | Path) -> Path:
+    """The custom themes folder beside a project file, whether or not it is there."""
+    return Path(project_path).parent / "themes"
+
+
 def project_themes_dir(project_path: str | Path) -> Path:
     """The custom themes folder beside a project file, made if it is not there."""
-    themes_dir = Path(project_path).parent / "themes"
+    themes_dir = _themes_beside(project_path)
     themes_dir.mkdir(parents=True, exist_ok=True)
     return themes_dir
 
@@ -295,6 +306,37 @@ def drawn_defaults(defaults: Any, variables: Any) -> dict[str, Any]:
         if resolved is not None:
             out[key] = resolved
     return out
+
+
+def _variables_over(theme: dict[str, Any], settings: Any) -> dict[str, Any]:
+    """``theme``'s variables with a project's settings over them, in the table's
+    order; a blank setting or override leaves the theme's
+    (``web/panel/modules/theme.js`` ``variablesOver``)."""
+    own = theme.get("variables")
+    drawn = dict(own) if isinstance(own, dict) else {}
+    for entry in SETTINGS_OVER_THEME:
+        value = getattr(settings, entry.setting, entry.blank)
+        given = value if entry.variable is None else {entry.variable: value}
+        if isinstance(given, dict):
+            drawn.update({name: v for name, v in given.items() if v not in (None, "")})
+    return drawn
+
+
+def project_element_defaults(project: Any, project_path: str | Path | None) -> dict[str, dict[str, Any]]:
+    """Each control type's theme defaults as the panel draws ``project``, by type:
+    what it merges under a control's own style (``web/panel/modules/theme.js``
+    ``styleFor``). Empty for a theme that cannot be had, which the panel draws
+    with none. ``project_path`` finds the custom themes beside the project."""
+    settings = project.ui.settings
+    try:
+        theme = find_theme(settings.drawn_theme_id(), _themes_beside(project_path) if project_path else None)
+    except ThemeRefused:
+        theme = None
+    defaults = theme.get("element_defaults") if theme else None
+    if not isinstance(defaults, dict):
+        return {}
+    variables = _variables_over(theme, settings)
+    return {kind: drawn_defaults(values, variables) for kind, values in defaults.items()}
 
 
 def for_older_panels(theme: dict[str, Any]) -> dict[str, Any]:

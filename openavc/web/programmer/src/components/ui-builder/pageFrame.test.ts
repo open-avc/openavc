@@ -15,6 +15,10 @@ interface Corpus {
   ui: { pages: UIPage[]; master_elements: MasterElement[] };
   macros: MacroConfig[];
   frames: Record<string, Record<string, { width: number; height: number; said: string }>>;
+  themed: {
+    theme_defaults: Record<string, Record<string, unknown>>;
+    frames: Record<string, { width: number; height: number; said: string }>;
+  };
 }
 
 // Read off disk rather than imported: the corpus lives outside this Vite
@@ -38,6 +42,14 @@ describe("pageFrames: the corpus the server measures too", () => {
       expect(frame.heightPx, `${id} ${orientation} height`).toBeCloseTo(written.height, 9);
       expect(frame.said, `${id} ${orientation}`).toBe(written.said);
     }
+  });
+});
+
+describe("pageFrames: under a theme that gives every container a border", () => {
+  const themed = pageFrames(corpus.ui, corpus.macros, corpus.themed.theme_defaults);
+  it.each(Object.entries(corpus.themed.frames))("%s", (id, written) => {
+    const frame = themed.of(pageOf(id))("landscape");
+    expect(frame).toEqual({ widthPx: written.width, heightPx: written.height, said: written.said });
   });
 });
 

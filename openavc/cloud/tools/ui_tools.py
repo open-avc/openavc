@@ -22,7 +22,7 @@ from openavc.cloud.tools.ui_layouts import (
 )
 from openavc.cloud.tools.ui_rewrites import scrub_page_references
 from openavc.cloud.tools.ui_simulate import simulate_ui_action
-from openavc.cloud.tools.ui_review import UIReview, WriteNotes, master_findings
+from openavc.cloud.tools.ui_review import UIReview, WriteNotes
 from openavc.ui.control_references import control_reference_report
 from openavc.ui.matrix_model import matrix_config_problems
 from openavc.ui.page_geometry import first_by_id
@@ -1126,7 +1126,7 @@ class UIToolsMixin:
             new_el = _new_master(project, el_data)
             project.ui.master_elements.append(new_el)
             notes.created(new_el)
-            notes.add(master_findings(project, new_el))
+            notes.add(self._review_of(engine, project).master(new_el))
 
         err = await apply_tool_edit(engine, mutate)
         if err:
@@ -1177,7 +1177,7 @@ class UIToolsMixin:
 
             if not changed:
                 raise ToolEditError({"error": "No fields to update"})
-            notes.add(master_findings(project, target))
+            notes.add(self._review_of(engine, project).master(target))
 
         err = await apply_tool_edit(engine, mutate)
         if err:

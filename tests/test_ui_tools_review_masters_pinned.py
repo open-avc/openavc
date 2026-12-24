@@ -8,6 +8,7 @@ measured against, and what the review leaves alone.
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -19,15 +20,15 @@ from openavc.core.project_changes import ApplyOutcome
 
 from tests.test_ui_tools_lookups_pinned import _Devices, _Plugins
 
-#: A slider master measured against the project's own thumb size says 1120px.
+#: A project beside a custom theme, ``acme-studio``, that gives every slider a
+#: thumb of 80 rem: a slider measured against it says 1120px.
+THEMED_ROOM = Path(__file__).parent / "fixtures" / "themed_room" / "project.avc"
 BIG_THUMB = "slider thumb is 1120px"
 SMALL = {"x": 0, "y": 0, "w": 1, "h": 1}
 
 
 def _project(*, masters=None, pages=None, theme=True, idle_page=None, macros=()) -> dict:
-    settings = {"theme_overrides": {
-        "element_defaults": {"slider": {"thumb_size": 80}},
-    }} if theme else {}
+    settings = {"theme_id": "acme-studio"} if theme else {}
     if idle_page is not None:
         settings["idle_page"] = idle_page
     return {
@@ -74,7 +75,7 @@ def _project(*, masters=None, pages=None, theme=True, idle_page=None, macros=())
 def _engine(project: dict | None = None):
     engine = MagicMock()
     engine.project = ProjectConfig.model_validate(project or _project())
-    engine.project_path = None
+    engine.project_path = THEMED_ROOM
     engine.plugins = _Plugins()
 
     async def _apply_edit(mutate):

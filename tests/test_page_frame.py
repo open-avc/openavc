@@ -50,6 +50,19 @@ def test_the_corpus_is_measured_as_written(page_id) -> None:
         assert frame.said == written["said"]
 
 
+def test_a_border_the_theme_gives_every_container_is_taken_off_too() -> None:
+    """The panel draws a container's own style over the theme's, so a width or
+    a line of its own wins (``web/panel/modules/theme.js`` ``styleFor``). Each
+    number is worked out by hand: 14px (1 rem) off each side of the box."""
+    themed = CORPUS["themed"]
+    frames = PageFrames(PROJECT.ui, PROJECT.macros, themed["theme_defaults"]["subpage_container"])
+    for page_id, written in themed["frames"].items():
+        page = next(page for page in PROJECT.ui.pages if page.id == page_id)
+        frame = frames.of(page)("landscape")
+        assert (frame.width_px, frame.height_px) == pytest.approx((written["width"], written["height"])), page_id
+        assert frame.said == written["said"]
+
+
 def test_every_page_of_the_corpus_is_measured() -> None:
     assert sorted(CORPUS["frames"]) == sorted(page.id for page in PROJECT.ui.pages)
 

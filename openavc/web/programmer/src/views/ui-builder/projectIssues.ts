@@ -6,12 +6,14 @@
  * Two answers come from the platform, asked together: what it says about each
  * command (`api/commandIssues.ts`), and what the pages hold that they may not
  * with each page the idle page, masters and macros name that is not there
- * (`api/pageIssues.ts`).
+ * (`api/pageIssues.ts`). The theme the project draws is read with them
+ * (`projectElementDefaults` in builderTheme.ts): a slider's thumb and a
+ * Sub-page Container's border are measured as it draws them.
  *
  * A version is the project object the store holds; an edit replaces it, so a
  * cached answer belongs to the version it was asked of. Validate pressed asks
- * again (`fresh`), since the platform's answer about commands can change
- * without the project changing (a driver installed).
+ * again (`fresh`), since the platform's answer about commands and the theme
+ * can change without the project changing (a driver installed, a theme saved).
  */
 import { useEffect, useState } from "react";
 import type { ProjectConfig } from "../../api/types";
@@ -22,6 +24,7 @@ import {
   validateProject,
   type ValidationIssue,
 } from "../../components/ui-builder/uiBuilderHelpers";
+import { projectElementDefaults } from "./builderTheme";
 
 const asked = new WeakMap<ProjectConfig, Promise<ValidationIssue[]>>();
 
@@ -29,8 +32,13 @@ const asked = new WeakMap<ProjectConfig, Promise<ValidationIssue[]>>();
 export function projectIssues(project: ProjectConfig, fresh = false): Promise<ValidationIssue[]> {
   const known = fresh ? undefined : asked.get(project);
   if (known) return known;
-  const found = Promise.all([commandIssues(projectCommandActions(project)), pageIssues(project)])
-    .then(([commands, held]) => validateProject(project, commands, held?.issues, held?.missing_pages));
+  const found = Promise.all([
+    commandIssues(projectCommandActions(project)),
+    pageIssues(project),
+    projectElementDefaults(project.ui?.settings),
+  ]).then(([commandSaid, pages, themeDefaults]) =>
+    validateProject(project, { commandSaid, held: pages?.issues, missing: pages?.missing_pages, themeDefaults }),
+  );
   asked.set(project, found);
   return found;
 }

@@ -11,7 +11,8 @@
 // on its own.
 //
 // argv[2] = path to pageReview.ts
-// argv[3] = path to a JSON file: { "<case name>": <project>, ... }
+// argv[3] = path to a JSON file: { projects: { "<case name>": <project>, ... },
+//   themes: { "<case name>": <what its theme gives each control type>, ... } }
 const fs = require("fs");
 const path = require("path");
 
@@ -35,11 +36,11 @@ const fn = new Function(
 fn(moduleObj.exports, require, moduleObj, reviewPath, path.dirname(reviewPath));
 const H = moduleObj.exports;
 
-const cases = JSON.parse(fs.readFileSync(casesPath, "utf8"));
+const { projects, themes } = JSON.parse(fs.readFileSync(casesPath, "utf8"));
 const out = {};
 
-for (const [name, project] of Object.entries(cases)) {
-  const theme = H.sliderThemeDefaults(project);
+for (const [name, project] of Object.entries(projects)) {
+  const theme = themes[name]?.slider;
   const findings = [];
   // Pages in order, then masters in order -- the same walk the Python side
   // makes, so a difference in the lists is a difference in the verdicts and
@@ -47,7 +48,7 @@ for (const [name, project] of Object.entries(cases)) {
   const masters = project.ui.master_elements || [];
   // Each page in the box it is drawn in: a dialog, a sidebar and a sub-page
   // are measured in theirs, as the Python side's PageFrames answers.
-  const frames = H.pageFrames(project.ui, project.macros);
+  const frames = H.pageFrames(project.ui, project.macros, themes[name]);
   for (const page of project.ui.pages) {
     for (const f of H.reviewPage(page, { theme, masters, frame: frames.of(page) })) {
       findings.push({ element_id: f.elementId, kind: f.kind, message: f.message });

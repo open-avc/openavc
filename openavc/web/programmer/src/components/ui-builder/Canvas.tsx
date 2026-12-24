@@ -33,6 +33,7 @@ import {
 } from "./uiBuilderHelpers";
 import { patchForTextPath } from "./textPathPatch";
 import { useCanvasWarnings } from "./canvasWarnings";
+import type { ThemeDefaults } from "./themeReferences";
 import { masterDrawsOn } from "./reviewMasters";
 import { idTable } from "./pageGeometry";
 import { getTunnelPrefix } from "../../api/restClient";
@@ -57,6 +58,8 @@ interface CanvasProps {
   screenWidth: number;
   screenHeight: number;
   masterElements?: MasterElement[];
+  /** Each type's defaults as the theme holds them, which the warning badges measure with. */
+  themeDefaults?: ThemeDefaults;
 }
 
 /** A gesture in flight: what is moving, and where it has got to so far. */
@@ -91,6 +94,7 @@ export function Canvas({
   screenWidth,
   masterElements,
   screenHeight,
+  themeDefaults,
 }: CanvasProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -329,7 +333,9 @@ export function Canvas({
   void iframeReady;
 
   // Everything this arrangement will draw wrong, per element, for the badges.
-  const warningsByElement = useCanvasWarnings(page, activeLayoutId, { previewMode, masters: masterElements, project });
+  const warningsByElement = useCanvasWarnings(page, activeLayoutId, {
+    previewMode, masters: masterElements, project, themeDefaults,
+  });
 
   const placements = useMemo(
     () => resolvePlacements(page, activeLayoutId),

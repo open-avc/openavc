@@ -87,11 +87,11 @@ def _page(page_id, elements, layouts) -> dict:
     return {"id": page_id, "name": page_id.title(), "elements": elements, "layouts": layouts}
 
 
-def _project(pages, masters=(), theme_overrides=None) -> dict:
+def _project(pages, masters=()) -> dict:
     return {
         "project": {"id": "parity", "name": "Parity", "description": ""},
         "ui": {
-            "settings": {"theme_overrides": theme_overrides or {}},
+            "settings": {},
             "pages": list(pages),
             "master_elements": list(masters),
         },
@@ -104,6 +104,11 @@ def _project(pages, masters=(), theme_overrides=None) -> dict:
 # check that drifted instead of "something in the project".
 
 CASES: dict[str, dict] = {}
+
+# What a case's theme gives each control type, as the panel draws it: handed to
+# both sides, which each read it off the theme themselves
+# (``core/themes.project_element_defaults`` and the Builder's ``ownDefaults``).
+THEMES: dict[str, dict[str, dict]] = {}
 
 # Every type that has a floor, sized one pixel under it on each axis that has
 # one. This is the check that did not exist on the Builder side at all.
@@ -189,7 +194,7 @@ CASES["starvation_turned"] = _project([
 ])
 
 # The one theme value any minimum moves with: a slider's thumb. The element
-# wins, then the project's element_defaults, then the 44px default.
+# wins, then what the theme gives every slider, then the 44px default.
 CASES["slider_thumb_from_theme"] = _project(
     [_page(
         "main",
@@ -202,8 +207,21 @@ CASES["slider_thumb_from_theme"] = _project(
             "sld_own": _box(20, 0, 70, 80),
         })],
     )],
-    theme_overrides={"element_defaults": {"slider": {"thumb_size": 5}}},
+    masters=[{"id": "sld_master", "type": "slider", "pages": "*",
+              "placements": {"landscape": _box(60, 0, 70, 80)}}],
 )
+THEMES["slider_thumb_from_theme"] = {"slider": {"thumb_size": 5}}
+
+# A border the theme gives every Sub-page Container is taken off the box its
+# sub-page is measured in, as one of the container's own is.
+CASES["container_border_from_theme"] = _project([
+    _page("main", [{"id": "box", "type": "subpage_container", "default_page": "sub_bordered"}],
+          [_landscape({"box": _box(0, 0, 200, 100)})]),
+    {**_page("sub_bordered", [{"id": "bordered_btn", "type": "button", "label": "Go"}],
+             [_landscape({"bordered_btn": _pct_box(0, 0, 50, 50)})]),
+     "page_type": "subpage"},
+])
+THEMES["container_border_from_theme"] = {"subpage_container": {"border_width": 1}}
 
 # All four sides, at page level and inside a container, plus a box that ends
 # exactly on the edge and must stay quiet.
@@ -2142,12 +2160,12 @@ CASES["framed_pages"] = {
 }
 
 
-def _python_findings(project: ProjectConfig) -> list[dict]:
+def _python_findings(project: ProjectConfig, theme_defaults: dict[str, dict]) -> list[dict]:
     findings: list[dict] = []
     masters = project.ui.master_elements or []
-    frames = PageFrames(project.ui, project.macros)
+    theme = theme_defaults.get("slider")
+    frames = PageFrames(project.ui, project.macros, theme_defaults.get("subpage_container"))
     for page in project.ui.pages:
-        theme = _theme(project)
         for finding in review_page(page, theme=theme, masters=masters, frame=frames.of(page))[0]:
             findings.append({
                 "element_id": finding.element_id,
@@ -2155,19 +2173,13 @@ def _python_findings(project: ProjectConfig) -> list[dict]:
                 "message": finding.message,
             })
     for master in project.ui.master_elements or []:
-        for finding in review_master_element(master, _theme(project)):
+        for finding in review_master_element(master, theme):
             findings.append({
                 "element_id": finding.element_id,
                 "kind": finding.kind,
                 "message": finding.message,
             })
     return findings
-
-
-def _theme(project: ProjectConfig) -> dict | None:
-    defaults = (project.ui.settings.theme_overrides or {}).get("element_defaults") or {}
-    slider = defaults.get("slider")
-    return slider if isinstance(slider, dict) else None
 
 
 def _toolchain_reason() -> str | None:
@@ -2199,7 +2211,7 @@ def verdicts(tmp_path_factory) -> dict[str, tuple[list[dict], list[dict]]]:
     dumps = {name: project.model_dump(mode="json") for name, project in projects.items()}
 
     cases_file = tmp_path_factory.mktemp("ui-review-parity") / "cases.json"
-    cases_file.write_text(json.dumps(dumps), encoding="utf-8")
+    cases_file.write_text(json.dumps({"projects": dumps, "themes": THEMES}), encoding="utf-8")
 
     proc = subprocess.run(
         ["node", str(HARNESS), str(REVIEW), str(cases_file)],
@@ -2222,7 +2234,7 @@ def verdicts(tmp_path_factory) -> dict[str, tuple[list[dict], list[dict]]]:
         ) from exc
 
     return {
-        name: (_python_findings(projects[name]), builder[name])
+        name: (_python_findings(projects[name], THEMES.get(name, {})), builder[name])
         for name in CASES
     }
 
@@ -2232,6 +2244,15 @@ def test_both_surfaces_say_exactly_the_same_thing(case, verdicts) -> None:
     """Same findings, same order, same sentences, down to the byte."""
     python_side, builder_side = verdicts[case]
     assert builder_side == python_side
+
+
+def test_the_theme_cases_measure_the_theme(verdicts) -> None:
+    """Each says a number only its theme gives, so neither side can pass by
+    leaving the theme out."""
+    thumbs = {f["element_id"] for f in verdicts["slider_thumb_from_theme"][0] if "70px" in f["message"]}
+    assert {"sld_default", "sld_master"} <= thumbs
+    bordered = [f["message"] for f in verdicts["container_border_from_theme"][0]]
+    assert any("Measured at 172x72px" in message for message in bordered), bordered
 
 
 def test_the_corpus_actually_exercises_every_check(verdicts) -> None:

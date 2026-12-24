@@ -360,6 +360,57 @@ async def test_the_ai_choosing_a_theme_says_it_cleared_nothing_when_nothing_was_
     assert result == {"status": "applied", "theme_id": "light-modern", "cleared": []}
 
 
+# --- What a project's theme gives each control type --------------------------
+
+
+def _room(tmp_path, settings: dict, theme: dict | None = None):
+    """A project with these settings beside a custom theme, and its path."""
+    if theme:
+        (tmp_path / "themes").mkdir()
+        (tmp_path / "themes" / f"{theme['id']}.json").write_text(json.dumps(theme), encoding="utf-8")
+    project = SimpleNamespace(ui=SimpleNamespace(settings=UISettings.model_validate(settings)))
+    return project, tmp_path / "project.avc"
+
+
+def test_a_custom_themes_defaults_are_the_projects(tmp_path):
+    room = _room(tmp_path, {"theme_id": "acme"}, _theme("acme", element_defaults={"slider": {"thumb_size": 5}}))
+    assert themes.project_element_defaults(*room) == {"slider": {"thumb_size": 5}}
+
+
+def test_a_default_naming_a_variable_is_drawn_with_the_projects_settings_over_it(tmp_path):
+    """As the panel paints it: ``theme_overrides`` first, then the settings that
+    each paint one variable, a blank one leaving the theme's."""
+    theme = _theme("acme", variables={"accent": "#111111", "surface": "#222222", "danger": "#333333"},
+                   element_defaults={"gauge": {"a": "var(accent)", "b": "var(surface)", "c": "var(danger)"}})
+    room = _room(tmp_path, {
+        "theme_id": "acme", "accent_color": "#abcdef",
+        "theme_overrides": {"accent": "#000000", "surface": "#444444", "danger": ""},
+    }, theme)
+    assert themes.project_element_defaults(*room) == {"gauge": {"a": "#abcdef", "b": "#444444", "c": "#333333"}}
+
+
+def test_control_defaults_written_in_the_overrides_are_not_the_themes(tmp_path):
+    """The panel paints ``theme_overrides`` as variables and draws no control
+    default out of it."""
+    overrides = {"theme_id": "acme", "theme_overrides": {"element_defaults": {"slider": {"thumb_size": 9}}}}
+    room = _room(tmp_path, overrides, _theme("acme", element_defaults={"slider": {"thumb_size": 5}}))
+    assert themes.project_element_defaults(*room)["slider"] == {"thumb_size": 5}
+
+
+def test_a_project_with_no_theme_id_draws_the_built_in_ones_defaults():
+    light = SimpleNamespace(ui=SimpleNamespace(settings=UISettings(theme="light")))
+    built_in = themes.find_theme("light-modern", None)["element_defaults"]
+    assert themes.project_element_defaults(light, None)["slider"] == built_in["slider"]
+
+
+@pytest.mark.parametrize("theme_id", ["gone", "../outside"])
+def test_a_theme_that_cannot_be_had_gives_nothing_and_makes_no_folder(tmp_path, theme_id):
+    project, path = _room(tmp_path, {"theme_id": "acme"})
+    project.ui.settings.theme_id = theme_id
+    assert themes.project_element_defaults(project, path) == {}
+    assert not (tmp_path / "themes").exists()
+
+
 def test_each_blank_is_a_fresh_copy():
     first, second = themes.blank_settings_over_theme(), themes.blank_settings_over_theme()
     assert first == {s.setting: s.blank for s in themes.SETTINGS_OVER_THEME}

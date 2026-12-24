@@ -28,6 +28,9 @@ const TOKEN_LABELS: Record<string, string> = Object.fromEntries(THEME_TOKENS.map
 
 type Named = Record<string, unknown>;
 
+/** What a theme gives each control type, by type. */
+export type ThemeDefaults = Record<string, Named>;
+
 function namedValues(value: unknown): Named | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Named) : null;
 }
@@ -73,8 +76,8 @@ export function drawnDefaults(defaults: unknown, variables: unknown): Named {
 }
 
 /** Every type's defaults as the panel draws them (`drawnDefaults`), by type. */
-export function drawnElementDefaults(elementDefaults: unknown, variables: unknown): Record<string, Named> {
-  const out: Record<string, Named> = {};
+export function drawnElementDefaults(elementDefaults: unknown, variables: unknown): ThemeDefaults {
+  const out: ThemeDefaults = {};
   for (const [type, defaults] of Object.entries(namedValues(elementDefaults) ?? {})) {
     out[type] = drawnDefaults(defaults, variables);
   }

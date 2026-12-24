@@ -25,7 +25,6 @@ import type {
   Layout,
   MasterElement,
   Placement,
-  ProjectConfig,
   UIElement,
   UIPage,
 } from "../../api/types";
@@ -83,8 +82,9 @@ function withWhere(finding: ReviewFinding, where: string): ReviewFinding {
 }
 
 export interface ReviewOptions {
-  /** The project's own `theme_overrides.element_defaults.slider`, which is the
-   *  only theme value any control minimum moves with. */
+  /** What the project's theme gives every slider (`ownDefaults.slider`,
+   *  views/ui-builder/builderTheme.ts): its thumb is the only theme value any
+   *  control minimum moves with. */
   theme?: ElementDefaults;
   /** Only these elements answer. Everything, when omitted. */
   touched?: Set<string>;
@@ -485,18 +485,4 @@ export function reviewWarningsByElement(
     else byElement.set(finding.elementId, [finding.message]);
   }
   return new Map([...byElement].map(([id, lines]) => [id, lines.join("\n\n")]));
-}
-
-/**
- * The theme values a control minimum can move with, out of a project.
- *
- * Only a slider's thumb moves, and only through `element_defaults`. A custom
- * theme FILE that changed it is not seen here, but every built-in theme ships
- * the 44px default, so the project override is the case that can differ.
- */
-export function sliderThemeDefaults(project: ProjectConfig | null | undefined): ElementDefaults {
-  const overrides = (project?.ui?.settings?.theme_overrides ?? {}) as Record<string, unknown>;
-  const defaults = (overrides.element_defaults ?? {}) as Record<string, unknown>;
-  const slider = defaults.slider;
-  return isPlainObject(slider) ? slider : null;
 }
