@@ -140,16 +140,42 @@ def test_the_built_in_themes_colour_gauges_lists_and_matrices_with_the_accent_dr
             assert theme["element_defaults"][element_type][key] == "var(accent)", (theme["id"], element_type, key)
 
 
-def test_no_built_in_element_default_copies_the_accent_by_hand():
+def test_no_built_in_element_default_copies_a_theme_colour_by_hand():
+    """A control's own copy of a theme colour stays behind when a project
+    overrides that colour. "transparent" is no colour to follow: a theme whose
+    buttons have no background shares it with every control that has none."""
     for theme in _built_in_themes():
-        accent = theme["variables"]["accent"].lower()
-        copies = [
-            f"{element_type}.{key}"
+        colours = {
+            value.lower(): name for name, value in theme["variables"].items()
+            if isinstance(value, str) and value.lower() != "transparent"
+        }
+        copies = {
+            f"{element_type}.{key}": colours[value.lower()]
             for element_type, defaults in theme["element_defaults"].items()
             for key, value in defaults.items()
-            if isinstance(value, str) and value.lower() == accent
-        ]
-        assert not copies, f"{theme['id']} writes its accent by hand in {copies}"
+            if isinstance(value, str) and value.lower() in colours
+        }
+        assert not copies, f"{theme['id']} writes these by hand: {copies}"
+
+
+#: One control drawn from each of the theme's colours, and the override that moves it.
+OVERRIDDEN = {
+    "panel_text": ("label", "text_color"),
+    "surface": ("slider", "bg_color"),
+    "surface_border": ("group", "border_color"),
+    "panel_bg": ("matrix", "bg_color"),
+    "button_bg": ("camera_preset", "bg_color"),
+    "button_text": ("camera_preset", "text_color"),
+    "button_border": ("camera_preset", "border_color"),
+}
+
+
+@pytest.mark.parametrize("variable", OVERRIDDEN)
+def test_a_projects_override_of_a_colour_reaches_the_controls_drawn_in_it(variable):
+    element_type, key = OVERRIDDEN[variable]
+    settings = UISettings.model_validate({"theme_id": "dark-default", "theme_overrides": {variable: "#123456"}})
+    project = SimpleNamespace(ui=SimpleNamespace(settings=settings))
+    assert themes.project_element_defaults(project, None)[element_type][key] == "#123456"
 
 
 def test_every_variable_a_built_in_theme_names_is_one_the_panel_draws():
@@ -399,7 +425,7 @@ def test_control_defaults_written_in_the_overrides_are_not_the_themes(tmp_path):
 
 def test_a_project_with_no_theme_id_draws_the_built_in_ones_defaults():
     light = SimpleNamespace(ui=SimpleNamespace(settings=UISettings(theme="light")))
-    built_in = themes.find_theme("light-modern", None)["element_defaults"]
+    built_in = themes.for_older_panels(themes.find_theme("light-modern", None))["element_defaults"]
     assert themes.project_element_defaults(light, None)["slider"] == built_in["slider"]
 
 

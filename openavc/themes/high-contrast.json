@@ -33,46 +33,46 @@
         },
         "label": {
             "bg_color": "transparent",
-            "text_color": "#ffffff",
+            "text_color": "var(panel_text)",
             "border_width": 0,
             "border_color": "transparent",
             "border_radius": 0,
             "box_shadow": "none"
         },
         "slider": {
-            "bg_color": "#111111",
+            "bg_color": "var(surface)",
             "border_width": 0.1429,
-            "border_color": "#333333",
+            "border_color": "var(surface_border)",
             "border_radius": 0.2857,
             "box_shadow": "none",
-            "text_color": "#ffffff",
+            "text_color": "var(panel_text)",
             "thumb_size": 3.1429
         },
         "page_nav": {
-            "bg_color": "#111111",
-            "text_color": "#ffffff",
+            "bg_color": "var(surface)",
+            "text_color": "var(panel_text)",
             "border_width": 0.1429,
-            "border_color": "#333333",
+            "border_color": "var(surface_border)",
             "border_radius": 0.2857,
             "box_shadow": "none"
         },
         "select": {
-            "bg_color": "#111111",
-            "text_color": "#ffffff",
+            "bg_color": "var(surface)",
+            "text_color": "var(panel_text)",
             "border_width": 0.1429,
-            "border_color": "#333333",
+            "border_color": "var(surface_border)",
             "border_radius": 0.2857
         },
         "text_input": {
-            "bg_color": "#111111",
-            "text_color": "#ffffff",
+            "bg_color": "var(surface)",
+            "text_color": "var(panel_text)",
             "border_width": 0.1429,
-            "border_color": "#333333",
+            "border_color": "var(surface_border)",
             "border_radius": 0.2857
         },
         "status_led": {
             "bg_color": "transparent",
-            "text_color": "#ffffff",
+            "text_color": "var(panel_text)",
             "border_color": "transparent"
         },
         "image": {
@@ -81,18 +81,18 @@
             "border_width": 0
         },
         "camera_preset": {
-            "bg_color": "#1a1a1a",
-            "text_color": "#ffffff",
+            "bg_color": "var(button_bg)",
+            "text_color": "var(button_text)",
             "border_width": 0.1429,
-            "border_color": "#444444",
+            "border_color": "var(button_border)",
             "border_radius": 0.2857,
             "box_shadow": "none"
         },
         "gauge": {
             "bg_color": "transparent",
-            "text_color": "#ffffff",
+            "text_color": "var(panel_text)",
             "gauge_color": "var(accent)",
-            "gauge_bg_color": "#333333",
+            "gauge_bg_color": "var(surface_border)",
             "border_color": "transparent",
             "border_width": 0
         },
@@ -105,7 +105,7 @@
         },
         "fader": {
             "bg_color": "transparent",
-            "text_color": "#ffffff",
+            "text_color": "var(panel_text)",
             "border_color": "transparent",
             "border_width": 0
         },
@@ -113,39 +113,39 @@
             "bg_color": "rgba(255,255,255,0.04)",
             "text_color": "#888888",
             "border_width": 0.1429,
-            "border_color": "#333333",
+            "border_color": "var(surface_border)",
             "border_radius": 0.2857
         },
         "clock": {
             "bg_color": "transparent",
-            "text_color": "#ffffff",
+            "text_color": "var(panel_text)",
             "border_color": "transparent",
             "border_width": 0
         },
         "keypad": {
-            "bg_color": "#111111",
-            "text_color": "#ffffff",
+            "bg_color": "var(surface)",
+            "text_color": "var(panel_text)",
             "border_width": 0.1429,
-            "border_color": "#333333",
+            "border_color": "var(surface_border)",
             "border_radius": 0.2857
         },
         "list": {
-            "bg_color": "#000000",
-            "text_color": "#ffffff",
+            "bg_color": "var(panel_bg)",
+            "text_color": "var(panel_text)",
             "border_width": 0.1429,
-            "border_color": "#333333",
+            "border_color": "var(surface_border)",
             "border_radius": 0.2857,
-            "item_bg": "#111111",
+            "item_bg": "var(surface)",
             "item_active_bg": "var(accent)"
         },
         "matrix": {
-            "bg_color": "#000000",
-            "text_color": "#ffffff",
+            "bg_color": "var(panel_bg)",
+            "text_color": "var(panel_text)",
             "border_width": 0.1429,
-            "border_color": "#333333",
+            "border_color": "var(surface_border)",
             "border_radius": 0.2857,
             "crosspoint_active_color": "var(accent)",
-            "crosspoint_inactive_color": "#333333"
+            "crosspoint_inactive_color": "var(surface_border)"
         }
     },
     "page_defaults": {
