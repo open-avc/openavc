@@ -39,8 +39,8 @@ def _said(definition: dict[str, Any]) -> list[tuple[str, str]]:
 
 
 def test_a_token_the_platform_fills_draws_nothing():
-    """The push machinery fills these before a registration goes out, and a
-    child's send fills its id: none is the driver's to declare."""
+    """The push machinery fills these before a registration goes out: none is
+    the driver's to declare."""
     for token in sorted(PLATFORM_SUBSTITUTIONS):
         definition = _d({"register": {"send": f"CALLBACK {{{token}}}\r"}})
         assert _said(definition) == [], token

@@ -212,6 +212,9 @@
  "child_set_not_list": [
   "Response 0: child_set must be a non-empty list"
  ],
+ "child_set_offline_reason_literal_beside_a_map": [
+  "Response 0: child_set[0]: state 'offline_reason' writes '1', which is not a child fault code; write not_fitted, not_responding or service_fault, or \"\" for none"
+ ],
  "child_set_offline_reason_not_a_code": [
   "Response 0: child_set[0]: state 'offline_reason' maps '1' to 'not_respondng', which is not a child fault code (did you mean 'not_responding'?); write not_fitted, not_responding or service_fault, or \"\" for none"
  ],
@@ -278,6 +281,9 @@
  "command_legacy_string_alias": [
   "Command 'noop': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), 'udp' (a datagram beside the main transport), or 'ir' (an IR code through the bound bridge)",
   "commands.noop: unknown key 'string'"
+ ],
+ "command_names_the_child_id_it_does_not_declare": [
+  "commands.set.send: '{child_id}' resolves to nothing. It names no parameter of this command and no config field, so it would be sent to the device as written"
  ],
  "command_not_dict": [
   "Command 'noop': must be a dict"
@@ -796,6 +802,12 @@
  ],
  "param_type_from_sibling_not_cascade": [
   "Command 'set' param 'b': type_from.param 'a' must itself be an options_from child_schema cascade"
+ ],
+ "poll_line_names_a_push_token": [
+  "polling.queries[0]: '{push_session}' resolves to nothing. It names no config field (only config values substitute here), so it would be sent to the device as written"
+ ],
+ "poll_line_sent_once_names_the_child_id": [
+  "polling.queries[0]: '{child_id}' resolves to nothing. It names no config field (only config values substitute here), so it would be sent to the device as written"
  ],
  "polling_interval_inert": [
   "polling.interval is not read by the runtime. Remove the interval: key and set default_config.poll_interval instead",

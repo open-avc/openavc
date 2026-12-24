@@ -2474,6 +2474,59 @@
   },
   "transport": "tcp"
  },
+ "child_set_offline_reason_literal_beside_a_map": {
+  "child_entity_types": {
+   "zone": {
+    "id_format": {
+     "max": 8,
+     "min": 1,
+     "type": "integer"
+    },
+    "instances": {
+     "count": 4
+    },
+    "state_variables": {
+     "level": {
+      "label": "Level",
+      "type": "number"
+     }
+    }
+   }
+  },
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "responses": [
+   {
+    "child_set": [
+     {
+      "id": "$1",
+      "state": {
+       "offline_reason": {
+        "map": {
+         "1": "service_fault"
+        },
+        "value": "1"
+       }
+      },
+      "type": "zone"
+     }
+    ],
+    "match": "ZONE(\\d) LVL (\\d+)"
+   }
+  ],
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "child_set_offline_reason_not_a_code": {
   "child_entity_types": {
    "zone": {
@@ -3082,6 +3135,45 @@
   "commands": {
    "noop": {
     "string": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
+ "command_names_the_child_id_it_does_not_declare": {
+  "child_entity_types": {
+   "zone": {
+    "id_format": {
+     "max": 8,
+     "min": 1,
+     "type": "integer"
+    },
+    "instances": {
+     "count": 4
+    },
+    "state_variables": {
+     "level": {
+      "label": "Level",
+      "type": "number"
+     }
+    }
+   }
+  },
+  "commands": {
+   "set": {
+    "params": {
+     "level": {
+      "type": "integer"
+     }
+    },
+    "send": "Z{child_id} {level}\r"
    }
   },
   "id": "acme_widget",
@@ -7592,6 +7684,48 @@
   },
   "id": "acme_widget",
   "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
+ "poll_line_names_a_push_token": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "polling": {
+   "queries": [
+    "REG {push_session}\r"
+   ]
+  },
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
+ "poll_line_sent_once_names_the_child_id": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "polling": {
+   "queries": [
+    "Z{child_id}?\r"
+   ]
+  },
   "state_variables": {
    "power": {
     "label": "Power",

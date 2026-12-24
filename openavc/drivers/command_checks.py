@@ -42,6 +42,7 @@ import re
 from typing import Any
 
 from openavc.drivers.declared_names import (
+    CHILD_SUBSTITUTION,
     UNEVALUATED_KEY,
     DeclaredSections,
     addressed_child_type,
@@ -90,7 +91,9 @@ class CommandSection:
 
     def __init__(self, driver_def: dict[str, Any], declared: DeclaredSections) -> None:
         self.declared = declared
-        self.config_names = substitution_names(driver_def)
+        # A udp: block naming {child_id} has always loaded. Where a driver is
+        # written the placeholder itself is refused (substitution_checks).
+        self.config_names = substitution_names(driver_def) | {CHILD_SUBSTITUTION}
         self.shared = SharedCommandChecks(
             declared.commands, driver_def.get("transport"), python=False
         )

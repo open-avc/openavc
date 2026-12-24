@@ -251,6 +251,9 @@ CASES: dict[str, Any] = {
         id="$1",
         state={"offline_reason": {"group": 2, "map": {"0": "", "1": "not_respondng"}}},
     ),
+    "child_set_offline_reason_literal_beside_a_map": _child_resp(
+        type="zone", id="$1", state={"offline_reason": {"value": "1", "map": {"1": "service_fault"}}},
+    ),
     "child_list_offline_reason_not_a_code": _list_resp(
         type="zone", element=r"(\d+)", id="$1", state={"offline_reason": "down"}
     ),
@@ -1238,6 +1241,13 @@ CASES: dict[str, Any] = {
             }
         }
     ),
+    # A name the platform fills, written where nothing fills it.
+    "command_names_the_child_id_it_does_not_declare": _d(
+        child_entity_types=_CHILD_TYPES,
+        commands={"set": {"send": "Z{child_id} {level}\r", "params": {"level": {"type": "integer"}}}},
+    ),
+    "poll_line_sent_once_names_the_child_id": _d(polling={"queries": ["Z{child_id}?\r"]}),
+    "poll_line_names_a_push_token": _d(polling={"queries": ["REG {push_session}\r"]}),
     "response_placeholder_names_nothing": _d(
         responses=[{"match": "ZONE {zone_count}", "set": {"power": "true"}}]
     ),

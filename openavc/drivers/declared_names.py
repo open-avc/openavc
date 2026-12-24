@@ -45,14 +45,18 @@ def field_unit(place: str, block: Mapping[Any, Any], field: str) -> tuple[str, A
     return f"{place}.{field}", block.get(field)
 
 
-# Names the platform substitutes without the driver declaring them:
-# ``child_id`` in a per-child send template, and the three tokens the push
-# machinery injects before a registration command goes out (``base.py`` sets
-# ``listener_port``; ``_push_params`` supplies ``push_callback_url`` and, for
-# an sse session, ``push_session``).
-PLATFORM_SUBSTITUTIONS = frozenset(
-    {"child_id", "push_callback_url", "listener_port", "push_session"}
-)
+# Names the platform substitutes without the driver declaring them, each only
+# where something fills it. A command and a setting's write are filled from
+# the three push tokens as well as the config (``_push_params`` supplies
+# ``push_callback_url`` and, for an sse session, ``push_session``). The port a
+# push listener opened is put in the device's config (``push``), so it fills
+# every template the config fills. ``child_id`` is filled by a query line read
+# once per child or after a reply that names one
+# (``query_entry.fill_child_line``) and by nothing else: a command that acts
+# on a child declares a parameter for it.
+LISTENER_PORT = "listener_port"
+PLATFORM_SUBSTITUTIONS = frozenset({"push_callback_url", LISTENER_PORT, "push_session"})
+CHILD_SUBSTITUTION = "child_id"
 
 
 class DeclaredSections:
@@ -103,7 +107,10 @@ def config_field_names(driver_def: dict[str, Any]) -> set[str]:
 
 
 def substitution_names(driver_def: dict[str, Any]) -> set[str]:
-    """Every name a template may fill from outside a command's own params.
+    """Every name a command's template may fill from outside its own params:
+    what the placeholder checks (``command_checks``, ``unjudged_placeholders``)
+    and the parameters a command needs (``needed_params``, which
+    ``yaml_driver_info`` marks) ask.
 
     The runtime builds a command's substitution map as ``{**self.config,
     **self._push_params(), **params}``, and ``self.config`` is the driver's

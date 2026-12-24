@@ -101,7 +101,7 @@ OUTPUTS = {
 
 CASES: dict[str, dict[str, Any]] = {
     # --- a command's templates ----------------------------------------------
-    "cmd_clean": command(send="L{level} Z{zone} {child_id} {push_callback_url}\r"),
+    "cmd_clean": command(send="L{level} Z{zone} {push_callback_url}\r"),
     "cmd_typo": command(send="L{levl}\r"),
     "cmd_no_hint": command(send="L{qqq}\r"),
     "cmd_spec_typo": command(send="L{levl:03d}\r"),

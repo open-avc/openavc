@@ -913,7 +913,7 @@ SEND_SHAPES: dict[str, tuple[str, ...]] = {
 
 # What fills each origin's templates: the device's config, the values the
 # platform supplies (``PLATFORM_SUBSTITUTIONS`` in declared_names: a push
-# callback URL, a session, a listener port, a child id), the command's own
+# callback URL, a session, a listener port), the command's own
 # parameters, a setting's new {value}. A probe and a start-up message are
 # filled from the config alone, long after any command's parameters are gone.
 SEND_FILLS: dict[str, tuple[str, ...]] = {

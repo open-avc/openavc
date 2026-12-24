@@ -17,14 +17,17 @@ parameters, the config and the platform's values, a setting's write from
 ``{value}``, the config and the platform's values, a probe and a start-up
 message from the config alone. A response pattern and the query lists fill
 from the config, because a pattern is matched and a query sent long after
-any command's parameters are gone. A placeholder is ``spec.PLACEHOLDER``.
+any command's parameters are gone; a query line sent once per child, or after
+a reply that names one, fills ``{child_id}`` too. A placeholder is
+``spec.PLACEHOLDER``.
 
 Two doors. The templates every door has always judged (a command's send,
 path, body, address, headers, read-back queries and ``udp:`` block, the
 response patterns and the query lists) are ``substitution_issues``; every
 other template a send carries is ``authored_substitution_issues``, refused
 where a driver is written and named where one loads, so a driver that loaded
-before still loads.
+before still loads. So is a name the platform fills somewhere, written where
+nothing fills it (``{child_id}`` in a command): every door once passed it.
 
 Each message opens with where its template sits, and ``substitution_issues``
 hands that place back beside it, so the walk
@@ -41,12 +44,15 @@ from __future__ import annotations
 from typing import Any, Iterator, NamedTuple
 
 from openavc.drivers.declared_names import (
+    CHILD_SUBSTITUTION,
+    LISTENER_PORT,
     PLATFORM_SUBSTITUTIONS,
     UNEVALUATED_KEY,
     closest_name,
     config_field_names,
 )
-from openavc.drivers.driver_model import READ_BACK, read_driver
+from openavc.drivers.driver_model import READ_BACK, THEN_QUERY, QueryLine, read_driver
+from openavc.drivers.query_entry import EACH_CHILD
 from openavc.drivers.send_shape import (
     COMMAND,
     START_UP_MESSAGE,
@@ -74,6 +80,11 @@ _SOURCES = {
 # named where a driver loads, so a driver that loaded before still loads.
 _EVERY_DOOR_FIELDS = ("send", "path", "body", "address", "headers")
 
+# Every name the platform fills in some template. One written where nothing
+# fills it was passed at every door, so it too is refused at the author's
+# doors only.
+_PLATFORM_FILLED = PLATFORM_SUBSTITUTIONS | {CHILD_SUBSTITUTION}
+
 
 class _Fills(NamedTuple):
     """What a template in one position may fill from: the names that resolve,
@@ -87,12 +98,16 @@ class _Fills(NamedTuple):
 
 class _Position(NamedTuple):
     """One template, where it sits, what may fill it, and whether every door
-    refuses a placeholder there that names nothing."""
+    judges the template."""
 
     where: str
     template: Any
     fills: _Fills
     every_door: bool = True
+
+    def refused_at_every_door(self, name: str) -> bool:
+        """Whether every door refuses ``name`` here once nothing fills it."""
+        return self.every_door and name not in _PLATFORM_FILLED
 
 
 def validate_substitutions(driver_def: dict[str, Any]) -> list[str]:
@@ -115,7 +130,8 @@ def substitution_issues(driver_def: dict[str, Any]) -> list[tuple[str, str]]:
 def authored_substitution_issues(driver_def: dict[str, Any]) -> list[tuple[str, str]]:
     """The placeholders only the author's doors refuse, each with its place:
     those in a command's ``query_params`` and OSC args, a device setting's
-    write, the liveness probe and an OSC start-up message's args."""
+    write, the liveness probe and an OSC start-up message's args, and a name
+    the platform fills elsewhere (``_PLATFORM_FILLED``) in any template."""
     return _issues(driver_def, every_door=False)
 
 
@@ -131,27 +147,26 @@ def _issues(driver_def: dict[str, Any], *, every_door: bool) -> list[tuple[str, 
     return [
         (position.where, message)
         for position in _template_positions(driver_def)
-        if position.every_door == every_door
-        for message in _unresolved_substitutions(position.where, position.template, position.fills)
+        for name, message in _unresolved_substitutions(position)
+        if position.refused_at_every_door(name) == every_door
     ]
 
 
-def _unresolved_substitutions(where: str, template: Any, fills: _Fills) -> list[str]:
-    """The placeholders in one template that resolve to nothing, each with a
-    did-you-mean when a name it may fill from is close."""
+def _unresolved_substitutions(position: _Position) -> Iterator[tuple[str, str]]:
+    """Each placeholder in one template that resolves to nothing, and what is
+    said about it, with a did-you-mean when a name it may fill from is close."""
+    where, template, fills, _ = position
     if not isinstance(template, str):
-        return []
-    errors: list[str] = []
+        return
     for name in placeholder_names(template):
         if name in fills.names:
             continue
         suggestion = closest_name(name, fills.names)
         hint = f" (did you mean '{suggestion}'?)" if suggestion else ""
-        errors.append(
+        yield name, (
             f"{where}: '{{{name}}}' resolves to nothing{hint}. It names "
             f"{fills.sources}, so {fills.effect}"
         )
-    return errors
 
 
 def _template_positions(driver_def: dict[str, Any]) -> Iterator[_Position]:
@@ -164,12 +179,11 @@ def _template_positions(driver_def: dict[str, Any]) -> Iterator[_Position]:
     judged = {name: params for name, _, params in _commands_with_params(driver_def.get("commands"))}
     for send in sends(driver_def):
         yield from _send_positions(send, config_names, judged, driver_def.get("commands"))
-    patterns = _Fills(config_names | PLATFORM_SUBSTITUTIONS, _CFG_SOURCES, "the pattern would look for it as written")
+    in_config = config_names | {LISTENER_PORT}
+    patterns = _Fills(in_config, _CFG_SOURCES, "the pattern would look for it as written")
     for where, template in _response_patterns(driver_def.get("responses")):
         yield _Position(where, template, patterns)
-    queries = _Fills(config_names | PLATFORM_SUBSTITUTIONS, _CFG_SOURCES)
-    for where, template in _query_templates(driver_def):
-        yield _Position(where, template, queries)
+    yield from _query_positions(driver_def, in_config)
 
 
 def _send_positions(
@@ -265,15 +279,25 @@ def _response_patterns(responses: Any) -> Iterator[tuple[str, Any]]:
             yield f"responses[{i}].match", response.get("match")
 
 
-def _query_templates(driver_def: dict[str, Any]) -> Iterator[tuple[str, Any]]:
-    """What each query entry sends, where it sits, in the order they report:
-    the poll's, the start-up's, then each response rule's ``then_query``
-    (the driver model's ``wire.queries``, every entry, as written). A
-    command's read-back is that command's template, filled from its
-    parameters too (``send_shape.command_side_templates``)."""
+def _query_positions(driver_def: dict[str, Any], in_config: set[str]) -> Iterator[_Position]:
+    """What each query entry sends, where it sits and what may fill it, in
+    the order they report: the poll's, the start-up's, then each response
+    rule's ``then_query`` (the driver model's ``wire.queries``, every entry,
+    as written). A command's read-back is that command's template, filled
+    from its parameters too (``send_shape.command_side_templates``)."""
+    once = _Fills(in_config, _CFG_SOURCES)
+    per_child = _Fills(in_config | {CHILD_SUBSTITUTION}, _CFG_SOURCES)
     for line in read_driver(driver_def).wire.queries:
         if line.origin != READ_BACK:
-            yield line.place, _entry_template(line.written)
+            fills = per_child if _reads_a_child(line) else once
+            yield _Position(line.place, _entry_template(line.written), fills)
+
+
+def _reads_a_child(line: QueryLine) -> bool:
+    """Whether ``{child_id}`` is filled on a query line: one sent once per
+    child, or a reply's follow-up, whose rule names the child
+    (``query_entry_checks.FollowUp`` refuses one whose rule names none)."""
+    return line.origin == THEN_QUERY or line.entry.form == EACH_CHILD
 
 
 def _entry_template(entry: Any) -> Any:
