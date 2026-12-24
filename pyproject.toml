@@ -28,7 +28,7 @@ dependencies = [
     "pycryptodomex==3.24.2",     # BSD-2/Public Domain - AES ZIP support for pyzipper
     "certifi==2026.11.20",        # MPL-2.0 (CA data) - CA bundle for stdlib ssl on the frozen macOS app (already pulled in by httpx); see openavc/main.py
     "truststore==0.10.5",        # MIT - pure Python; the OS certificate store for OpenAVC's own internet requests (a network that inspects encrypted traffic); see openavc/utils/outbound.py
-    "croniter==6.2.4",           # MIT - Cron expression parser (pure Python)
+    "croniter==6.2.4",           # MIT - Cron expression parser (pure Python). Stays on 6: 7 and 8 read some saved schedules another way (tests/test_cron_rule.py)
     "defusedxml==0.7.1",         # PSF - Safe XML parsing (prevents XXE/billion laughs)
     "ifaddr==0.2.0",             # MIT - Network interface detection (discovery subnet auto-detect)
     "psutil==7.2.2",             # BSD-3 - System metrics (cloud heartbeat: CPU, memory, disk, temperature)

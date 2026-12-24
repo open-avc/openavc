@@ -15,8 +15,9 @@ updates:
     # updates, so these hold routine updates and still let a security fix
     # through.
     ignore:
-      # 7 reads some schedules differently from 6: it refuses a six-field
-      # cron that 6 runs, and runs schedules that 6 refuses.
+      # Stays on 6, so a saved schedule keeps the times it runs at: 7 runs
+      # schedules that 6 refuses and refuses one that 6 runs, and 8 fires
+      # some valid schedules at other times (tests/test_cron_rule.py).
       - dependency-name: "croniter"
         update-types: ["version-update:semver-major"]
       # 9.2 stores a test's id where pytest-xdist 3.8 cannot add its
