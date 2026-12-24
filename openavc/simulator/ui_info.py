@@ -7,9 +7,10 @@ The rules worth knowing before changing anything here:
   variable arrives as a finished control (slider, toggle, select, power,
   indicator). A child property arrives as its declared shape (``prop_defs``)
   and ``ChildEntitiesPanel.tsx`` in ``web/simulator`` decides how to draw it,
-  with its own step for a fader.
-* **An invented slider step stays under 500 stops** (``slider_step``); a step
-  the driver declares is used as written.
+  a fader with the step sent here.
+* **An invented slider step stays under 500 stops** (``slider_step``), a flat
+  variable's and a child property's alike; a step the driver declares is used
+  as written.
 * **A child's name**: its project label, else the type's ``instances.label``
   with ``{id}`` filled in, else the type's label and the id. A project label is
   keyed by the padded id the platform uses, read through the type's id_format
@@ -183,9 +184,23 @@ _PROP_FIELDS = ("label", "min", "max", "step", "unit")
 
 
 def prop_def(cdef: dict | None) -> dict:
-    """A child property's declared shape, the fields it leaves out omitted. An
-    enum's choices go as their values, with the labels any of them carry."""
+    """A child property's declared shape, the fields it leaves out omitted but
+    a fader's step, which is invented when the driver declares none
+    (``_fader_step``). An enum's choices go as their values, with the labels
+    any of them carry."""
     fields = cdef or {}
     shape = {"type": fields.get("type", "string"), **{k: fields.get(k) for k in _PROP_FIELDS}}
+    shape["step"] = _fader_step(shape)
     kept = {k: v for k, v in shape.items() if v is not None}
     return {**kept, **child_choice_fields(fields.get("values"))}
+
+
+def _fader_step(shape: dict) -> Any:
+    """The step a child property's fader moves by, as a flat variable's slider
+    gets it (``slider_step``); the declared one, if any, for a property the UI
+    draws no fader for (not a number, or without both bounds)."""
+    traits = value_type_traits_or_text(shape["type"])
+    v_min, v_max = shape["min"], shape["max"]
+    if traits.control != "slider" or number_value(v_min) is None or number_value(v_max) is None:
+        return shape["step"]
+    return slider_step(v_min, v_max, shape["step"], integral=not traits.real)

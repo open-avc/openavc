@@ -167,6 +167,29 @@ def test_a_numeric_child_property_carries_its_range_so_it_can_be_a_fader():
     assert fader["label"] == "Output Level"
 
 
+@pytest.mark.parametrize("var_type,v_min,v_max,step", [
+    ("number", 0, 5000, 10),
+    ("float", 0, 300, 1),
+    ("number", -80, 0, 0.2),
+    ("integer", 0, 100, 1),
+    ("integer", 20, 20000, 50),
+])
+def test_a_child_faders_invented_step_is_the_one_a_flat_slider_gets(var_type, v_min, v_max, step):
+    shape = {"type": var_type, "min": v_min, "max": v_max}
+    types = {"channel": {**CHILD_TYPES["channel"], "state_variables": {"draw": shape}}}
+    sim = build({"draw": shape}, child_entity_types=types)
+    child = sim.to_info_dict()["children"]["channel"]["prop_defs"]["draw"]["step"]
+    flat = next(c for c in sim.SIMULATOR_INFO["controls"] if c["key"] == "draw")["step"]
+    assert (child, flat) == (step, step)
+
+
+def test_a_child_number_without_a_range_gets_no_step():
+    """It is drawn as a readout, not a fader."""
+    types = {"channel": {**CHILD_TYPES["channel"], "state_variables": {"draw": {"type": "number", "min": 0}}}}
+    info = build(child_entity_types=types).to_info_dict()["children"]["channel"]
+    assert "step" not in info["prop_defs"]["draw"]
+
+
 def test_absent_facts_are_omitted_rather_than_sent_as_null():
     """The UI treats a missing bound as "not bounded". A null would have to be
     special-cased at every reader instead."""

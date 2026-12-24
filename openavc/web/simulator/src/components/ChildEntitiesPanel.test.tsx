@@ -112,6 +112,14 @@ describe("child properties are drawn as what they are", () => {
     expect(fader.step).toBe("0.1");
   });
 
+  it("steps a wide range by the step the server worked out", () => {
+    const d = device();
+    d.children!.channel.prop_defs!.fader = { type: "number", label: "Output Power", min: 0, max: 5000, step: 10 };
+    render(<ChildEntitiesPanel device={d} onStateChange={vi.fn()} />);
+
+    expect((screen.getByLabelText("Output Power") as HTMLInputElement).step).toBe("10");
+  });
+
   it("steps a whole number by one", () => {
     const d = device();
     d.children!.channel.prop_defs!.fader = { type: "integer", label: "Output Level", min: -80, max: 0 };
