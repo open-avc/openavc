@@ -4,7 +4,8 @@ where a definition's discovery file may be.
 A definition always is. A ``.py`` is one unless its name says it belongs to
 something else: a Python driver's companion (its ``<id>_discovery.py`` probe,
 its ``<id>_sim.py`` simulator) or a helper (a leading underscore). A
-definition's discovery file sits beside it (``companion_name``).
+definition's discovery file sits beside it (``companion_name``), under a name
+the discovery scan runs (``companion_misnamed``).
 
 The loader, every listing, the installer and ``drivers.check`` ask them here,
 and so does the community catalog's build, so a driver the catalog publishes
@@ -57,4 +58,22 @@ def companion_elsewhere(relpath: str) -> str:
         f"The discovery file {relpath!r} (discovery.python.file) is in another "
         f"folder. A discovery file goes beside the driver: write {write} and put "
         "the file there."
+    )
+
+
+def companion_misnamed(relpath: str, driver_id: str) -> str | None:
+    """The sentence for a discovery file whose name does not end in
+    ``_discovery.py``, or None when it does: the discovery scan runs only
+    those, so any other is never run, with nothing said. The author's doors
+    refuse one (``discovery_probes.read_python_probe``); a driver already
+    installed with one still loads. A path that ends in no file name is
+    ``companion_elsewhere``'s to name."""
+    base = PurePath(relpath).name
+    if base in ("", "..") or base.endswith(DISCOVERY_COMPANION_SUFFIX):
+        return None
+    write = f"{driver_id or PurePath(base).stem}{DISCOVERY_COMPANION_SUFFIX}"
+    return (
+        f"The discovery file {relpath!r} (discovery.python.file) is never run: a "
+        f"discovery file's name ends in {DISCOVERY_COMPANION_SUFFIX}. Rename the "
+        f"file to {write} and write './{write}' here."
     )

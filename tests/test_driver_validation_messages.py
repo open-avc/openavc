@@ -816,6 +816,7 @@ CASES: dict[str, Any] = {
         {"type": "AcmeTransmitter", "hardware": 100, "sku": "1"},
         "AcmeReceiver",
     ]}),
+    "discovery_file_the_scan_never_runs": _d(discovery={"python": "./acme_probe.py"}),
     "discovery_hostname_does_not_compile": _d(discovery={"hostname": ["("]}),
     # --- json contains ---
     "json_set_contains_not_scalar": _d(

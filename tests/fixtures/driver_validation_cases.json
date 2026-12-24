@@ -4850,6 +4850,25 @@
   },
   "transport": "tcp"
  },
+ "discovery_file_the_scan_never_runs": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "discovery": {
+   "python": "./acme_probe.py"
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "discovery_follow_up_contents": {
   "commands": {
    "noop": {

@@ -6,8 +6,9 @@ block's ``Reader`` (``discovery_reading``) and goes on, so every problem in a
 probe is found.
 
 Standard library, the contract's own ``spec``, the discovery shapes
-(``discovery_hint``) and the reading (``discovery_reading``) only: vendored
-into the community catalog with ``discovery_block``.
+(``discovery_hint``), the reading (``discovery_reading``) and the companion's
+naming rule (``driver_file_kind``) only: vendored into the community catalog
+with ``discovery_block``.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from openavc.drivers.discovery_reading import (
     is_count as _is_count,
     is_text as _is_text,
 )
+from openavc.drivers.driver_file_kind import companion_misnamed
 from openavc.drivers.spec import (
     DEFS,
     TCP_PROBE_TIMEOUT_MS,
@@ -410,15 +412,23 @@ def _reply_port(r: _Reader, probe: _Probe) -> int | None:
 def read_python_probe(r: _Reader, raw: Any) -> PythonProbe:
     """``python:``: a bare path string or a ``{file, cross_vendor}`` mapping.
     The path is kept as written; the runtime resolves it relative to the
-    driver file."""
+    driver file. A name the scan never runs is the author's doors' to refuse
+    (``companion_misnamed``)."""
     if isinstance(raw, str):
         if not raw:
             raise r.fail("discovery.python path must be a non-empty string")
-        return PythonProbe(driver_id=r.driver_id, file_path=raw, cross_vendor=False)
+        return _python_probe(r, raw, False)
     block = r.form("python", raw, _PYTHON_FORMS)
     file_path = r.part(r.text, "python.file", block.get("file"))
     cross_vendor = r.part(r.flag, "python.cross_vendor", block.get("cross_vendor"))
     r.unknown_keys("python", block, _KNOWN_PYTHON_KEYS)
     if not _all_read(file_path, cross_vendor):
         raise _Failed()
+    return _python_probe(r, file_path, cross_vendor)
+
+
+def _python_probe(r: _Reader, file_path: str, cross_vendor: bool) -> PythonProbe:
+    misnamed = companion_misnamed(file_path, r.driver_id)
+    if misnamed:
+        r.authored(misnamed)
     return PythonProbe(driver_id=r.driver_id, file_path=file_path, cross_vendor=cross_vendor)

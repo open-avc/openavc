@@ -481,6 +481,24 @@ class TestPythonProbe:
         assert h is not None
         assert h.python_probe.cross_vendor is True
 
+    @pytest.mark.parametrize("written", [
+        "./acme_probe.py", {"file": "acme_probe.py"}, {"file": "../other/discovery.py"},
+    ])
+    def test_a_name_the_scan_never_runs_is_refused_where_a_driver_is_written(self, written):
+        """The scan runs ``*_discovery.py`` alone. The block still reads, so an
+        installed driver naming such a file keeps loading."""
+        read = read_discovery_block(_drv("widget", python=written))
+        assert read.errors == []
+        [said] = read.authored
+        assert "never run" in said
+        assert "write './widget_discovery.py' here" in said
+        assert read.hint.python_probe is not None
+
+    def test_a_discovery_file_named_as_one_draws_nothing(self):
+        for named in ("./widget_discovery.py", "shared_discovery.py"):
+            read = read_discovery_block(_drv("widget", python=named))
+            assert (read.errors, read.authored) == ([], [])
+
     def test_empty_path_rejected(self):
         with pytest.raises(DiscoveryHintError, match="non-empty"):
             parse_driver_discovery(_drv("bad", python=""))
