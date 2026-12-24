@@ -13,6 +13,8 @@ Invented devices (``acme_*``) and synthetic payloads throughout.
 from __future__ import annotations
 
 import asyncio
+import socket
+import warnings
 from typing import Any
 
 import pytest
@@ -124,14 +126,43 @@ async def _until(predicate, timeout: float) -> bool:
     return predicate()
 
 
+def _is_stray(peer: tuple, ours: set[tuple]) -> bool:
+    """Whether a client is one this test did not open, said in a warning.
+
+    A simulator started on port 0 takes a port the system hands out, which can
+    be one another test's server just let go, with that test's client still
+    reconnecting to it. What such a client sends is not this test's to count."""
+    if peer in ours:
+        return False
+    warnings.warn(f"a stray client {peer} reached this test's simulator", stacklevel=2)
+    return True
+
+
 @pytest.fixture
 async def echo():
     sim = _AcmeEcho("dev1")
-    await sim.start(0)
     writers: list[asyncio.StreamWriter] = []
+    ours: set[tuple] = set()
+    serve = sim._handle_client
+
+    async def serve_ours(reader, writer):
+        if _is_stray(writer.get_extra_info("peername"), ours):
+            writer.close()
+            return
+        await serve(reader, writer)
+
+    sim._handle_client = serve_ours
+    await sim.start(0)
 
     async def connect() -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
-        reader, writer = await asyncio.open_connection("127.0.0.1", sim.port)
+        # Its address is known before it connects, so the simulator can tell
+        # it from a stray one.
+        sock = socket.socket()
+        sock.setblocking(False)
+        sock.bind(("127.0.0.1", 0))
+        ours.add(sock.getsockname())
+        await asyncio.get_running_loop().sock_connect(sock, ("127.0.0.1", sim.port))
+        reader, writer = await asyncio.open_connection(sock=sock)
         writers.append(writer)
         return reader, writer
 
@@ -152,6 +183,20 @@ async def test_a_burst_over_the_buffer_loses_bytes_and_says_how_many(echo):
     await writer.drain()
     # 32 bytes are four whole lines; the other 48 bytes are lost.
     assert await _replies(reader, expect=4) == [b"OK " + line.rstrip(b"\r") for line in _lines(4)]
+    assert sim.to_info_dict()["capacity"]["bytes_lost"] == 48
+
+
+@pytest.mark.filterwarnings("ignore:a stray client")
+async def test_a_stray_clients_bytes_are_not_counted(echo):
+    sim, connect = echo
+    sim.set_capacity(enabled=True, rx_buffer=32, process_ms=20)
+    _, stray = await asyncio.open_connection("127.0.0.1", sim.port)
+    stray.write(b"x" * 602)
+    reader, writer = await connect()
+    writer.write(b"".join(_lines(10)))
+    await writer.drain()
+    assert len(await _replies(reader, expect=4)) == 4
+    stray.close()
     assert sim.to_info_dict()["capacity"]["bytes_lost"] == 48
 
 
@@ -345,11 +390,20 @@ class _Collector(asyncio.DatagramProtocol):
 @pytest.fixture
 async def udp_echo():
     sim = _AcmeUdpEcho("dev1")
+    ours: set[tuple] = set()
+    receive = sim._receive_datagram
+
+    def receive_ours(data, addr):
+        if not _is_stray(addr, ours):
+            receive(data, addr)
+
+    sim._receive_datagram = receive_ours
     await sim.start(0)
     loop = asyncio.get_running_loop()
     transport, collector = await loop.create_datagram_endpoint(
         _Collector, remote_addr=("127.0.0.1", sim.port),
     )
+    ours.add(transport.get_extra_info("sockname"))
     yield sim, transport, collector
     transport.close()
     await sim.stop()
@@ -366,6 +420,17 @@ async def test_a_datagram_burst_loses_whole_datagrams(udp_echo):
     assert len(collector.received) + lost // 8 == 10
     # Every answer is a whole datagram that arrived.
     assert all(r.startswith(b"OK PING ") and len(r) == 11 for r in collector.received)
+
+
+@pytest.mark.filterwarnings("ignore:a stray client")
+async def test_a_stray_clients_datagrams_are_not_counted(udp_echo):
+    sim, transport, collector = udp_echo
+    sim.set_capacity(enabled=True, rx_buffer=20, process_ms=20)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as stray:
+        stray.sendto(b"x" * 602, ("127.0.0.1", sim.port))
+    transport.sendto(b"PING 00\r")
+    assert await _until(lambda: collector.received == [b"OK PING 00\r"], EXPECTED_WITHIN)
+    assert sim.to_info_dict()["capacity"]["bytes_lost"] == 0
 
 
 async def test_datagrams_paced_are_all_answered(udp_echo):
@@ -602,6 +667,16 @@ def _matrix_driver(port: int, outputs: int):
     return cls("acme_matrix", config, state, EventBus())
 
 
+def _lost_by(sim: YAMLAutoSimulator, drv) -> int:
+    """The bytes lost on the driver's own connection."""
+    local = drv.transport._writer.get_extra_info("sockname")
+    (link,) = [
+        link for client_id, link in sim._links.items()
+        if sim._clients[client_id].get_extra_info("peername") == local
+    ]
+    return link.bytes_lost
+
+
 def _filled(drv, outputs: int) -> int:
     return sum(
         drv.get_state(f"output.{n}.input") == (n % 8) + 1
@@ -619,7 +694,7 @@ async def test_a_paced_poll_fills_every_output_of_a_device_that_cannot_keep_up()
         await drv.connect()
         await drv.poll()
         assert await _until(lambda: _filled(drv, outputs) == outputs, 2.0)
-        assert sim.to_info_dict()["capacity"]["bytes_lost"] == 0
+        assert _lost_by(sim, drv) == 0
     finally:
         await drv.disconnect()
         await sim.stop()
@@ -636,7 +711,7 @@ async def test_the_same_poll_unpaced_overflows_it(monkeypatch):
         await drv.poll()
         await asyncio.sleep(1.0)
         assert _filled(drv, outputs) < outputs // 2
-        assert sim.to_info_dict()["capacity"]["bytes_lost"] > 0
+        assert _lost_by(sim, drv) > 0
     finally:
         await drv.disconnect()
         await sim.stop()
