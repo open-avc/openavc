@@ -621,6 +621,18 @@ class PolicyMount(Mount):
         super().__init__(path, app=app, **kwargs)
 
 
+def match_first(app, mount: PolicyMount) -> None:
+    """Put the mount holding a page's files ahead of every route already registered.
+
+    A request is matched against each route in order, once for its host policy
+    and again to reach it, and a page asks for its files by the dozen. Behind
+    the API's three hundred routes, matching was a third of what each of the
+    panel's files cost a Raspberry Pi. A mount takes every path under its own,
+    so no route may be registered there (``tests/test_panel_files.py``).
+    """
+    app.router.routes.insert(0, mount)
+
+
 def registered_policy(route) -> EndpointPolicy:
     declared = getattr(route, "endpoint_policy", None)
     if declared is None:

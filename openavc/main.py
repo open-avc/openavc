@@ -79,7 +79,7 @@ from openavc.api import rest, ws, isc_ws, discovery as discovery_api, plugins as
 from openavc.api import driver_catalog, simulator_proxy
 from openavc.api.host_policy import (
     EndpointPolicy, HostPolicyMiddleware, PolicyMount,
-    configure_policy, endpoint_policy, validate_policies,
+    configure_policy, endpoint_policy, validate_policies, match_first,
 )
 from openavc.core.host_policy import HostCategory, HostPolicy
 from openavc.api.routes import network as network_routes
@@ -640,7 +640,7 @@ mimetypes.add_type("text/javascript", ".js")
 
 
 if WEB_PANEL_DIR.exists():
-    app.router.routes.append(panel_mount(WEB_PANEL_DIR))
+    match_first(app, panel_mount(WEB_PANEL_DIR))
 
 
 def revalidate_header(path: str, content_type: str) -> str | None:
@@ -705,7 +705,7 @@ app.add_middleware(PageHeadersMiddleware)
 # Serve Programmer UI static files (Vite build output)
 programmer_dir = WEB_PROGRAMMER_DIR
 if programmer_dir.exists():
-    app.router.routes.append(PolicyMount(
+    match_first(app, PolicyMount(
         "/programmer",
         StaticFiles(directory=str(programmer_dir), html=True),
         EndpointPolicy(HostCategory.PROGRAMMER),

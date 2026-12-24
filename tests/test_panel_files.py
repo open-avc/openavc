@@ -9,12 +9,14 @@ only the page itself is asked for again.
 
 from __future__ import annotations
 
+import importlib.util
 import re
 
 import pytest
 from fastapi.testclient import TestClient
 
 from openavc.api import panel_files
+from openavc.api.host_policy import PolicyMount, reachable_routes
 from openavc.api.panel_files import KEPT_FOR_GOOD, PanelFiles, page_naming, stamped
 from openavc.core import panel_code as panel_code_module
 from openavc.core.panel_code import panel_code
@@ -150,3 +152,39 @@ def test_a_page_load_s_code_files_walk_the_panel_folder_once(monkeypatch):
 def test_the_cache_header_rule_leaves_a_stamped_path_to_this_module():
     from openavc.main import revalidate_header
     assert revalidate_header(f"/panel/{panel_files.STAMPED}/abc/panel.js", "text/javascript") is None
+
+
+# --- What each of a page's files costs the server ------------------------------
+
+
+def _mounts() -> list[str]:
+    """The folders of page files this checkout serves (the Programmer's is
+    there only once it is built)."""
+    return [route.path for route in app.router.routes if isinstance(route, PolicyMount)]
+
+
+def test_a_page_s_files_are_matched_before_the_api_s_routes():
+    """Each request is matched against the routes in order, twice, and a page
+    asks for its files by the dozen: behind the API's routes, matching was a
+    third of what a panel file cost a Raspberry Pi."""
+    mounts = _mounts()
+    assert "/panel" in mounts
+    first = [getattr(route, "path", None) for route in app.router.routes[:len(mounts)]]
+    assert sorted(first) == sorted(mounts)
+
+
+def test_no_route_is_hidden_behind_a_page_s_files():
+    """A mount matched first takes every path under it, so a route there would never be reached."""
+    mounts = _mounts()
+    hidden = [
+        view.path for route, view in reachable_routes(app.router.routes)
+        if not isinstance(route, PolicyMount) and any(f"{view.path}/".startswith(f"{mount}/") for mount in mounts)
+    ]
+    assert hidden == []
+
+
+def test_the_module_the_http_client_asks_for_on_every_request_is_installed():
+    """httpx's connection pool tries ``import sniffio`` several times a request.
+    Missing, Python searches every folder on its path for it each time: about
+    2 ms for each file that goes through Remote Access on a Raspberry Pi."""
+    assert importlib.util.find_spec("sniffio") is not None
