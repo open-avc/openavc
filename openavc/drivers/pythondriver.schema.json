@@ -81,7 +81,11 @@
           "serial",
           "udp",
           "http",
-          "osc"
+          "osc",
+          "ssh",
+          "mqtt",
+          "snmp",
+          "gpio"
         ]
       }
     },

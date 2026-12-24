@@ -241,13 +241,13 @@ def check_python_driver_info(
     has always been held to here (``_PythonWalk``). The checks of the sections
     both kinds of driver declare alike (``_SHARED_SECTIONS``: the state
     variables, the child types, each command's parameter aids and its
-    ``sets:`` and ``query_for:``, a parameter's ``map``, a secret parameter's type, the push block, the shape of ``bridge`` and ``default_config``, the serial line settings and the other connection settings in
+    ``sets:`` and ``query_for:``, a parameter's ``map``, a secret parameter's type, the push block, the shape of ``bridge``, ``default_config`` and ``transports``, the serial line settings and the other connection settings in
     ``default_config``, the ``discovery:`` block, the ``transport``, a ``values:`` list naming one option twice, a command's ``restarts_device_for`` outside 1 to 600 (``restart_window``), the routing block's own ``params``; the rest of the routing block is of the first kind) refuse only in ``strict`` mode, where a driver is written
     (``drivers.check``, catalog CI, the Code view's save). Where a driver is
     loaded or a device connects they are the ``notices``, so a driver that
     worked before still does and the door can say what is wrong with it. A
     YAML command's wire rules are never asked: how a command sends, a
-    setting's write block, ``kind: setup``, the transport list.
+    setting's write block, ``kind: setup``.
 
     A value the source reader could not see is never judged, nor anything
     judged against a section it could not read whole (``_Coverage``, the one
@@ -619,7 +619,7 @@ _SHARED_SECTIONS: tuple[tuple[str, Callable[[dict[str, Any], _Coverage], list[st
     ("commands", lambda info, _coverage: python_param_map_errors(info)),
     ("commands", lambda info, coverage: secret_type_errors(info, coverage.judged)),
     ("push", _whole_block("push", push_block_errors, lambda block: _push_reads(block))),
-    ("", lambda info, cov: [m for f in ("default_config", "bridge") if cov.section_seen(f) for m in section_shape(f, info[f], cov.judged, "python")]),
+    ("", lambda info, cov: [m for f in ("default_config", "bridge", "transports") if cov.section_seen(f) for m in section_shape(f, info[f], cov.judged, "python")]),
     ("default_config", _line_setting_section),
     ("default_config", _connection_setting_section),
     ("discovery", _whole_block("discovery", discovery_refusals)),

@@ -449,3 +449,27 @@ def test_a_bridge_and_default_config_of_the_right_shape_draw_nothing() -> None:
 def test_a_computed_bridge_or_default_config_is_not_judged(sections) -> None:
     found = issues(**sections)
     assert not [m for m in found if m.startswith(("bridge", "default_config"))]
+
+
+# --- the transports: list -------------------------------------------------------
+
+_EVERY_TRANSPORT = "'tcp', 'serial', 'udp', 'http', 'osc', 'ssh', 'mqtt', 'snmp' or 'gpio'"
+
+
+@pytest.mark.parametrize("listed, message", [
+    (["tcp", "telnet"], f"transports[1]: must be {_EVERY_TRANSPORT}, not 'telnet'"),
+    (["tcp", "bridge"], f"transports[1]: must be {_EVERY_TRANSPORT}, not 'bridge'"),
+    ("tcp", "transports: must be a list; write a single entry as a one-item list"),
+], ids=["no such transport", "the bridge sentinel", "a word, not a list"])
+def test_a_transport_list_a_device_cannot_connect_over_is_refused_where_it_is_written(listed, message) -> None:
+    assert issues(transports=listed) == [message]
+    verdict = check_python_driver_info(info(transports=listed))
+    assert (verdict.errors, verdict.notices) == ([], [message])
+
+
+@pytest.mark.parametrize("listed", [
+    ["ssh", "tcp"], ["tcp", "serial", "udp", "http", "osc", "ssh", "mqtt", "snmp", "gpio"], [], UNEVALUATED,
+    ["tcp", UNEVALUATED],
+])
+def test_a_transport_list_a_python_driver_can_use_draws_nothing(listed) -> None:
+    assert issues(transports=listed) == []

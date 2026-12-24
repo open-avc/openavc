@@ -69,10 +69,14 @@ def test_each_row_answers_every_column(name):
             assert isinstance(value, bool), (name, column, value)
 
 
-def test_a_listed_transport_is_one_a_driver_may_declare():
-    for name, row in TRANSPORT_TRAITS.items():
-        if row.interchangeable:
-            assert row.yaml, name
+def test_a_driver_may_list_each_transport_the_platform_can_open():
+    """A YAML driver the ones it may declare, a Python driver every one; the
+    bridge sentinel is not a medium either could switch to."""
+    from openavc.drivers.transport_ladder import _BUILDERS
+
+    items = spec.FIELDS["transports"]["items"]
+    assert set(items["python_enum"]) == set(_BUILDERS)
+    assert set(items["enum"]) == set(_BUILDERS) & set(spec.YAML_TRANSPORTS)
 
 
 def test_every_transport_the_platform_connects_over_has_a_builder():

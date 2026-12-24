@@ -99,10 +99,10 @@ class TransportTraits(NamedTuple):
     #: not a send string: the command and reply model has nothing to fill and
     #: no reply text to match.
     yaml: bool
-    #: A driver may list it in its `transports:` set (a text protocol whose
-    #: wire strings are byte-identical over the network or a serial line).
-    #: "bridge" is a routing sentinel, not a medium the same strings could
-    #: ride.
+    #: A driver may list it in its `transports:` set, the ones its device
+    #: picks between: a YAML driver when its strings are byte-identical over
+    #: each (so only one `yaml` allows), a Python driver any it opens.
+    #: "bridge" is a routing sentinel, not a medium either could ride.
     interchangeable: bool
     #: Dials a network address of its own (the device's `host`): the Add
     #: Device dialog's Network (IP) choice, Reach devices through, the address
@@ -228,21 +228,21 @@ TRANSPORT_TRAITS: dict[str, TransportTraits] = {
         control_link_push=False,
     ),
     "ssh": TransportTraits(
-        yaml=False, interchangeable=False, addressed=True, simulator="tcp",
+        yaml=False, interchangeable=True, addressed=True, simulator="tcp",
         byte_stream=True, line_form="raw", request_reply=False, datagram=False,
         holds_session=True, sign_in=False, liveness=False, silence_check=False,
         line_gap=False, delay_only=False, port_open=False, probe_first=True,
         control_link_push=False,
     ),
     "mqtt": TransportTraits(
-        yaml=False, interchangeable=False, addressed=True, simulator="mqtt",
+        yaml=False, interchangeable=True, addressed=True, simulator="mqtt",
         byte_stream=False, line_form=None, request_reply=False, datagram=False,
         holds_session=False, sign_in=False, liveness=False, silence_check=False,
         line_gap=False, delay_only=False, port_open=False, probe_first=True,
         control_link_push=False,
     ),
     "snmp": TransportTraits(
-        yaml=False, interchangeable=False, addressed=True, simulator="snmp",
+        yaml=False, interchangeable=True, addressed=True, simulator="snmp",
         byte_stream=False, line_form=None, request_reply=True, datagram=True,
         holds_session=False, sign_in=False, liveness=False, silence_check=False,
         line_gap=False, delay_only=False, port_open=False, probe_first=False,
@@ -251,7 +251,7 @@ TRANSPORT_TRAITS: dict[str, TransportTraits] = {
     # The computer's own digital inputs and outputs (transport/gpio.py): no
     # address, Linux only, simulated by the simulator's GPIO server.
     "gpio": TransportTraits(
-        yaml=False, interchangeable=False, addressed=False, simulator="gpio",
+        yaml=False, interchangeable=True, addressed=False, simulator="gpio",
         byte_stream=False, line_form=None, request_reply=False, datagram=False,
         holds_session=False, sign_in=False, liveness=False, silence_check=False,
         line_gap=False, delay_only=False, port_open=False, probe_first=False,
@@ -294,7 +294,11 @@ YAML_TRANSPORTS: tuple[str, ...] = transports_where("yaml")
 PYTHON_ONLY_TRANSPORTS: tuple[str, ...] = tuple(
     name for name, row in TRANSPORT_TRAITS.items() if not row.yaml
 )
-INTERCHANGEABLE_TRANSPORTS: tuple[str, ...] = transports_where("interchangeable")
+# What a `transports:` list may name: in a Python driver, and in a YAML one.
+PYTHON_INTERCHANGEABLE_TRANSPORTS: tuple[str, ...] = transports_where("interchangeable")
+INTERCHANGEABLE_TRANSPORTS: tuple[str, ...] = tuple(
+    name for name in PYTHON_INTERCHANGEABLE_TRANSPORTS if name in YAML_TRANSPORTS
+)
 
 # Port kinds a bridge driver may advertise (bridge.ports[].kind). A serial
 # port vends a transparent TCP pass-through; an ir port sends each code through
@@ -1414,6 +1418,7 @@ FIELDS = {
         'items': {
             'type': 'string',
             'enum': INTERCHANGEABLE_TRANSPORTS,
+            'python_enum': PYTHON_INTERCHANGEABLE_TRANSPORTS,
         },
     },
     'bridge': {

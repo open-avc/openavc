@@ -59,7 +59,8 @@ def _state_yaml_discovery_floors_as_python(schema: dict) -> None:
 
 def test_python_variant_differs_only_in_the_python_tier() -> None:
     """The Python-driver schema is the YAML schema plus exactly the
-    Python-tier widenings: the Python-only transports, kind:"setup" actions,
+    Python-tier widenings: the Python-only transports (the one it uses and
+    the ones it lists), kind:"setup" actions,
     the Python-only param types ("file"), the platform floors that belong
     to a Python-only value, and a YAML-only floor (``yaml_since_values``),
     which the Python schema states as an enhancement, as it does a discovery
@@ -79,6 +80,8 @@ def test_python_variant_differs_only_in_the_python_tier() -> None:
     # A since_values floor is rendered only for a value the surface publishes,
     # so the widened enum carries floors the YAML schema must not mention.
     t["description"] = spec.node_doc(spec.FIELDS["transport"], t["enum"])
+    listed = yaml_schema["properties"]["transports"]["items"]
+    listed["enum"] = listed["enum"] + list(spec.PYTHON_ONLY_TRANSPORTS)
     kind = yaml_schema["$defs"]["actionEntry"]["properties"]["kind"]
     kind["enum"] = list(spec.ACTION_KINDS)
     for entry in ("paramEntry", "actionParamEntry"):
