@@ -1127,7 +1127,7 @@ class UpdateManager:
         that check runs PowerShell."""
         from openavc.updater.backup import BackupFailed
         from openavc.updater.installer_signature import InstallerSignatureError
-        from openavc.updater.rollback import perform_rollback
+        from openavc.updater.rollback import name_project_for_put_back, perform_rollback
 
         try:
             await self._back_up(target_version, rollback=True)
@@ -1151,13 +1151,13 @@ class UpdateManager:
                 from_version=target_version or "unknown",
                 to_version=__version__,
                 automatic=False,
-                project_path=self._project_path,
             )
         except InstallerSignatureError as e:
             return self._rollback_failed(str(e))
         if not success:
             self._rollback_failed("Rollback failed")
             return {"success": False, "error": "Rollback failed. Check server logs."}
+        name_project_for_put_back(self._data_dir, self._project_path)
 
         self._step("restarting")
         # On Windows the installer perform_rollback scheduled starts the

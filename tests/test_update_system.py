@@ -35,6 +35,7 @@ from openavc.updater.rollback import (
     read_pending_marker,
     record_startup_attempt,
     clear_stale_rollback_marker,
+    name_project_for_put_back,
     check_rollback_needed,
     perform_rollback,
     _rollback_linux,
@@ -461,10 +462,23 @@ class TestRollbackLinuxWritesMarker:
 
     def test_a_rollback_a_person_asked_for_names_the_project(self, tmp_path):
         """The helper has the logins put back into it before the swap."""
-        assert _rollback_linux(tmp_path, "1.0.0", "2.0.0", False, tmp_path / "project.avc")
+        assert _rollback_linux(tmp_path, "1.0.0", "2.0.0")
+        name_project_for_put_back(tmp_path, tmp_path / "project.avc")
 
         marker = json.loads((tmp_path / "apply-rollback").read_text(encoding="utf-8"))
         assert marker == {"put_back_logins": str(tmp_path / "project.avc")}
+
+    def test_naming_the_project_never_asks_for_a_rollback(self, tmp_path):
+        """On Windows the rollback writes no marker, and one here would."""
+        name_project_for_put_back(tmp_path, tmp_path / "project.avc")
+        assert list(tmp_path.iterdir()) == []
+
+    def test_a_project_that_cannot_be_named_leaves_the_rollback_asked_for(self, tmp_path):
+        assert _rollback_linux(tmp_path, "1.0.0", "2.0.0")
+        with patch("openavc.updater.rollback.os.replace", side_effect=OSError("disk full")):
+            name_project_for_put_back(tmp_path, tmp_path / "project.avc")
+        assert [f.name for f in tmp_path.iterdir()] == ["apply-rollback"]
+        assert (tmp_path / "apply-rollback").read_text() == ""
 
     def test_clears_pending_update_marker(self, tmp_path):
         """The pending-update marker must be cleared BEFORE the rollback
@@ -739,6 +753,20 @@ class TestRollbackAPIEndsTheProcess:
         with patch("openavc.core.device_logins.put_back_for_rollback") as put_back:
             mgr._put_logins_back(end)
         put_back.assert_called_once_with(mgr._data_dir, mgr._project_path, then=end)
+
+    async def test_the_marker_it_leaves_names_the_running_project(self, tmp_path):
+        """For the helper, when a newer version has run since (the marker waited)."""
+        project = tmp_path / "space" / "project.avc"
+        mgr = UpdateManager(state_store=MagicMock(), data_dir=tmp_path, project_path=project)
+        mgr._deployment_type = DeploymentType.LINUX_PACKAGE
+
+        with patch("openavc.updater.rollback.can_rollback", return_value=True), \
+             patch("openavc.updater.rollback.sys") as on, \
+             patch("openavc.restart.exit_for_update", return_value=True):
+            on.platform = "linux"
+            assert (await mgr.rollback())["success"] is True
+
+        assert json.loads((tmp_path / "apply-rollback").read_text()) == {"put_back_logins": str(project)}
 
 
 # ===========================================================================

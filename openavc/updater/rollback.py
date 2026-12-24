@@ -863,7 +863,6 @@ def perform_rollback(
     from_version: str | None = None,
     to_version: str | None = None,
     automatic: bool = False,
-    project_path: Path | None = None,
 ) -> bool:
     """Restore the previous version of OpenAVC.
 
@@ -884,10 +883,6 @@ def perform_rollback(
     person asked for was recorded in the log as a crash. That reads as a fault
     to whoever opens the log later, which is exactly when it misleads.
 
-    ``project_path`` is the running project, for the helper to have the saved
-    logins put back into before the swap (Linux and macOS). The automatic path
-    names none: the start that asks for it has put them back already.
-
     Returns True if rollback was initiated, False if no previous version available.
     """
     if from_version is None or to_version is None:
@@ -900,7 +895,7 @@ def perform_rollback(
     if sys.platform == "win32":
         return _rollback_windows(data_dir, from_version, to_version, automatic)
     else:
-        return _rollback_linux(data_dir, from_version, to_version, automatic, project_path)
+        return _rollback_linux(data_dir, from_version, to_version, automatic)
 
 
 def _rollback_reason(automatic: bool, from_version: str, to_version: str) -> str:
@@ -937,32 +932,47 @@ def _rollback_windows(
     return True
 
 
+def _write_rollback_marker(data_dir: Path, text: str) -> None:
+    """Stage-and-rename so a failed write can't leave the marker behind: the
+    helper consumes it unconditionally on the next service start, so a marker
+    that exists while the caller reports failure (and keeps running) would
+    silently downgrade on a later unrelated restart."""
+    tmp = data_dir / f"{ROLLBACK_MARKER}.tmp"
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        replace_durably(tmp, data_dir / ROLLBACK_MARKER)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def name_project_for_put_back(data_dir: Path, project_path: Path) -> None:
+    """Name the running project in the marker of the rollback just asked for,
+    so the helper has the saved logins put back into it before the swap
+    (``put_back_logins``, as in ``UpdateManager._apply_linux``'s instruction).
+    For a rollback a person asked for: the start behind an automatic one has
+    put them back already. Windows writes no marker, so nothing is named."""
+    if not (data_dir / ROLLBACK_MARKER).exists():
+        return
+    try:
+        _write_rollback_marker(data_dir, json.dumps({"put_back_logins": str(project_path)}))
+    except OSError as e:
+        log.warning("The rollback marker does not name the project, so only this stop puts the logins back: %s", e)
+
+
 def _rollback_linux(
     data_dir: Path, from_version: str, to_version: str, automatic: bool = False,
-    project_path: Path | None = None,
 ) -> bool:
-    """Write a rollback instruction for the ExecStartPre helper script: the
-    marker file, empty or, given ``project_path``, naming the project file the
-    saved logins go back into before the swap (``put_back_logins``, as in the
-    update instruction ``UpdateManager._apply_linux`` writes).
+    """Write a rollback instruction for the ExecStartPre helper script.
 
     The actual rollback (swapping /opt/openavc.previous back into place) is
     performed by update-helper.sh which runs as root before the service starts,
     bypassing ProtectSystem=strict. The caller must exit the process after this
     returns True so systemd restarts the service and triggers the helper script.
     """
-    rollback_marker = data_dir / ROLLBACK_MARKER
-    tmp = data_dir / f"{ROLLBACK_MARKER}.tmp"
-    asked = json.dumps({"put_back_logins": str(project_path)}) if project_path else ""
-    # Stage-and-rename so a failed write can't leave the marker behind: the
-    # helper consumes it unconditionally on the next service start, so a
-    # marker that exists while this function reports failure (caller keeps
-    # running) would silently downgrade on a later unrelated restart.
     try:
-        tmp.write_text(asked, encoding="utf-8")
-        replace_durably(tmp, rollback_marker)
+        _write_rollback_marker(data_dir, "")
     except OSError as e:
-        tmp.unlink(missing_ok=True)
         log.error("Rollback failed: could not write rollback marker: %s", e)
         return False
 
