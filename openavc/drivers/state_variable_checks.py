@@ -13,6 +13,10 @@ The message opens with ``where``, which each caller words its own way
 (``State variable 'power'``, ``child_entity_types.zone.state_variables.level``),
 and the caller checks that the variable is a mapping at all.
 
+A device variable's name is judged too (``platform_key_errors``): the
+platform writes keys of its own under every device, and a driver's variable
+of the same name shares the key with it.
+
 Purity contract, as for ``avcdriver_semantic``: standard library and the
 sibling ``spec`` table only. The module is vendored with the rest of the
 driver contract (openavc-drivers' catalog CI, openavc-sdk).
@@ -23,7 +27,12 @@ from __future__ import annotations
 import difflib
 from typing import Any, Callable
 
-from openavc.drivers.spec import CLOUD_PRIORITIES, VALUE_TYPES
+from openavc.drivers.spec import (
+    CLOUD_PRIORITIES,
+    PLATFORM_DEVICE_KEYS,
+    PLATFORM_STATE_PROPS,
+    VALUE_TYPES,
+)
 
 # A set, so a type YAML reads as a list (``type: [number]``) raises at the
 # lookup, as it always has.
@@ -104,3 +113,24 @@ def state_variable_errors(
     """What is wrong with one state variable's fields, in ``checks``' order."""
     found = (check(var_def) for check in checks)
     return [f"{where}: {message}" for message in found if message]
+
+
+# The device keys no driver may declare: the platform writes them, and
+# ``connected`` is the one it shares with the driver.
+_PLATFORM_NAMES = PLATFORM_DEVICE_KEYS - PLATFORM_STATE_PROPS
+
+
+def platform_key_errors(name: Any) -> list[str]:
+    """A device state variable named as one of the platform's own device keys
+    (``spec.PLATFORM_DEVICE_KEYS``). Both would write ``device.<id>.<name>``:
+    a driver's ``paused`` holds its device as if a Live Test had paused it,
+    and every command is refused. The author's doors refuse it; a driver that
+    loads with one is told so. A child type's variables have keys of their
+    own and are not asked."""
+    if not isinstance(name, str) or name not in _PLATFORM_NAMES:
+        return []
+    return [
+        f"State variable '{name}': OpenAVC writes '{name}' itself on every device, so "
+        f"the driver's value and OpenAVC's would replace each other. Name it for what "
+        f"it reports, such as 'unit_{name}'"
+    ]

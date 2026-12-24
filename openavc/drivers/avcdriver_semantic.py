@@ -133,6 +133,7 @@ from openavc.drivers.spec import (
 )
 from openavc.drivers.state_variable_checks import (
     DEVICE_VARIABLE,
+    platform_key_errors,
     state_variable_errors,
 )
 from openavc.drivers.substitution_checks import (
@@ -340,7 +341,16 @@ class _DefinitionWalk:
             (self.params_unread, "commands"),
             (self.secret_types, "commands"),
             (self.seed_keys, "simulator"),
+            (self.platform_names, "state_variables"),
         ]
+
+    def platform_names(self) -> None:
+        """Each device state variable named as a key the platform writes on
+        every device (``state_variable_checks.platform_key_errors``)."""
+        errors = self.authored
+        for name in self.declared.state_variables:
+            errors.ctx = f"state_variables.{name}"
+            errors.extend(platform_key_errors(name))
 
     def seed_keys(self) -> None:
         """Each ``simulator: initial_state`` key that is not text (``5:``,

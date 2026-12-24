@@ -813,6 +813,8 @@ Types: `string`, `integer`, `number`, `float`, `boolean`, `enum`. An `enum` list
 
 The `label` field is required — it's the human-readable name shown wherever the variable appears (device card, properties panel, simulator), and a state variable without one fails validation so the whole driver won't load. The optional `help` field provides a description shown in the Driver Builder UI and available to the AI assistant.
 
+OpenAVC writes some keys itself on every device, such as `name`, `enabled`, `paused` and `presence`. A state variable of the same name would share the key, and a driver that reported its own `paused` would have OpenAVC hold the device and refuse its commands. The driver check refuses these names and suggests another: name the variable for what it reports, such as `playback_paused`. A child's variables have keys of their own and may use any name.
+
 Numeric variables can declare their real range and resolution:
 
 - `min` / `max` — the value range the device reports. The UI Builder offers to match a bound slider, fader, gauge, or meter to this range, and the simulator UI renders a matching slider.

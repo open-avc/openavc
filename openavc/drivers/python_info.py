@@ -68,7 +68,11 @@ from openavc.drivers.serial_line import SERIAL_LINE_SETTINGS, line_setting_error
 from openavc.drivers.setting_checks import python_setting_state_key_errors
 from openavc.drivers.shape_checks import section_shape, transport_refusal
 from openavc.drivers.spec import CONFIG_FIELD_SOURCES
-from openavc.drivers.state_variable_checks import DEVICE_VARIABLE, state_variable_errors
+from openavc.drivers.state_variable_checks import (
+    DEVICE_VARIABLE,
+    platform_key_errors,
+    state_variable_errors,
+)
 
 
 class ExtractError(Exception):
@@ -457,7 +461,8 @@ def _learns(field_def: Any) -> bool:
 
 
 def _state_variable_section(info: dict[str, Any], coverage: _Coverage) -> list[str]:
-    """Each of the driver's own state variables, by ``state_variable_checks``."""
+    """Each of the driver's own state variables, by ``state_variable_checks``:
+    its name, which the reader always reads, then its fields."""
     if not coverage.section_seen("state_variables"):
         return []
     section = info["state_variables"]
@@ -465,6 +470,7 @@ def _state_variable_section(info: dict[str, Any], coverage: _Coverage) -> list[s
         return ["state_variables: must be a mapping"]
     errors: list[str] = []
     for name, var_def in coverage.named(section):
+        errors.extend(platform_key_errors(name))
         if not coverage.judged(f"state_variables.{name}", var_def):
             continue
         where = f"State variable '{name}'"

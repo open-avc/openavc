@@ -816,6 +816,9 @@ CASES: dict[str, Any] = {
         {"type": "AcmeTransmitter", "hardware": 100, "sku": "1"},
         "AcmeReceiver",
     ]}),
+    "state_variable_named_as_a_platform_key": _d(
+        state_variables={"paused": {"type": "boolean", "label": "Paused"}}
+    ),
     "discovery_file_the_scan_never_runs": _d(discovery={"python": "./acme_probe.py"}),
     "discovery_hostname_does_not_compile": _d(discovery={"hostname": ["("]}),
     # --- json contains ---

@@ -1271,6 +1271,9 @@
  "state_variable_missing_label": [
   "State variable 'power': missing 'label'"
  ],
+ "state_variable_named_as_a_platform_key": [
+  "State variable 'paused': OpenAVC writes 'paused' itself on every device, so the driver's value and OpenAVC's would replace each other. Name it for what it reports, such as 'unit_paused'"
+ ],
  "state_variable_not_dict": [
   "State variable 'power': must be a dict"
  ],

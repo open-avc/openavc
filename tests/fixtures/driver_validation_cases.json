@@ -11606,6 +11606,22 @@
   },
   "transport": "tcp"
  },
+ "state_variable_named_as_a_platform_key": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "paused": {
+    "label": "Paused",
+    "type": "boolean"
+   }
+  },
+  "transport": "tcp"
+ },
  "state_variable_not_dict": {
   "commands": {
    "noop": {
