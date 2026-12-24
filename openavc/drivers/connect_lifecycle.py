@@ -65,6 +65,7 @@ from openavc.core.connection_fault import (
 )
 from openavc.core.bridge_binding import bridge_binding
 from openavc.drivers.drop_teardown import DropTeardown
+from openavc.drivers.setting_refusals import connect_check_seconds
 from openavc.transport.endpoint import learn_name
 from openavc.utils.logger import get_logger
 
@@ -467,6 +468,7 @@ class ConnectLifecycle:
         dropped: asyncio.Future[object] = asyncio.get_running_loop().create_future()
         self._connect_drop = dropped
         try:
+            connect_check_seconds(self)  # refused before anything is dialed
             await learn_name(self.config.get("host"))
             await self._create_transport(transport_type)
             self._raise_if_ended(attempt)
@@ -499,7 +501,7 @@ class ConnectLifecycle:
         ``verify_timeout: 0`` in config skips the check. It is skipped too
         while the device's state holds polling back (_connect_check_held).
         """
-        verify_timeout = self.config.get("verify_timeout", 3.0)
+        verify_timeout = connect_check_seconds(self)
         if not verify_timeout > 0:
             return
         if not hasattr(self.transport, "verify"):

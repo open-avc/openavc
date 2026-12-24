@@ -140,7 +140,7 @@ def _port_number(port: Any) -> int:
     builders read one: a number written as text counts, a word does not."""
     try:
         number = int(port)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # the last, an infinity's
         raise UnusablePort(port) from None
     if not 0 < number <= 65535:
         raise UnusablePort(port)

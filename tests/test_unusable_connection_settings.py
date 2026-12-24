@@ -274,6 +274,42 @@ async def test_an_osc_listen_port_that_is_not_a_port_number(port):
     assert f"Listen Port setting is {port!r}" in str(refusal)
 
 
+async def test_an_http_port_no_number_can_hold():
+    """An infinity is refused in the words any other wrong port gets."""
+    refusal = await _refused(
+        _driver({**_ADDRESSED, "port": float("inf")}, transport="http"), HTTP,
+    )
+    assert "Port setting is inf, which is not a port number" in str(refusal)
+
+
+@pytest.mark.parametrize("transport, dial", [("osc", OSC), ("http", HTTP), ("tcp", TCP)])
+@pytest.mark.parametrize("value", ["abc", [3]])
+async def test_a_connect_check_timeout_that_is_not_a_number(transport, dial, value):
+    """How long the connect waits for the device's first answer: refused
+    before the dial, like every other number setting."""
+    refusal = await _refused(
+        _driver({**_ADDRESSED, "verify_timeout": value}, transport=transport), dial,
+    )
+    assert f"This device's Verify Timeout setting is {value!r}, which is not a number." in str(refusal)
+
+
+@pytest.mark.parametrize(
+    "value, waited",
+    [(None, 3.0), ("", 3.0), ("2", 2.0), (5, 5), (0, None), ("0", None), (False, None)],
+)
+async def test_how_long_the_connect_check_waits(value, waited):
+    """Blank or null is the default, text that reads as a number is it, and 0
+    skips the check, as false always has."""
+    device = _driver({**_ADDRESSED, "verify_timeout": value}, transport="osc")
+    answered = AsyncMock(return_value=True)
+    with patch(OSC, AsyncMock()), patch("openavc.transport.osc.OSCTransport.verify", answered):
+        await device.connect()
+        await device.disconnect()
+    assert [call.kwargs["timeout"] for call in answered.await_args_list] == (
+        [] if waited is None else [waited]
+    )
+
+
 @pytest.mark.parametrize("headers", ["abc", 7])
 async def test_http_headers_that_are_not_headers(headers):
     refusal = await _refused(_driver({**_ADDRESSED, "default_headers": headers}, transport="http"), HTTP)

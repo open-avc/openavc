@@ -233,6 +233,18 @@ def number_setting(driver: TransportLadder, key: str, default: float) -> float:
     return number
 
 
+def connect_check_seconds(driver: Any) -> float:
+    """How long the connect check waits for the device (``verify_timeout``),
+    0 or less for no check. A true, a false or an infinity goes through as the
+    number Python takes it for, as it always has (false skips the check); the
+    author's doors refuse them in a driver."""
+    written = driver.config.get("verify_timeout")
+    if isinstance(written, (int, float)):
+        return written
+    with naming_the_drivers_own(driver):
+        return number_setting(driver, "verify_timeout", 3.0)
+
+
 def listen_port_setting(driver: TransportLadder) -> int:
     """The port an OSC device's replies are heard on, 0 (the port it sends
     from) when none is set."""
