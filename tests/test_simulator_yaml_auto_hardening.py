@@ -259,6 +259,22 @@ def test_validator_flags_malformed_state_machine():
     assert "bogus_cmd" in warn_msgs  # trigger names no command
 
 
+@pytest.mark.parametrize("field, said", [
+    ("from", "'from' state '['off']' is not one of ['off', 'on']"),
+    ("trigger", "trigger '['off']' matches no command name"),
+])
+def test_validator_names_a_list_where_a_state_or_a_trigger_belongs(field, said):
+    """The simulator compares, so such a transition never fires: it is named
+    like any other unknown state or trigger, twice over when it is repeated."""
+    transition = {"from": "off", "trigger": "power_on", "to": "on", field: ["off"]}
+    machine = {"states": ["off", "on"], "initial": "off", "transitions": [transition, transition]}
+    result = ValidationResult("x", "x", "yaml")
+    check_state_machines(result, {"state_machines": {"power": machine}}, {"power_on": {}})
+    messages = [i.message for i in result.issues]
+    assert sum(said in m for m in messages) == 2, messages
+    assert sum("unreachable" in m for m in messages) == 1
+
+
 def test_validator_accepts_valid_state_machine():
     """A well-formed state machine passes cleanly."""
     result = ValidationResult("x", "x", "yaml")

@@ -1369,7 +1369,10 @@ EXPECTED: dict = {'control_key_not_a_string': [],
                                   'state_machine',
                                   "state_machine 'pwr' transition 2 has neither 'trigger' nor "
                                   "'after_seconds', so it can never fire")],
- 'transition_from_a_list_beside_a_trigger': ('raises', 'TypeError', "unhashable type: 'list'"),
+ 'transition_from_a_list_beside_a_trigger': [('error',
+                                              'state_machine',
+                                              "state_machine 'pwr' transition 0 'from' state "
+                                              "'['off']' is not one of ['off', 'on']")],
  'transition_from_a_list_without_a_trigger': [('error',
                                                'state_machine',
                                                "state_machine 'pwr' transition 0 'from' state "

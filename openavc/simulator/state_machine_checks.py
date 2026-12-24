@@ -48,12 +48,12 @@ def check_state_machines(
     if not isinstance(machines, dict):
         result.error("state_machine", f"{where} must be a mapping")
         return
-    command_names = set(commands.keys())
+    command_names = list(commands)
     for name, machine in machines.items():
         _check_machine(result, name, machine, command_names)
 
 
-def _check_machine(result: ValidationResult, name: Any, machine: Any, command_names: set) -> None:
+def _check_machine(result: ValidationResult, name: Any, machine: Any, command_names: list) -> None:
     """One machine: a mapping with its states, its initial state and a list
     of transitions, then each transition."""
     if not isinstance(machine, dict):
@@ -101,9 +101,10 @@ class _Transitions:
     result: ValidationResult
     name: Any
     states: list
-    command_names: set
-    #: The (from, trigger) pairs listed so far: a repeat is never chosen.
-    seen: set[tuple] = dataclasses.field(default_factory=set)
+    command_names: list
+    #: The (from, trigger) pairs listed so far: a repeat is never chosen. A
+    #: list, as the simulator compares the two and hashes neither.
+    seen: list[tuple] = dataclasses.field(default_factory=list)
 
     def check(self, i: int, transition: Any) -> None:
         label = f"state_machine '{self.name}' transition {i}"
@@ -134,7 +135,7 @@ class _Transitions:
                 f"from '{pair[0]}' trigger '{pair[1]}'. The first "
                 f"listed wins, {left}",
             )
-        self.seen.add(pair)
+        self.seen.append(pair)
 
     def _listed(self, label: str, transition: dict, field: str) -> None:
         """``from`` or ``to``: present, and one of the machine's states."""
