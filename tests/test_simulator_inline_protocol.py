@@ -8,6 +8,8 @@ device. Platform tests: invented device ("acme_generic"), synthetic payloads.
 
 import json
 
+import pytest
+
 from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.configurable import create_configurable_driver_class
@@ -270,3 +272,26 @@ async def test_a_regex_row_with_no_group_reads_its_first_capture_in_the_driver_a
     )
     await driver.on_data_received(b"LVL 42")
     assert driver.get_state("level") == 42
+
+
+@pytest.mark.parametrize("own", [
+    {"commands": {"mute_on": {"label": "Mute", "send": "MUTE ON"}}},
+    {"responses": [{"mode": "contains", "text": "MUTE ON", "state": "mute", "value": "on"}]},
+    {"responses": [{"match": r"^MUTE (\w+)$", "mappings": None, "set": {"mute": "$1"}}]},
+], ids=["a command", "a reply", "a reply with an empty mappings key"])
+def test_a_device_adds_its_own_protocol_to_a_driver_with_an_empty_mappings_key(own):
+    """YAML reads a ``mappings:`` key with nothing under it as null. The file's
+    rule is read on its ``set:``, so the device is created and simulated."""
+    definition = {
+        "id": "acme_widget", "name": "Acme Widget", "transport": "tcp",
+        "state_variables": {"power": {"type": "boolean", "label": "Power"}},
+        "responses": [{"match": r"^PWR (\d)$", "mappings": None, "set": {"power": "$1"}}],
+    }
+    config = {"host": "127.0.0.1", "port": 5000, **own}
+    state = StateStore()
+    events = EventBus()
+    state.set_event_bus(events)
+    driver = create_configurable_driver_class(definition)("w1", config, state, events)
+    assert "power" in driver._definition["state_variables"]
+    sim = YAMLAutoSimulator(device_id="w1", config=config, driver_def=definition)
+    assert "power" in sim.state

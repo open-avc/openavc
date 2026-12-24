@@ -35,6 +35,7 @@ import re
 from typing import Any, NamedTuple
 
 from openavc.drivers.ir_code import ir_repeat, ir_repeat_problem
+from openavc.drivers.reply_rule import listed_mappings
 from openavc.drivers.spec import placeholder_names
 from openavc.utils.logger import get_logger
 
@@ -493,7 +494,7 @@ def derive_state_vars_from_responses(
     """
     out: dict[str, Any] = {}
     for resp in responses:
-        for m in resp.get("mappings", []):
+        for m in listed_mappings(resp):
             if not isinstance(m, dict):
                 continue
             s = m.get("state")
