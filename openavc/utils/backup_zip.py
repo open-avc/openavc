@@ -17,7 +17,9 @@ backup, flushed to disk, then renamed into place and the rename flushed
 too (``utils/fileio``), so a power cut never leaves a backup in place
 empty. ``mkstemp`` creates it owner-only and the rename keeps that, so a
 backup is never in place readable by another account. A write that fails, the disk full part way or the rename refused,
-removes the temporary file and raises.
+removes the temporary file and raises. One a power cut stopped cannot: its
+temporary file stays until the next zip written in that folder, which removes
+it first (``_remove_abandoned``).
 
 The rotation orders by when each zip was written, never by its name: a name
 that holds a version sorts 0.9.0 after 0.13.0. A project backup and an
@@ -29,6 +31,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import tempfile
 import time
 import zipfile
@@ -39,6 +42,19 @@ from openavc.utils.fileio import flush_file, sync_folder
 
 log = logging.getLogger(__name__)
 
+
+#: How long a temporary file goes unwritten before it is taken for one that a
+#: power cut left: far longer than a slow card takes to flush a large backup,
+#: which another program may be doing.
+ABANDONED_AFTER_SECONDS = 3600
+
+#: A temporary file's name, as ``write_zip`` has ``mkstemp`` make it.
+_UNFINISHED = re.compile(r"\..+\.[a-z0-9_]{8}\.tmp")
+
+#: The names of the temporary files this program is writing now, left alone
+#: whatever their dates say: a clock set forward once the network gives the
+#: time makes one look old.
+_being_written: set[str] = set()
 
 #: The earliest date a zip can hold.
 ZIP_EPOCH = (1980, 1, 1, 0, 0, 0)
@@ -86,9 +102,11 @@ def write_zip(
     only then (a project backup takes the first free one under the save
     lock); without it the zip goes to ``folder / name``, replacing one there.
     Returns the zip; raises whatever stopped it, with nothing left behind."""
+    _remove_abandoned(folder)
     fd, tmp_name = tempfile.mkstemp(dir=str(folder), prefix=f".{name}.", suffix=".tmp")
     os.close(fd)
     tmp = Path(tmp_name)
+    _being_written.add(tmp.name)
     try:
         with new_zip(tmp) as zf:
             fill(zf)
@@ -102,10 +120,31 @@ def write_zip(
         return target
     finally:
         _remove_leftover(tmp)
+        _being_written.discard(tmp.name)
+
+
+def _remove_abandoned(folder: Path) -> None:
+    """The temporary files in ``folder`` that a power cut left, removed: named
+    as ``write_zip`` names one, not being written here, and unwritten for
+    ``ABANDONED_AFTER_SECONDS``."""
+    before = time.time() - ABANDONED_AFTER_SECONDS
+    unfinished = [path for path in folder.glob(".*.tmp") if _UNFINISHED.fullmatch(path.name)]
+    for path in unfinished:
+        if path.name not in _being_written and _written_before(path, before):
+            _remove_leftover(path)
+
+
+def _written_before(path: Path, when: float) -> bool:
+    """Whether ``path`` was last written before ``when``; one that is gone
+    already was not."""
+    try:
+        return path.stat().st_mtime < when
+    except OSError:
+        return False
 
 
 def _remove_leftover(tmp: Path) -> None:
-    """The temporary file a write left when it stopped, removed; gone already
+    """A temporary file a write left when it stopped, removed; gone already
     once the zip is in place. One that cannot be removed is logged, and what
     stopped the write is what the writer hears."""
     try:

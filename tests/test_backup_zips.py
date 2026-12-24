@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import time
 import zipfile
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from openavc.core import backup_manager
 from openavc.core import project_library as library
 from openavc.core.device_logins import DeviceLogins
 from openavc.updater import backup as updater_backup
+from openavc.utils import backup_zip
 
 
 def _project(folder: Path) -> Path:
@@ -309,6 +311,83 @@ def test_no_temporary_name_matches_a_rotation(tmp_path, monkeypatch):
             "library-before-moving-device-logins-*.zip",
         ):
             assert not Path(name).match(pattern)
+
+
+# --- a write a power cut stopped ------------------------------------------
+
+
+def _unfinished(folder: Path, name: str, *, minutes_old: float) -> Path:
+    """The temporary file a power cut left ``minutes_old`` minutes ago."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / name
+    path.write_bytes(b"part of a zip")
+    when = time.time() - minutes_old * 60
+    os.utime(path, (when, when))
+    return path
+
+
+def test_the_next_project_backup_removes_what_a_power_cut_left(tmp_path):
+    project = _project(tmp_path)
+    folder = tmp_path / "backups"
+    _unfinished(folder, ".backup.zxdl8ucx.tmp", minutes_old=90)
+    _unfinished(folder, ".pre-update-v0.1.0.zip.qmf0of_l.tmp", minutes_old=60 * 24)
+
+    made = backup_manager.create_backup(project, "Manual backup")
+
+    assert [p.name for p in folder.iterdir()] == [made.name]
+
+
+def test_a_backup_another_program_may_still_be_writing_is_left(tmp_path):
+    project = _project(tmp_path)
+    recent = _unfinished(tmp_path / "backups", ".backup.ydco2lbq.tmp", minutes_old=5)
+
+    made = backup_manager.create_backup(project, "Manual backup")
+
+    assert made.parent == recent.parent
+    assert recent.exists()
+
+
+def test_a_backup_being_written_is_left_however_old_the_clock_makes_it(tmp_path):
+    """A computer with no clock battery sets its clock forward once it has
+    network time, so a zip begun a moment ago can read as hours old."""
+
+    def begin_another(zf):
+        (writing,) = tmp_path.glob(".first.zip.*.tmp")
+        os.utime(writing, (1_000_000_000, 1_000_000_000))
+        backup_zip.write_zip(tmp_path, "second.zip", lambda other: other.writestr("b", "b"))
+        zf.writestr("a", "a")
+
+    backup_zip.write_zip(tmp_path, "first.zip", begin_another)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["first.zip", "second.zip"]
+
+
+def test_only_a_backups_own_temporary_files_are_removed(tmp_path):
+    kept = [
+        _unfinished(tmp_path, name, minutes_old=600)
+        for name in ("notes.tmp", ".notes.tmp", "backup_01_x.zip", ".backup.zxdl8ucx.tmp.zip")
+    ]
+
+    backup_zip.write_zip(tmp_path, "new.zip", lambda zf: zf.writestr("a", "a"))
+
+    assert all(path.exists() for path in kept)
+
+
+def test_an_unfinished_backup_that_cannot_be_removed_does_not_stop_the_next(tmp_path, monkeypatch, caplog):
+    stuck = _unfinished(tmp_path, ".backup.zxdl8ucx.tmp", minutes_old=90)
+    real = Path.unlink
+
+    def refuse(self, *args, **kwargs):
+        if self.name == stuck.name:
+            raise PermissionError(13, "Access is denied")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+
+    made = backup_zip.write_zip(tmp_path, "new.zip", lambda zf: zf.writestr("a", "a"))
+
+    assert made.exists()
+    assert "Could not remove the unfinished backup .backup.zxdl8ucx.tmp" in caplog.text
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
