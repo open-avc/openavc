@@ -65,6 +65,21 @@ def test_number_below_minimum_and_above_maximum_each_warn(tmp_path, caplog):
     ]
 
 
+@pytest.mark.parametrize("declared", ["integer", "float", "number"])
+def test_every_number_type_is_held_to_its_limits(tmp_path, caplog, declared):
+    """The starter projects ship ``integer`` variables, and the Programmer
+    offers limits on every number type."""
+    eng = _engine(tmp_path, [
+        {"id": "level", "type": declared, "default": 5, "validation": {"min": 0, "max": 10}},
+    ])
+    eng._register_variable_validation()
+    with caplog.at_level(logging.WARNING, logger=ENGINE_LOG):
+        eng.state.set("var.level", 11, source="macro")
+    assert _warnings(caplog) == [
+        "Variable validation: var.level — value 11 exceeds maximum 10.0 (source=macro)",
+    ]
+
+
 def test_both_limits_broken_at_once_warn_minimum_first(tmp_path, caplog):
     eng = _engine(tmp_path, [
         {"id": "odd", "type": "number", "default": 0, "validation": {"min": 10, "max": 0}},

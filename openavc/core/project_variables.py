@@ -25,6 +25,7 @@ from typing import Any
 
 from openavc.core.state_persister import StatePersister
 from openavc.core.state_store import GLOB_CHARS, coerce_flat_primitive
+from openavc.drivers.spec import NUMERIC_TYPES
 from openavc.utils.logger import get_logger
 
 log = get_logger("openavc.core.engine")
@@ -70,9 +71,9 @@ def follows_one_key(var) -> bool:
 def validation_warnings(var_type: str, rules, value: Any) -> list[str]:
     """What is wrong with ``value`` under a variable's rules, in words, in
     the order the log gives them. Empty when nothing is, and when the rules
-    do not apply: limits are for a number variable holding a number (a bool
-    counts), allowed values for a string variable holding a string."""
-    if var_type == "number" and isinstance(value, (int, float)):
+    do not apply: limits are for a variable of a number type (integer, number
+    or float) holding a number (a bool counts), allowed values for a string variable holding a string."""
+    if var_type in NUMERIC_TYPES and isinstance(value, (int, float)):
         return _limit_warnings(rules, value)
     if var_type == "string" and isinstance(value, str):
         return _allowed_warnings(rules.allowed, value)

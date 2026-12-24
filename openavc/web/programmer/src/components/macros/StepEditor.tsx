@@ -46,6 +46,7 @@ import { BooleanOptions } from "../shared/BooleanOptions";
 import { STEP_FIELDS } from "../../api/projectValues.gen";
 import { stepWord } from "../../api/projectValues";
 import { RequiredMark } from "../shared/RequiredMark";
+import { isNumericType } from "../shared/valueTypeTraits";
 
 // The forms' choices, defaults and limits are the step's own, from the
 // server's table of what each step takes (STEP_FIELDS); only the words a
@@ -612,10 +613,10 @@ function StateSetEditor({
               // is stored. A string variable keeps "0" or "true" verbatim —
               // never silently converted to a number or boolean.
               <input
-                type={selectedVar.type === "number" ? "number" : "text"}
+                type={isNumericType(selectedVar.type) ? "number" : "text"}
                 value={step.value != null ? String(step.value) : ""}
                 onChange={(e) => {
-                  if (selectedVar.type === "number") {
+                  if (isNumericType(selectedVar.type)) {
                     const parsed = parseTypedInput(e.target.value, "number");
                     if (parsed !== undefined) onChange({ value: parsed });
                   } else {
