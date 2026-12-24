@@ -23,7 +23,7 @@ describe("keypad sending fields", () => {
 
   it("shows the default Send Delay and says where it starts sending early", () => {
     renderKeypad({ auto_send: true });
-    expect(screen.getByDisplayValue("1500")).toBeTruthy();
+    expect(screen.getByPlaceholderText("1500")).toHaveProperty("value", "");
     expect(
       screen.getByText(
         "How long after the last key press a shorter entry is sent. " +

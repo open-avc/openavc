@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ColorField } from "./ColorField";
 import { CSS_VAR_FALLBACKS } from "./colorUtils";
 import { ELEMENT_ORDER, ELEMENT_SECTIONS, hasElementSection, sectionName, type ElementControl } from "./elementControls";
+import { numOrUndefined } from "./PropertySections/numericField";
 import { ResetToSaved, StudioSection } from "./StudioParts";
 import {
   differsFromSaved, elementDefaultsOf, variablesOf, withElementDefault, withVariable, type ThemeDraft,
@@ -259,7 +260,7 @@ function lengthField(key: string, value: unknown, onChange: (next: unknown) => v
     <input
       type="number"
       value={value == null || value === "" ? "" : (displayStyleValue(key, Number(value)) as number)}
-      onChange={(e) => onChange(e.target.value === "" ? undefined : storeStyleValue(key, Number(e.target.value)))}
+      onChange={(e) => onChange(storeStyleValue(key, numOrUndefined(e.target.value)))}
       style={{ flex: 1, fontSize: 10 }}
     />
   );

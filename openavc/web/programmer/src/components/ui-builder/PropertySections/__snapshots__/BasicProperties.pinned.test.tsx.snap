@@ -425,7 +425,7 @@ exports[`the Basic section, every element type > button, icon and text (page) 1`
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Icon Size"
-    input type="number" min="12" max="64" style="width: 64px;" value="28"
+    input type="number" placeholder="24" min="12" max="64" style="width: 64px;" value="28"
     span style="font-size: 10px; color: var(--text-muted);"
       "px"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
@@ -477,13 +477,13 @@ exports[`the Basic section, every element type > button, icon and text (page) 1`
 #8 select value="top" :: change "top" -> patch {icon_position: "top"}
 #8 select value="top" :: change "bottom" -> patch {icon_position: "bottom"}
 #8 select value="top" :: change "center" -> patch {icon_position: "center"}
-#9 input type="number" min="12" max="64" value="28" :: change "7" -> patch {icon_size: 0.5}
-#9 input type="number" min="12" max="64" value="28" :: change "" -> patch {icon_size: undefined}
-#9 input type="number" min="12" max="64" value="28" :: change "2.5" -> patch {icon_size: 0.1786}
-#9 input type="number" min="12" max="64" value="28" :: change "0" -> patch {icon_size: 0}
-#9 input type="number" min="12" max="64" value="28" :: change "40" -> patch {icon_size: 2.8571}
-#9 input type="number" min="12" max="64" value="28" :: change "-3" -> patch {icon_size: -0.2143}
-#9 input type="number" min="12" max="64" value="28" :: change "7", change "" -> patch {icon_size: 0.5} ; patch {icon_size: undefined}
+#9 input type="number" placeholder="24" min="12" max="64" value="28" :: change "7" -> patch {icon_size: 0.5}
+#9 input type="number" placeholder="24" min="12" max="64" value="28" :: change "" -> patch {icon_size: undefined}
+#9 input type="number" placeholder="24" min="12" max="64" value="28" :: change "2.5" -> patch {icon_size: 0.1786}
+#9 input type="number" placeholder="24" min="12" max="64" value="28" :: change "0" -> patch {icon_size: 0}
+#9 input type="number" placeholder="24" min="12" max="64" value="28" :: change "40" -> patch {icon_size: 2.8571}
+#9 input type="number" placeholder="24" min="12" max="64" value="28" :: change "-3" -> patch {icon_size: -0.2143}
+#9 input type="number" placeholder="24" min="12" max="64" value="28" :: change "7", change "" -> patch {icon_size: 0.5} ; patch {icon_size: undefined}
 #10 button data-emit="onChange \\"#123456\\"" :: click -> patch {icon_color: "#123456"}
 #11 button data-emit="onChange \\"\\"" :: click -> patch {icon_color: undefined}"
 `;
@@ -1828,7 +1828,7 @@ exports[`the Basic section, every element type > camera preset, set (page) 1`] =
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Icon Size"
-    input type="number" min="12" max="64" style="width: 64px;" value="24"
+    input type="number" placeholder="24" min="12" max="64" style="width: 64px;" value=""
     span style="font-size: 10px; color: var(--text-muted);"
       "px"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
@@ -1882,13 +1882,13 @@ exports[`the Basic section, every element type > camera preset, set (page) 1`] =
 #8 select value="left" :: change "top" -> patch {icon_position: "top"}
 #8 select value="left" :: change "bottom" -> patch {icon_position: "bottom"}
 #8 select value="left" :: change "center" -> patch {icon_position: "center"}
-#9 input type="number" min="12" max="64" value="24" :: change "7" -> patch {icon_size: 0.5}
-#9 input type="number" min="12" max="64" value="24" :: change "" -> patch {icon_size: undefined}
-#9 input type="number" min="12" max="64" value="24" :: change "2.5" -> patch {icon_size: 0.1786}
-#9 input type="number" min="12" max="64" value="24" :: change "0" -> patch {icon_size: 0}
-#9 input type="number" min="12" max="64" value="24" :: change "40" -> patch {icon_size: 2.8571}
-#9 input type="number" min="12" max="64" value="24" :: change "-3" -> patch {icon_size: -0.2143}
-#9 input type="number" min="12" max="64" value="24" :: change "7", change "" -> patch {icon_size: 0.5} ; patch {icon_size: undefined}
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "7" -> patch {icon_size: 0.5}
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "" -> nothing
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "2.5" -> patch {icon_size: 0.1786}
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "0" -> patch {icon_size: 0}
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "40" -> patch {icon_size: 2.8571}
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "-3" -> patch {icon_size: -0.2143}
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "7", change "" -> patch {icon_size: 0.5} ; patch {icon_size: undefined}
 #10 button data-emit="onChange \\"#123456\\"" :: click -> patch {icon_color: "#123456"}
 #11 button data-emit="onChange \\"\\"" :: click -> patch {icon_color: undefined}"
 `;
@@ -3444,7 +3444,7 @@ exports[`the Basic section, every element type > fader, set (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Curve (dB)"
-    input type="number" min="6" max="120" step="1" style="flex: 1 1 0%;" value="60"
+    input type="number" placeholder="60" min="6" max="120" step="1" style="flex: 1 1 0%;" value=""
   div style="font-size: 10px; color: var(--text-muted); margin-top: -2px; margin-bottom: 4px;"
     "Decibels the throw spans. Larger gives finer control near the bottom. Leave at 60 for a typical audio taper."
   div style="font-size: 10px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 6px; padding-bottom: 2px; border-bottom: 1px solid var(--border-color);"
@@ -3546,13 +3546,13 @@ exports[`the Basic section, every element type > fader, set (page) 1`] = `
 #14 input type="checkbox" checked=true :: click -> patch {scale_to_full: false}
 #15 select value="logarithmic" :: change "linear" -> patch {response: "linear"}
 #15 select value="logarithmic" :: change "logarithmic" -> patch {response: "logarithmic"}
-#16 input type="number" min="6" max="120" step="1" value="60" :: change "7" -> patch {response_db_range: 7}
-#16 input type="number" min="6" max="120" step="1" value="60" :: change "" -> patch {response_db_range: undefined}
-#16 input type="number" min="6" max="120" step="1" value="60" :: change "2.5" -> patch {response_db_range: 2.5}
-#16 input type="number" min="6" max="120" step="1" value="60" :: change "0" -> patch {response_db_range: 0}
-#16 input type="number" min="6" max="120" step="1" value="60" :: change "40" -> patch {response_db_range: 40}
-#16 input type="number" min="6" max="120" step="1" value="60" :: change "-3" -> patch {response_db_range: -3}
-#16 input type="number" min="6" max="120" step="1" value="60" :: change "7", change "" -> patch {response_db_range: 7} ; patch {response_db_range: undefined}
+#16 input type="number" placeholder="60" min="6" max="120" step="1" value="" :: change "7" -> patch {response_db_range: 7}
+#16 input type="number" placeholder="60" min="6" max="120" step="1" value="" :: change "" -> nothing
+#16 input type="number" placeholder="60" min="6" max="120" step="1" value="" :: change "2.5" -> patch {response_db_range: 2.5}
+#16 input type="number" placeholder="60" min="6" max="120" step="1" value="" :: change "0" -> patch {response_db_range: 0}
+#16 input type="number" placeholder="60" min="6" max="120" step="1" value="" :: change "40" -> patch {response_db_range: 40}
+#16 input type="number" placeholder="60" min="6" max="120" step="1" value="" :: change "-3" -> patch {response_db_range: -3}
+#16 input type="number" placeholder="60" min="6" max="120" step="1" value="" :: change "7", change "" -> patch {response_db_range: 7} ; patch {response_db_range: undefined}
 #17 input type="number" placeholder="Auto" min="0" max="20" step="1" value="" :: change "7" -> patch {display_decimals: 7}
 #17 input type="number" placeholder="Auto" min="0" max="20" step="1" value="" :: change "" -> nothing
 #17 input type="number" placeholder="Auto" min="0" max="20" step="1" value="" :: change "2.5" -> patch {display_decimals: 2}
@@ -3622,7 +3622,7 @@ exports[`the Basic section, every element type > gauge, bare (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Arc Width"
-    input type="number" min="2" max="20" style="flex: 1 1 0%;" value="8"
+    input type="number" placeholder="8" min="2" max="20" style="flex: 1 1 0%;" value=""
     span style="font-size: 10px; color: var(--text-muted);"
       "px"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
@@ -3640,7 +3640,7 @@ exports[`the Basic section, every element type > gauge, bare (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Tick Count"
-    input type="number" min="2" max="20" style="flex: 1 1 0%;" value="5"
+    input type="number" placeholder="5" min="2" max="20" style="flex: 1 1 0%;" value=""
   div
     div style="display: flex; align-items: center; justify-content: space-between; margin-top: 6px; margin-bottom: 4px;"
       label style="font-size: var(--font-size-sm); color: var(--text-secondary);"
@@ -3723,22 +3723,22 @@ exports[`the Basic section, every element type > gauge, bare (page) 1`] = `
 #11 button data-emit="onChange \\"\\"" :: click -> patch {style: {gauge_color: undefined}}
 #12 button data-emit="onChange \\"#123456\\"" :: click -> patch {style: {gauge_bg_color: "#123456"}}
 #13 button data-emit="onChange \\"\\"" :: click -> patch {style: {gauge_bg_color: undefined}}
-#14 input type="number" min="2" max="20" value="8" :: change "7" -> patch {style: {gauge_width: 7}}
-#14 input type="number" min="2" max="20" value="8" :: change "" -> patch {style: {gauge_width: undefined}}
-#14 input type="number" min="2" max="20" value="8" :: change "2.5" -> patch {style: {gauge_width: 2.5}}
-#14 input type="number" min="2" max="20" value="8" :: change "0" -> patch {style: {gauge_width: 0}}
-#14 input type="number" min="2" max="20" value="8" :: change "40" -> patch {style: {gauge_width: 40}}
-#14 input type="number" min="2" max="20" value="8" :: change "-3" -> patch {style: {gauge_width: -3}}
-#14 input type="number" min="2" max="20" value="8" :: change "7", change "" -> patch {style: {gauge_width: 7}} ; patch {style: {gauge_width: undefined}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "7" -> patch {style: {gauge_width: 7}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "" -> nothing
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "2.5" -> patch {style: {gauge_width: 2.5}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "0" -> patch {style: {gauge_width: 0}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "40" -> patch {style: {gauge_width: 40}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "-3" -> patch {style: {gauge_width: -3}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "7", change "" -> patch {style: {gauge_width: 7}} ; patch {style: {gauge_width: undefined}}
 #15 input type="checkbox" checked=true :: click -> patch {style: {show_value: false}}
 #16 input type="checkbox" checked=true :: click -> patch {style: {show_ticks: false}}
-#17 input type="number" min="2" max="20" value="5" :: change "7" -> patch {style: {tick_count: 7}}
-#17 input type="number" min="2" max="20" value="5" :: change "" -> patch {style: {tick_count: undefined}}
-#17 input type="number" min="2" max="20" value="5" :: change "2.5" -> patch {style: {tick_count: 2.5}}
-#17 input type="number" min="2" max="20" value="5" :: change "0" -> patch {style: {tick_count: 0}}
-#17 input type="number" min="2" max="20" value="5" :: change "40" -> patch {style: {tick_count: 40}}
-#17 input type="number" min="2" max="20" value="5" :: change "-3" -> patch {style: {tick_count: -3}}
-#17 input type="number" min="2" max="20" value="5" :: change "7", change "" -> patch {style: {tick_count: 7}} ; patch {style: {tick_count: undefined}}
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "7" -> patch {style: {tick_count: 7}}
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "" -> nothing
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "2.5" -> patch {style: {tick_count: 2.5}}
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "0" -> patch {style: {tick_count: 0}}
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "40" -> patch {style: {tick_count: 40}}
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "-3" -> patch {style: {tick_count: -3}}
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "7", change "" -> patch {style: {tick_count: 7}} ; patch {style: {tick_count: undefined}}
 #18 button :: click -> patch {zones: [{from: 0, to: 50, color: "#4CAF50"}]}"
 `;
 
@@ -3800,7 +3800,7 @@ exports[`the Basic section, every element type > gauge, no ticks (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Arc Width"
-    input type="number" min="2" max="20" style="flex: 1 1 0%;" value="8"
+    input type="number" placeholder="8" min="2" max="20" style="flex: 1 1 0%;" value=""
     span style="font-size: 10px; color: var(--text-muted);"
       "px"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
@@ -3897,13 +3897,13 @@ exports[`the Basic section, every element type > gauge, no ticks (page) 1`] = `
 #11 button data-emit="onChange \\"\\"" :: click -> patch {style: {show_ticks: false, gauge_color: undefined}}
 #12 button data-emit="onChange \\"#123456\\"" :: click -> patch {style: {show_ticks: false, gauge_bg_color: "#123456"}}
 #13 button data-emit="onChange \\"\\"" :: click -> patch {style: {show_ticks: false, gauge_bg_color: undefined}}
-#14 input type="number" min="2" max="20" value="8" :: change "7" -> patch {style: {show_ticks: false, gauge_width: 7}}
-#14 input type="number" min="2" max="20" value="8" :: change "" -> patch {style: {show_ticks: false, gauge_width: undefined}}
-#14 input type="number" min="2" max="20" value="8" :: change "2.5" -> patch {style: {show_ticks: false, gauge_width: 2.5}}
-#14 input type="number" min="2" max="20" value="8" :: change "0" -> patch {style: {show_ticks: false, gauge_width: 0}}
-#14 input type="number" min="2" max="20" value="8" :: change "40" -> patch {style: {show_ticks: false, gauge_width: 40}}
-#14 input type="number" min="2" max="20" value="8" :: change "-3" -> patch {style: {show_ticks: false, gauge_width: -3}}
-#14 input type="number" min="2" max="20" value="8" :: change "7", change "" -> patch {style: {show_ticks: false, gauge_width: 7}} ; patch {style: {show_ticks: false, gauge_width: undefined}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "7" -> patch {style: {show_ticks: false, gauge_width: 7}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "" -> nothing
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "2.5" -> patch {style: {show_ticks: false, gauge_width: 2.5}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "0" -> patch {style: {show_ticks: false, gauge_width: 0}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "40" -> patch {style: {show_ticks: false, gauge_width: 40}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "-3" -> patch {style: {show_ticks: false, gauge_width: -3}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "7", change "" -> patch {style: {show_ticks: false, gauge_width: 7}} ; patch {style: {show_ticks: false, gauge_width: undefined}}
 #15 input type="checkbox" checked=true :: click -> patch {style: {show_ticks: false, show_value: false}}
 #16 input type="checkbox" checked=false :: click -> patch {style: {show_ticks: true}}
 #17 button :: click -> patch {zones: [{from: 0, to: 4, color: "#4CAF50"}]}"
@@ -3967,7 +3967,7 @@ exports[`the Basic section, every element type > gauge, one zone (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Arc Width"
-    input type="number" min="2" max="20" style="flex: 1 1 0%;" value="8"
+    input type="number" placeholder="8" min="2" max="20" style="flex: 1 1 0%;" value=""
     span style="font-size: 10px; color: var(--text-muted);"
       "px"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
@@ -3985,7 +3985,7 @@ exports[`the Basic section, every element type > gauge, one zone (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Tick Count"
-    input type="number" min="2" max="20" style="flex: 1 1 0%;" value="5"
+    input type="number" placeholder="5" min="2" max="20" style="flex: 1 1 0%;" value=""
   div
     div style="display: flex; align-items: center; justify-content: space-between; margin-top: 6px; margin-bottom: 4px;"
       label style="font-size: var(--font-size-sm); color: var(--text-secondary);"
@@ -4074,37 +4074,37 @@ exports[`the Basic section, every element type > gauge, one zone (page) 1`] = `
 #11 button data-emit="onChange \\"\\"" :: click -> patch {style: {gauge_color: undefined}}
 #12 button data-emit="onChange \\"#123456\\"" :: click -> patch {style: {gauge_bg_color: "#123456"}}
 #13 button data-emit="onChange \\"\\"" :: click -> patch {style: {gauge_bg_color: undefined}}
-#14 input type="number" min="2" max="20" value="8" :: change "7" -> patch {style: {gauge_width: 7}}
-#14 input type="number" min="2" max="20" value="8" :: change "" -> patch {style: {gauge_width: undefined}}
-#14 input type="number" min="2" max="20" value="8" :: change "2.5" -> patch {style: {gauge_width: 2.5}}
-#14 input type="number" min="2" max="20" value="8" :: change "0" -> patch {style: {gauge_width: 0}}
-#14 input type="number" min="2" max="20" value="8" :: change "40" -> patch {style: {gauge_width: 40}}
-#14 input type="number" min="2" max="20" value="8" :: change "-3" -> patch {style: {gauge_width: -3}}
-#14 input type="number" min="2" max="20" value="8" :: change "7", change "" -> patch {style: {gauge_width: 7}} ; patch {style: {gauge_width: undefined}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "7" -> patch {style: {gauge_width: 7}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "" -> nothing
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "2.5" -> patch {style: {gauge_width: 2.5}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "0" -> patch {style: {gauge_width: 0}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "40" -> patch {style: {gauge_width: 40}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "-3" -> patch {style: {gauge_width: -3}}
+#14 input type="number" placeholder="8" min="2" max="20" value="" :: change "7", change "" -> patch {style: {gauge_width: 7}} ; patch {style: {gauge_width: undefined}}
 #15 input type="checkbox" checked=true :: click -> patch {style: {show_value: false}}
 #16 input type="checkbox" checked=true :: click -> patch {style: {show_ticks: false}}
-#17 input type="number" min="2" max="20" value="5" :: change "7" -> patch {style: {tick_count: 7}}
-#17 input type="number" min="2" max="20" value="5" :: change "" -> patch {style: {tick_count: undefined}}
-#17 input type="number" min="2" max="20" value="5" :: change "2.5" -> patch {style: {tick_count: 2.5}}
-#17 input type="number" min="2" max="20" value="5" :: change "0" -> patch {style: {tick_count: 0}}
-#17 input type="number" min="2" max="20" value="5" :: change "40" -> patch {style: {tick_count: 40}}
-#17 input type="number" min="2" max="20" value="5" :: change "-3" -> patch {style: {tick_count: -3}}
-#17 input type="number" min="2" max="20" value="5" :: change "7", change "" -> patch {style: {tick_count: 7}} ; patch {style: {tick_count: undefined}}
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "7" -> patch {style: {tick_count: 7}}
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "" -> nothing
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "2.5" -> patch {style: {tick_count: 2.5}}
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "0" -> patch {style: {tick_count: 0}}
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "40" -> patch {style: {tick_count: 40}}
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "-3" -> patch {style: {tick_count: -3}}
+#17 input type="number" placeholder="5" min="2" max="20" value="" :: change "7", change "" -> patch {style: {tick_count: 7}} ; patch {style: {tick_count: undefined}}
 #18 button :: click -> patch {zones: [{from: 0, to: 10, color: "#fff"}, {from: 10, to: 55, color: "#FFC107"}]}
 #19 input type="number" title="Zone start" value="0" :: change "7" -> patch {zones: [{from: 7, to: 10, color: "#fff"}]}
-#19 input type="number" title="Zone start" value="0" :: change "" -> patch {zones: [{from: 0, to: 10, color: "#fff"}]}
+#19 input type="number" title="Zone start" value="0" :: change "" -> nothing
 #19 input type="number" title="Zone start" value="0" :: change "2.5" -> patch {zones: [{from: 2.5, to: 10, color: "#fff"}]}
 #19 input type="number" title="Zone start" value="0" :: change "0" -> nothing
 #19 input type="number" title="Zone start" value="0" :: change "40" -> patch {zones: [{from: 40, to: 10, color: "#fff"}]}
 #19 input type="number" title="Zone start" value="0" :: change "-3" -> patch {zones: [{from: -3, to: 10, color: "#fff"}]}
-#19 input type="number" title="Zone start" value="0" :: change "7", change "" -> patch {zones: [{from: 7, to: 10, color: "#fff"}]} ; patch {zones: [{from: 0, to: 10, color: "#fff"}]}
+#19 input type="number" title="Zone start" value="0" :: change "7", change "" -> patch {zones: [{from: 7, to: 10, color: "#fff"}]}
 #20 input type="number" title="Zone end" value="10" :: change "7" -> patch {zones: [{from: 0, to: 7, color: "#fff"}]}
-#20 input type="number" title="Zone end" value="10" :: change "" -> patch {zones: [{from: 0, to: 0, color: "#fff"}]}
+#20 input type="number" title="Zone end" value="10" :: change "" -> nothing
 #20 input type="number" title="Zone end" value="10" :: change "2.5" -> patch {zones: [{from: 0, to: 2.5, color: "#fff"}]}
 #20 input type="number" title="Zone end" value="10" :: change "0" -> patch {zones: [{from: 0, to: 0, color: "#fff"}]}
 #20 input type="number" title="Zone end" value="10" :: change "40" -> patch {zones: [{from: 0, to: 40, color: "#fff"}]}
 #20 input type="number" title="Zone end" value="10" :: change "-3" -> patch {zones: [{from: 0, to: -3, color: "#fff"}]}
-#20 input type="number" title="Zone end" value="10" :: change "7", change "" -> patch {zones: [{from: 0, to: 7, color: "#fff"}]} ; patch {zones: [{from: 0, to: 0, color: "#fff"}]}
+#20 input type="number" title="Zone end" value="10" :: change "7", change "" -> patch {zones: [{from: 0, to: 7, color: "#fff"}]}
 #21 input title="Color hex" value="#fff" :: change "abc" -> patch {zones: [{from: 0, to: 10, color: "abc"}]}
 #21 input title="Color hex" value="#fff" :: change "" -> patch {zones: [{from: 0, to: 10, color: ""}]}
 #21 input title="Color hex" value="#fff" :: change "{\\"a\\":1}" -> patch {zones: [{from: 0, to: 10, color: "{\\"a\\":1}"}]}
@@ -4174,7 +4174,7 @@ exports[`the Basic section, every element type > gauge, set (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Arc Width"
-    input type="number" min="2" max="20" style="flex: 1 1 0%;" value="12"
+    input type="number" placeholder="8" min="2" max="20" style="flex: 1 1 0%;" value="12"
     span style="font-size: 10px; color: var(--text-muted);"
       "px"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
@@ -4192,7 +4192,7 @@ exports[`the Basic section, every element type > gauge, set (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Tick Count"
-    input type="number" min="2" max="20" style="flex: 1 1 0%;" value="8"
+    input type="number" placeholder="5" min="2" max="20" style="flex: 1 1 0%;" value="8"
   div
     div style="display: flex; align-items: center; justify-content: space-between; margin-top: 6px; margin-bottom: 4px;"
       label style="font-size: var(--font-size-sm); color: var(--text-secondary);"
@@ -4289,37 +4289,37 @@ exports[`the Basic section, every element type > gauge, set (page) 1`] = `
 #11 button data-emit="onChange \\"\\"" :: click -> patch {style: {gauge_color: undefined, gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: 8}}
 #12 button data-emit="onChange \\"#123456\\"" :: click -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#123456", gauge_width: 12, show_value: false, show_ticks: true, tick_count: 8}}
 #13 button data-emit="onChange \\"\\"" :: click -> patch {style: {gauge_color: "#f00", gauge_bg_color: undefined, gauge_width: 12, show_value: false, show_ticks: true, tick_count: 8}}
-#14 input type="number" min="2" max="20" value="12" :: change "7" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 7, show_value: false, show_ticks: true, tick_count: 8}}
-#14 input type="number" min="2" max="20" value="12" :: change "" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: undefined, show_value: false, show_ticks: true, tick_count: 8}}
-#14 input type="number" min="2" max="20" value="12" :: change "2.5" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 2.5, show_value: false, show_ticks: true, tick_count: 8}}
-#14 input type="number" min="2" max="20" value="12" :: change "0" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 0, show_value: false, show_ticks: true, tick_count: 8}}
-#14 input type="number" min="2" max="20" value="12" :: change "40" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 40, show_value: false, show_ticks: true, tick_count: 8}}
-#14 input type="number" min="2" max="20" value="12" :: change "-3" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: -3, show_value: false, show_ticks: true, tick_count: 8}}
-#14 input type="number" min="2" max="20" value="12" :: change "7", change "" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 7, show_value: false, show_ticks: true, tick_count: 8}} ; patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: undefined, show_value: false, show_ticks: true, tick_count: 8}}
+#14 input type="number" placeholder="8" min="2" max="20" value="12" :: change "7" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 7, show_value: false, show_ticks: true, tick_count: 8}}
+#14 input type="number" placeholder="8" min="2" max="20" value="12" :: change "" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: undefined, show_value: false, show_ticks: true, tick_count: 8}}
+#14 input type="number" placeholder="8" min="2" max="20" value="12" :: change "2.5" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 2.5, show_value: false, show_ticks: true, tick_count: 8}}
+#14 input type="number" placeholder="8" min="2" max="20" value="12" :: change "0" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 0, show_value: false, show_ticks: true, tick_count: 8}}
+#14 input type="number" placeholder="8" min="2" max="20" value="12" :: change "40" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 40, show_value: false, show_ticks: true, tick_count: 8}}
+#14 input type="number" placeholder="8" min="2" max="20" value="12" :: change "-3" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: -3, show_value: false, show_ticks: true, tick_count: 8}}
+#14 input type="number" placeholder="8" min="2" max="20" value="12" :: change "7", change "" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 7, show_value: false, show_ticks: true, tick_count: 8}} ; patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: undefined, show_value: false, show_ticks: true, tick_count: 8}}
 #15 input type="checkbox" checked=false :: click -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: true, show_ticks: true, tick_count: 8}}
 #16 input type="checkbox" checked=true :: click -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: false, tick_count: 8}}
-#17 input type="number" min="2" max="20" value="8" :: change "7" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: 7}}
-#17 input type="number" min="2" max="20" value="8" :: change "" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: undefined}}
-#17 input type="number" min="2" max="20" value="8" :: change "2.5" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: 2.5}}
-#17 input type="number" min="2" max="20" value="8" :: change "0" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: 0}}
-#17 input type="number" min="2" max="20" value="8" :: change "40" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: 40}}
-#17 input type="number" min="2" max="20" value="8" :: change "-3" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: -3}}
-#17 input type="number" min="2" max="20" value="8" :: change "7", change "" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: 7}} ; patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: undefined}}
+#17 input type="number" placeholder="5" min="2" max="20" value="8" :: change "7" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: 7}}
+#17 input type="number" placeholder="5" min="2" max="20" value="8" :: change "" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: undefined}}
+#17 input type="number" placeholder="5" min="2" max="20" value="8" :: change "2.5" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: 2.5}}
+#17 input type="number" placeholder="5" min="2" max="20" value="8" :: change "0" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: 0}}
+#17 input type="number" placeholder="5" min="2" max="20" value="8" :: change "40" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: 40}}
+#17 input type="number" placeholder="5" min="2" max="20" value="8" :: change "-3" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: -3}}
+#17 input type="number" placeholder="5" min="2" max="20" value="8" :: change "7", change "" -> patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: 7}} ; patch {style: {gauge_color: "#f00", gauge_bg_color: "#333", gauge_width: 12, show_value: false, show_ticks: true, tick_count: undefined}}
 #18 button :: click -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}, {from: 200, to: 200, color: "#F44336"}]}
 #19 input type="number" title="Zone start" value="0" :: change "7" -> patch {zones: [{from: 7, to: 100, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
-#19 input type="number" title="Zone start" value="0" :: change "" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
+#19 input type="number" title="Zone start" value="0" :: change "" -> nothing
 #19 input type="number" title="Zone start" value="0" :: change "2.5" -> patch {zones: [{from: 2.5, to: 100, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
 #19 input type="number" title="Zone start" value="0" :: change "0" -> nothing
 #19 input type="number" title="Zone start" value="0" :: change "40" -> patch {zones: [{from: 40, to: 100, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
 #19 input type="number" title="Zone start" value="0" :: change "-3" -> patch {zones: [{from: -3, to: 100, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
-#19 input type="number" title="Zone start" value="0" :: change "7", change "" -> patch {zones: [{from: 7, to: 100, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]} ; patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
+#19 input type="number" title="Zone start" value="0" :: change "7", change "" -> patch {zones: [{from: 7, to: 100, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
 #20 input type="number" title="Zone end" value="100" :: change "7" -> patch {zones: [{from: 0, to: 7, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
-#20 input type="number" title="Zone end" value="100" :: change "" -> patch {zones: [{from: 0, to: 0, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
+#20 input type="number" title="Zone end" value="100" :: change "" -> nothing
 #20 input type="number" title="Zone end" value="100" :: change "2.5" -> patch {zones: [{from: 0, to: 2.5, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
 #20 input type="number" title="Zone end" value="100" :: change "0" -> patch {zones: [{from: 0, to: 0, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
 #20 input type="number" title="Zone end" value="100" :: change "40" -> patch {zones: [{from: 0, to: 40, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
 #20 input type="number" title="Zone end" value="100" :: change "-3" -> patch {zones: [{from: 0, to: -3, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
-#20 input type="number" title="Zone end" value="100" :: change "7", change "" -> patch {zones: [{from: 0, to: 7, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]} ; patch {zones: [{from: 0, to: 0, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
+#20 input type="number" title="Zone end" value="100" :: change "7", change "" -> patch {zones: [{from: 0, to: 7, color: "#4CAF50"}, {from: 100, to: 200, color: "#F44336"}]}
 #21 input title="Color hex" value="#4CAF50" :: change "abc" -> patch {zones: [{from: 0, to: 100, color: "abc"}, {from: 100, to: 200, color: "#F44336"}]}
 #21 input title="Color hex" value="#4CAF50" :: change "" -> patch {zones: [{from: 0, to: 100, color: ""}, {from: 100, to: 200, color: "#F44336"}]}
 #21 input title="Color hex" value="#4CAF50" :: change "{\\"a\\":1}" -> patch {zones: [{from: 0, to: 100, color: "{\\"a\\":1}"}, {from: 100, to: 200, color: "#F44336"}]}
@@ -4330,19 +4330,19 @@ exports[`the Basic section, every element type > gauge, set (page) 1`] = `
 #21 input title="Color hex" value="#4CAF50" :: focus, change "abc", key Escape -> patch {zones: [{from: 0, to: 100, color: "abc"}, {from: 100, to: 200, color: "#F44336"}]}
 #22 button :: click -> patch {zones: [{from: 100, to: 200, color: "#F44336"}]} [control replaced]
 #23 input type="number" title="Zone start" value="100" :: change "7" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 7, to: 200, color: "#F44336"}]}
-#23 input type="number" title="Zone start" value="100" :: change "" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 0, to: 200, color: "#F44336"}]}
+#23 input type="number" title="Zone start" value="100" :: change "" -> nothing
 #23 input type="number" title="Zone start" value="100" :: change "2.5" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 2.5, to: 200, color: "#F44336"}]}
 #23 input type="number" title="Zone start" value="100" :: change "0" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 0, to: 200, color: "#F44336"}]}
 #23 input type="number" title="Zone start" value="100" :: change "40" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 40, to: 200, color: "#F44336"}]}
 #23 input type="number" title="Zone start" value="100" :: change "-3" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: -3, to: 200, color: "#F44336"}]}
-#23 input type="number" title="Zone start" value="100" :: change "7", change "" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 7, to: 200, color: "#F44336"}]} ; patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 0, to: 200, color: "#F44336"}]}
+#23 input type="number" title="Zone start" value="100" :: change "7", change "" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 7, to: 200, color: "#F44336"}]}
 #24 input type="number" title="Zone end" value="200" :: change "7" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 7, color: "#F44336"}]}
-#24 input type="number" title="Zone end" value="200" :: change "" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 0, color: "#F44336"}]}
+#24 input type="number" title="Zone end" value="200" :: change "" -> nothing
 #24 input type="number" title="Zone end" value="200" :: change "2.5" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 2.5, color: "#F44336"}]}
 #24 input type="number" title="Zone end" value="200" :: change "0" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 0, color: "#F44336"}]}
 #24 input type="number" title="Zone end" value="200" :: change "40" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 40, color: "#F44336"}]}
 #24 input type="number" title="Zone end" value="200" :: change "-3" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: -3, color: "#F44336"}]}
-#24 input type="number" title="Zone end" value="200" :: change "7", change "" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 7, color: "#F44336"}]} ; patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 0, color: "#F44336"}]}
+#24 input type="number" title="Zone end" value="200" :: change "7", change "" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 7, color: "#F44336"}]}
 #25 input title="Color hex" value="#F44336" :: change "abc" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 200, color: "abc"}]}
 #25 input title="Color hex" value="#F44336" :: change "" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 200, color: ""}]}
 #25 input title="Color hex" value="#F44336" :: change "{\\"a\\":1}" -> patch {zones: [{from: 0, to: 100, color: "#4CAF50"}, {from: 100, to: 200, color: "{\\"a\\":1}"}]}
@@ -5164,7 +5164,7 @@ exports[`the Basic section, every element type > keypad, phone sending on its ow
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Send Delay"
-    input type="number" min="0" max="5000" step="100" style="flex: 1 1 0%;" value="800"
+    input type="number" placeholder="1500" min="0" max="5000" step="100" style="flex: 1 1 0%;" value="800"
     span style="font-size: 10px; color: var(--text-muted);"
       "ms"
   div style="font-size: 10px; color: var(--text-muted); padding: 0px 0px 0px 76px;"
@@ -5225,13 +5225,13 @@ exports[`the Basic section, every element type > keypad, phone sending on its ow
 #5 select value="phone" :: change "numeric" -> patch {keypad_style: "numeric"}
 #5 select value="phone" :: change "phone" -> patch {keypad_style: "phone"}
 #6 input type="checkbox" checked=true :: click -> patch {auto_send: false}
-#7 input type="number" min="0" max="5000" step="100" value="800" :: change "7" -> patch {auto_send_delay_ms: 7}
-#7 input type="number" min="0" max="5000" step="100" value="800" :: change "" -> patch {auto_send_delay_ms: undefined}
-#7 input type="number" min="0" max="5000" step="100" value="800" :: change "2.5" -> patch {auto_send_delay_ms: 2.5}
-#7 input type="number" min="0" max="5000" step="100" value="800" :: change "0" -> patch {auto_send_delay_ms: 0}
-#7 input type="number" min="0" max="5000" step="100" value="800" :: change "40" -> patch {auto_send_delay_ms: 40}
-#7 input type="number" min="0" max="5000" step="100" value="800" :: change "-3" -> patch {auto_send_delay_ms: -3}
-#7 input type="number" min="0" max="5000" step="100" value="800" :: change "7", change "" -> patch {auto_send_delay_ms: 7} ; patch {auto_send_delay_ms: undefined}
+#7 input type="number" placeholder="1500" min="0" max="5000" step="100" value="800" :: change "7" -> patch {auto_send_delay_ms: 7}
+#7 input type="number" placeholder="1500" min="0" max="5000" step="100" value="800" :: change "" -> patch {auto_send_delay_ms: undefined}
+#7 input type="number" placeholder="1500" min="0" max="5000" step="100" value="800" :: change "2.5" -> patch {auto_send_delay_ms: 2.5}
+#7 input type="number" placeholder="1500" min="0" max="5000" step="100" value="800" :: change "0" -> patch {auto_send_delay_ms: 0}
+#7 input type="number" placeholder="1500" min="0" max="5000" step="100" value="800" :: change "40" -> patch {auto_send_delay_ms: 40}
+#7 input type="number" placeholder="1500" min="0" max="5000" step="100" value="800" :: change "-3" -> patch {auto_send_delay_ms: -3}
+#7 input type="number" placeholder="1500" min="0" max="5000" step="100" value="800" :: change "7", change "" -> patch {auto_send_delay_ms: 7} ; patch {auto_send_delay_ms: undefined}
 #8 input type="checkbox" checked=true :: click -> patch {show_display: false}
 #9 input type="checkbox" checked=false :: click -> patch {mask_display: true}"
 `;
@@ -5378,7 +5378,7 @@ exports[`the Basic section, every element type > label, multi-line text and deci
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Icon Size"
-    input type="number" min="12" max="64" style="width: 64px;" value="24"
+    input type="number" placeholder="24" min="12" max="64" style="width: 64px;" value=""
     span style="font-size: 10px; color: var(--text-muted);"
       "px"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
@@ -5427,13 +5427,13 @@ exports[`the Basic section, every element type > label, multi-line text and deci
 #8 select value="left" :: change "top" -> patch {icon_position: "top"}
 #8 select value="left" :: change "bottom" -> patch {icon_position: "bottom"}
 #8 select value="left" :: change "center" -> patch {icon_position: "center"}
-#9 input type="number" min="12" max="64" value="24" :: change "7" -> patch {icon_size: 0.5}
-#9 input type="number" min="12" max="64" value="24" :: change "" -> patch {icon_size: undefined}
-#9 input type="number" min="12" max="64" value="24" :: change "2.5" -> patch {icon_size: 0.1786}
-#9 input type="number" min="12" max="64" value="24" :: change "0" -> patch {icon_size: 0}
-#9 input type="number" min="12" max="64" value="24" :: change "40" -> patch {icon_size: 2.8571}
-#9 input type="number" min="12" max="64" value="24" :: change "-3" -> patch {icon_size: -0.2143}
-#9 input type="number" min="12" max="64" value="24" :: change "7", change "" -> patch {icon_size: 0.5} ; patch {icon_size: undefined}
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "7" -> patch {icon_size: 0.5}
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "" -> nothing
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "2.5" -> patch {icon_size: 0.1786}
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "0" -> patch {icon_size: 0}
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "40" -> patch {icon_size: 2.8571}
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "-3" -> patch {icon_size: -0.2143}
+#9 input type="number" placeholder="24" min="12" max="64" value="" :: change "7", change "" -> patch {icon_size: 0.5} ; patch {icon_size: undefined}
 #10 button data-emit="onChange \\"#123456\\"" :: click -> patch {icon_color: "#123456"}
 #11 button data-emit="onChange \\"\\"" :: click -> patch {icon_color: undefined}"
 `;
@@ -5484,7 +5484,7 @@ exports[`the Basic section, every element type > level meter, bare (master) 1`] 
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Segments"
-    input type="number" min="5" max="40" style="flex: 1 1 0%;" value="20"
+    input type="number" placeholder="20" min="5" max="40" style="flex: 1 1 0%;" value=""
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Peak"
@@ -5494,7 +5494,7 @@ exports[`the Basic section, every element type > level meter, bare (master) 1`] 
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Peak Hold"
-    input type="number" min="500" max="5000" step="100" style="flex: 1 1 0%;" value="1500"
+    input type="number" placeholder="1500" min="500" max="5000" step="100" style="flex: 1 1 0%;" value=""
     span style="font-size: 10px; color: var(--text-muted);"
       "ms"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
@@ -5558,21 +5558,21 @@ exports[`the Basic section, every element type > level meter, bare (master) 1`] 
 #6 button data-emit="onElementPatch {\\"min\\":-10,\\"max\\":10}" :: click -> patch {min: -10, max: 10}
 #7 select value="vertical" :: change "vertical" -> patch {orientation: "vertical"}
 #7 select value="vertical" :: change "horizontal" -> patch {orientation: "horizontal"}
-#8 input type="number" min="5" max="40" value="20" :: change "7" -> patch {style: {meter_segments: 7}}
-#8 input type="number" min="5" max="40" value="20" :: change "" -> patch {style: {meter_segments: undefined}}
-#8 input type="number" min="5" max="40" value="20" :: change "2.5" -> patch {style: {meter_segments: 2.5}}
-#8 input type="number" min="5" max="40" value="20" :: change "0" -> patch {style: {meter_segments: 0}}
-#8 input type="number" min="5" max="40" value="20" :: change "40" -> patch {style: {meter_segments: 40}}
-#8 input type="number" min="5" max="40" value="20" :: change "-3" -> patch {style: {meter_segments: -3}}
-#8 input type="number" min="5" max="40" value="20" :: change "7", change "" -> patch {style: {meter_segments: 7}} ; patch {style: {meter_segments: undefined}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "7" -> patch {style: {meter_segments: 7}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "" -> nothing
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "2.5" -> patch {style: {meter_segments: 2.5}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "0" -> patch {style: {meter_segments: 0}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "40" -> patch {style: {meter_segments: 40}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "-3" -> patch {style: {meter_segments: -3}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "7", change "" -> patch {style: {meter_segments: 7}} ; patch {style: {meter_segments: undefined}}
 #9 input type="checkbox" checked=true :: click -> patch {style: {show_peak: false}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "7" -> patch {style: {peak_hold_ms: 7}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "" -> patch {style: {peak_hold_ms: undefined}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "2.5" -> patch {style: {peak_hold_ms: 2.5}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "0" -> patch {style: {peak_hold_ms: 0}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "40" -> patch {style: {peak_hold_ms: 40}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "-3" -> patch {style: {peak_hold_ms: -3}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "7", change "" -> patch {style: {peak_hold_ms: 7}} ; patch {style: {peak_hold_ms: undefined}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "7" -> patch {style: {peak_hold_ms: 7}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "" -> nothing
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "2.5" -> patch {style: {peak_hold_ms: 2.5}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "0" -> patch {style: {peak_hold_ms: 0}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "40" -> patch {style: {peak_hold_ms: 40}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "-3" -> patch {style: {peak_hold_ms: -3}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "7", change "" -> patch {style: {peak_hold_ms: 7}} ; patch {style: {peak_hold_ms: undefined}}
 #11 input type="number" placeholder="-12" value="" :: change "7" -> patch {style: {green_to: 7}}
 #11 input type="number" placeholder="-12" value="" :: change "" -> nothing
 #11 input type="number" placeholder="-12" value="" :: change "2.5" -> patch {style: {green_to: 2.5}}
@@ -5635,7 +5635,7 @@ exports[`the Basic section, every element type > level meter, bare (page) 1`] = 
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Segments"
-    input type="number" min="5" max="40" style="flex: 1 1 0%;" value="20"
+    input type="number" placeholder="20" min="5" max="40" style="flex: 1 1 0%;" value=""
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Peak"
@@ -5645,7 +5645,7 @@ exports[`the Basic section, every element type > level meter, bare (page) 1`] = 
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Peak Hold"
-    input type="number" min="500" max="5000" step="100" style="flex: 1 1 0%;" value="1500"
+    input type="number" placeholder="1500" min="500" max="5000" step="100" style="flex: 1 1 0%;" value=""
     span style="font-size: 10px; color: var(--text-muted);"
       "ms"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
@@ -5709,21 +5709,21 @@ exports[`the Basic section, every element type > level meter, bare (page) 1`] = 
 #6 button data-emit="onElementPatch {\\"min\\":-10,\\"max\\":10}" :: click -> patch {min: -10, max: 10}
 #7 select value="vertical" :: change "vertical" -> patch {orientation: "vertical"}
 #7 select value="vertical" :: change "horizontal" -> patch {orientation: "horizontal"} ; placement {x: 10, y: 20, w: 12.5, h: 30} ; toast "Swapped the box to 12.5% x 30.0% for horizontal layout"
-#8 input type="number" min="5" max="40" value="20" :: change "7" -> patch {style: {meter_segments: 7}}
-#8 input type="number" min="5" max="40" value="20" :: change "" -> patch {style: {meter_segments: undefined}}
-#8 input type="number" min="5" max="40" value="20" :: change "2.5" -> patch {style: {meter_segments: 2.5}}
-#8 input type="number" min="5" max="40" value="20" :: change "0" -> patch {style: {meter_segments: 0}}
-#8 input type="number" min="5" max="40" value="20" :: change "40" -> patch {style: {meter_segments: 40}}
-#8 input type="number" min="5" max="40" value="20" :: change "-3" -> patch {style: {meter_segments: -3}}
-#8 input type="number" min="5" max="40" value="20" :: change "7", change "" -> patch {style: {meter_segments: 7}} ; patch {style: {meter_segments: undefined}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "7" -> patch {style: {meter_segments: 7}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "" -> nothing
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "2.5" -> patch {style: {meter_segments: 2.5}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "0" -> patch {style: {meter_segments: 0}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "40" -> patch {style: {meter_segments: 40}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "-3" -> patch {style: {meter_segments: -3}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "7", change "" -> patch {style: {meter_segments: 7}} ; patch {style: {meter_segments: undefined}}
 #9 input type="checkbox" checked=true :: click -> patch {style: {show_peak: false}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "7" -> patch {style: {peak_hold_ms: 7}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "" -> patch {style: {peak_hold_ms: undefined}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "2.5" -> patch {style: {peak_hold_ms: 2.5}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "0" -> patch {style: {peak_hold_ms: 0}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "40" -> patch {style: {peak_hold_ms: 40}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "-3" -> patch {style: {peak_hold_ms: -3}}
-#10 input type="number" min="500" max="5000" step="100" value="1500" :: change "7", change "" -> patch {style: {peak_hold_ms: 7}} ; patch {style: {peak_hold_ms: undefined}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "7" -> patch {style: {peak_hold_ms: 7}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "" -> nothing
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "2.5" -> patch {style: {peak_hold_ms: 2.5}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "0" -> patch {style: {peak_hold_ms: 0}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "40" -> patch {style: {peak_hold_ms: 40}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "-3" -> patch {style: {peak_hold_ms: -3}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="" :: change "7", change "" -> patch {style: {peak_hold_ms: 7}} ; patch {style: {peak_hold_ms: undefined}}
 #11 input type="number" placeholder="-12" value="" :: change "7" -> patch {style: {green_to: 7}}
 #11 input type="number" placeholder="-12" value="" :: change "" -> nothing
 #11 input type="number" placeholder="-12" value="" :: change "2.5" -> patch {style: {green_to: 2.5}}
@@ -5786,7 +5786,7 @@ exports[`the Basic section, every element type > level meter, no peak (page) 1`]
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Segments"
-    input type="number" min="5" max="40" style="flex: 1 1 0%;" value="20"
+    input type="number" placeholder="20" min="5" max="40" style="flex: 1 1 0%;" value=""
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Peak"
@@ -5854,13 +5854,13 @@ exports[`the Basic section, every element type > level meter, no peak (page) 1`]
 #6 button data-emit="onElementPatch {\\"min\\":-10,\\"max\\":10}" :: click -> patch {min: -10, max: 10}
 #7 select value="vertical" :: change "vertical" -> patch {orientation: "vertical"}
 #7 select value="vertical" :: change "horizontal" -> patch {orientation: "horizontal"} ; placement {x: 10, y: 20, w: 12.5, h: 30} ; toast "Swapped the box to 12.5% x 30.0% for horizontal layout"
-#8 input type="number" min="5" max="40" value="20" :: change "7" -> patch {style: {show_peak: false, meter_segments: 7}}
-#8 input type="number" min="5" max="40" value="20" :: change "" -> patch {style: {show_peak: false, meter_segments: undefined}}
-#8 input type="number" min="5" max="40" value="20" :: change "2.5" -> patch {style: {show_peak: false, meter_segments: 2.5}}
-#8 input type="number" min="5" max="40" value="20" :: change "0" -> patch {style: {show_peak: false, meter_segments: 0}}
-#8 input type="number" min="5" max="40" value="20" :: change "40" -> patch {style: {show_peak: false, meter_segments: 40}}
-#8 input type="number" min="5" max="40" value="20" :: change "-3" -> patch {style: {show_peak: false, meter_segments: -3}}
-#8 input type="number" min="5" max="40" value="20" :: change "7", change "" -> patch {style: {show_peak: false, meter_segments: 7}} ; patch {style: {show_peak: false, meter_segments: undefined}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "7" -> patch {style: {show_peak: false, meter_segments: 7}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "" -> nothing
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "2.5" -> patch {style: {show_peak: false, meter_segments: 2.5}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "0" -> patch {style: {show_peak: false, meter_segments: 0}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "40" -> patch {style: {show_peak: false, meter_segments: 40}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "-3" -> patch {style: {show_peak: false, meter_segments: -3}}
+#8 input type="number" placeholder="20" min="5" max="40" value="" :: change "7", change "" -> patch {style: {show_peak: false, meter_segments: 7}} ; patch {style: {show_peak: false, meter_segments: undefined}}
 #9 input type="checkbox" checked=false :: click -> patch {style: {show_peak: true}}
 #10 input type="number" placeholder="-12" value="" :: change "7" -> patch {style: {show_peak: false, green_to: 7}}
 #10 input type="number" placeholder="-12" value="" :: change "" -> nothing
@@ -5924,7 +5924,7 @@ exports[`the Basic section, every element type > level meter, set (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Segments"
-    input type="number" min="5" max="40" style="flex: 1 1 0%;" value="30"
+    input type="number" placeholder="20" min="5" max="40" style="flex: 1 1 0%;" value="30"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Peak"
@@ -5934,7 +5934,7 @@ exports[`the Basic section, every element type > level meter, set (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Peak Hold"
-    input type="number" min="500" max="5000" step="100" style="flex: 1 1 0%;" value="800"
+    input type="number" placeholder="1500" min="500" max="5000" step="100" style="flex: 1 1 0%;" value="800"
     span style="font-size: 10px; color: var(--text-muted);"
       "ms"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
@@ -5998,21 +5998,21 @@ exports[`the Basic section, every element type > level meter, set (page) 1`] = `
 #6 button data-emit="onElementPatch {\\"min\\":-10,\\"max\\":10}" :: click -> patch {min: -10, max: 10}
 #7 select value="horizontal" :: change "vertical" -> patch {orientation: "vertical"} ; placement {x: 10, y: 20, w: 12.5, h: 30} ; toast "Swapped the box to 12.5% x 30.0% for vertical layout"
 #7 select value="horizontal" :: change "horizontal" -> patch {orientation: "horizontal"}
-#8 input type="number" min="5" max="40" value="30" :: change "7" -> patch {style: {meter_segments: 7, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
-#8 input type="number" min="5" max="40" value="30" :: change "" -> patch {style: {meter_segments: undefined, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
-#8 input type="number" min="5" max="40" value="30" :: change "2.5" -> patch {style: {meter_segments: 2.5, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
-#8 input type="number" min="5" max="40" value="30" :: change "0" -> patch {style: {meter_segments: 0, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
-#8 input type="number" min="5" max="40" value="30" :: change "40" -> patch {style: {meter_segments: 40, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
-#8 input type="number" min="5" max="40" value="30" :: change "-3" -> patch {style: {meter_segments: -3, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
-#8 input type="number" min="5" max="40" value="30" :: change "7", change "" -> patch {style: {meter_segments: 7, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}} ; patch {style: {meter_segments: undefined, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
+#8 input type="number" placeholder="20" min="5" max="40" value="30" :: change "7" -> patch {style: {meter_segments: 7, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
+#8 input type="number" placeholder="20" min="5" max="40" value="30" :: change "" -> patch {style: {meter_segments: undefined, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
+#8 input type="number" placeholder="20" min="5" max="40" value="30" :: change "2.5" -> patch {style: {meter_segments: 2.5, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
+#8 input type="number" placeholder="20" min="5" max="40" value="30" :: change "0" -> patch {style: {meter_segments: 0, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
+#8 input type="number" placeholder="20" min="5" max="40" value="30" :: change "40" -> patch {style: {meter_segments: 40, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
+#8 input type="number" placeholder="20" min="5" max="40" value="30" :: change "-3" -> patch {style: {meter_segments: -3, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
+#8 input type="number" placeholder="20" min="5" max="40" value="30" :: change "7", change "" -> patch {style: {meter_segments: 7, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}} ; patch {style: {meter_segments: undefined, show_peak: true, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
 #9 input type="checkbox" checked=true :: click -> patch {style: {meter_segments: 30, show_peak: false, peak_hold_ms: 800, green_to: -20, yellow_to: -6}}
-#10 input type="number" min="500" max="5000" step="100" value="800" :: change "7" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: 7, green_to: -20, yellow_to: -6}}
-#10 input type="number" min="500" max="5000" step="100" value="800" :: change "" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: undefined, green_to: -20, yellow_to: -6}}
-#10 input type="number" min="500" max="5000" step="100" value="800" :: change "2.5" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: 2.5, green_to: -20, yellow_to: -6}}
-#10 input type="number" min="500" max="5000" step="100" value="800" :: change "0" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: 0, green_to: -20, yellow_to: -6}}
-#10 input type="number" min="500" max="5000" step="100" value="800" :: change "40" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: 40, green_to: -20, yellow_to: -6}}
-#10 input type="number" min="500" max="5000" step="100" value="800" :: change "-3" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: -3, green_to: -20, yellow_to: -6}}
-#10 input type="number" min="500" max="5000" step="100" value="800" :: change "7", change "" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: 7, green_to: -20, yellow_to: -6}} ; patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: undefined, green_to: -20, yellow_to: -6}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="800" :: change "7" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: 7, green_to: -20, yellow_to: -6}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="800" :: change "" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: undefined, green_to: -20, yellow_to: -6}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="800" :: change "2.5" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: 2.5, green_to: -20, yellow_to: -6}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="800" :: change "0" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: 0, green_to: -20, yellow_to: -6}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="800" :: change "40" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: 40, green_to: -20, yellow_to: -6}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="800" :: change "-3" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: -3, green_to: -20, yellow_to: -6}}
+#10 input type="number" placeholder="1500" min="500" max="5000" step="100" value="800" :: change "7", change "" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: 7, green_to: -20, yellow_to: -6}} ; patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: undefined, green_to: -20, yellow_to: -6}}
 #11 input type="number" placeholder="-12" value="-20" :: change "7" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: 800, green_to: 7, yellow_to: -6}}
 #11 input type="number" placeholder="-12" value="-20" :: change "" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: 800, green_to: undefined, yellow_to: -6}}
 #11 input type="number" placeholder="-12" value="-20" :: change "2.5" -> patch {style: {meter_segments: 30, show_peak: true, peak_hold_ms: 800, green_to: 2.5, yellow_to: -6}}
@@ -6339,20 +6339,20 @@ exports[`the Basic section, every element type > matrix, bare (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Audio Follow"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Route audio with video"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Lock"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Lock buttons per destination"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Mute"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Mute buttons per output"
   div style="margin-top: 4px;"
     div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 4px;"
@@ -6425,19 +6425,19 @@ exports[`the Basic section, every element type > matrix, bare (page) 1`] = `
 #5 select value="crosspoint" :: change "list" -> patch {matrix_style: "list"}
 #5 select value="crosspoint" :: change "tiles" -> patch {matrix_style: "tiles"}
 #6 input type="number" min="1" max="32" value="4" :: change "7" -> patch {matrix_config: {sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "" -> patch {matrix_config: {sources: {from: {count: 1, labels: ["Input 1"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {sources: {from: {count: 2.5, labels: ["Input 1", "Input 2"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "0" -> patch {matrix_config: {sources: {from: {count: 1, labels: ["Input 1"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "40" -> patch {matrix_config: {sources: {from: {count: 32, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7", "Input 8", "Input 9", "Input 10", "Input 11", "Input 12", "Input 13", "Input 14", "Input 15", "Input 16", "Input 17", "Input 18", "Input 19", "Input 20", "Input 21", "Input 22", "Input 23", "Input 24", "Input 25", "Input 26", "Input 27", "Input 28", "Input 29", "Input 30", "Input 31", "Input 32"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "-3" -> patch {matrix_config: {sources: {from: {count: 1, labels: ["Input 1"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}}} ; patch {matrix_config: {sources: {from: {count: 1, labels: ["Input 1"]}}}}
+#6 input type="number" min="1" max="32" value="4" :: change "" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Input 1", "Input 2"]}}}}
+#6 input type="number" min="1" max="32" value="4" :: change "0" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "40" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "-3" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}}}
 #7 input type="number" min="1" max="32" value="4" :: change "7" -> patch {matrix_config: {destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "" -> patch {matrix_config: {destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {destinations: {from: {count: 2.5, labels: ["Output 1", "Output 2"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "0" -> patch {matrix_config: {destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "40" -> patch {matrix_config: {destinations: {from: {count: 32, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7", "Output 8", "Output 9", "Output 10", "Output 11", "Output 12", "Output 13", "Output 14", "Output 15", "Output 16", "Output 17", "Output 18", "Output 19", "Output 20", "Output 21", "Output 22", "Output 23", "Output 24", "Output 25", "Output 26", "Output 27", "Output 28", "Output 29", "Output 30", "Output 31", "Output 32"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "-3" -> patch {matrix_config: {destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}} ; patch {matrix_config: {destinations: {from: {count: 1, labels: ["Output 1"]}}}}
+#7 input type="number" min="1" max="32" value="4" :: change "" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {destinations: {from: {count: 2, labels: ["Output 1", "Output 2"]}}}}
+#7 input type="number" min="1" max="32" value="4" :: change "0" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "40" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "-3" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}}
 #8 input placeholder="device.sw.output_*_source" value="" :: change "abc" -> patch {matrix_config: {destinations: {from: {route_key: "abc"}}}}
 #8 input placeholder="device.sw.output_*_source" value="" :: change "" -> nothing
 #8 input placeholder="device.sw.output_*_source" value="" :: change "{\\"a\\":1}" -> patch {matrix_config: {destinations: {from: {route_key: "{\\"a\\":1}"}}}}
@@ -6559,16 +6559,16 @@ exports[`the Basic section, every element type > matrix, generator (page) 1`] = 
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Audio Follow"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Route audio with video"
   div style="font-size: 10px; color: var(--text-muted); padding: 0px 0px 0px 76px; font-style: italic;"
     "Only enable this if your matrix needs a separate audio route command. Many switchers route audio together with video automatically, so leave this off for those."
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Lock"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Lock buttons per destination"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
@@ -6579,8 +6579,8 @@ exports[`the Basic section, every element type > matrix, generator (page) 1`] = 
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Mute"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Mute buttons per output"
   div style="margin-top: 4px;"
     div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 4px;"
@@ -6685,19 +6685,19 @@ exports[`the Basic section, every element type > matrix, generator (page) 1`] = 
 #5 select value="list" :: change "list" -> patch {matrix_style: "list"}
 #5 select value="list" :: change "tiles" -> patch {matrix_style: "tiles"}
 #6 input type="number" min="1" max="32" value="2" :: change "7" -> patch {matrix_config: {sources: {from: {count: 7, labels: ["Laptop", "PC", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 3, labels: ["A"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
-#6 input type="number" min="1" max="32" value="2" :: change "" -> patch {matrix_config: {sources: {from: {count: 1, labels: ["Laptop"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 3, labels: ["A"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
-#6 input type="number" min="1" max="32" value="2" :: change "2.5" -> patch {matrix_config: {sources: {from: {count: 2.5, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 3, labels: ["A"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
-#6 input type="number" min="1" max="32" value="2" :: change "0" -> patch {matrix_config: {sources: {from: {count: 1, labels: ["Laptop"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 3, labels: ["A"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
-#6 input type="number" min="1" max="32" value="2" :: change "40" -> patch {matrix_config: {sources: {from: {count: 32, labels: ["Laptop", "PC", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7", "Input 8", "Input 9", "Input 10", "Input 11", "Input 12", "Input 13", "Input 14", "Input 15", "Input 16", "Input 17", "Input 18", "Input 19", "Input 20", "Input 21", "Input 22", "Input 23", "Input 24", "Input 25", "Input 26", "Input 27", "Input 28", "Input 29", "Input 30", "Input 31", "Input 32"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 3, labels: ["A"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
-#6 input type="number" min="1" max="32" value="2" :: change "-3" -> patch {matrix_config: {sources: {from: {count: 1, labels: ["Laptop"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 3, labels: ["A"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
-#6 input type="number" min="1" max="32" value="2" :: change "7", change "" -> patch {matrix_config: {sources: {from: {count: 7, labels: ["Laptop", "PC", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 3, labels: ["A"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}} ; patch {matrix_config: {sources: {from: {count: 1, labels: ["Laptop"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 3, labels: ["A"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
+#6 input type="number" min="1" max="32" value="2" :: change "" -> nothing
+#6 input type="number" min="1" max="32" value="2" :: change "2.5" -> nothing
+#6 input type="number" min="1" max="32" value="2" :: change "0" -> nothing
+#6 input type="number" min="1" max="32" value="2" :: change "40" -> nothing
+#6 input type="number" min="1" max="32" value="2" :: change "-3" -> nothing
+#6 input type="number" min="1" max="32" value="2" :: change "7", change "" -> patch {matrix_config: {sources: {from: {count: 7, labels: ["Laptop", "PC", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 3, labels: ["A"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
 #7 input type="number" min="1" max="32" value="3" :: change "7" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 7, labels: ["A", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
-#7 input type="number" min="1" max="32" value="3" :: change "" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 1, labels: ["A"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
-#7 input type="number" min="1" max="32" value="3" :: change "2.5" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 2.5, labels: ["A", "Output 2"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
-#7 input type="number" min="1" max="32" value="3" :: change "0" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 1, labels: ["A"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
-#7 input type="number" min="1" max="32" value="3" :: change "40" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 32, labels: ["A", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7", "Output 8", "Output 9", "Output 10", "Output 11", "Output 12", "Output 13", "Output 14", "Output 15", "Output 16", "Output 17", "Output 18", "Output 19", "Output 20", "Output 21", "Output 22", "Output 23", "Output 24", "Output 25", "Output 26", "Output 27", "Output 28", "Output 29", "Output 30", "Output 31", "Output 32"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
-#7 input type="number" min="1" max="32" value="3" :: change "-3" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 1, labels: ["A"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
-#7 input type="number" min="1" max="32" value="3" :: change "7", change "" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 7, labels: ["A", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}} ; patch {matrix_config: {sources: {from: {count: 2, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 1, labels: ["A"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
+#7 input type="number" min="1" max="32" value="3" :: change "" -> nothing
+#7 input type="number" min="1" max="32" value="3" :: change "2.5" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 2, labels: ["A", "Output 2"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
+#7 input type="number" min="1" max="32" value="3" :: change "0" -> nothing
+#7 input type="number" min="1" max="32" value="3" :: change "40" -> nothing
+#7 input type="number" min="1" max="32" value="3" :: change "-3" -> nothing
+#7 input type="number" min="1" max="32" value="3" :: change "7", change "" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 7, labels: ["A", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"], route_key: "device.sw.output_*_source", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
 #8 input placeholder="device.sw.output_*_source" value="device.sw.output_*_source" :: change "abc" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 3, labels: ["A"], route_key: "abc", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
 #8 input placeholder="device.sw.output_*_source" value="device.sw.output_*_source" :: change "" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 3, labels: ["A"], audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
 #8 input placeholder="device.sw.output_*_source" value="device.sw.output_*_source" :: change "{\\"a\\":1}" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Laptop", "PC"], label_key: "device.sw.input_*_name"}, exclude: [3]}, destinations: {from: {count: 3, labels: ["A"], route_key: "{\\"a\\":1}", audio_route_key: "device.sw.output_*_audio", label_key: "device.sw.output_*_name", lock_key: "var.lock_*"}}, audio_follow_video: true, show_lock: true, show_mute: true, presets: [{name: "All to 1", macro: "macro_1"}, {name: "Off"}]}}
@@ -6858,30 +6858,30 @@ exports[`the Basic section, every element type > matrix, lists on both axes (pag
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Audio Readout"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Name the audio source when it differs from the video"
   div style="font-size: 10px; color: var(--text-muted); padding: 0px 0px 0px 76px;"
     "Read from the device, per destination. Turn it off when the device keeps audio with the video: what it reports then is left over from the last time audio was switched separately, and naming it on the panel is wrong. Matrix Setup puts it back."
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Audio Follow"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Route audio with video"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Lock"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Lock buttons per destination"
   div style="font-size: 10px; color: var(--color-warning); padding: 0px 0px 0px 76px; font-style: italic;"
     "Without a variable, a lock is only remembered by the panel that set it: it is forgotten when the page redraws, and no other panel sees it."
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Mute"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Mute buttons per output"
   div style="margin-top: 4px;"
     div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 4px;"
@@ -7018,22 +7018,22 @@ exports[`the Basic section, every element type > matrix, lists without audio (pa
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Audio Follow"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Route audio with video"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Lock"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Lock buttons per destination"
   div style="font-size: 10px; color: var(--color-warning); padding: 0px 0px 0px 76px; font-style: italic;"
     "Without a variable, a lock is only remembered by the panel that set it: it is forgotten when the page redraws, and no other panel sees it."
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Mute"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Mute buttons per output"
   div style="margin-top: 4px;"
     div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 4px;"
@@ -7186,8 +7186,8 @@ exports[`the Basic section, every element type > matrix, mute left on by default
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Audio Follow"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Route audio with video"
   div style="font-size: 10px; color: var(--color-warning); padding: 0px 0px 0px 76px; font-style: italic;"
     "Add an Audio Route binding in the Bindings tab to send the audio route command."
@@ -7196,14 +7196,14 @@ exports[`the Basic section, every element type > matrix, mute left on by default
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Lock"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Lock buttons per destination"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Mute"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Mute buttons per output"
   div style="font-size: 10px; color: var(--color-warning); padding: 0px 0px 0px 76px; font-style: italic;"
     "Add an Audio Mute Route binding in the Bindings tab so the mute button also mutes audio."
@@ -7278,19 +7278,19 @@ exports[`the Basic section, every element type > matrix, mute left on by default
 #5 select value="crosspoint" :: change "list" -> patch {matrix_style: "list"}
 #5 select value="crosspoint" :: change "tiles" -> patch {matrix_style: "tiles"}
 #6 input type="number" min="1" max="32" value="4" :: change "7" -> patch {matrix_config: {audio_follow_video: true, sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "" -> patch {matrix_config: {audio_follow_video: true, sources: {from: {count: 1, labels: ["Input 1"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {audio_follow_video: true, sources: {from: {count: 2.5, labels: ["Input 1", "Input 2"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "0" -> patch {matrix_config: {audio_follow_video: true, sources: {from: {count: 1, labels: ["Input 1"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "40" -> patch {matrix_config: {audio_follow_video: true, sources: {from: {count: 32, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7", "Input 8", "Input 9", "Input 10", "Input 11", "Input 12", "Input 13", "Input 14", "Input 15", "Input 16", "Input 17", "Input 18", "Input 19", "Input 20", "Input 21", "Input 22", "Input 23", "Input 24", "Input 25", "Input 26", "Input 27", "Input 28", "Input 29", "Input 30", "Input 31", "Input 32"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "-3" -> patch {matrix_config: {audio_follow_video: true, sources: {from: {count: 1, labels: ["Input 1"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {audio_follow_video: true, sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}}} ; patch {matrix_config: {audio_follow_video: true, sources: {from: {count: 1, labels: ["Input 1"]}}}}
+#6 input type="number" min="1" max="32" value="4" :: change "" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {audio_follow_video: true, sources: {from: {count: 2, labels: ["Input 1", "Input 2"]}}}}
+#6 input type="number" min="1" max="32" value="4" :: change "0" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "40" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "-3" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {audio_follow_video: true, sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}}}
 #7 input type="number" min="1" max="32" value="4" :: change "7" -> patch {matrix_config: {audio_follow_video: true, destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "" -> patch {matrix_config: {audio_follow_video: true, destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {audio_follow_video: true, destinations: {from: {count: 2.5, labels: ["Output 1", "Output 2"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "0" -> patch {matrix_config: {audio_follow_video: true, destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "40" -> patch {matrix_config: {audio_follow_video: true, destinations: {from: {count: 32, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7", "Output 8", "Output 9", "Output 10", "Output 11", "Output 12", "Output 13", "Output 14", "Output 15", "Output 16", "Output 17", "Output 18", "Output 19", "Output 20", "Output 21", "Output 22", "Output 23", "Output 24", "Output 25", "Output 26", "Output 27", "Output 28", "Output 29", "Output 30", "Output 31", "Output 32"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "-3" -> patch {matrix_config: {audio_follow_video: true, destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {audio_follow_video: true, destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}} ; patch {matrix_config: {audio_follow_video: true, destinations: {from: {count: 1, labels: ["Output 1"]}}}}
+#7 input type="number" min="1" max="32" value="4" :: change "" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {audio_follow_video: true, destinations: {from: {count: 2, labels: ["Output 1", "Output 2"]}}}}
+#7 input type="number" min="1" max="32" value="4" :: change "0" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "40" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "-3" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {audio_follow_video: true, destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}}
 #8 input placeholder="device.sw.output_*_source" value="" :: change "abc" -> patch {matrix_config: {audio_follow_video: true, destinations: {from: {route_key: "abc"}}}}
 #8 input placeholder="device.sw.output_*_source" value="" :: change "" -> nothing
 #8 input placeholder="device.sw.output_*_source" value="" :: change "{\\"a\\":1}" -> patch {matrix_config: {audio_follow_video: true, destinations: {from: {route_key: "{\\"a\\":1}"}}}}
@@ -7412,20 +7412,20 @@ exports[`the Basic section, every element type > matrix, odd axes (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Audio Follow"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Route audio with video"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Lock"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Lock buttons per destination"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Mute"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Mute buttons per output"
   div style="margin-top: 4px;"
     div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 4px;"
@@ -7498,19 +7498,19 @@ exports[`the Basic section, every element type > matrix, odd axes (page) 1`] = `
 #5 select value="crosspoint" :: change "list" -> patch {matrix_style: "list"}
 #5 select value="crosspoint" :: change "tiles" -> patch {matrix_style: "tiles"}
 #6 input type="number" min="1" max="32" value="4" :: change "7" -> patch {matrix_config: {sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}, destinations: {from: [1, 2]}}}
-#6 input type="number" min="1" max="32" value="4" :: change "" -> patch {matrix_config: {sources: {from: {count: 1, labels: ["Input 1"]}}, destinations: {from: [1, 2]}}}
-#6 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {sources: {from: {count: 2.5, labels: ["Input 1", "Input 2"]}}, destinations: {from: [1, 2]}}}
-#6 input type="number" min="1" max="32" value="4" :: change "0" -> patch {matrix_config: {sources: {from: {count: 1, labels: ["Input 1"]}}, destinations: {from: [1, 2]}}}
-#6 input type="number" min="1" max="32" value="4" :: change "40" -> patch {matrix_config: {sources: {from: {count: 32, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7", "Input 8", "Input 9", "Input 10", "Input 11", "Input 12", "Input 13", "Input 14", "Input 15", "Input 16", "Input 17", "Input 18", "Input 19", "Input 20", "Input 21", "Input 22", "Input 23", "Input 24", "Input 25", "Input 26", "Input 27", "Input 28", "Input 29", "Input 30", "Input 31", "Input 32"]}}, destinations: {from: [1, 2]}}}
-#6 input type="number" min="1" max="32" value="4" :: change "-3" -> patch {matrix_config: {sources: {from: {count: 1, labels: ["Input 1"]}}, destinations: {from: [1, 2]}}}
-#6 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}, destinations: {from: [1, 2]}}} ; patch {matrix_config: {sources: {from: {count: 1, labels: ["Input 1"]}}, destinations: {from: [1, 2]}}}
+#6 input type="number" min="1" max="32" value="4" :: change "" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {sources: {from: {count: 2, labels: ["Input 1", "Input 2"]}}, destinations: {from: [1, 2]}}}
+#6 input type="number" min="1" max="32" value="4" :: change "0" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "40" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "-3" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}, destinations: {from: [1, 2]}}}
 #7 input type="number" min="1" max="32" value="4" :: change "7" -> patch {matrix_config: {sources: "x", destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "" -> patch {matrix_config: {sources: "x", destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {sources: "x", destinations: {from: {count: 2.5, labels: ["Output 1", "Output 2"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "0" -> patch {matrix_config: {sources: "x", destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "40" -> patch {matrix_config: {sources: "x", destinations: {from: {count: 32, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7", "Output 8", "Output 9", "Output 10", "Output 11", "Output 12", "Output 13", "Output 14", "Output 15", "Output 16", "Output 17", "Output 18", "Output 19", "Output 20", "Output 21", "Output 22", "Output 23", "Output 24", "Output 25", "Output 26", "Output 27", "Output 28", "Output 29", "Output 30", "Output 31", "Output 32"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "-3" -> patch {matrix_config: {sources: "x", destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {sources: "x", destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}} ; patch {matrix_config: {sources: "x", destinations: {from: {count: 1, labels: ["Output 1"]}}}}
+#7 input type="number" min="1" max="32" value="4" :: change "" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {sources: "x", destinations: {from: {count: 2, labels: ["Output 1", "Output 2"]}}}}
+#7 input type="number" min="1" max="32" value="4" :: change "0" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "40" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "-3" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {sources: "x", destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}}
 #8 input placeholder="device.sw.output_*_source" value="" :: change "abc" -> patch {matrix_config: {sources: "x", destinations: {from: {route_key: "abc"}}}}
 #8 input placeholder="device.sw.output_*_source" value="" :: change "" -> nothing
 #8 input placeholder="device.sw.output_*_source" value="" :: change "{\\"a\\":1}" -> patch {matrix_config: {sources: "x", destinations: {from: {route_key: "{\\"a\\":1}"}}}}
@@ -7632,20 +7632,20 @@ exports[`the Basic section, every element type > matrix, one preset (page) 1`] =
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Audio Follow"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Route audio with video"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Lock"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Lock buttons per destination"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Mute"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Mute buttons per output"
   div style="margin-top: 4px;"
     div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 4px;"
@@ -7728,19 +7728,19 @@ exports[`the Basic section, every element type > matrix, one preset (page) 1`] =
 #5 select value="crosspoint" :: change "list" -> patch {matrix_style: "list"}
 #5 select value="crosspoint" :: change "tiles" -> patch {matrix_style: "tiles"}
 #6 input type="number" min="1" max="32" value="4" :: change "7" -> patch {matrix_config: {presets: [{name: "Only"}], sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "" -> patch {matrix_config: {presets: [{name: "Only"}], sources: {from: {count: 1, labels: ["Input 1"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {presets: [{name: "Only"}], sources: {from: {count: 2.5, labels: ["Input 1", "Input 2"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "0" -> patch {matrix_config: {presets: [{name: "Only"}], sources: {from: {count: 1, labels: ["Input 1"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "40" -> patch {matrix_config: {presets: [{name: "Only"}], sources: {from: {count: 32, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7", "Input 8", "Input 9", "Input 10", "Input 11", "Input 12", "Input 13", "Input 14", "Input 15", "Input 16", "Input 17", "Input 18", "Input 19", "Input 20", "Input 21", "Input 22", "Input 23", "Input 24", "Input 25", "Input 26", "Input 27", "Input 28", "Input 29", "Input 30", "Input 31", "Input 32"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "-3" -> patch {matrix_config: {presets: [{name: "Only"}], sources: {from: {count: 1, labels: ["Input 1"]}}}}
-#6 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {presets: [{name: "Only"}], sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}}} ; patch {matrix_config: {presets: [{name: "Only"}], sources: {from: {count: 1, labels: ["Input 1"]}}}}
+#6 input type="number" min="1" max="32" value="4" :: change "" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {presets: [{name: "Only"}], sources: {from: {count: 2, labels: ["Input 1", "Input 2"]}}}}
+#6 input type="number" min="1" max="32" value="4" :: change "0" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "40" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "-3" -> nothing
+#6 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {presets: [{name: "Only"}], sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}}}
 #7 input type="number" min="1" max="32" value="4" :: change "7" -> patch {matrix_config: {presets: [{name: "Only"}], destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "" -> patch {matrix_config: {presets: [{name: "Only"}], destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {presets: [{name: "Only"}], destinations: {from: {count: 2.5, labels: ["Output 1", "Output 2"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "0" -> patch {matrix_config: {presets: [{name: "Only"}], destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "40" -> patch {matrix_config: {presets: [{name: "Only"}], destinations: {from: {count: 32, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7", "Output 8", "Output 9", "Output 10", "Output 11", "Output 12", "Output 13", "Output 14", "Output 15", "Output 16", "Output 17", "Output 18", "Output 19", "Output 20", "Output 21", "Output 22", "Output 23", "Output 24", "Output 25", "Output 26", "Output 27", "Output 28", "Output 29", "Output 30", "Output 31", "Output 32"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "-3" -> patch {matrix_config: {presets: [{name: "Only"}], destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#7 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {presets: [{name: "Only"}], destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}} ; patch {matrix_config: {presets: [{name: "Only"}], destinations: {from: {count: 1, labels: ["Output 1"]}}}}
+#7 input type="number" min="1" max="32" value="4" :: change "" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "2.5" -> patch {matrix_config: {presets: [{name: "Only"}], destinations: {from: {count: 2, labels: ["Output 1", "Output 2"]}}}}
+#7 input type="number" min="1" max="32" value="4" :: change "0" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "40" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "-3" -> nothing
+#7 input type="number" min="1" max="32" value="4" :: change "7", change "" -> patch {matrix_config: {presets: [{name: "Only"}], destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}}
 #8 input placeholder="device.sw.output_*_source" value="" :: change "abc" -> patch {matrix_config: {presets: [{name: "Only"}], destinations: {from: {route_key: "abc"}}}}
 #8 input placeholder="device.sw.output_*_source" value="" :: change "" -> nothing
 #8 input placeholder="device.sw.output_*_source" value="" :: change "{\\"a\\":1}" -> patch {matrix_config: {presets: [{name: "Only"}], destinations: {from: {route_key: "{\\"a\\":1}"}}}}
@@ -7858,20 +7858,20 @@ exports[`the Basic section, every element type > matrix, setup dialog open (page
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Audio Follow"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Route audio with video"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Lock"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Lock buttons per destination"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Mute"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Mute buttons per output"
   div style="margin-top: 4px;"
     div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 4px;"
@@ -8027,20 +8027,20 @@ exports[`the Basic section, every element type > matrix, sources a list and dest
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Audio Follow"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Route audio with video"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Lock"
-    input type="checkbox" checked=false
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=false
       "Lock buttons per destination"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Mute"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Mute buttons per output"
   div style="margin-top: 4px;"
     div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 4px;"
@@ -8109,12 +8109,12 @@ exports[`the Basic section, every element type > matrix, sources a list and dest
 #5 select value="crosspoint" :: change "list" -> patch {matrix_style: "list"}
 #5 select value="crosspoint" :: change "tiles" -> patch {matrix_style: "tiles"}
 #6 input type="number" min="1" max="32" value="1" :: change "7" -> patch {matrix_config: {sources: [{value: 1}], destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}}
-#6 input type="number" min="1" max="32" value="1" :: change "" -> patch {matrix_config: {sources: [{value: 1}], destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#6 input type="number" min="1" max="32" value="1" :: change "2.5" -> patch {matrix_config: {sources: [{value: 1}], destinations: {from: {count: 2.5, labels: ["Output 1", "Output 2"]}}}}
-#6 input type="number" min="1" max="32" value="1" :: change "0" -> patch {matrix_config: {sources: [{value: 1}], destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#6 input type="number" min="1" max="32" value="1" :: change "40" -> patch {matrix_config: {sources: [{value: 1}], destinations: {from: {count: 32, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7", "Output 8", "Output 9", "Output 10", "Output 11", "Output 12", "Output 13", "Output 14", "Output 15", "Output 16", "Output 17", "Output 18", "Output 19", "Output 20", "Output 21", "Output 22", "Output 23", "Output 24", "Output 25", "Output 26", "Output 27", "Output 28", "Output 29", "Output 30", "Output 31", "Output 32"]}}}}
-#6 input type="number" min="1" max="32" value="1" :: change "-3" -> patch {matrix_config: {sources: [{value: 1}], destinations: {from: {count: 1, labels: ["Output 1"]}}}}
-#6 input type="number" min="1" max="32" value="1" :: change "7", change "" -> patch {matrix_config: {sources: [{value: 1}], destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}} ; patch {matrix_config: {sources: [{value: 1}], destinations: {from: {count: 1, labels: ["Output 1"]}}}}
+#6 input type="number" min="1" max="32" value="1" :: change "" -> nothing
+#6 input type="number" min="1" max="32" value="1" :: change "2.5" -> patch {matrix_config: {sources: [{value: 1}], destinations: {from: {count: 2, labels: ["Output 1", "Output 2"]}}}}
+#6 input type="number" min="1" max="32" value="1" :: change "0" -> nothing
+#6 input type="number" min="1" max="32" value="1" :: change "40" -> nothing
+#6 input type="number" min="1" max="32" value="1" :: change "-3" -> nothing
+#6 input type="number" min="1" max="32" value="1" :: change "7", change "" -> patch {matrix_config: {sources: [{value: 1}], destinations: {from: {count: 7, labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}}}
 #7 input placeholder="device.sw.output_*_source" value="" :: change "abc" -> patch {matrix_config: {sources: [{value: 1}], destinations: {from: {count: 1, route_key: "abc"}}}}
 #7 input placeholder="device.sw.output_*_source" value="" :: change "" -> nothing
 #7 input placeholder="device.sw.output_*_source" value="" :: change "{\\"a\\":1}" -> patch {matrix_config: {sources: [{value: 1}], destinations: {from: {count: 1, route_key: "{\\"a\\":1}"}}}}
@@ -8228,8 +8228,8 @@ exports[`the Basic section, every element type > matrix, unbacked lock and missi
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Audio Follow"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Route audio with video"
   div style="font-size: 10px; color: var(--color-warning); padding: 0px 0px 0px 76px; font-style: italic;"
     "Add an Audio Route binding in the Bindings tab to send the audio route command."
@@ -8238,8 +8238,8 @@ exports[`the Basic section, every element type > matrix, unbacked lock and missi
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Lock"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Lock buttons per destination"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
@@ -8252,8 +8252,8 @@ exports[`the Basic section, every element type > matrix, unbacked lock and missi
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Show Mute"
-    input type="checkbox" checked=true
-    span style="font-size: 11px; color: var(--text-muted);"
+    label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;"
+      input type="checkbox" checked=true
       "Mute buttons per output"
   div style="font-size: 10px; color: var(--color-warning); padding: 0px 0px 0px 76px; font-style: italic;"
     "Add a Mute Route binding in the Bindings tab to wire the mute buttons to a command."
@@ -8330,19 +8330,19 @@ exports[`the Basic section, every element type > matrix, unbacked lock and missi
 #5 select value="crosspoint" :: change "list" -> patch {matrix_style: "list"}
 #5 select value="crosspoint" :: change "tiles" -> patch {matrix_style: "tiles"}
 #6 input type="number" min="1" max="32" value="2" :: change "7" -> patch {matrix_config: {sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}, destinations: {from: {count: 2, lock_key: "device.sw.lock_*"}}, show_lock: true, show_mute: true, audio_follow_video: true}}
-#6 input type="number" min="1" max="32" value="2" :: change "" -> patch {matrix_config: {sources: {from: {count: 1, labels: ["Input 1"]}}, destinations: {from: {count: 2, lock_key: "device.sw.lock_*"}}, show_lock: true, show_mute: true, audio_follow_video: true}}
-#6 input type="number" min="1" max="32" value="2" :: change "2.5" -> patch {matrix_config: {sources: {from: {count: 2.5, labels: ["Input 1", "Input 2"]}}, destinations: {from: {count: 2, lock_key: "device.sw.lock_*"}}, show_lock: true, show_mute: true, audio_follow_video: true}}
-#6 input type="number" min="1" max="32" value="2" :: change "0" -> patch {matrix_config: {sources: {from: {count: 1, labels: ["Input 1"]}}, destinations: {from: {count: 2, lock_key: "device.sw.lock_*"}}, show_lock: true, show_mute: true, audio_follow_video: true}}
-#6 input type="number" min="1" max="32" value="2" :: change "40" -> patch {matrix_config: {sources: {from: {count: 32, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7", "Input 8", "Input 9", "Input 10", "Input 11", "Input 12", "Input 13", "Input 14", "Input 15", "Input 16", "Input 17", "Input 18", "Input 19", "Input 20", "Input 21", "Input 22", "Input 23", "Input 24", "Input 25", "Input 26", "Input 27", "Input 28", "Input 29", "Input 30", "Input 31", "Input 32"]}}, destinations: {from: {count: 2, lock_key: "device.sw.lock_*"}}, show_lock: true, show_mute: true, audio_follow_video: true}}
-#6 input type="number" min="1" max="32" value="2" :: change "-3" -> patch {matrix_config: {sources: {from: {count: 1, labels: ["Input 1"]}}, destinations: {from: {count: 2, lock_key: "device.sw.lock_*"}}, show_lock: true, show_mute: true, audio_follow_video: true}}
-#6 input type="number" min="1" max="32" value="2" :: change "7", change "" -> patch {matrix_config: {sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}, destinations: {from: {count: 2, lock_key: "device.sw.lock_*"}}, show_lock: true, show_mute: true, audio_follow_video: true}} ; patch {matrix_config: {sources: {from: {count: 1, labels: ["Input 1"]}}, destinations: {from: {count: 2, lock_key: "device.sw.lock_*"}}, show_lock: true, show_mute: true, audio_follow_video: true}}
+#6 input type="number" min="1" max="32" value="2" :: change "" -> nothing
+#6 input type="number" min="1" max="32" value="2" :: change "2.5" -> nothing
+#6 input type="number" min="1" max="32" value="2" :: change "0" -> nothing
+#6 input type="number" min="1" max="32" value="2" :: change "40" -> nothing
+#6 input type="number" min="1" max="32" value="2" :: change "-3" -> nothing
+#6 input type="number" min="1" max="32" value="2" :: change "7", change "" -> patch {matrix_config: {sources: {from: {count: 7, labels: ["Input 1", "Input 2", "Input 3", "Input 4", "Input 5", "Input 6", "Input 7"]}}, destinations: {from: {count: 2, lock_key: "device.sw.lock_*"}}, show_lock: true, show_mute: true, audio_follow_video: true}}
 #7 input type="number" min="1" max="32" value="2" :: change "7" -> patch {matrix_config: {sources: {from: {count: 2}}, destinations: {from: {count: 7, lock_key: "device.sw.lock_*", labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}, show_lock: true, show_mute: true, audio_follow_video: true}}
-#7 input type="number" min="1" max="32" value="2" :: change "" -> patch {matrix_config: {sources: {from: {count: 2}}, destinations: {from: {count: 1, lock_key: "device.sw.lock_*", labels: ["Output 1"]}}, show_lock: true, show_mute: true, audio_follow_video: true}}
-#7 input type="number" min="1" max="32" value="2" :: change "2.5" -> patch {matrix_config: {sources: {from: {count: 2}}, destinations: {from: {count: 2.5, lock_key: "device.sw.lock_*", labels: ["Output 1", "Output 2"]}}, show_lock: true, show_mute: true, audio_follow_video: true}}
-#7 input type="number" min="1" max="32" value="2" :: change "0" -> patch {matrix_config: {sources: {from: {count: 2}}, destinations: {from: {count: 1, lock_key: "device.sw.lock_*", labels: ["Output 1"]}}, show_lock: true, show_mute: true, audio_follow_video: true}}
-#7 input type="number" min="1" max="32" value="2" :: change "40" -> patch {matrix_config: {sources: {from: {count: 2}}, destinations: {from: {count: 32, lock_key: "device.sw.lock_*", labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7", "Output 8", "Output 9", "Output 10", "Output 11", "Output 12", "Output 13", "Output 14", "Output 15", "Output 16", "Output 17", "Output 18", "Output 19", "Output 20", "Output 21", "Output 22", "Output 23", "Output 24", "Output 25", "Output 26", "Output 27", "Output 28", "Output 29", "Output 30", "Output 31", "Output 32"]}}, show_lock: true, show_mute: true, audio_follow_video: true}}
-#7 input type="number" min="1" max="32" value="2" :: change "-3" -> patch {matrix_config: {sources: {from: {count: 2}}, destinations: {from: {count: 1, lock_key: "device.sw.lock_*", labels: ["Output 1"]}}, show_lock: true, show_mute: true, audio_follow_video: true}}
-#7 input type="number" min="1" max="32" value="2" :: change "7", change "" -> patch {matrix_config: {sources: {from: {count: 2}}, destinations: {from: {count: 7, lock_key: "device.sw.lock_*", labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}, show_lock: true, show_mute: true, audio_follow_video: true}} ; patch {matrix_config: {sources: {from: {count: 2}}, destinations: {from: {count: 1, lock_key: "device.sw.lock_*", labels: ["Output 1"]}}, show_lock: true, show_mute: true, audio_follow_video: true}}
+#7 input type="number" min="1" max="32" value="2" :: change "" -> nothing
+#7 input type="number" min="1" max="32" value="2" :: change "2.5" -> nothing
+#7 input type="number" min="1" max="32" value="2" :: change "0" -> nothing
+#7 input type="number" min="1" max="32" value="2" :: change "40" -> nothing
+#7 input type="number" min="1" max="32" value="2" :: change "-3" -> nothing
+#7 input type="number" min="1" max="32" value="2" :: change "7", change "" -> patch {matrix_config: {sources: {from: {count: 2}}, destinations: {from: {count: 7, lock_key: "device.sw.lock_*", labels: ["Output 1", "Output 2", "Output 3", "Output 4", "Output 5", "Output 6", "Output 7"]}}, show_lock: true, show_mute: true, audio_follow_video: true}}
 #8 input placeholder="device.sw.output_*_source" value="" :: change "abc" -> patch {matrix_config: {sources: {from: {count: 2}}, destinations: {from: {count: 2, lock_key: "device.sw.lock_*", route_key: "abc"}}, show_lock: true, show_mute: true, audio_follow_video: true}}
 #8 input placeholder="device.sw.output_*_source" value="" :: change "" -> nothing
 #8 input placeholder="device.sw.output_*_source" value="" :: change "{\\"a\\":1}" -> patch {matrix_config: {sources: {from: {count: 2}}, destinations: {from: {count: 2, lock_key: "device.sw.lock_*", route_key: "{\\"a\\":1}"}}, show_lock: true, show_mute: true, audio_follow_video: true}}
@@ -9883,7 +9883,7 @@ exports[`the Basic section, every element type > slider, set (master) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Curve (dB)"
-    input type="number" min="6" max="120" step="1" style="flex: 1 1 0%;" value="40"
+    input type="number" placeholder="60" min="6" max="120" step="1" style="flex: 1 1 0%;" value="40"
   div style="font-size: 10px; color: var(--text-muted); margin-top: -2px; margin-bottom: 4px;"
     "Decibels the throw spans. Larger gives finer control near the bottom. Leave at 60 for a typical audio taper."
   div style="font-size: 10px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 6px; padding-bottom: 2px; border-bottom: 1px solid var(--border-color);"
@@ -9992,13 +9992,13 @@ exports[`the Basic section, every element type > slider, set (master) 1`] = `
 #13 input type="checkbox" checked=false :: click -> patch {scale_to_full: true}
 #14 select value="logarithmic" :: change "linear" -> patch {response: "linear"}
 #14 select value="logarithmic" :: change "logarithmic" -> patch {response: "logarithmic"}
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "7" -> patch {response_db_range: 7}
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "" -> patch {response_db_range: undefined}
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "2.5" -> patch {response_db_range: 2.5}
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "0" -> patch {response_db_range: 0}
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "40" -> nothing
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "-3" -> patch {response_db_range: -3}
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "7", change "" -> patch {response_db_range: 7} ; patch {response_db_range: undefined}
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "7" -> patch {response_db_range: 7}
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "" -> patch {response_db_range: undefined}
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "2.5" -> patch {response_db_range: 2.5}
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "0" -> patch {response_db_range: 0}
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "40" -> nothing
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "-3" -> patch {response_db_range: -3}
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "7", change "" -> patch {response_db_range: 7} ; patch {response_db_range: undefined}
 #16 input placeholder="e.g. dB, %" value="dB" :: change "abc" -> patch {unit: "abc"}
 #16 input placeholder="e.g. dB, %" value="dB" :: change "" -> patch {unit: ""}
 #16 input placeholder="e.g. dB, %" value="dB" :: change "{\\"a\\":1}" -> patch {unit: "{\\"a\\":1}"}
@@ -10107,7 +10107,7 @@ exports[`the Basic section, every element type > slider, set (page) 1`] = `
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Curve (dB)"
-    input type="number" min="6" max="120" step="1" style="flex: 1 1 0%;" value="40"
+    input type="number" placeholder="60" min="6" max="120" step="1" style="flex: 1 1 0%;" value="40"
   div style="font-size: 10px; color: var(--text-muted); margin-top: -2px; margin-bottom: 4px;"
     "Decibels the throw spans. Larger gives finer control near the bottom. Leave at 60 for a typical audio taper."
   div style="font-size: 10px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 6px; padding-bottom: 2px; border-bottom: 1px solid var(--border-color);"
@@ -10216,13 +10216,13 @@ exports[`the Basic section, every element type > slider, set (page) 1`] = `
 #13 input type="checkbox" checked=false :: click -> patch {scale_to_full: true}
 #14 select value="logarithmic" :: change "linear" -> patch {response: "linear"}
 #14 select value="logarithmic" :: change "logarithmic" -> patch {response: "logarithmic"}
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "7" -> patch {response_db_range: 7}
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "" -> patch {response_db_range: undefined}
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "2.5" -> patch {response_db_range: 2.5}
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "0" -> patch {response_db_range: 0}
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "40" -> nothing
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "-3" -> patch {response_db_range: -3}
-#15 input type="number" min="6" max="120" step="1" value="40" :: change "7", change "" -> patch {response_db_range: 7} ; patch {response_db_range: undefined}
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "7" -> patch {response_db_range: 7}
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "" -> patch {response_db_range: undefined}
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "2.5" -> patch {response_db_range: 2.5}
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "0" -> patch {response_db_range: 0}
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "40" -> nothing
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "-3" -> patch {response_db_range: -3}
+#15 input type="number" placeholder="60" min="6" max="120" step="1" value="40" :: change "7", change "" -> patch {response_db_range: 7} ; patch {response_db_range: undefined}
 #16 input placeholder="e.g. dB, %" value="dB" :: change "abc" -> patch {unit: "abc"}
 #16 input placeholder="e.g. dB, %" value="dB" :: change "" -> patch {unit: ""}
 #16 input placeholder="e.g. dB, %" value="dB" :: change "{\\"a\\":1}" -> patch {unit: "{\\"a\\":1}"}

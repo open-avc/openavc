@@ -17,7 +17,7 @@ import { showInfo } from "../../../store/toastStore";
 import { MatchDriverRangeRow } from "../BindingEditor/DeviceValuePicker";
 import { aspectLockOf, turnedBox, turnedLock } from "../gestureBoxes";
 import { pxToRem, remToPx } from "../uiBuilderHelpers";
-import { CheckboxRow, FieldRow, SubSection, type FieldProps } from "./FieldRow";
+import { CheckboxRow, FieldRow, FieldUnit, SubSection, type FieldProps } from "./FieldRow";
 import { numOrUndefined } from "./numericField";
 import { useRowKeys } from "./rowKeys";
 import { StyleColorRow, StyleNumberRow, StyleToggle } from "./StyleRows";
@@ -172,6 +172,7 @@ function GaugeAppearance({ element, onChange }: FieldProps) {
       )}
 
       <GaugeZonesEditor
+        owner={element.id}
         zones={element.zones ?? []}
         onChange={(zones) => onChange({ zones: zones.length > 0 ? zones : undefined })}
         elementMin={element.min ?? 0}
@@ -235,7 +236,7 @@ function MeterThresholdRow({
         placeholder={placeholder}
         style={{ flex: 1 }}
       />
-      <span style={{ fontSize: 10, color: "var(--text-muted)" }}>dB</span>
+      <FieldUnit>dB</FieldUnit>
     </FieldRow>
   );
 }
@@ -286,7 +287,7 @@ function OutputRangeFields({ element, onChange }: FieldProps) {
         <input
           type="number"
           value={element.output_min ?? ""}
-          onChange={(e) => onChange({ output_min: e.target.value === "" ? undefined : Number(e.target.value) })}
+          onChange={(e) => onChange({ output_min: numOrUndefined(e.target.value) })}
           placeholder="Same as Min"
           style={{ flex: 1 }}
           step="any"
@@ -296,7 +297,7 @@ function OutputRangeFields({ element, onChange }: FieldProps) {
         <input
           type="number"
           value={element.output_max ?? ""}
-          onChange={(e) => onChange({ output_max: e.target.value === "" ? undefined : Number(e.target.value) })}
+          onChange={(e) => onChange({ output_max: numOrUndefined(e.target.value) })}
           placeholder="Same as Max"
           style={{ flex: 1 }}
           step="any"
@@ -342,10 +343,9 @@ function ResponseCurveFields({ element, onChange }: FieldProps) {
           <FieldRow label="Curve (dB)">
             <input
               type="number"
-              value={element.response_db_range ?? 60}
-              onChange={(e) =>
-                onChange({ response_db_range: e.target.value === "" ? undefined : Number(e.target.value) })
-              }
+              value={element.response_db_range ?? ""}
+              onChange={(e) => onChange({ response_db_range: numOrUndefined(e.target.value) })}
+              placeholder="60"
               min={6}
               max={120}
               step={1}
@@ -431,9 +431,7 @@ function ValueBehaviorFields({
           <input
             type="number"
             value={element.send_throttle_ms ?? ""}
-            onChange={(e) =>
-              onChange({ send_throttle_ms: e.target.value === "" ? undefined : Number(e.target.value) })
-            }
+            onChange={(e) => onChange({ send_throttle_ms: numOrUndefined(e.target.value) })}
             placeholder={element.type === "fader" ? "50" : "100"}
             min={0}
             step={10}
@@ -450,11 +448,14 @@ function ValueBehaviorFields({
 }
 
 function GaugeZonesEditor({
+  owner,
   zones,
   onChange,
   elementMin,
   elementMax,
 }: {
+  /** The gauge whose zones these are: a number half typed stays with it. */
+  owner: string;
   zones: Array<{ from: number; to: number; color: string }>;
   onChange: (zones: Array<{ from: number; to: number; color: string }>) => void;
   elementMin: number;
@@ -513,18 +514,18 @@ function GaugeZonesEditor({
               }}
               title="Zone color"
             />
-            <input
-              type="number"
+            <NumericInput
+              owner={`${owner}/zones/${rowKeys.keys[i]}/from`}
               value={zone.from}
-              onChange={(e) => updateZone(i, { from: Number(e.target.value) })}
+              onCommit={(from) => from !== undefined && updateZone(i, { from })}
               style={{ width: 48, padding: "2px 4px", fontSize: 11 }}
               title="Zone start"
             />
             <span style={{ fontSize: 10, color: "var(--text-muted)" }}>to</span>
-            <input
-              type="number"
+            <NumericInput
+              owner={`${owner}/zones/${rowKeys.keys[i]}/to`}
               value={zone.to}
-              onChange={(e) => updateZone(i, { to: Number(e.target.value) })}
+              onCommit={(to) => to !== undefined && updateZone(i, { to })}
               style={{ width: 48, padding: "2px 4px", fontSize: 11 }}
               title="Zone end"
             />

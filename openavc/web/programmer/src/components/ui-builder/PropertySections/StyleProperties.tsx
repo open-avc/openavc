@@ -9,6 +9,8 @@ import {
 import { panelStyle, SHADOW_CHOICES, shadowCss } from "../shadowSwatch";
 import { AssetPicker } from "../AssetPicker";
 import { InlineColorPicker } from "../../shared/InlineColorPicker";
+import { FieldUnit } from "./FieldRow";
+import { numOrUndefined } from "./numericField";
 import { ThemeColorPicker } from "./StyleRows";
 
 interface StylePropertiesProps {
@@ -63,6 +65,21 @@ export function StyleProperties({
     const display = displayStyleValue(key, Number(v));
     return display == null ? "" : String(display);
   };
+
+  /** The box for one number in the style; emptied, the number is removed. */
+  const numberBox = (
+    key: string,
+    box: { placeholder: string; min: number; max: number; step?: number },
+    size: React.CSSProperties = { width: 56 },
+  ) => (
+    <input
+      type="number"
+      value={shown(key)}
+      onChange={(e) => handleStyleChange(key, numOrUndefined(e.target.value))}
+      {...box}
+      style={{ ...size, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
+    />
+  );
 
   // Check if a style property is explicitly set on this element (vs inherited from theme)
   const isOverridden = (key: string): boolean => {
@@ -206,20 +223,7 @@ export function StyleProperties({
       <SectionLabel>Typography</SectionLabel>
 
       <StyleRow label="Font Size" tooltip="Text size in pixels">
-        <input
-          type="number"
-          value={shown("font_size")}
-          onChange={(e) =>
-            handleStyleChange(
-              "font_size",
-              e.target.value ? Number(e.target.value) : undefined,
-            )
-          }
-          placeholder={shownDefault("font_size")}
-          min={8}
-          max={72}
-          style={{ width: 64, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
-        />
+        {numberBox("font_size", { placeholder: shownDefault("font_size"), min: 8, max: 72 }, { width: 64 })}
         {/* Presets bracket the panel's default (the placeholder above, read
             from the canvas) rather than sitting under it: the old ladder ran
             12-28 against a default that has since doubled, so four of its six
@@ -340,39 +344,12 @@ export function StyleProperties({
       </StyleRow>
 
       <StyleRow label="Letter Spacing" tooltip="Space between individual letters (pixels)">
-        <input
-          type="number"
-          value={shown("letter_spacing")}
-          onChange={(e) =>
-            handleStyleChange(
-              "letter_spacing",
-              e.target.value ? Number(e.target.value) : undefined,
-            )
-          }
-          placeholder="0"
-          min={-2}
-          max={20}
-          style={{ width: 56, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
-        />
-        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>px</span>
+        {numberBox("letter_spacing", { placeholder: "0", min: -2, max: 20 })}
+        <FieldUnit>px</FieldUnit>
       </StyleRow>
 
       <StyleRow label="Line Height" tooltip="Space between lines of text (multiplier of font size, e.g. 1.5 = 50% extra space)">
-        <input
-          type="number"
-          value={shown("line_height")}
-          onChange={(e) =>
-            handleStyleChange(
-              "line_height",
-              e.target.value ? Number(e.target.value) : undefined,
-            )
-          }
-          placeholder="1.2"
-          min={0.5}
-          max={3}
-          step={0.1}
-          style={{ width: 56, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
-        />
+        {numberBox("line_height", { placeholder: "1.2", min: 0.5, max: 3, step: 0.1 })}
         <span style={{ fontSize: 10, color: "var(--text-muted)" }}>&times; font size</span>
       </StyleRow>
 
@@ -397,21 +374,8 @@ export function StyleProperties({
         isOverridden={isOverridden("border_width")}
         onReset={() => handleReset("border_width")}
       >
-        <input
-          type="number"
-          value={shown("border_width")}
-          onChange={(e) =>
-            handleStyleChange(
-              "border_width",
-              e.target.value ? Number(e.target.value) : undefined,
-            )
-          }
-          placeholder={shownDefault("border_width") || "0"}
-          min={0}
-          max={20}
-          style={{ width: 56, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
-        />
-        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>px</span>
+        {numberBox("border_width", { placeholder: shownDefault("border_width") || "0", min: 0, max: 20 })}
+        <FieldUnit>px</FieldUnit>
       </StyleRow>
 
       {Number(getEffective("border_width")) ? (
@@ -454,20 +418,7 @@ export function StyleProperties({
         isOverridden={isOverridden("border_radius")}
         onReset={() => handleReset("border_radius")}
       >
-        <input
-          type="number"
-          value={shown("border_radius")}
-          onChange={(e) =>
-            handleStyleChange(
-              "border_radius",
-              e.target.value ? Number(e.target.value) : undefined,
-            )
-          }
-          placeholder={shownDefault("border_radius") || "8"}
-          min={0}
-          max={50}
-          style={{ width: 64, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
-        />
+        {numberBox("border_radius", { placeholder: shownDefault("border_radius") || "8", min: 0, max: 50 }, { width: 64 })}
       </StyleRow>
 
       {/* --- Shadow --- */}
@@ -509,114 +460,36 @@ export function StyleProperties({
       <SectionLabel>Margin</SectionLabel>
 
       <StyleRow label="All Sides" tooltip="Space between the element edges and its box (pixels)">
-        <input
-          type="number"
-          value={shown("margin")}
-          onChange={(e) =>
-            handleStyleChange(
-              "margin",
-              e.target.value ? Number(e.target.value) : undefined,
-            )
-          }
-          placeholder="0"
-          min={0}
-          max={50}
-          style={{ width: 56, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
-        />
-        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>px</span>
+        {numberBox("margin", { placeholder: "0", min: 0, max: 50 })}
+        <FieldUnit>px</FieldUnit>
       </StyleRow>
 
       <StyleRow label="Horizontal" tooltip="Left and right margin (overrides All Sides for left/right)">
-        <input
-          type="number"
-          value={shown("margin_horizontal")}
-          onChange={(e) =>
-            handleStyleChange(
-              "margin_horizontal",
-              e.target.value ? Number(e.target.value) : undefined,
-            )
-          }
-          placeholder="—"
-          min={0}
-          max={50}
-          style={{ width: 56, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
-        />
-        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>px</span>
+        {numberBox("margin_horizontal", { placeholder: "—", min: 0, max: 50 })}
+        <FieldUnit>px</FieldUnit>
       </StyleRow>
 
       <StyleRow label="Vertical" tooltip="Top and bottom margin (overrides All Sides for top/bottom)">
-        <input
-          type="number"
-          value={shown("margin_vertical")}
-          onChange={(e) =>
-            handleStyleChange(
-              "margin_vertical",
-              e.target.value ? Number(e.target.value) : undefined,
-            )
-          }
-          placeholder="—"
-          min={0}
-          max={50}
-          style={{ width: 56, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
-        />
-        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>px</span>
+        {numberBox("margin_vertical", { placeholder: "—", min: 0, max: 50 })}
+        <FieldUnit>px</FieldUnit>
       </StyleRow>
 
       {/* --- Padding --- */}
       <SectionLabel>Padding</SectionLabel>
 
       <StyleRow label="All Sides" tooltip="Equal padding on all four sides of the element (pixels)">
-        <input
-          type="number"
-          value={shown("padding")}
-          onChange={(e) =>
-            handleStyleChange(
-              "padding",
-              e.target.value ? Number(e.target.value) : undefined,
-            )
-          }
-          placeholder="0"
-          min={0}
-          max={100}
-          style={{ width: 56, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
-        />
-        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>px</span>
+        {numberBox("padding", { placeholder: "0", min: 0, max: 100 })}
+        <FieldUnit>px</FieldUnit>
       </StyleRow>
 
       <StyleRow label="Horizontal" tooltip="Left and right padding (overrides All Sides for left/right)">
-        <input
-          type="number"
-          value={shown("padding_horizontal")}
-          onChange={(e) =>
-            handleStyleChange(
-              "padding_horizontal",
-              e.target.value ? Number(e.target.value) : undefined,
-            )
-          }
-          placeholder="—"
-          min={0}
-          max={100}
-          style={{ width: 56, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
-        />
-        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>px</span>
+        {numberBox("padding_horizontal", { placeholder: "—", min: 0, max: 100 })}
+        <FieldUnit>px</FieldUnit>
       </StyleRow>
 
       <StyleRow label="Vertical" tooltip="Top and bottom padding (overrides All Sides for top/bottom)">
-        <input
-          type="number"
-          value={shown("padding_vertical")}
-          onChange={(e) =>
-            handleStyleChange(
-              "padding_vertical",
-              e.target.value ? Number(e.target.value) : undefined,
-            )
-          }
-          placeholder="—"
-          min={0}
-          max={100}
-          style={{ width: 56, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
-        />
-        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>px</span>
+        {numberBox("padding_vertical", { placeholder: "—", min: 0, max: 100 })}
+        <FieldUnit>px</FieldUnit>
       </StyleRow>
 
       {/* --- Gradient --- */}
@@ -808,16 +681,7 @@ export function StyleProperties({
       </StyleRow>
 
       <StyleRow label="Transition Speed" tooltip="How fast this element's style changes animate (in milliseconds). Affects feedback state transitions.">
-        <input
-          type="number"
-          value={shown("transition_duration")}
-          onChange={(e) => handleStyleChange("transition_duration", e.target.value ? Number(e.target.value) : undefined)}
-          placeholder="200"
-          min={0}
-          max={5000}
-          step={50}
-          style={{ flex: 1, padding: "4px 6px", fontSize: "var(--font-size-sm)" }}
-        />
+        {numberBox("transition_duration", { placeholder: "200", min: 0, max: 5000, step: 50 }, { flex: 1 })}
         <span style={{ fontSize: "var(--font-size-sm)", color: "var(--text-muted)" }}>ms</span>
       </StyleRow>
 

@@ -10,16 +10,17 @@
  * carries per-entry values and keys these fields cannot express, so they step
  * aside rather than flatten it back, and the setup row is where it is edited.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { styleIsBlank } from "../../../api/projectValues";
 import type { ProjectConfig, UIElement } from "../../../api/types";
 import { MATRIX_PANEL_WRITABLE_PREFIXES } from "../../../api/uiBindingReach.gen";
+import { NumericInput } from "../../shared/NumericInput";
 import { pxToRem, remToPx } from "../uiBuilderHelpers";
 import { isPlainObject } from "../authoredValues";
 import { resolveMatrixAxis } from "../matrixModel";
 import { MatrixSetupDialog } from "../MatrixSetupDialog";
-import { FieldHint, FieldRow, SubSection, type FieldProps } from "./FieldRow";
+import { CheckboxRow, FieldHint, FieldRow, FieldUnit, SubSection, type FieldProps } from "./FieldRow";
 import { StyleColorRow } from "./StyleRows";
 import { useRowKeys } from "./rowKeys";
 
@@ -179,18 +180,13 @@ function DestinationAxisFields({ element, onChange }: FieldProps) {
 function AudioReadoutField({ element, onChange }: FieldProps) {
   return (
     <>
-      <FieldRow label="Audio Readout">
-        <input
-          type="checkbox"
-          checked
-          onChange={() => onChange({
-            matrix_config: matrixDropListAudio(element.matrix_config),
-          })}
-        />
-        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
-          Name the audio source when it differs from the video
-        </span>
-      </FieldRow>
+      <CheckboxRow
+        label="Audio Readout"
+        checked
+        onToggle={() => onChange({ matrix_config: matrixDropListAudio(element.matrix_config) })}
+      >
+        Name the audio source when it differs from the video
+      </CheckboxRow>
       <FieldHint>
         Read from the device, per destination. Turn it off when the device
         keeps audio with the video: what it reports then is left over from
@@ -201,6 +197,9 @@ function AudioReadoutField({ element, onChange }: FieldProps) {
   );
 }
 
+/** The most entries the count field makes. */
+const GENERATOR_COUNT_MAX = 32;
+
 /** How many entries an axis's generator makes; a new one is named `<prefix> N`. */
 function GeneratorCountField({
   element,
@@ -209,20 +208,46 @@ function GeneratorCountField({
   label,
   prefix,
 }: FieldProps & { axis: MatrixAxis; label: string; prefix: string }) {
+  const owner = `${element.id}/${axis}/count`;
+  const from = matrixFrom(element.matrix_config, axis);
+  const made = Number(from.count ?? 4);
+  const resized = useLabelResize(owner, Array.isArray(from.labels) ? from.labels : [], prefix);
   return (
     <FieldRow label={label}>
-      <input
-        type="number"
-        value={Number(matrixFrom(element.matrix_config, axis).count ?? 4)}
-        onChange={(e) => onChange({
-          matrix_config: withGeneratorCount(element.matrix_config, axis, Number(e.target.value), prefix),
+      <NumericInput
+        owner={owner}
+        value={made}
+        onCommit={(count) => count !== undefined && onChange({
+          matrix_config: setMatrixFrom(element.matrix_config, axis, { count, labels: resized(count) }),
         })}
+        integer
         min={1}
-        max={32}
+        // A bigger count written by hand is kept when the box is only visited.
+        max={Math.max(GENERATOR_COUNT_MAX, made)}
         style={{ flex: 1 }}
       />
     </FieldRow>
   );
+}
+
+/**
+ * An axis's labels cut or padded to a count, `<prefix> N` for a new entry.
+ *
+ * A count is typed through shorter ones ("1" on the way to "12"), so the cut is
+ * made from the labels as they were before this field first resized them, for as
+ * long as they are the ones it wrote: a label edited since, or another matrix
+ * (`owner`), starts again from the labels there now.
+ */
+function useLabelResize(owner: string, labels: string[], prefix: string): (count: number) => string[] {
+  const last = useRef({ owner, uncut: labels, written: labels });
+  return (count) => {
+    const { current } = last;
+    const ours = current.owner === owner && JSON.stringify(current.written) === JSON.stringify(labels);
+    const uncut = ours ? current.uncut : labels;
+    const written = Array.from({ length: count }, (_, i) => (i < uncut.length ? uncut[i] : `${prefix} ${i + 1}`));
+    last.current = { owner, uncut, written };
+    return written;
+  };
 }
 
 /** One key the generator fills in per entry, `*` standing for the entry's number. */
@@ -282,14 +307,13 @@ function hasDoBinding(element: UIElement, action: string): boolean {
 function AudioFollowFields({ element, onChange }: FieldProps) {
   return (
     <>
-      <FieldRow label="Audio Follow">
-        <input
-          type="checkbox"
-          checked={element.matrix_config?.audio_follow_video ?? false}
-          onChange={(e) => onChange({ matrix_config: { ...element.matrix_config, audio_follow_video: e.target.checked } })}
-        />
-        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Route audio with video</span>
-      </FieldRow>
+      <CheckboxRow
+        label="Audio Follow"
+        checked={element.matrix_config?.audio_follow_video ?? false}
+        onToggle={(on) => onChange({ matrix_config: { ...element.matrix_config, audio_follow_video: on } })}
+      >
+        Route audio with video
+      </CheckboxRow>
       {element.matrix_config?.audio_follow_video && !hasDoBinding(element, "audio_route") && (
         <FieldHint tone="warning" italic>
           Add an Audio Route binding in the Bindings tab to send the audio route command.
@@ -308,14 +332,13 @@ function LockFields({ element, onChange }: FieldProps) {
   const shown = element.matrix_config?.show_lock === true;
   return (
     <>
-      <FieldRow label="Show Lock">
-        <input
-          type="checkbox"
-          checked={shown}
-          onChange={(e) => onChange({ matrix_config: { ...element.matrix_config, show_lock: e.target.checked || undefined } })}
-        />
-        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Lock buttons per destination</span>
-      </FieldRow>
+      <CheckboxRow
+        label="Show Lock"
+        checked={shown}
+        onToggle={(on) => onChange({ matrix_config: { ...element.matrix_config, show_lock: on || undefined } })}
+      >
+        Lock buttons per destination
+      </CheckboxRow>
       {shown && !matrixAxisIsList(element.matrix_config, "destinations") && (
         <>
           <GeneratorKeyField
@@ -341,14 +364,13 @@ function LockFields({ element, onChange }: FieldProps) {
 function MuteFields({ element, onChange }: FieldProps) {
   return (
     <>
-      <FieldRow label="Show Mute">
-        <input
-          type="checkbox"
-          checked={element.matrix_config?.show_mute !== false}
-          onChange={(e) => onChange({ matrix_config: { ...element.matrix_config, show_mute: e.target.checked } })}
-        />
-        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Mute buttons per output</span>
-      </FieldRow>
+      <CheckboxRow
+        label="Show Mute"
+        checked={element.matrix_config?.show_mute !== false}
+        onToggle={(on) => onChange({ matrix_config: { ...element.matrix_config, show_mute: on } })}
+      >
+        Mute buttons per output
+      </CheckboxRow>
       <MuteWiringHints element={element} />
     </>
   );
@@ -416,7 +438,7 @@ function MatrixAppearance({ element, onChange }: FieldProps) {
           onChange={(e) => onChange({ style: { ...element.style, cell_size: typedCellSize(e.target.value) } })}
           min={24} max={80} style={{ flex: 1 }}
         />
-        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>px</span>
+        <FieldUnit>px</FieldUnit>
       </FieldRow>
       <FieldHint>
         Blank sizes the crosspoints to the element, between 44 and 72px. A number pins them.
@@ -491,20 +513,6 @@ function setMatrixFrom(
     if (value === undefined) delete from[key];
   }
   return { ...config, [axis]: { ...outer, from } };
-}
-
-/** That generator resized: the count held to 1..32, the labels padded or cut to match. */
-function withGeneratorCount(
-  config: MatrixConfig,
-  axis: MatrixAxis,
-  wanted: number,
-  prefix: string,
-): Record<string, unknown> {
-  const count = Math.max(1, Math.min(32, wanted));
-  const from = matrixFrom(config, axis);
-  const labels = (Array.isArray(from.labels) ? [...from.labels] : []) as string[];
-  while (labels.length < count) labels.push(`${prefix} ${labels.length + 1}`);
-  return setMatrixFrom(config, axis, { count, labels: labels.slice(0, count) });
 }
 
 function MatrixLabelEditor({

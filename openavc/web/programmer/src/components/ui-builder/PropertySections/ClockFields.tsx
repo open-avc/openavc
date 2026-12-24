@@ -16,7 +16,8 @@ import { blankDrawn } from "../../../api/projectValues";
 import { PROJECT_VALUES } from "../../../api/projectValues.gen";
 import type { UIElement } from "../../../api/types";
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
-import { FieldHint, FieldRow, type FieldProps } from "./FieldRow";
+import { withShowSlot } from "./bindingSlots";
+import { FieldHint, FieldRow, FieldUnit, type FieldProps } from "./FieldRow";
 import { numOrUndefined } from "./numericField";
 
 export function ClockFields({ element, onChange }: FieldProps) {
@@ -90,7 +91,7 @@ function ModeFields({ element, onChange }: FieldProps) {
       return (
         <FieldRow label="Duration">
           <input type="number" value={element.duration_minutes ?? ""} onChange={(e) => onChange({ duration_minutes: numOrUndefined(e.target.value) })} placeholder="60" min={1} style={{ flex: 1 }} />
-          <span style={{ fontSize: 10, color: "var(--text-muted)" }}>min</span>
+          <FieldUnit>min</FieldUnit>
         </FieldRow>
       );
     default:
@@ -137,16 +138,9 @@ function countdownKey(element: UIElement): string {
  * and the older start key.
  */
 function withCountdownKey(element: UIElement, key: string): Partial<UIElement> {
-  const bindings = (element.bindings || {}) as Record<string, unknown>;
-  const show = (bindings.show || {}) as Record<string, unknown>;
-  if (key) {
-    return { bindings: { ...bindings, show: { ...show, value: { source: "state", key } } }, target_time: undefined };
-  }
-  const { value: _v, ...restShow } = show;
-  const nextBindings: Record<string, unknown> = { ...bindings };
-  if (Object.keys(restShow).length > 0) nextBindings.show = restShow;
-  else delete nextBindings.show;
-  return { bindings: nextBindings, start_key: undefined };
+  return key
+    ? { bindings: withShowSlot(element, "value", { source: "state", key }), target_time: undefined }
+    : { bindings: withShowSlot(element, "value", undefined), start_key: undefined };
 }
 
 function ElapsedFields({ element, onChange }: FieldProps) {

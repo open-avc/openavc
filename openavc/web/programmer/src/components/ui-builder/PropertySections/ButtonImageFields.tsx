@@ -8,6 +8,7 @@
  */
 import type { UIElement } from "../../../api/types";
 import { AssetPicker } from "../AssetPicker";
+import { withShowSlot } from "./bindingSlots";
 import { CheckboxRow, FieldRow, type FieldProps } from "./FieldRow";
 
 export function ButtonImageFields({ element, onChange }: FieldProps) {
@@ -129,24 +130,16 @@ function onOffSwatches(look: Look, fallback: string): Swatch[] {
 
 /** A look with on and off colours and no key yet, for the author to wire up. */
 function withStateColors(element: UIElement, fallback: string): Partial<UIElement> {
-  const bindings = (element.bindings || {}) as Record<string, unknown>;
-  const show = (bindings.show || {}) as Record<string, unknown>;
   return {
-    bindings: {
-      ...bindings,
-      show: {
-        ...show,
-        look: {
-          source: "state",
-          key: "",
-          states: {
-            off: { bg_color: fallback },
-            on: { bg_color: ACTIVE_BACKGROUND },
-          },
-          default_state: "off",
-        },
+    bindings: withShowSlot(element, "look", {
+      source: "state",
+      key: "",
+      states: {
+        off: { bg_color: fallback },
+        on: { bg_color: ACTIVE_BACKGROUND },
       },
-    },
+      default_state: "off",
+    }),
   };
 }
 

@@ -1,6 +1,7 @@
 /**
  * The pieces a properties section is built from: a labelled row, a row that
- * is one checkbox, the note under a row, and the heading over a group of them.
+ * is one checkbox, the unit after a number, the note under a row, and the
+ * heading over a group of them.
  */
 import type { UIElement } from "../../../api/types";
 
@@ -73,6 +74,11 @@ export function FieldHint({
       {children}
     </div>
   );
+}
+
+/** The unit a number field is typed in, after its box. */
+export function FieldUnit({ children }: { children: string }) {
+  return <span style={{ fontSize: 10, color: "var(--text-muted)" }}>{children}</span>;
 }
 
 /** A heading that starts a group of rows within a section. */

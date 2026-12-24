@@ -8,7 +8,8 @@
 import type { ComponentProps } from "react";
 import { FollowsMark } from "../../shared/FollowsMark";
 import { InlineColorPicker } from "../../shared/InlineColorPicker";
-import { CheckboxRow, FieldRow, type FieldProps } from "./FieldRow";
+import { CheckboxRow, FieldRow, FieldUnit, type FieldProps } from "./FieldRow";
+import { numOrUndefined } from "./numericField";
 import { useThemeColour } from "./themeDrawn";
 
 interface StyleRowProps extends FieldProps {
@@ -71,8 +72,8 @@ export function StyleToggle({
 }
 
 /**
- * One number in the element's style, showing the panel's own value while it is
- * unset; emptied, the field is removed and the panel's value applies again.
+ * One number in the element's style. Emptied, the field is removed and the
+ * panel's own value applies, which the empty box shows greyed.
  */
 export function StyleNumberRow({
   element,
@@ -91,11 +92,12 @@ export function StyleNumberRow({
     <FieldRow label={label}>
       <input
         type="number"
-        value={(element.style?.[field] as number) ?? fallback}
-        onChange={(e) => onChange({ style: { ...element.style, [field]: e.target.value ? Number(e.target.value) : undefined } })}
+        value={(element.style?.[field] as number) ?? ""}
+        onChange={(e) => onChange({ style: { ...element.style, [field]: numOrUndefined(e.target.value) } })}
+        placeholder={String(fallback)}
         min={limits.min} max={limits.max} step={limits.step} style={{ flex: 1 }}
       />
-      {unit && <span style={{ fontSize: 10, color: "var(--text-muted)" }}>{unit}</span>}
+      {unit && <FieldUnit>{unit}</FieldUnit>}
     </FieldRow>
   );
 }

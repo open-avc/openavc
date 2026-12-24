@@ -10,6 +10,7 @@ import { CustomControlConfig } from "./PropertySections/CustomControlConfig";
 import { GrantEditor } from "./PropertySections/GrantEditor";
 import { FieldRow } from "./PropertySections/FieldRow";
 import { LayoutProperties } from "./PropertySections/LayoutProperties";
+import { numOrUndefined } from "./PropertySections/numericField";
 import { StyleSection } from "./PropertySections/StyleSection";
 import { BindingProperties } from "./PropertySections/BindingProperties";
 import { ownClassNames } from "./automatic/behaviors";
@@ -234,11 +235,7 @@ export function PropertiesPanel({
                         : ""
                     }
                     onChange={(e) =>
-                      applyStyleToAll({
-                        [key]: e.target.value
-                          ? storeStyleValue(key, Number(e.target.value))
-                          : undefined,
-                      })
+                      applyStyleToAll({ [key]: storeStyleValue(key, numOrUndefined(e.target.value)) })
                     }
                     style={{ width: 60, padding: "2px 4px", fontSize: 11, borderRadius: 3, border: "1px solid var(--border-color)", background: "var(--bg-primary)", color: "var(--text-primary)", textAlign: "center" }}
                   />

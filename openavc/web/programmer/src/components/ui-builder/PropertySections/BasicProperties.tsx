@@ -24,7 +24,7 @@ import { SearchableSelect } from "../../shared/SearchableSelect";
 import { NAVIGATE_SPECIAL_GROUP, pageGroups, subpageOptions } from "../../shared/pickerOptions";
 import { PROJECT_VALUES } from "../../../api/projectValues.gen";
 import { CustomControlConfig } from "./CustomControlConfig";
-import { CheckboxRow, FieldHint, FieldRow, type FieldProps } from "./FieldRow";
+import { CheckboxRow, FieldHint, FieldRow, FieldUnit, type FieldProps } from "./FieldRow";
 import { ButtonImageFields } from "./ButtonImageFields";
 import { ClockFields } from "./ClockFields";
 import { MatrixFields } from "./MatrixFields";
@@ -419,7 +419,7 @@ function ListFields({ element, onChange }: SectionProps) {
       </FieldRow>
       <FieldRow label="Item Height">
         <input type="number" value={remToPx(element.item_height) ?? ""} onChange={(e) => onChange({ item_height: pxToRem(numOrUndefined(e.target.value)) ?? undefined })} placeholder="44" min={24} max={120} style={{ flex: 1 }} />
-        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>px</span>
+        <FieldUnit>px</FieldUnit>
       </FieldRow>
       <LabelValueRows
         rows={element.items ?? []}
@@ -484,11 +484,12 @@ function SendDelayField({ element, onChange }: FieldProps) {
       <FieldRow label="Send Delay">
         <input
           type="number"
-          value={element.auto_send_delay_ms ?? KEYPAD_SEND_DELAY_DEFAULT_MS}
-          onChange={(e) => onChange({ auto_send_delay_ms: e.target.value ? Number(e.target.value) : undefined })}
+          value={element.auto_send_delay_ms ?? ""}
+          onChange={(e) => onChange({ auto_send_delay_ms: numOrUndefined(e.target.value) })}
+          placeholder={String(KEYPAD_SEND_DELAY_DEFAULT_MS)}
           min={0} max={5000} step={100} style={{ flex: 1 }}
         />
-        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>ms</span>
+        <FieldUnit>ms</FieldUnit>
       </FieldRow>
       <FieldHint>
         How long after the last key press a shorter entry is sent. Under {KEYPAD_SEND_DELAY_DEFAULT_MS} ms, a code can be sent before it is finished.
@@ -601,13 +602,7 @@ function CameraPresetFields({ element, onChange }: SectionProps) {
       <input
         type="number"
         value={element.preset_number ?? ""}
-        onChange={(e) =>
-          onChange({
-            preset_number: e.target.value
-              ? Number(e.target.value)
-              : undefined,
-          })
-        }
+        onChange={(e) => onChange({ preset_number: numOrUndefined(e.target.value) })}
         min={1}
         style={{ flex: 1 }}
       />
@@ -684,17 +679,14 @@ function IconFields({ element, onChange }: FieldProps) {
           <FieldRow label="Icon Size">
             <input
               type="number"
-              value={remToPx(element.icon_size) ?? 24}
-              onChange={(e) =>
-                onChange({
-                  icon_size: e.target.value ? pxToRem(Number(e.target.value)) ?? undefined : undefined,
-                })
-              }
+              value={remToPx(element.icon_size) ?? ""}
+              onChange={(e) => onChange({ icon_size: pxToRem(numOrUndefined(e.target.value)) ?? undefined })}
+              placeholder="24"
               min={12}
               max={64}
               style={{ width: 64 }}
             />
-            <span style={{ fontSize: 10, color: "var(--text-muted)" }}>px</span>
+            <FieldUnit>px</FieldUnit>
           </FieldRow>
           <FieldRow label="Icon Color">
             <InlineColorPicker size="md" clearable
