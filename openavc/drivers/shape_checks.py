@@ -75,7 +75,7 @@ from openavc.drivers.spec import (
     TAG_PATTERN,
     URL_PATTERN,
 )
-from openavc.drivers.usable_number import is_number_value
+from openavc.drivers.usable_number import is_unusable_number
 
 # How each JSON kind is named in a sentence, in the words the definition
 # walk's own messages use.
@@ -212,7 +212,7 @@ def _unusable_number_sentence(value: Any) -> str:
 def _is_unusable_number(kinds: tuple[str, ...], value: Any) -> bool:
     """A value a number kind takes that no reader can use."""
     numeric = "number" in kinds or "integer" in kinds
-    return numeric and _is_number(value) and not is_number_value(value)
+    return numeric and is_unusable_number(value)
 
 
 def kind_fits(kind: str, value: Any) -> bool:

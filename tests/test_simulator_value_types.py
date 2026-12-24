@@ -107,7 +107,7 @@ def test_the_bounds_still_apply_once_the_value_is_stored():
 def test_a_number_that_is_not_a_number_is_kept_as_the_driver_keeps_it():
     sim = _sim({"gain": {"type": "number", "label": "Gain", "min": 0, "max": 1}})
     sim.set_state("gain", sim._coerce_value("gain", "nan"))
-    assert math.isnan(sim.get_state("gain"))
+    assert sim.get_state("gain") == "nan"
 
 
 def test_no_value_stays_no_value_whatever_the_type():

@@ -74,7 +74,7 @@ from openavc.drivers.spec import (
     REAL_TYPES,
     value_type_traits_or_text,
 )
-from openavc.drivers.usable_number import usable_number
+from openavc.drivers.usable_number import is_unusable_number, usable, usable_number
 from openavc.transport.binary_helpers import (
     DEFAULT_MAX_BUFFER,
     encode_escape_sequences,
@@ -254,14 +254,25 @@ def _coerce(value: Any, value_type: str, form: _WireForm) -> Any:
         return form.unconverted(value, value_type)
 
 
+#: Text's and OSC's number readers: Python's own, held to a usable number.
+_PLAIN_NUMBERS = _numbers(usable(int), usable(float))
+
+
+def _text_and_said(value: Any, value_type: str) -> str:
+    log.warning("Cannot coerce %r to %s, returning string", value, value_type)
+    return str(value)
+
+
 def _kept_and_said(raw: Any, value_type: str) -> Any:
+    if is_unusable_number(raw):
+        return _text_and_said(raw, value_type)
     log.warning("Cannot coerce %r to %s, returning raw string", raw, value_type)
     return raw
 
 
 #: Text: a regex capture or a static value.
 _TEXT = _WireForm(
-    numbers=_numbers(int, float),
+    numbers=_PLAIN_NUMBERS,
     absorbs=(ValueError,),
     unconverted=_kept_and_said,
     text=lambda raw: raw,
@@ -303,11 +314,6 @@ def _json_text(value: Any) -> str:
     return str(value)
 
 
-def _text_and_said(value: Any, value_type: str) -> str:
-    log.warning("Cannot coerce %r to %s, returning string", value, value_type)
-    return str(value)
-
-
 #: A parsed JSON body: a real JSON bool, int or float is kept as it is,
 #: rather than round-tripped through ``str`` (JSON ``true`` would become the
 #: string "True").
@@ -331,12 +337,15 @@ def coerce_json_value(value: Any, value_type: str) -> Any:
     return _coerce(value, value_type, _JSON)
 
 
-#: An OSC argument, already typed by its type tag: a number that will not
-#: convert is passed on as it came, and nothing is said.
+#: An OSC argument, already typed by its type tag: a value that will not
+#: convert is passed on as it came, and nothing is said, but a number no reader
+#: can use becomes its text, and is said.
 _OSC = _WireForm(
-    numbers=_numbers(int, float),
+    numbers=_PLAIN_NUMBERS,
     absorbs=(ValueError, TypeError),
-    unconverted=lambda value, _value_type: value,
+    unconverted=lambda value, value_type: (
+        _text_and_said(value, value_type) if is_unusable_number(value) else value
+    ),
     text=lambda value: str(value) if value is not None else None,
 )
 

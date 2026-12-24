@@ -66,12 +66,38 @@ def test_text_is_read_as_its_declared_type(raw, value_type, expected):
         ("x", "integer", "Cannot coerce 'x' to integer, returning raw string"),
         ("x", "float", "Cannot coerce 'x' to float, returning raw string"),
         ("x", "number", "Cannot coerce 'x' to number, returning raw string"),
+        ("-inf", "number", "Cannot coerce '-inf' to number, returning raw string"),
+        ("nan", "float", "Cannot coerce 'nan' to float, returning raw string"),
+        ("1e400", "number", "Cannot coerce '1e400' to number, returning raw string"),
+        pytest.param(
+            "9" * 400, "integer", f"Cannot coerce '{'9' * 400}' to integer, returning raw string",
+            id="too-large",
+        ),
     ],
 )
 def test_text_that_will_not_convert_is_kept_and_said(raw, value_type, message, caplog):
     with caplog.at_level(logging.WARNING, logger=_LOGGER):
         assert _typed(coerce_value(raw, value_type)) == (raw, "str")
     assert [r.getMessage() for r in caplog.records] == [message]
+
+
+@pytest.mark.parametrize("read", [coerce_value, coerce_osc_value])
+@pytest.mark.parametrize("value_type", ["integer", "number", "float"])
+@pytest.mark.parametrize("value", [math.inf, -math.inf, math.nan])
+def test_a_typed_number_no_state_can_hold_becomes_text_and_is_said(read, value_type, value, caplog):
+    """An OSC argument, or a rule's static value, that is already an infinity
+    or NaN is kept as its text and said, as a JSON one is."""
+    with caplog.at_level(logging.WARNING, logger=_LOGGER):
+        assert _typed(read(value, value_type)) == (str(value), "str")
+    [record] = caplog.records
+    assert record.getMessage() == f"Cannot coerce {value!r} to {value_type}, returning string"
+
+
+@pytest.mark.parametrize("word", ["nan", "inf", "1e400"])
+def test_an_osc_word_that_spells_no_usable_number_is_passed_on_as_any_word_is(word, caplog):
+    with caplog.at_level(logging.WARNING, logger=_LOGGER):
+        assert _typed(coerce_osc_value(word, "number")) == (word, "str")
+    assert caplog.records == []
 
 
 @pytest.mark.parametrize("value_type", ["integer", "float"])
