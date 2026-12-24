@@ -92,3 +92,48 @@ def test_the_runtime_writes_nothing_from_it(rule, transport, _message):
 def test_a_set_that_is_read_or_holds_nothing_passes(rule, transport):
     verdict = check_driver_definition(_definition(rule, transport), strict=True)
     assert verdict.errors == []
+
+
+# --- a mapping that names no state variable ----------------------------------------
+
+
+def _no_state(place: int) -> str:
+    return (
+        f"Response Rule 1: mappings[{place}] names no state variable, so what it reads is "
+        "never stored; add state: with the variable it sets"
+    )
+
+
+NO_STATE = [
+    pytest.param({"match": r"P(\d)", "mappings": [{"group": 1}]}, "tcp", 0, id="text"),
+    pytest.param({"match": r"P(\d)", "mappings": [{"group": 1, "state": ""}]}, "tcp", 0, id="blank"),
+    pytest.param(
+        {"match": r"P(\d)(\d)", "mappings": [{"group": 1, "state": "power"}, {"group": 2}]},
+        "tcp", 1, id="beside-one-that-names-one",
+    ),
+    pytest.param({"address": "/a", "mappings": [{"arg": 0}]}, "osc", 0, id="osc"),
+    pytest.param({"json": True, "mappings": [{"key": "power"}]}, "http", 0, id="json"),
+]
+
+
+@pytest.mark.parametrize("rule, transport, place", NO_STATE)
+def test_a_mapping_that_sets_nothing_is_refused_naming_its_place(rule, transport, place):
+    issues = validate_driver_issues(_definition(rule, transport), strict=True)
+    assert [(i["path"], i["message"]) for i in issues if i["severity"] == "error"] == [
+        ("responses[0]", _no_state(place))
+    ]
+
+
+@pytest.mark.parametrize("rule, transport, place", NO_STATE)
+def test_an_installed_driver_with_such_a_mapping_still_loads_and_says_so(rule, transport, place):
+    verdict = check_driver_definition(_definition(rule, transport))
+    assert verdict.errors == []
+    assert verdict.notices == [_no_state(place)]
+
+
+@pytest.mark.parametrize("state", [None, 5, ["power"]])
+def test_a_state_of_the_wrong_kind_is_said_once_by_the_shape_check(state):
+    definition = _definition({"match": r"P(\d)", "mappings": [{"group": 1, "state": state}]}, "tcp")
+    said = [i["message"] for i in validate_driver_issues(definition, strict=True) if i["severity"] == "error"]
+    assert len(said) == 1
+    assert said[0].startswith("responses[0].mappings[0].state: must be a string")

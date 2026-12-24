@@ -230,6 +230,9 @@ CASES: dict[str, Any] = {
     # A rule writes, and gates on, state variables the driver declares; a
     # name it does not declare is refused where a driver is written.
     "response_set_target_undeclared": _resp(match=r"PWR=(\w+)", set={"powr": "$1"}),
+    "response_mapping_names_no_state": _resp(
+        match=r"IN=(\w+)", mappings=[{"group": 1}]
+    ),
     "response_mappings_target_undeclared": _resp(
         match=r"IN=(\w+)", mappings=[{"group": 1, "state": "source"}]
     ),

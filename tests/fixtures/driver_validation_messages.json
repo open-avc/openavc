@@ -1112,6 +1112,9 @@
   "Response Rule 1: missing match or address",
   "responses[0]: unknown key 'pattern'"
  ],
+ "response_mapping_names_no_state": [
+  "Response Rule 1: mappings[0] names no state variable, so what it reads is never stored; add state: with the variable it sets"
+ ],
  "response_mappings_target_undeclared": [
   "Response Rule 1: mappings[0] writes 'source', a state variable this driver does not declare; declare it under state_variables"
  ],

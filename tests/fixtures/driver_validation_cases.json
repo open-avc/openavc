@@ -10433,6 +10433,32 @@
   },
   "transport": "tcp"
  },
+ "response_mapping_names_no_state": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "responses": [
+   {
+    "mappings": [
+     {
+      "group": 1
+     }
+    ],
+    "match": "IN=(\\w+)"
+   }
+  ],
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "response_mappings_target_undeclared": {
   "commands": {
    "noop": {

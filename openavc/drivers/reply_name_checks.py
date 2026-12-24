@@ -72,7 +72,9 @@ class _DeclaredNames:
         mappings = rule.get("mappings")
         for j, mapping in enumerate(mappings if isinstance(mappings, list) else ()):
             name = mapping.get("state") if isinstance(mapping, dict) else None
-            if self._unwritable(name):
+            # One left blank names nothing to declare: authored_rule_checks
+            # says so.
+            if name and self._unwritable(name):
                 errors.append(
                     f"{where}: mappings[{j}] writes '{name}', a state variable this "
                     f"driver does not declare{did_you_mean(name, self.declared)}; "
