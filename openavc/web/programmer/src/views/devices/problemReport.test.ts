@@ -37,6 +37,10 @@ describe("Report a problem on the Offline banner", () => {
   it.each(cases)("%s -> %s", (reason, shown) => {
     expect(reportableOffline(reason)).toBe(shown);
   });
+  it("is offered for a setting the driver's own file holds, whatever its reason", () => {
+    expect(reportableOffline("invalid_config", true)).toBe(true);
+    expect(reportableOffline("invalid_config", false)).toBe(false);
+  });
   it("is offered with no reason at all", () => {
     expect(reportableOffline(undefined)).toBe(true);
   });

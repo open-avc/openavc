@@ -305,3 +305,81 @@ async def test_the_card_names_the_setting_and_retrying_stops(monkeypatch):
     finally:
         await dm._cancel_reconnect("w1")
         _DRIVER_REGISTRY.pop(DRIVER_ID, None)
+
+
+# --- whose setting it is ------------------------------------------------------------
+
+
+def _yaml_widget(**over: Any) -> type:
+    from openavc.drivers.configurable import create_configurable_driver_class
+
+    return create_configurable_driver_class({
+        "id": DRIVER_ID, "name": "Acme Widget", "manufacturer": "Acme",
+        "category": "utility", "version": "1.0.0", "transport": "tcp",
+        "default_config": {"host": "192.0.2.10", "port": 5500}, "config_schema": {},
+        "state_variables": {}, "responses": [], "commands": {}, **over,
+    })
+
+
+@pytest.fixture
+async def manager(monkeypatch):
+    """A device manager, and what adds a device on a given driver class to it
+    and waits until it has settled offline."""
+    state, events = StateStore(), EventBus()
+    state.set_event_bus(events)
+    dm = DeviceManager(state, events)
+    monkeypatch.setattr(dm, "_reconnect_delay", lambda device_id, attempt: 0.0)
+
+    async def settled(driver: type, **config: Any) -> dict[str, Any]:
+        monkeypatch.setitem(_DRIVER_REGISTRY, DRIVER_ID, driver)
+        record = {"id": "w1", "driver": DRIVER_ID, "name": "W1",
+                  "config": {"host": "192.0.2.10", "port": 5500, **config}}
+        await (dm.update_device("w1", record) if "w1" in dm._devices else dm.add_device(record))
+        for _ in range(100):
+            if dm.state.get("device.w1.reconnect_failed"):
+                break
+            await asyncio.sleep(0.01)
+        assert dm.state.get("device.w1.offline_reason") == INVALID_CONFIG
+        return dm.get_device_info("w1")
+
+    with patch(TCP, AsyncMock()):
+        yield dm, settled
+        await dm._cancel_reconnect("w1")
+
+
+@pytest.mark.parametrize("driver", [
+    {"delimiter": 13},
+    {"frame_parser": {"type": "length_prefix", "header_size": 3}},
+], ids=["line ending", "framing"])
+async def test_a_setting_the_driver_file_holds_is_said_to_be_the_driver_s(manager, driver):
+    """Nothing in the device's settings changes it, so the page offers Report
+    a problem. The reason automation matches on is the one it always was, and
+    the mark is no state key."""
+    dm, settled = manager
+    info = await settled(_yaml_widget(**driver))
+    assert info["driver_at_fault"] is True
+    assert "device.w1.driver_at_fault" not in dm.state.get_namespace("device.w1")
+
+
+async def test_a_setting_the_device_holds_is_not_said_to_be_the_driver_s(manager):
+    _, settled = manager
+    assert "driver_at_fault" not in await settled(_yaml_widget(), delimiter=13)
+
+
+async def test_the_mark_goes_with_the_fault(manager):
+    """The driver is put right and the device's own setting is what is wrong
+    next, then nothing is: the mark says only what is wrong now."""
+    dm, settled = manager
+    assert (await settled(_yaml_widget(delimiter=13)))["driver_at_fault"] is True
+    dm._clear_offline_reason("w1")
+    assert "driver_at_fault" not in dm.get_device_info("w1")
+
+    assert (await settled(_yaml_widget(delimiter=13)))["driver_at_fault"] is True
+    assert "driver_at_fault" not in await settled(_yaml_widget(), delimiter=13)
+
+
+async def test_the_mark_goes_with_the_device(manager):
+    dm, settled = manager
+    await settled(_yaml_widget(delimiter=13))
+    await dm.remove_device("w1")
+    assert "driver_at_fault" not in await settled(_yaml_widget(), delimiter=13)

@@ -64,11 +64,14 @@ class ConnectionFault:
     """A classified connection failure.
 
     ``code`` is the stable machine token; ``message`` is the integrator-facing
-    sentence. The two are always set together.
+    sentence. The two are always set together. ``from_driver`` is true when
+    the driver itself holds what has to change (a line ending its file sets),
+    so nothing in the device's settings clears it.
     """
 
     code: str
     message: str
+    from_driver: bool = False
 
 
 # Codes a driver may declare on a ConnectionFaultError. bridge_offline is
@@ -457,6 +460,9 @@ class ConnectionFaultError(ConnectionError):
             )
         super().__init__(message)
         self.fault_code = code
+        # Set by the refusal that knows the driver holds the value it refuses
+        # (``ConnectionFault.from_driver``).
+        self.from_driver = False
 
 
 def typed_fault_from_exc(
@@ -472,7 +478,7 @@ def typed_fault_from_exc(
             message = str(node).strip() or default_fault_message(
                 node.fault_code, _endpoint(host, port)
             )
-            return ConnectionFault(node.fault_code, message)
+            return ConnectionFault(node.fault_code, message, node.from_driver)
     return None
 
 

@@ -114,6 +114,7 @@ _DEVICE_PLACES = {
     "settings": "in Edit Device",
     "line_ending": "on the device page",
     "framing": "in its settings or its driver",
+    "driver_framing": "in its driver",
     "port": "in the device's Connection Settings",
 }
 _AUTHOR_PLACES = {
@@ -131,6 +132,23 @@ class SettingRefused(ConnectionFaultError):
     def __init__(self, template: str, **fields: Any) -> None:
         super().__init__(template.format(**fields, **_DEVICE_PLACES), code=INVALID_CONFIG)
         self.for_author = template.format(**fields, **_AUTHOR_PLACES)
+
+
+def _the_drivers(refusal: ConnectionFaultError) -> ConnectionFaultError:
+    """``refusal``, marked as a value the driver holds, which the device's
+    settings cannot change: its page offers Report a problem."""
+    refusal.from_driver = True
+    return refusal
+
+
+def driver_framing_refused(exc: BaseException) -> ConnectionFaultError:
+    """The refusal of a ``frame_parser`` a driver file declares that cannot be
+    built, ``exc`` saying why."""
+    return _the_drivers(SettingRefused(
+        "This device's message framing can't be used: {reason}. Check the "
+        "packet framing {driver_framing}.",
+        reason=_in_words(exc),
+    ))
 
 
 def in_the_authors_words(exc: BaseException) -> str:
@@ -194,11 +212,11 @@ def _not_a_port(port: object) -> ConnectionFaultError:
 
 def _delimiter_not_text(delimiter: object, from_driver: bool) -> ConnectionFaultError:
     if from_driver:
-        return _refused(
+        return _the_drivers(_refused(
             f"This device's driver sets its line ending to {delimiter!r}, which "
             f"is not text, so the device can't be connected. The driver's "
             f"delimiter must be text, such as \\r or \\r\\n."
-        )
+        ))
     return SettingRefused(
         "This device's line ending is set to {value!r}, which is not "
         "text. Choose a line ending {line_ending}.",

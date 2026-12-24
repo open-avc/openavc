@@ -52,6 +52,13 @@ export function waitsForLogin(away: Pick<DeviceAway, "offlineReason">): boolean 
   return away.offlineReason === "login_missing";
 }
 
+/** The server's sentence while a connection setting cannot be used, else "":
+ *  the device is read again when it changes, since only that answer says
+ *  whether the setting is the driver's (`DeviceInfo.driver_at_fault`). */
+export function unusableSetting(away: Pick<DeviceAway, "offlineReason" | "offlineDetail">): string {
+  return away.offlineReason === "invalid_config" ? away.offlineDetail : "";
+}
+
 /** The banners that explain an away device. */
 export type AwayBanner = "orphaned" | "paused" | "restarting" | "asleep" | "needs_login" | "offline";
 
@@ -156,7 +163,8 @@ export function offlineNextStep(
   return "Not retrying. Fix the cause above, then press Reconnect.";
 }
 
-/** Faults no driver change fixes: the address does not answer, a setting or a
+/** Faults no driver change fixes, unless the server says the driver holds
+ *  what is wrong: the address does not answer, a setting or a
  *  program on this computer, the device's own key or settings, the bridge it
  *  goes through, a driver with no simulator while simulation runs, or a login
  *  not saved on this computer. */
@@ -172,7 +180,8 @@ const OFFLINE_NOT_THE_DRIVER = new Set([
 ]);
 
 /** Report a problem on the Offline banner: a fault the driver could have
- *  caused. An unknown code, or none, might be the driver too. */
-export function reportableOffline(reason: string | undefined): boolean {
-  return !OFFLINE_NOT_THE_DRIVER.has(reason ?? "");
+ *  caused. An unknown code, or none, might be the driver too, and one the
+ *  server says its file holds (`DeviceInfo.driver_at_fault`) is. */
+export function reportableOffline(reason: string | undefined, driverAtFault = false): boolean {
+  return driverAtFault || !OFFLINE_NOT_THE_DRIVER.has(reason ?? "");
 }

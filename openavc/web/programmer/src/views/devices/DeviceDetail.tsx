@@ -28,7 +28,7 @@ import {
 } from "./liveStateRows";
 import { ProblemReportDialog } from "./ProblemReportDialog";
 import type { ProblemReportContext } from "../../api/problemReportClient";
-import { readDeviceAway, waitsForLogin } from "./deviceAway";
+import { readDeviceAway } from "./deviceAway";
 import { DeviceBanners } from "./DeviceBanners";
 import { DeviceSettingsSection } from "./DeviceSettingsSection";
 import { DeviceLog } from "./DeviceLog";
@@ -80,10 +80,9 @@ export function DeviceDetail({
   const checks = useDeviceChecks(deviceId, connected);
   const runtimeEnabled = liveState[`device.${deviceId}.enabled`] === true;
   const { deviceInfo, notRunning, answered, refetch: refetchDeviceInfo, takeActivated } = useDeviceInfo(deviceId, {
-    connected,
+    away,
     webUiUrl: liveState[`device.${deviceId}.web_ui_url`],
     runtimeEnabled,
-    awaitingLogin: waitsForLogin(away),
   });
 
   const deviceConfig = project?.devices.find((d) => d.id === deviceId);

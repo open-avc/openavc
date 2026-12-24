@@ -80,6 +80,7 @@ from openavc.drivers.sign_in import SignIn
 from openavc.drivers.spec import placeholder_names, without_null_sections
 from openavc.drivers.start_up_and_poll import StartUpAndPoll
 from openavc.drivers.text_replies import TextReplies
+from openavc.drivers.transport_ladder import driver_framing_refused
 from openavc.drivers.yaml_driver_info import driver_info_for
 from openavc.transport.frame_parsers import FrameParser
 from openavc.utils.logger import get_logger
@@ -617,14 +618,18 @@ class ConfigurableDriver(
 
         Delegates to the shared declarative builder (length_prefix,
         fixed_length, struct_frame) — the same interpreter the push
-        channel's per-subscription framing uses.
+        channel's per-subscription framing uses. One that cannot be built is
+        refused as the driver's: only its file sets the framing.
         """
         from openavc.transport.frame_parsers import build_frame_parser
 
         parser_config = self._definition.get("frame_parser")
         if not parser_config:
             return None
-        return build_frame_parser(parser_config)
+        try:
+            return build_frame_parser(parser_config)
+        except (ValueError, TypeError) as exc:
+            raise driver_framing_refused(exc) from exc
 
 
 def create_configurable_driver_class(

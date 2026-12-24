@@ -82,7 +82,13 @@ const AWAY_BANNERS: Record<AwayBanner, PlacedBanner> = {
   offline: {
     below: true,
     draw: (c) => (
-      <OfflineBanner away={c.away} driverInfo={c.info?.driver_info} installed={c.installed} onReport={c.onReport} />
+      <OfflineBanner
+        away={c.away}
+        driverInfo={c.info?.driver_info}
+        driverAtFault={c.info?.driver_at_fault}
+        installed={c.installed}
+        onReport={c.onReport}
+      />
     ),
   },
 };

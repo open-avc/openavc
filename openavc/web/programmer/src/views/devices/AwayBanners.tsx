@@ -119,10 +119,13 @@ function offlineLastLine(installed: boolean, reason: string | undefined, failed:
 export function OfflineBanner({
   away,
   driverInfo,
+  driverAtFault = false,
   installed = false,
   onReport,
 }: {
   away: DeviceAway;
+  /** The driver's own file holds what is wrong (DeviceInfo.driver_at_fault). */
+  driverAtFault?: boolean;
   /** The running driver's declaration (DeviceInfo.driver_info). */
   driverInfo?: Record<string, unknown>;
   installed?: boolean;
@@ -132,7 +135,7 @@ export function OfflineBanner({
   const detail = away.offlineDetail;
   const hint = driverConnectionHint(driverInfo);
   const signInFields = hasSignInFields(driverInfo?.config_schema as Record<string, unknown> | undefined);
-  const report = reportableOffline(away.offlineReason)
+  const report = reportableOffline(away.offlineReason, driverAtFault)
     ? () => onReport({ source: "offline_banner", error: `Offline. ${detail}` })
     : undefined;
   return (

@@ -405,6 +405,25 @@ describe("the Offline banner", () => {
     expect(screen.getAllByRole("button", { name: "Report a problem" })).toHaveLength(2);
   });
 
+  it("offers Report a problem when the driver's file holds the setting that cannot be used", async () => {
+    // The refusal comes after the page opened, and the device was never
+    // connected: the page reads the device again on the refusal itself.
+    setLive({ "device.amp.connected": false });
+    const page = await showPage();
+    await waitFor(() => expect(mocks.getDevice).toHaveBeenCalled());
+    setInfo({ driver_at_fault: true });
+    setLive({ ...offline, "device.amp.offline_reason": "invalid_config", "device.amp.reconnect_failed": true });
+    page.rerender(<DeviceDetail deviceId="amp" onEdit={() => {}} onDeleted={() => {}} onDuplicate={() => {}} />);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Report a problem" })).toHaveLength(2));
+  });
+
+  it("offers none when the device's own setting is the one that cannot be used", async () => {
+    setLive({ ...offline, "device.amp.offline_reason": "invalid_config", "device.amp.reconnect_failed": true });
+    await showPage();
+    expect(bannersShown()).toEqual(["offline"]);
+    expect(screen.getAllByRole("button", { name: "Report a problem" })).toHaveLength(1);
+  });
+
   it("offers no Report a problem for a fault no driver change fixes", async () => {
     setLive({ ...offline, "device.amp.offline_reason": "unreachable" });
     await showPage();

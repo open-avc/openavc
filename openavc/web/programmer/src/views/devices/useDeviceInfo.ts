@@ -10,7 +10,9 @@
  * in the background after connect, and Open Web UI comes with the answer.
  * When the running system starts or stops running it. And when it starts or
  * stops waiting for a login: which settings wait is in this answer, and a
- * login saved anywhere changes it.
+ * login saved anywhere changes it. And when a connection setting that cannot
+ * be used takes it offline: whether its driver holds the setting is in this
+ * answer, and the device never connected, so nothing else changes.
  *
  * A 404 means the running system has no such device: its driver failed while
  * loading (the device log says why). The device is still in the project, so
@@ -24,13 +26,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../../api/restClient";
 import { ApiError } from "../../api/errors";
 import type { DeviceInfo } from "../../api/types";
+import { unusableSetting, waitsForLogin, type DeviceAway } from "./deviceAway";
 
 /** The live values whose change sends the page back for the device's info. */
 export interface DeviceInfoTriggers {
-  connected: boolean;
+  /** Read for its connection, its wait for a login, and the refusal of a
+   *  connection setting that cannot be used. */
+  away: Pick<DeviceAway, "connected" | "offlineReason" | "offlineDetail">;
   webUiUrl: unknown;
   runtimeEnabled: boolean;
-  awaitingLogin: boolean;
 }
 
 export function useDeviceInfo(deviceId: string, triggers: DeviceInfoTriggers) {
@@ -65,10 +69,13 @@ export function useDeviceInfo(deviceId: string, triggers: DeviceInfoTriggers) {
       });
   }, [deviceId]);
 
-  const { connected, webUiUrl, runtimeEnabled, awaitingLogin } = triggers;
+  const { away, webUiUrl, runtimeEnabled } = triggers;
+  const connected = away.connected;
+  const awaitingLogin = waitsForLogin(away);
+  const settingRefused = unusableSetting(away);
   useEffect(() => {
     refetch();
-  }, [refetch, connected, webUiUrl, runtimeEnabled, awaitingLogin]);
+  }, [refetch, connected, webUiUrl, runtimeEnabled, awaitingLogin, settingRefused]);
 
   /** Once the device's missing driver is installed: the device as the
    *  running system now has it. */

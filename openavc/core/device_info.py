@@ -114,6 +114,29 @@ def _orphan_config(config: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _description_notes(driver: BaseDriver) -> dict[str, list[str]]:
+    """What the device's page says about how its driver read the device's own
+    description, each key there only when it has something to say."""
+    notes: dict[str, list[str]] = {}
+    # A product describing itself (drivers/equipment.py): what of its
+    # description OpenAVC reads past or works around, for the device page.
+    model_notices = getattr(driver, "model_notices", ())
+    if model_notices:
+        notes["model_notices"] = list(model_notices)
+    # A protocol of its own its driver does not take (drivers/
+    # own_protocol_notes): what it replaces and adds, and its sections.
+    own_protocol_notes = getattr(driver, "own_protocol_notes", ())
+    if own_protocol_notes:
+        notes["own_protocol_notes"] = list(own_protocol_notes)
+        notes["own_protocol_sections"] = list(driver.own_protocol_sections)
+    # The rows of its own protocol the device cannot use (drivers/
+    # own_protocol_rows), each a sentence naming the row.
+    own_protocol_problems = getattr(driver, "own_protocol_problems", ())
+    if own_protocol_problems:
+        notes["own_protocol_problems"] = list(own_protocol_problems)
+    return notes
+
+
 class DeviceInfoMixin:
     """The device details, its settings, the listing and the live connections.
 
@@ -122,7 +145,7 @@ class DeviceInfoMixin:
     ``simulation_redirect``, ``_devices``, ``_device_configs`` and
     ``_detected_web_ui_urls`` (core/device_web_ui.py), and asks
     ``_live_driver``, ``device_record`` and ``device_records``
-    (core/device_records.py).
+    (core/device_records.py) and ``driver_at_fault`` (core/device_away.py).
     """
 
     state: StateStore
@@ -132,6 +155,7 @@ class DeviceInfoMixin:
     _devices: dict[str, BaseDriver]
     _device_configs: dict[str, dict[str, Any]]
     _detected_web_ui_urls: dict[str, str]
+    driver_at_fault: Callable[[str], bool]
 
     def get_device_info(self, device_id: str) -> dict[str, Any]:
         """Return device metadata, status, and capabilities.
@@ -232,22 +256,11 @@ class DeviceInfoMixin:
             # Names only, never a value.
             "needs_login": marked_fields(driver.config),
         }
-        # A product describing itself (drivers/equipment.py): what of its
-        # description OpenAVC reads past or works around, for the device page.
-        model_notices = getattr(driver, "model_notices", ())
-        if model_notices:
-            info["model_notices"] = list(model_notices)
-        # A protocol of its own its driver does not take (drivers/
-        # own_protocol_notes): what it replaces and adds, and its sections.
-        own_protocol_notes = getattr(driver, "own_protocol_notes", ())
-        if own_protocol_notes:
-            info["own_protocol_notes"] = list(own_protocol_notes)
-            info["own_protocol_sections"] = list(driver.own_protocol_sections)
-        # The rows of its own protocol the device cannot use (drivers/
-        # own_protocol_rows), each a sentence naming the row.
-        own_protocol_problems = getattr(driver, "own_protocol_problems", ())
-        if own_protocol_problems:
-            info["own_protocol_problems"] = list(own_protocol_problems)
+        # Offline for something the driver's own file holds, which no setting
+        # of the device changes: the page offers Report a problem.
+        if self.driver_at_fault(device_id):
+            info["driver_at_fault"] = True
+        info.update(_description_notes(driver))
         return info
 
     def _link_config(self, device_id: str, driver: BaseDriver) -> dict[str, Any]:

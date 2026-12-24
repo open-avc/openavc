@@ -102,6 +102,9 @@ class _AwayStatus:
     offline_reason: str | None = None
     offline_detail: str | None = None
     sleep_first: bool = False
+    # Whether the driver holds what has to change (ConnectionFault.from_driver):
+    # kept by the manager for the device's page, never a state key.
+    driver_at_fault: bool = False
 
     def state_keys(self, device_id: str) -> dict[str, Any]:
         restarting = {
@@ -182,12 +185,25 @@ class DeviceAwayMixin:
         # Devices armed or asleep after a command declaring `sleeps_device`
         # (core/device_sleep.py): in memory and in {data_dir}/device_sleep.json.
         self._sleep = SleepBook()
+        # The devices offline for something only a new version of their driver
+        # clears (driver_at_fault).
+        self._drivers_at_fault: set[str] = set()
+
+    def driver_at_fault(self, device_id: str) -> bool:
+        """Whether the fault the device is offline for is in its driver's own
+        file, where the device's settings cannot reach (a line ending the
+        driver sets that is not text). What the device's page offers Report a
+        problem on beside the reasons that may be the driver's; the reason
+        itself, which automation matches on, stays the one it is."""
+        return device_id in self._drivers_at_fault
 
     def _forget_away(self, device_id: str) -> None:
-        """Drop the device's window and sleep: it was removed, or replaced
-        onto another driver (core/device_manager.py ``_replace_device``)."""
+        """Drop the device's window, sleep and fault: it was removed, or
+        replaced onto another driver (core/device_manager.py
+        ``_replace_device``)."""
         self._end_restart_window(device_id)
         self._sleep.end(device_id)
+        self._drivers_at_fault.discard(device_id)
 
     def _note_sleep_command(self, device_id: str, driver: BaseDriver, command: str) -> bool:
         """Arm the device after a command declaring ``sleeps_device``, or end
@@ -493,6 +509,7 @@ class DeviceAwayMixin:
             return fault.code
         self._publish_status(device_id, _AwayStatus(
             offline_reason=fault.code, offline_detail=fault.message,
+            driver_at_fault=fault.from_driver,
         ))
         return fault.code
 
@@ -587,7 +604,10 @@ class DeviceAwayMixin:
     def _publish_status(self, device_id: str, status: _AwayStatus) -> None:
         """Write why a device is away, all six keys in one batch with the
         presence word they make, the sentence masked with this device's
-        secrets first."""
+        secrets first. Whether its driver is at fault is noted before the
+        write, for a page that reads the device again on hearing it."""
+        note = self._drivers_at_fault.add if status.driver_at_fault else self._drivers_at_fault.discard
+        note(device_id)
         if status.offline_detail:
             status = replace(status, offline_detail=get_secret_registry().masked(
                 Exit.SENTENCE, status.offline_detail, device_id,

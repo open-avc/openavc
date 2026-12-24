@@ -845,6 +845,9 @@ export interface DeviceInfo {
    *  this system does not have: the device waits for them ("Needs login").
    *  Names only, never a value. */
   needs_login?: string[];
+  /** Present, and true, while the device is offline for something its driver's
+   *  own file holds, which no setting of the device changes. */
+  driver_at_fault?: boolean;
   /** A product describing itself (equipment): what of its description
    *  OpenAVC reads past or works around, one sentence a kind. Absent when
    *  there is nothing to say. */
