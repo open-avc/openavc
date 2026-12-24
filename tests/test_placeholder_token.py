@@ -310,7 +310,7 @@ _OWN_TOKEN = re.compile(
 # template languages that are not a driver's placeholders.
 _OWN_TOKEN_ALLOWED = {
     "drivers/spec.py": "the token, and the schema's each_child send pattern",
-    "simulator/send_templates.py": "the held copy (standard library only)",
+    "simulator/send_templates.py": "the held copy (nothing of the driver contract)",
     "simulator/notification_checks.py": "simulator notifications: {value} and {state.key}",
     "simulator/reply_templates.py": "the simulator's own emitted reply slots",
     "core/custom_ui_review.py": "CSS rule bodies",

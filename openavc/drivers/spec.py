@@ -3496,7 +3496,7 @@ DEFS = {
                         },
                         'respond': {
                             'type': 'string',
-                            'doc': 'Response template with {1}, {state.key} placeholders.',
+                            'doc': "Response template with {1}, {state.key} placeholders. An escape typed in it (\\r, \\xFE) is the byte it names, as in a command's send; an HTTP body is sent as written.",
                         },
                         'set_state': {
                             'type': 'object',
@@ -3512,7 +3512,7 @@ DEFS = {
             },
             'notifications': {
                 'type': 'object',
-                'doc': 'Unsolicited messages emitted on state change, keyed by state variable.',
+                'doc': "Unsolicited messages emitted on state change, keyed by state variable. An escape typed in one (\\x02) is the byte it names, as in a command's send; an event-stream or HTTP callback message is sent as written.",
             },
             'capacity': {
                 'type': 'object',

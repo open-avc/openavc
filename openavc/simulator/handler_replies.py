@@ -4,7 +4,7 @@ simulator validator's ``response_parsing`` check.
 A text handler in ``simulator.command_handlers`` answers with a ``respond:``
 template, or a script ``handler:`` whose ``respond()`` calls pass it literal
 text. This reads each reply as source, never by running the handler: a
-template is filled as the simulator fills it (``template_handler.fill``, from
+template is filled as the simulator fills it (``Simulated.reply_text``, from
 the simulator's starting state, each value in the device's own number), the
 reply is split into the lines the driver reads, and each line is asked of the
 driver's response rules as the runtime selects them, each gate judged against
@@ -31,9 +31,10 @@ from openavc.simulator.driver_sends import effective_config
 from openavc.simulator.reply_reading import ReplyRules
 from openavc.simulator.section_handlers import CODE_REFUSALS, compiled_code, is_osc_script, line_pattern
 from openavc.simulator.send_coverage import query_answering_handlers
-from openavc.simulator.template_handler import CAPTURE_TOKEN, STATE_TOKEN, fill, state_ref
+from openavc.simulator.template_handler import CAPTURE_TOKEN, STATE_TOKEN, state_ref
 from openavc.simulator.validation_result import ValidationResult, examples
 from openavc.simulator.validator_simulator import Simulated
+from openavc.transport.binary_helpers import received_text
 
 # How many distinct acknowledgement-shaped responses the grouped info names
 # before it stops listing. The count is always exact; the examples are there
@@ -190,30 +191,23 @@ def _read_handler_replies(
     handler_def: dict, simulated: Simulated, rules: ReplyRules
 ) -> _HandlerReplies:
     """Each reply a handler sends, a template filled as the simulator fills
-    it (``template_handler.fill``: the simulated device's starting state, in
-    its own numbers), split into the lines the driver reads and matched
-    against its rules. A reply still holding a capture group ref, or (a
-    script handler's literal, sent as written) any ``{...}``, is
-    unresolvable rather than read."""
+    it (``Simulated.reply_text``: the simulated device's starting state, in
+    its own numbers, its escapes the bytes they name), split into the lines
+    the driver reads and matched against its rules. A reply still holding a
+    capture group ref, or (a script handler's literal, sent as written) any
+    ``{...}``, is unresolvable rather than read."""
     templates, unresolvable = _reply_templates(handler_def)
     replies = _HandlerReplies(any_unresolvable=unresolvable)
     scripted = "handler" in handler_def
     if unresolvable and not scripted:
         return replies
     for template in templates:
-        response_text = template if scripted else template_reply(template, simulated)
+        response_text = template if scripted else simulated.reply_text(template)
         if _left_unresolved(response_text, scripted):
             replies.any_unresolvable = True
         else:
             replies.take(response_text, rules)
     return replies
-
-
-def template_reply(template: str, simulated: Simulated) -> str:
-    """What a ``respond:`` template sends from the simulated device's
-    starting state: filled by the simulator's own ``template_handler.fill``,
-    each value in the device's own number, a capture group left as written."""
-    return fill(template, None, simulated.state, simulated.to_wire)
 
 
 def _warn_unread_answer(result: ValidationResult, handler_def: dict, reply: str) -> None:
@@ -244,7 +238,8 @@ def _report_acknowledgements(result: ValidationResult, acknowledgements: list[st
 
 
 def _extract_respond_calls(handler_code: object) -> tuple[list[str], bool]:
-    """The literal strings an inline handler responds with.
+    """The literal strings an inline handler responds with, a ``bytes`` one
+    as the text it reads as at the driver.
 
     Returns ``(literals, unreadable)`` — ``unreadable`` is True when the
     handler responds with something this cannot evaluate: an f-string, a
@@ -265,8 +260,9 @@ def _extract_respond_calls(handler_code: object) -> tuple[list[str], bool]:
     literals: list[str] = []
     unreadable = False
     for arg in _respond_arguments(tree):
-        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-            literals.append(arg.value)
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, (str, bytes)):
+            said = arg.value
+            literals.append(received_text(said) if isinstance(said, bytes) else said)
         else:
             unreadable = True
     return literals, unreadable

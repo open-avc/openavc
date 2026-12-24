@@ -17,9 +17,10 @@ answers each line a driver puts on the wire, and whether the driver reads
 what comes back. Both questions start from the same lines, built here: a
 template filled with the config the runtime fills in (``effective_config``),
 a command's parameters given sample values (``command_sample``), a query's
-``{child_id}`` given a sample child, and the result trimmed the way the
-simulator trims a line before matching it (``_as_dispatched``), so a check
-compares what the simulator will actually see.
+``{child_id}`` given a sample child, and the result read the way the
+simulator reads a line before matching it (``_as_dispatched``: a typed escape
+as the byte the driver sends, the line trimmed), so a check compares what the
+simulator will actually see.
 
 Three checks read a driver's queries: poll coverage (``polled_queries``), the
 query-answer list the response check leans on (``asked_queries``) and the
@@ -44,6 +45,7 @@ and its read-back with the command's parameters (``command_sample``, and
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -57,7 +59,7 @@ from openavc.drivers.send_framing import framed_send
 from openavc.drivers.transport_choice import declared_transport
 from openavc.simulator.http_request_line import sent_text_line
 from openavc.simulator.reread_queries import follow_up_queries, read_back_queries
-from openavc.simulator.send_templates import without_escaped_line_endings
+from openavc.simulator.send_templates import as_it_arrives
 
 
 def with_config(template: Any, config: dict, params: Any = None) -> Any:
@@ -107,17 +109,25 @@ def entry_text(entry: Any) -> Any:
 
 
 def _as_dispatched(text: str) -> str:
-    """A line as the simulator's dispatcher matches it.
+    """A line as the simulator's dispatcher matches it: its escapes read as
+    the bytes the driver sends for them arrive
+    (``send_templates.as_it_arrives``), then stripped, which takes the line
+    ending with it, as the dispatch strips each incoming line."""
+    return as_it_arrives(text).strip()
 
-    Stripped, with the line ending gone, both the literal ``\\n`` / ``\\r``
-    a YAML template carries and a real one, and one written in hex at the
-    end (``\\x0D``; ``send_templates.without_escaped_line_endings``). The
-    final strip mirrors the dispatch, which strips each incoming line before
-    matching: without it a template with trailing whitespace before its
-    ``\\r`` false-fails handler patterns.
-    """
-    text = text.strip().replace("\\n", "").replace("\\r", "")
-    return without_escaped_line_endings(text.rstrip("\r\n"))
+
+#: A line ending typed as an escape at the end of an HTTP text line: ``\\r``,
+#: ``\\n``, or either in hex (``\\x0D``, ``\\x0a``, any case).
+_TYPED_LINE_ENDING = re.compile(r"(?:\\[rn]|\\x0[aAdD])$")
+
+
+def _http_text_line(text: str) -> str:
+    """An HTTP text line without the line endings a file may type after it.
+    The rest is as written: a body holds escapes of its own (JSON's)."""
+    text = text.strip()
+    while (shorter := _TYPED_LINE_ENDING.sub("", text)) != text:
+        text = shorter.rstrip()
+    return text
 
 
 #: The child a query's ``{child_id}`` is sampled with: the first.
@@ -141,9 +151,10 @@ def query_line(query_text: str, config: dict, transport: str) -> str:
     query handlers are built from too) — without that last one every
     raw-path poll looks unanswered.
     """
-    sample = _as_dispatched(child_sample(safe_substitute(query_text, config)))
+    filled = child_sample(safe_substitute(query_text, config))
     if transport != "http":
-        return sample
+        return _as_dispatched(filled)
+    sample = _http_text_line(filled)
     # A line the client will not build is checked as written: nothing answers it.
     return sent_text_line(sample) or sample
 

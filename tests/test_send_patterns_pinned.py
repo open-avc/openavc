@@ -20,6 +20,7 @@ import pytest
 
 from openavc.drivers.compiled_protocol import safe_substitute
 from openavc.simulator.send_templates import (
+    as_written,
     is_passthrough_send,
     send_param_groups,
     send_param_specs,
@@ -137,8 +138,8 @@ def test_a_param_with_no_type_or_no_definition_is_a_string():
     assert send_regex("A{v}", {"v": {}}) == "A(.+)"
 
 
-def test_every_regex_special_in_the_literal_text_is_escaped_but_a_backslash():
-    assert send_regex("^$.*+?|[]{}()\\", {}) == r"\^\$\.\*\+\?\|\[\]\{\}\(\)" + "\\"
+def test_every_regex_special_in_the_literal_text_is_escaped():
+    assert send_regex("^$.*+?|[]{}()\\", {}) == r"\^\$\.\*\+\?\|\[\]\{\}\(\)\\"
 
 
 def test_each_occurrence_is_its_own_capture_and_an_undeclared_token_is_text():
@@ -157,20 +158,25 @@ def test_each_occurrence_is_its_own_capture_and_an_undeclared_token_is_text():
         ("X\\n \\r ", "X"),
         ("\\r", ""),
         ("  ", ""),
-        # Only trailing ones go; an escape mid-template stays.
-        ("X\\r\\n\\rY\\r", "X\\r\\n\\rY"),
-        # The two characters before the end are a backslash and an r, so they
-        # go, leaving a lone backslash that no regex compiles.
-        ("X\\\\r", "X\\"),
+        ("X\\x0D\\x0a", "X"),
+        # Only trailing ones go; one mid-template is the character it names.
+        ("X\\r\\n\\rY\\r", "X\r\n\rY"),
     ],
 )
 def test_trailing_terminators_are_dropped(template, expected):
     assert send_regex(template, {}) == expected
 
 
-def test_a_template_ending_in_a_lone_backslash_inverts_to_a_pattern_that_does_not_compile():
-    with pytest.raises(re.error):
-        re.compile(send_regex("X\\\\r", {}))
+def test_an_escaped_backslash_before_an_r_is_text_and_not_a_terminator():
+    """What the driver sends for it is a backslash and an ``r``."""
+    assert re.fullmatch(send_regex("X\\\\r", {}), "X\\r")
+
+
+def test_a_line_that_is_already_the_one_that_arrives_keeps_its_backslashes():
+    """An HTTP request's body writes escapes of its own (JSON's)."""
+    body = 'POST /x {"note": "a\\nb"}'
+    assert re.fullmatch(send_regex(body, {}, reads=as_written), body)
+    assert is_passthrough_send("{c}\\r", {"c": {}}, as_written) is False
 
 
 # ── Passthrough ──

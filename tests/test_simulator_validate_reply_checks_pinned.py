@@ -111,7 +111,7 @@ CASES: dict[str, dict] = {
     "parsing_non_text_constant_is_unreadable": _polled(
         {"receive": "STATUS\\?", "handler": "respond(1)\nrespond('NOPE\\r\\n')\n"},
     ),
-    "parsing_bytes_constant_is_unreadable": _polled(
+    "parsing_bytes_constant_is_read": _polled(
         {"receive": "STATUS\\?", "handler": "respond(b'X')\nrespond('NOPE\\r\\n')\n"},
     ),
     "parsing_indented_handler_body_is_not_read": _polled(
@@ -312,18 +312,21 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                         'reply_framing',
                                         '1 simulator reply checked, all terminated with '
                                         "'\\\\r\\\\n'.")],
- 'parsing_bytes_constant_is_unreadable': [('info',
-                                           'response_parsing',
-                                           'No driver response rule reads 1 simulator '
-                                           'reply/replies, none of them the only answer to a '
-                                           'polled query. That is the shape of a write '
-                                           "acknowledgement, which carries no state: 'NOPE'. A "
-                                           'polled query whose answer nothing parses warns '
-                                           'instead.'),
-                                          ('info',
-                                           'reply_framing',
-                                           '1 simulator reply checked, all terminated with '
-                                           "'\\\\r\\\\n'.")],
+ 'parsing_bytes_constant_is_read': [('warning',
+                                     'response_parsing',
+                                     'Simulator answers a query this driver asks with a reply no '
+                                     "response rule reads: handler='STATUS\\\\?', response='X'. "
+                                     'Nothing reads that answer, so the state behind the query '
+                                     'never updates.'),
+                                    ('error',
+                                     'reply_framing',
+                                     "1 of 2 simulator replies come back without the '\\\\r\\\\n' "
+                                     'this driver splits incoming bytes on, so the driver never '
+                                     "completes a frame and reads nothing they carry: 'STATUS?' -> "
+                                     "b'X'. A reply written by hand (a respond: template or a "
+                                     'respond() call in a handler) is sent verbatim, so end it '
+                                     'with the delimiter; only the handlers the simulator '
+                                     'generates are terminated for you.')],
  'parsing_handler_named_by_match': [('warning',
                                      'response_parsing',
                                      'Simulator answers a query this driver asks with a reply '

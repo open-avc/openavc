@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 import yaml
 
+from openavc.simulator.push_channels import Notice, render_notice
 from openavc.simulator.template_handler import InWire, fill
 from openavc.simulator.validate import validate_yaml_driver
 from openavc.simulator.yaml_auto import YAMLAutoSimulator
@@ -48,7 +49,7 @@ def _as_given(_key: str, value: Any) -> Any:
 ])
 def test_a_handler_and_a_notification_fill_the_same_token_alike(template, state, expected):
     assert fill(template, None, state, _as_given) == expected
-    assert YAMLAutoSimulator._render_notification(template, "other", 0, state=state) == expected
+    assert render_notice(Notice(template, "other", 0), state) == expected
 
 
 def test_each_value_goes_in_as_the_devices_own_number():
@@ -57,9 +58,9 @@ def test_each_value_goes_in_as_the_devices_own_number():
 
     state = {"level": -12.5}
     assert fill("L{state.level}", None, state, to_wire) == "L-1250"
-    assert YAMLAutoSimulator._render_notification(
-        "L{value} {state.level:+d}", "level", to_wire("level", -12.5),
-        state=InWire(state, to_wire),
+    assert render_notice(
+        Notice("L{value} {state.level:+d}", "level", to_wire("level", -12.5)),
+        InWire(state, to_wire),
     ) == "L-1250 -1250"
 
 

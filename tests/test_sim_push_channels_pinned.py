@@ -15,6 +15,7 @@ import logging
 
 import pytest
 
+from openavc.simulator.push_channels import Notice, render_notice
 from openavc.simulator.yaml_auto import YAMLAutoSimulator
 
 LOGGER = "openavc.simulator.yaml_auto"
@@ -521,14 +522,14 @@ async def test_a_notification_carries_other_state_in_the_device_numbers():
     ("{value:>3}", "a", "  a"),
 ])
 def test_render_notification(template, value, expected):
-    assert YAMLAutoSimulator._render_notification(template, "level", value) == expected
+    assert render_notice(Notice(template, "level", value)) == expected
 
 
 def test_render_notification_state_refs():
-    r = YAMLAutoSimulator._render_notification
-    assert r("{state.a} {state.b:02d}", "k", 1, state={"a": "x", "b": 3}) == "x 03"
-    assert r("{state.a}", "k", 1) == "{state.a}"
-    assert r("{state.a}", "k", 1, state={}) == "{state.a}"
+    two, one = Notice("{state.a} {state.b:02d}", "k", 1), Notice("{state.a}", "k", 1)
+    assert render_notice(two, {"a": "x", "b": 3}) == "x 03"
+    assert render_notice(one) == "{state.a}"
+    assert render_notice(one, {}) == "{state.a}"
 
 
 def test_notification_templates_parse_both_shapes():
@@ -617,7 +618,7 @@ async def test_an_osc_device_pushes_a_changed_value_as_an_osc_message():
     ("{value:>3}", False, "  0"),
 ])
 def test_render_notification_reads_a_boolean_as_its_number(template, value, expected):
-    assert YAMLAutoSimulator._render_notification(template, "power", value) == expected
+    assert render_notice(Notice(template, "power", value)) == expected
 
 
 def test_a_registration_command_with_only_a_method_matches_the_root_path():

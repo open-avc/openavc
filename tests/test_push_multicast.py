@@ -635,9 +635,11 @@ def test_sim_resolves_push_block_from_config_templates():
 
 
 def test_sim_render_notification_specs():
-    from openavc.simulator.yaml_auto import YAMLAutoSimulator
+    from openavc.simulator.push_channels import Notice, render_notice
 
-    render = YAMLAutoSimulator._render_notification
+    def render(template, key, value, state=None):
+        return render_notice(Notice(template, key, value), state)
+
     assert render("V {value}", "k", 42) == "V 42"
     assert render("M {value:d}", "k", True) == "M 1"
     assert render("M {value:d}", "k", False) == "M 0"

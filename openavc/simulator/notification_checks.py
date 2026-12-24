@@ -6,13 +6,12 @@ when that key changes: one template for any value, or one per value. This reads
 the section's shape, each key and value key, and each ``{state.key}`` a
 template names, judged with ``template_handler.state_ref`` against the keys the
 simulated device holds; then renders each template with the simulator's own
-renderer (``YAMLAutoSimulator._render_notification``, imported when a template
-is rendered) at a sample value, from the simulator's starting state and in the
-device's own numbers, as the simulator sends it, and asks the driver's
-response rules, as the runtime selects them, whether they read the message as
-pushed data (``reply_reading.ReplyRules.reads_pushed``). A template the
-renderer leaves a placeholder in is passed over: its message cannot be known
-here.
+renderer (``push_channels.render_notice``) at a sample value, from the
+simulator's starting state and in the device's own numbers, as the simulator
+sends it, and asks the driver's response rules, as the runtime selects them,
+whether they read the message as pushed data
+(``reply_reading.ReplyRules.reads_pushed``). A template the renderer leaves a
+placeholder in is passed over: its message cannot be known here.
 
 Whether a message can reach the driver at all is the simulator's own rule: a
 transport whose simulator pushes on its control link, or a ``push:`` block of a
@@ -35,9 +34,10 @@ from openavc.drivers.declared_names import declared_enum_values
 from openavc.drivers.spec import is_value_type, transport_has
 from openavc.drivers.transport_choice import declared_transport
 from openavc.simulator.driver_sends import effective_config
-from openavc.simulator.push_channels import declared_push, push_target
+from openavc.simulator.push_channels import Notice, declared_push, push_target, render_notice
 from openavc.simulator.reply_reading import ReplyRules
-from openavc.simulator.template_handler import STATE_TOKEN, InWire, unheld_refs
+from openavc.simulator.send_templates import as_it_arrives
+from openavc.simulator.template_handler import STATE_TOKEN, InWire, unheld_refs, value_as_it_is
 from openavc.simulator.validation_result import ValidationResult
 from openavc.simulator.validator_simulator import Simulated
 
@@ -139,7 +139,7 @@ def _is_boolean_word(value: Any) -> bool:
 # A placeholder the renderer left in a message, which cannot be validated
 # statically: a ``{state.key}`` the device does not hold at the start
 # (template_handler.STATE_TOKEN), or any other ``{name}``. It follows the
-# placeholders the simulator's renderer (push_channels._render_notification)
+# placeholders the simulator's renderer (push_channels.render_notice)
 # fills and leaves as written, so a new placeholder form there is one here
 # too. A brace followed by a quote is JSON, not a placeholder, so a rendered
 # JSON notification is still read below.
@@ -273,11 +273,12 @@ def rendered(
     """The value ``template`` is judged at, and the message the simulator
     sends for it: rendered by the simulator's own renderer, from its starting
     state and in the device's own numbers, so a format spec ({value:d} on a
-    boolean) and a scaled value are read the way they will emit."""
+    boolean) and a scaled value are read the way they will emit, its escapes
+    as the bytes they name unless its channel carries text."""
     value = sample_value(simulated, state_vars, key, trigger)
-    from openavc.simulator.yaml_auto import YAMLAutoSimulator
-
-    to_wire = simulated.to_wire
-    return value, YAMLAutoSimulator._render_notification(
-        template, key, to_wire(key, value), state=InWire(simulated.state, to_wire),
+    to_wire, as_text = simulated.to_wire, simulated.notices_are_text
+    message = render_notice(
+        Notice(template, key, to_wire(key, value)), InWire(simulated.state, to_wire),
+        str if as_text else value_as_it_is,
     )
+    return value, message if as_text else as_it_arrives(message)

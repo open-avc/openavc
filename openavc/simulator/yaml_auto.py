@@ -143,7 +143,13 @@ from openavc.simulator.side_receiver import (
     start_on_one_port,
     wake_sets,
 )
-from openavc.simulator.send_templates import is_passthrough_send, send_regex
+from openavc.simulator.send_templates import (
+    as_it_arrives,
+    as_written,
+    is_passthrough_send,
+    params_read,
+    send_regex,
+)
 from openavc.simulator.tcp_simulator import TCPSimulator
 from openavc.simulator.ui_info import children_info, variable_control
 from openavc.simulator.telnet_sign_in import (
@@ -153,7 +159,7 @@ from openavc.simulator.telnet_sign_in import (
     offers_sign_in_required,
     sign_in_for,
 )
-from openavc.simulator.template_handler import ExplicitHandler, fill, state_writes
+from openavc.simulator.template_handler import ExplicitHandler, fill, reply_bytes, state_writes
 from openavc.transport.binary_helpers import received_text, sent_text
 
 logger = logging.getLogger(__name__)
@@ -991,27 +997,31 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
     def _execute_explicit_handler(self, handler: ExplicitHandler, m: re.Match) -> bytes | None:
         """A template handler (template_handler.py): its writes in order,
         each filled from what the earlier ones left, a value made from a
-        placeholder read back from the device's number; then its reply,
-        with no delimiter of its own."""
+        placeholder read back from the device's number; then its reply, the
+        bytes its text names (``reply_bytes``; an HTTP body is its text as
+        written), with no delimiter of its own."""
         for key, filled, from_device in state_writes(handler, m, self._state, self._to_wire):
             value = self._from_wire(key, filled) if from_device else filled
             self.set_state(key, self._coerce_value(key, value))
         if not handler.respond:
             return self._nothing_to_say()
-        return fill(handler.respond, m, self._state, self._to_wire).encode()
+        if self._is_http:
+            return fill(handler.respond, m, self._state, self._to_wire).encode()
+        return reply_bytes(handler.respond, m, self._state, self._to_wire)
 
     def _execute_script_handler(self, handler: ScriptHandler, m: re.Match) -> bytes | None:
         """Execute a script handler (match: + handler: with inline Python).
 
         Scripts get: match (regex match), state (proxy dict that notifies on
-        writes), config (device config), respond(text) (send response),
+        writes), config (device config), respond(text) (send response, a
+        ``bytes`` reply as it is, for a byte no text encodes to),
         notify(text) (send an unsolicited message on the device's push
         channel — see _deliver_notification) and reply(key) (the device's
         own report of a state key — see _script_reply).
         """
-        response_data: list[str] = []
+        response_data: list[str | bytes] = []
 
-        def respond(text: str) -> None:
+        def respond(text: str | bytes) -> None:
             response_data.append(text)
 
         # Wrap state in a proxy so writes go through set_state (triggers UI)
@@ -1052,9 +1062,10 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
             )
             return None
 
-        if response_data:
-            return response_data[0].encode()
-        return None
+        if not response_data:
+            return None
+        reply = response_data[0]
+        return reply if isinstance(reply, bytes) else reply.encode()
 
     # ── Build handlers from driver definition ──
 
@@ -1115,25 +1126,31 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         params = cmd_def.get("params", {})
         send_template = with_config(send_template, config, params)
 
+        # An HTTP request is already the line it arrives as; any other
+        # template's escapes are bytes on the wire.
+        is_http = command_form(cmd_def) == "http"
+        reads = as_written if is_http else as_it_arrives
+
         # A raw passthrough ("{command}\r") would match every line, and
         # setting nothing it would answer every line meant for a handler
         # after it with silence: the device settings' write handlers, and
         # any command declared below it.
-        if is_passthrough_send(send_template, params):
+        if is_passthrough_send(send_template, params, reads):
             return None
 
         # Convert send template to regex — the shared inversion of the
         # same placeholder shapes the runtime substitutes on send.
-        pattern_str = send_regex(send_template, params, text_id_params(params, self._child_types()))
+        text_ids = text_id_params(params, self._child_types())
+        pattern_str = send_regex(send_template, params, text_ids, reads)
         body = ""
-        if command_form(cmd_def) == "http":
+        if is_http:
             body, params = ANY_BODY, _params_in_line(send_template, params)
         try:
             pattern = re.compile(f"^{pattern_str}{body}$", re.S)
         except re.error:
             logger.warning("Invalid regex from command '%s': %s", cmd_name, pattern_str)
             return None
-        return send_template, params, pattern
+        return send_template, params_read(params, reads), pattern
 
     def _child_address(
         self, params: Any

@@ -20,7 +20,13 @@ the simulator's other matchers. ``tests/test_send_patterns_pinned.py``
 round-trips each parameter type and spec through both, and
 ``tests/test_placeholder_token.py`` runs every reader over the same templates.
 
-Standard library only (``tests/test_compiled_protocol_purity.py``).
+A template's escapes (``\\x02``, ``\\xFE``) are bytes on the wire, so its literal
+text is read as those bytes arrive (``as_it_arrives``), then matched as itself.
+A line that is already the one that arrives (an HTTP request's) holds no
+escapes, and is read as it is written (``reads=as_written``).
+
+Standard library and the escape reader (``transport.binary_helpers``) only
+(``tests/test_compiled_protocol_purity.py``).
 """
 
 from __future__ import annotations
@@ -28,6 +34,8 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Collection
 from typing import Any
+
+from openavc.transport.binary_helpers import sent_text
 
 
 # ── Send-template inversion ──
@@ -40,7 +48,7 @@ from typing import Any
 
 #: Any {name} / {name:spec} token whose name is an identifier, declared or not:
 #: the driver contract's ``spec.PLACEHOLDER``, written out again because this
-#: module imports nothing but the standard library
+#: module imports nothing of the driver contract
 #: (``tests/test_placeholder_token.py`` holds the two equal).
 _ANY_PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::([^{}]*))?\}")
 
@@ -50,19 +58,50 @@ def _placeholders_of(text: str, names: Any) -> list[re.Match[str]]:
     return [m for m in _ANY_PLACEHOLDER.finditer(text) if m.group(1) in names]
 
 
-def placeholder_pattern(template: str, token: Callable[[re.Match[str]], str]) -> str:
-    """``template`` as a regex: its literal text escaped (``re.escape``) and
-    each placeholder written as ``token`` returns for its match. What a
-    simulator matcher that is not a command's inversion (an HTTP poll, a
-    registration command) reads a template with."""
-    out: list[str] = []
-    pos = 0
-    for m in _ANY_PLACEHOLDER.finditer(template):
-        out.append(re.escape(template[pos:m.start()]))
-        out.append(token(m))
-        pos = m.end()
-    out.append(re.escape(template[pos:]))
-    return "".join(out)
+def as_it_arrives(text: str) -> str:
+    """A template's literal text as the simulator's dispatcher reads it: the
+    bytes the driver sends for it (``binary_helpers.sent_text``). Text the
+    driver cannot send (a lone surrogate) is as written, and matches no line."""
+    try:
+        return sent_text(text)
+    except UnicodeEncodeError:
+        return text
+
+
+def as_written(text: str) -> str:
+    """The literal text of a line that is already the one that arrives."""
+    return text
+
+
+def _literals(
+    template: str, placeholders: list[re.Match[str]], reads: Callable[[str], str]
+) -> list[str]:
+    """The text before, between and after ``placeholders``, each as ``reads``
+    gives it, the line's two ends stripped: a line is matched after the
+    dispatcher has split it off at its line ending and stripped it."""
+    edges = [0, *(edge for m in placeholders for edge in m.span()), len(template)]
+    texts = [reads(template[start:end]) for start, end in zip(edges[::2], edges[1::2])]
+    texts[0] = texts[0].lstrip()
+    texts[-1] = texts[-1].rstrip()
+    return texts
+
+
+def _joined(literals: list[str], tokens: list[str]) -> str:
+    """Each literal with the token that follows it, in template order."""
+    return literals[0] + "".join(token + text for token, text in zip(tokens, literals[1:]))
+
+
+def placeholder_pattern(
+    template: str, token: Callable[[re.Match[str]], str],
+    reads: Callable[[str], str] = as_written,
+) -> str:
+    """``template`` as a regex: its literal text, as ``reads`` gives it,
+    escaped (``re.escape``) and each placeholder written as ``token`` returns
+    for its match. What a simulator matcher that is not a command's inversion
+    (an HTTP poll, a registration command) reads a template with."""
+    placeholders = list(_ANY_PLACEHOLDER.finditer(template))
+    literals = [re.escape(text) for text in _literals(template, placeholders, reads)]
+    return _joined(literals, [token(m) for m in placeholders])
 
 
 def declared_placeholders(text: str, params: dict[str, Any]) -> list[str]:
@@ -82,34 +121,6 @@ def rename_placeholder(text: str, name: str, new_name: str) -> str:
         return "{" + new_name + spec + "}"
 
     return _ANY_PLACEHOLDER.sub(renamed, text)
-
-
-#: A line ending written as an escape at the end of a template: ``\r``,
-#: ``\n``, or either in hex (``\x0D``, ``\x0a``, any case), which the driver
-#: sends as the same byte.
-_ESCAPED_LINE_ENDING = re.compile(r"(?:\\[rn]|\\x0[aAdD])$")
-
-
-def without_escaped_line_endings(text: str) -> str:
-    """``text`` stripped, with every line-ending escape at its end dropped
-    (``_ESCAPED_LINE_ENDING``) and the whitespace before each: the line the
-    simulator's dispatcher reads, which it splits on the line ending and
-    strips."""
-    text = text.strip()
-    while True:
-        shorter = _ESCAPED_LINE_ENDING.sub("", text)
-        if shorter == text:
-            return text
-        text = shorter.rstrip()
-
-
-def _without_terminators(template: str) -> str:
-    """A send template as the consumers read a line: stripped, its trailing
-    terminators dropped (real CR/LF and escaped ones,
-    ``without_escaped_line_endings``). They match against delimiter-split,
-    whitespace-stripped lines, so a pattern that kept its terminator could
-    never match anything."""
-    return without_escaped_line_endings(template)
 
 
 def spec_int_base(spec: str) -> int | None:
@@ -173,7 +184,8 @@ def _capture_for(param_type: Any, spec: str) -> str:
 
 
 def send_regex(
-    template: str, params: dict[str, Any], text_ids: Collection[str] = ()
+    template: str, params: dict[str, Any], text_ids: Collection[str] = (),
+    reads: Callable[[str], str] = as_it_arrives,
 ) -> str:
     """Invert a command send template into the regex source that matches
     the wire form ``safe_substitute`` produces on the send path.
@@ -181,44 +193,41 @@ def send_regex(
     Used by the auto-generated simulator and the driver/simulator validator
     to recognize an incoming command line. Placeholders for declared params
     ({name} and {name:spec} alike) become typed capture groups — one group
-    per occurrence, in template order; everything else matches literally.
+    per occurrence, in template order; everything else matches literally, as
+    ``reads`` gives it (``as_it_arrives``; ``as_written`` for a line that is
+    already the one that arrives).
     ``text_ids`` names the ``child_id`` params whose child type takes text
     ids, which the caller reads (``child_ids.text_id_params``): their
-    capture is a text id's characters, not digits. Trailing terminators are
-    dropped (``_without_terminators``).
+    capture is a text id's characters, not digits. The line ending and the
+    whitespace around the line are dropped, as the dispatcher drops them.
     """
-    result = _without_terminators(template)
+    placeholders = _placeholders_of(template, params)
+    captures = [
+        _param_capture(params[m.group(1)], m.group(2) or "", m.group(1) in text_ids, reads)
+        for m in placeholders
+    ]
     # Escape the literal text BEFORE the capture groups go in, so a literal
     # parenthesis in the protocol (a display whose backlight code is '(')
     # is matched as itself rather than read as a group of its own. Only a
     # placeholder naming a declared param becomes a capture; any other
     # {token} is literal text, braces included.
-    out: list[str] = []
-    pos = 0
-    for m in _ANY_PLACEHOLDER.finditer(result):
-        out.append(_escape_literal(result[pos:m.start()]))
-        name = m.group(1)
-        if name in params:
-            out.append(_param_capture(params[name], m.group(2) or "", name in text_ids))
-        else:
-            out.append(_escape_literal(m.group(0)))
-        pos = m.end()
-    out.append(_escape_literal(result[pos:]))
-    return "".join(out)
+    literals = [_escape_literal(text) for text in _literals(template, placeholders, reads)]
+    return _joined(literals, captures)
 
 
-def _param_capture(pdef: Any, spec: str, text_id: bool) -> str:
+def _param_capture(pdef: Any, spec: str, text_id: bool, reads: Callable[[str], str]) -> str:
     """The capture one declared param's placeholder inverts to: its type's
     (``_capture_for``; a child id of a text-id type, ``_TEXT_ID``), widened
     by the words of its ``map:``. The runtime sends the device's word for a
-    value the map names (``compiled_protocol.map_word``) and a value it does
-    not name as itself, so the capture takes either."""
+    value the map names (``compiled_protocol.map_word``), its escapes the
+    bytes they name (``reads``), and a value it does not name as itself, so
+    the capture takes either."""
     if not isinstance(pdef, dict):
         return _capture_for("string", spec)
     ptype = pdef.get("type", "string")
     own = _TEXT_ID if text_id and ptype == "child_id" else _capture_for(ptype, spec)
     # a word the type's own form already takes needs no branch of its own
-    words = [word for word in _map_words(pdef.get("map")) if not re.fullmatch(own, word)]
+    words = [word for word in _map_words(words_read(pdef.get("map"), reads)) if not re.fullmatch(own, word)]
     if not words:
         return own
     return "(" + "|".join([*(re.escape(word) for word in words), own[1:-1]]) + ")"
@@ -232,6 +241,29 @@ _ANYTHING = r"(.+)"
 _TEXT_ID = r"([A-Za-z0-9_-]+)"
 
 
+def words_read(value_map: Any, reads: Callable[[str], str]) -> Any:
+    """A ``map:`` with each of the device's words as ``reads`` gives it, the
+    form a captured word is in; anything but a map as it is."""
+    if not isinstance(value_map, dict):
+        return value_map
+    return {
+        value: reads(word) if isinstance(word, str) else word
+        for value, word in value_map.items()
+    }
+
+
+def params_read(params: Any, reads: Callable[[str], str]) -> Any:
+    """``params`` with the words of each one's ``map:`` as a capture holds
+    them (``words_read``)."""
+    if not isinstance(params, dict):
+        return params
+    return {
+        name: {**pdef, "map": words_read(pdef["map"], reads)}
+        if isinstance(pdef, dict) and "map" in pdef else pdef
+        for name, pdef in params.items()
+    }
+
+
 def _map_words(value_map: Any) -> list[str]:
     """The words a param's ``map:`` sends, as the runtime writes them
     (``str``), the longest first; none for a map that is not one."""
@@ -241,18 +273,22 @@ def _map_words(value_map: Any) -> list[str]:
     return sorted(words, key=lambda word: (-len(word), word))
 
 
-def is_passthrough_send(template: str, params: dict[str, Any]) -> bool:
+def is_passthrough_send(
+    template: str, params: dict[str, Any], reads: Callable[[str], str] = as_it_arrives,
+) -> bool:
     """True when a send template is one declared parameter and nothing else
     (``"{command}\\r"``): a raw passthrough that puts whatever the caller
     typed on the wire. It describes no protocol, so there is nothing to
-    recognize an incoming line by; inverted, it would match every line."""
-    m = _ANY_PLACEHOLDER.fullmatch(_without_terminators(template))
-    return bool(m and m.group(1) in params)
+    recognize an incoming line by; inverted, it would match every line.
+    ``reads`` is ``send_regex``'s."""
+    placeholders = _placeholders_of(template, params)
+    return len(placeholders) == 1 and not any(_literals(template, placeholders, reads))
 
 
 def _escape_literal(text: str) -> str:
-    """Regex-escape the characters a send template can carry literally."""
-    return "".join("\\" + c if c in r"()*+?.[]{}|^$" else c for c in text)
+    """``text`` as a regex that matches it: every character the regex reads
+    as its own, the backslash included, escaped."""
+    return "".join("\\" + c if c in r"\()*+?.[]{}|^$" else c for c in text)
 
 
 def send_param_specs(template: str, params: dict[str, Any]) -> dict[str, str]:

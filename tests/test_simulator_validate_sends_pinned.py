@@ -483,25 +483,14 @@ EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
                                                   '2 simulator replies checked, all terminated '
                                                   "with '\\\\r\\\\n'.")],
  'command_handler_that_is_not_a_mapping': [],
- 'command_matched_by_an_explicit_handler': [('error',
+ 'command_matched_by_an_explicit_handler': [('info',
                                              'reply_framing',
-                                             '1 of 2 simulator replies come back without the '
-                                             "'\\\\r\\\\n' this driver splits incoming bytes on, "
-                                             'so the driver never completes a frame and reads '
-                                             "nothing they carry: 'PWR 1' -> b'PWR 1\\\\r\\\\n'. A "
-                                             'reply written by hand (a respond: template or a '
-                                             'respond() call in a handler) is sent verbatim, so '
-                                             'end it with the delimiter; only the handlers the '
-                                             'simulator generates are terminated for you.')],
- 'command_matched_with_the_prefix': [('error',
+                                             '2 simulator replies checked, all terminated with '
+                                             "'\\\\r\\\\n'.")],
+ 'command_matched_with_the_prefix': [('info',
                                       'reply_framing',
-                                      "1 of 2 simulator replies come back without the '\\\\r\\\\n' "
-                                      'this driver splits incoming bytes on, so the driver never '
-                                      "completes a frame and reads nothing they carry: '@PWR 1' -> "
-                                      "b'PWR 1\\\\r\\\\n'. A reply written by hand (a respond: "
-                                      'template or a respond() call in a handler) is sent '
-                                      'verbatim, so end it with the delimiter; only the handlers '
-                                      'the simulator generates are terminated for you.')],
+                                      '2 simulator replies checked, all terminated with '
+                                      "'\\\\r\\\\n'.")],
  'command_number_with_a_spec': [],
  'command_passthrough_skipped': [('info',
                                   'reply_framing',
@@ -514,15 +503,9 @@ EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
  'command_protocol_braces': [('info',
                               'reply_framing',
                               "1 simulator reply checked, all terminated with '\\\\r\\\\n'.")],
- 'command_raw_skips_the_prefix': [('error',
+ 'command_raw_skips_the_prefix': [('info',
                                    'reply_framing',
-                                   "1 of 1 simulator replies come back without the '\\\\r\\\\n' "
-                                   'this driver splits incoming bytes on, so the driver never '
-                                   "completes a frame and reads nothing they carry: 'PWR 1' -> "
-                                   "b'PWR 1\\\\r\\\\n'. A reply written by hand (a respond: "
-                                   'template or a respond() call in a handler) is sent verbatim, '
-                                   'so end it with the delimiter; only the handlers the simulator '
-                                   'generates are terminated for you.')],
+                                   "1 simulator reply checked, all terminated with '\\\\r\\\\n'.")],
  'command_raw_with_config_skips_the_prefix': [],
  'command_sample_filled_from_config': [('info',
                                         'reply_framing',
@@ -597,7 +580,9 @@ EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
  'malformed_read_back_number': [('info',
                                  'reply_framing',
                                  "2 simulator replies checked, all terminated with '\\\\r\\\\n'.")],
- 'malformed_send_not_text': ('raises', 'AttributeError', "'int' object has no attribute 'strip'"),
+ 'malformed_send_not_text': ('raises',
+                             'TypeError',
+                             "expected string or bytes-like object, got 'int'"),
  'malformed_then_query_text': [],
  'osc_command_covered_by_a_handler_address': [],
  'osc_command_covered_by_a_one_character_wildcard': [],
@@ -773,15 +758,10 @@ EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
  'poll_query_http_raw_path': [('error',
                                'poll_coverage',
                                "No simulator handler matches polling query: 'GET /api/status'")],
- 'poll_query_matched_by_a_handler': [('error',
+ 'poll_query_matched_by_a_handler': [('info',
                                       'reply_framing',
-                                      "1 of 3 simulator replies come back without the '\\\\r\\\\n' "
-                                      'this driver splits incoming bytes on, so the driver never '
-                                      "completes a frame and reads nothing they carry: 'STATUS?' "
-                                      "-> b'PWR 1\\\\r\\\\n'. A reply written by hand (a respond: "
-                                      'template or a respond() call in a handler) is sent '
-                                      'verbatim, so end it with the delimiter; only the handlers '
-                                      'the simulator generates are terminated for you.')],
+                                      '3 simulator replies checked, all terminated with '
+                                      "'\\\\r\\\\n'.")],
  'poll_query_matching_a_parameterised_command': [('info',
                                                   'reply_framing',
                                                   '3 simulator replies checked, all terminated '

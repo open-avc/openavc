@@ -33,8 +33,11 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from openavc.drivers.transport_choice import declared_transport
 from openavc.simulator.child_roster import seeded_children
-from openavc.simulator.template_handler import ToWire, as_held
+from openavc.simulator.push_channels import notices_are_text
+from openavc.simulator.send_templates import as_it_arrives
+from openavc.simulator.template_handler import ToWire, as_held, fill, value_as_it_is
 from openavc.simulator.validation_result import ValidationResult
 
 #: The platform's log, and the simulator's own, which a caller may have set a
@@ -67,13 +70,24 @@ class Simulated:
     ``simulator:`` section; the state the simulator built from it holds
     before any check sends it a line (None when its build raised), which a
     reply rule's ``only_when:`` gate is judged against and a template is
-    filled from; its conversion of a value to the device's own number; and
-    its reading of the variable behind a key."""
+    filled from; its conversion of a value to the device's own number; its
+    reading of the variable behind a key; and whether its replies, and its
+    notifications, go out as the text they are written as, where the escapes
+    in a line's are the bytes they name."""
 
     section: dict
     starting_state: Mapping[str, Any] | None = None
     to_wire: ToWire = as_held
     var_def: Callable[[str], dict] = field(default=_no_variable)
+    replies_are_text: bool = False
+    notices_are_text: bool = False
+
+    def reply_text(self, template: str) -> str:
+        """What a ``respond:`` template sends from the starting state, as it
+        reads at the driver: a capture group left as written."""
+        put_in = str if self.replies_are_text else value_as_it_is
+        text = fill(template, None, self.state, self.to_wire, put_in)
+        return text if self.replies_are_text else as_it_arrives(text)
 
     @property
     def handlers(self) -> list:
@@ -100,11 +114,17 @@ def simulated(section: dict, simulator: Any | None, driver_def: dict) -> Simulat
     """What the checks read of the device ``simulator`` simulates, or of
     ``section`` alone (each value as held, a flat key's variable as
     declared) when it could not be built."""
+    as_text = {
+        "replies_are_text": declared_transport(driver_def) == "http",
+        "notices_are_text": notices_are_text(driver_def),
+    }
     if simulator is None:
         variables = driver_def.get("state_variables")
         flat = variables if isinstance(variables, dict) else {}
-        return Simulated(section, None, as_held, lambda key: _as_dict(flat.get(key)))
-    return Simulated(section, simulator.state, simulator._to_wire, simulator._var_def_for_key)
+        return Simulated(section, None, as_held, lambda key: _as_dict(flat.get(key)), **as_text)
+    return Simulated(
+        section, simulator.state, simulator._to_wire, simulator._var_def_for_key, **as_text,
+    )
 
 
 def _as_dict(value: Any) -> dict:

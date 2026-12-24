@@ -13,6 +13,7 @@ import re
 import uuid
 from abc import abstractmethod
 
+from openavc.drivers.line_ending import decode_delimiter
 from openavc.simulator.base import BaseSimulator
 from openavc.simulator.capacity import ReceiveLink, first_delimited_len, first_line_len
 from openavc.simulator.network_conditions import corrupt_bytes
@@ -64,7 +65,8 @@ class TCPSimulator(BaseSimulator):
         # Determine delimiter from SIMULATOR_INFO or config
         delim = self.SIMULATOR_INFO.get("delimiter") or self.config.get("delimiter")
         if delim:
-            self._delimiter = delim.encode() if isinstance(delim, str) else delim
+            # The bytes the driver splits on: a typed escape is the byte it names.
+            self._delimiter = decode_delimiter(delim) if isinstance(delim, str) else delim
             # Most AV text protocols use line endings (\r\n, \r, \n).
             # Drivers may send a different terminator than the response delimiter
             # (e.g., Kramer sends \r, responses use \r\n). Use flexible line

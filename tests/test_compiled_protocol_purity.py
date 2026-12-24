@@ -159,20 +159,26 @@ def _openavc_modules_loaded(module: str, *flags: str) -> set[str]:
 
 
 @pytest.mark.parametrize(
-    "module",
+    "module, reads_with",
     [
-        "openavc.simulator.reply_templates",
-        "openavc.simulator.send_templates",
-        "openavc.simulator.command_names",
+        ("openavc.simulator.reply_templates", set()),
+        # The send-template inversion reads a template's escapes with the
+        # transport's own reader, itself a leaf.
+        (
+            "openavc.simulator.send_templates",
+            {"openavc.transport", "openavc.transport.binary_helpers"},
+        ),
+        ("openavc.simulator.command_names", set()),
     ],
 )
-def test_the_simulators_template_and_name_readers_stay_leaves(module):
+def test_the_simulators_template_and_name_readers_stay_leaves(module, reads_with):
     # The reply-text walker, the send-template inversion and the command-name
-    # fallback import nothing beyond the standard library, so anything that
-    # needs them can take them without the simulator's own stack. -I -S leaves
-    # only the standard library importable, so a third-party import fails the
-    # import itself.
-    assert _openavc_modules_loaded(module, "-I", "-S") == {"openavc", "openavc.simulator", module}
+    # fallback import nothing beyond the standard library and what is named
+    # above, so anything that needs them can take them without the
+    # simulator's own stack. -I -S leaves only the standard library
+    # importable, so a third-party import fails the import itself.
+    loaded = _openavc_modules_loaded(module, "-I", "-S")
+    assert loaded == {"openavc", "openavc.simulator", module} | reads_with
 
 
 def test_the_json_value_spec_stays_a_leaf():
@@ -230,5 +236,7 @@ def test_the_reread_queries_stay_within_the_protocol_closure():
         "openavc.simulator",
         "openavc.simulator.send_templates",
         "openavc.simulator.reread_queries",
+        "openavc.transport",
+        "openavc.transport.binary_helpers",
     }
     assert loaded <= allowed, sorted(loaded - allowed)

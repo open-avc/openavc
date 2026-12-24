@@ -171,9 +171,8 @@ def test_send_regex_drops_trailing_terminators():
     # the consumers match against stripped lines, so a kept terminator
     # means the pattern can never match anything.
     assert send_regex("s_link NC {value:d} \\r", params) == r"s_link NC (-?\d+)"
-    # Mid-template escapes are left alone (they match a real CR, which is
-    # correct if one survives line-splitting).
-    assert send_regex("A\\rB", {}) == "A\\rB"
+    # A mid-template escape is the character the driver sends for it.
+    assert send_regex("A\\rB", {}) == "A\rB"
 
 
 def test_send_param_specs_and_spec_int_base():

@@ -28,6 +28,12 @@ author's, stored as written. The writes are made in the order the section
 lists them, each one filled after the one before it is stored, so a later
 value can read an earlier one, and the ``respond:`` text is filled after them
 all.
+
+A message sent on a line connection names bytes as a command's ``send:`` does:
+an escape its author typed (``\\x03``, ``\\xFE``) is the byte
+(``binary_helpers.encode_escape_sequences``), and a value filled into it is
+sent as it is, a backslash included (``value_as_it_is``). ``reply_bytes`` is a
+``respond:`` template's; an HTTP body, and an event's text, are as written.
 """
 
 from __future__ import annotations
@@ -37,6 +43,7 @@ from collections.abc import Callable, Container, Iterator, Mapping
 from typing import Any
 
 from openavc.drivers.pattern_fill import FORMAT_REFUSALS
+from openavc.transport.binary_helpers import encode_escape_sequences
 
 #: A capture group in a template's text (``{1}``). The simulator fills groups
 #: 1 up to the last that matched; the validator's capture check reads with it.
@@ -125,7 +132,17 @@ def formatted(value: Any, spec: str | None) -> str:
         return str(value)
 
 
-def fill_state(text: str, state: Mapping[str, Any], to_wire: ToWire) -> str:
+#: How a value's text goes into a template: (its text) -> what is put in.
+PutIn = Callable[[str], str]
+
+
+def value_as_it_is(text: str) -> str:
+    """A ``PutIn`` for a template whose escapes are read once it is filled:
+    the value's own backslashes come out of that reading as they went in."""
+    return text.replace("\\", "\\\\")
+
+
+def fill_state(text: str, state: Mapping[str, Any], to_wire: ToWire, put_in: PutIn = str) -> str:
     """``text`` with each ``{state.key}`` the device holds filled with its
     value in the device's own numbers, through the token's spec; one naming
     a key it does not hold stays as written."""
@@ -134,14 +151,25 @@ def fill_state(text: str, state: Mapping[str, Any], to_wire: ToWire) -> str:
         if ref is None:
             return m.group(0)
         key, spec = ref
-        return formatted(to_wire(key, state[key]), spec)
+        return put_in(formatted(to_wire(key, state[key]), spec))
 
     return STATE_TOKEN.sub(filled, text)
 
 
-def fill(template: str, match: re.Match | None, state: Mapping[str, Any], to_wire: ToWire) -> str:
+def fill(
+    template: str, match: re.Match | None, state: Mapping[str, Any], to_wire: ToWire,
+    put_in: PutIn = str,
+) -> str:
     """``template`` with its capture groups, then its state references, filled."""
-    return fill_state(_fill_groups(template, match), state, to_wire)
+    return fill_state(_fill_groups(template, match, put_in), state, to_wire, put_in)
+
+
+def reply_bytes(
+    template: str, match: re.Match | None, state: Mapping[str, Any], to_wire: ToWire,
+) -> bytes:
+    """What a ``respond:`` template sends on a line connection: ``fill``'s
+    text, the escapes its author typed as the bytes they name."""
+    return encode_escape_sequences(fill(template, match, state, to_wire, value_as_it_is))
 
 
 def state_writes(
@@ -155,9 +183,9 @@ def state_writes(
         yield key, fill(text, match, state, to_wire), bool(PLACEHOLDER.search(text))
 
 
-def _fill_groups(text: str, match: re.Match | None) -> str:
+def _fill_groups(text: str, match: re.Match | None, put_in: PutIn) -> str:
     if match is None:
         return text
     for index in range(1, (match.lastindex or 0) + 1):
-        text = text.replace(f"{{{index}}}", match.group(index) or "")
+        text = text.replace(f"{{{index}}}", put_in(match.group(index) or ""))
     return text

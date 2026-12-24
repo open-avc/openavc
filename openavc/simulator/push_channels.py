@@ -36,15 +36,23 @@ import logging
 import re
 import socket
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import Any, NamedTuple
 
 from openavc.drivers.command_form import command_form
 from openavc.drivers.http_commands import request_target
 from openavc.drivers.compiled_protocol import apply_send_frame, map_entry, safe_substitute
 from openavc.drivers.spec import is_multicast_group
 from openavc.simulator.http_request_line import sent_line
-from openavc.simulator.send_templates import placeholder_pattern
-from openavc.simulator.template_handler import InWire, as_held, fill_state, formatted
+from openavc.simulator.send_templates import as_it_arrives, as_written, placeholder_pattern
+from openavc.simulator.template_handler import (
+    InWire,
+    PutIn,
+    as_held,
+    fill_state,
+    formatted,
+    value_as_it_is,
+)
+from openavc.transport.binary_helpers import encode_escape_sequences, received_text
 from openavc.transport.frame_parsers import write_frame
 
 logger = logging.getLogger("openavc.simulator.yaml_auto")
@@ -144,6 +152,19 @@ def push_target(push: dict, fields: dict) -> dict[str, Any]:
     return resolve(push, fields) if resolve else {}
 
 
+#: The ``push:`` types whose message is text of its own (an event, a posted
+#: body), sent as it is written. On any other channel a message is a line's
+#: bytes, which the escapes in its template name.
+_TEXT_KINDS = ("sse", "http_listener")
+
+
+def notices_are_text(driver_def: dict) -> bool:
+    """Whether the driver's ``notifications:`` go out as the text they are
+    written as, on a channel of ``_TEXT_KINDS``."""
+    push = declared_push(driver_def)
+    return push is not None and push["type"] in _TEXT_KINDS
+
+
 def declared_push(driver_def: dict) -> dict | None:
     """The driver's ``push:`` block when the simulator sends on its type."""
     blocks = (_push_block(driver_def, kind) for kind in PUSH_KINDS)
@@ -154,7 +175,7 @@ class PushChannels:
     """The push targets a driver declares and the notifications sent on them."""
 
     # Host attributes (YAMLAutoSimulator and its server bases). Also asked of
-    # the host: _instance_config, _with_line_ending, _to_wire and capacity_kind
+    # the host: _instance_config, _get_delimiter, _to_wire and capacity_kind
     # (YAMLAutoSimulator); _silenced, log_protocol and send_to_listener
     # (BaseSimulator); push (TCPSimulator); push_datagram (the datagram
     # server); push_sse_event and post_http_callback (HTTPServerMixin).
@@ -525,29 +546,34 @@ class PushChannels:
 
     def _send_notification(self, template: str, key: str, value: Any) -> None:
         """Render a ``notifications:`` template for ``key``'s new value and
-        deliver it. Values go in as the device's own numbers."""
-        self._deliver_notification(
-            self._render_notification(
-                template, key, self._to_wire(key, value),
-                state=InWire(self._state, self._to_wire),
-            )
+        deliver it. Values go in as the device's own numbers; the escapes its
+        author typed are the bytes they name, but on a channel that carries
+        text (``notices_are_text``)."""
+        text_only = notices_are_text(self._driver_def)
+        msg = render_notice(
+            Notice(template, key, self._to_wire(key, value)),
+            InWire(self._state, self._to_wire),
+            str if text_only else value_as_it_is,
         )
+        self._deliver_notification(msg if text_only else encode_escape_sequences(msg))
 
-    def _deliver_notification(self, msg: str) -> None:
+    def _deliver_notification(self, msg: str | bytes) -> None:
         """Send one unsolicited message the way this device pushes.
 
         The one door for every notification a simulator emits: a rendered
         ``notifications:`` template on a state change, or a script handler's
-        ``notify(text)``. A driver with a declared channel gets its
-        notifications on that channel ONLY — real devices with a dedicated
-        notice feed never send those frames on the control connection.
+        ``notify(text)``, sent as the code says it. A driver with a declared
+        channel gets its notifications on that channel ONLY — real devices
+        with a dedicated notice feed never send those frames on the control
+        connection.
         """
-        data = self._with_line_ending(msg)
+        payload = msg if isinstance(msg, bytes) else msg.encode()
+        data = payload + self._get_delimiter()
         sender = self._push_channel()
         if sender is None:
             self._send_on_control_link(data)
         else:
-            getattr(self, sender)(msg, data)
+            getattr(self, sender)(received_text(payload), data)
 
     def _peer_heard(self) -> bool:
         """Whether a datagram peer has spoken to the device: the only one a
@@ -618,43 +644,52 @@ class PushChannels:
         # is listening, as on the device.
         self.send_to_listener(data, self._push_udp_listener)
 
-    @staticmethod
-    def _render_notification(
-        template: str, key: str, value: Any, state: Mapping[str, Any] | None = None,
-    ) -> str:
-        """Render a notification template. ``{value}`` / ``{key}`` substitute
-        as before; an optional format spec (``{value:d}``, ``{value:04X}``)
-        formats the value, as ``template_handler.formatted`` formats one, so
-        ``{value:d}`` renders a boolean as a protocol's 0/1 instead of
-        'True'/'False'. Then each ``{state.<key>}`` (template_handler's
-        token) puts in another value ``state`` holds (the device's own
-        numbers: the simulator passes its state as ``InWire`` reads it), with
-        the same format specs, for a notice that reports several fields at
-        once; a key ``state`` does not hold is left as written. ``value`` is
-        already the device's own number."""
 
-        def slot(m: re.Match) -> str:
-            return formatted(value if m.group(1) == "value" else key, m.group(2))
+class Notice(NamedTuple):
+    """A ``notifications:`` template with the state key that changed and its
+    new value, already the device's own number."""
 
-        return fill_state(_NOTIFICATION_SLOT.sub(slot, template), state or {}, as_held)
+    template: str
+    key: str
+    value: Any
+
+
+def render_notice(
+    notice: Notice, state: Mapping[str, Any] | None = None, put_in: PutIn = str,
+) -> str:
+    """Render a notification template. ``{value}`` / ``{key}`` substitute
+    as before; an optional format spec (``{value:d}``, ``{value:04X}``)
+    formats the value, as ``template_handler.formatted`` formats one, so
+    ``{value:d}`` renders a boolean as a protocol's 0/1 instead of
+    'True'/'False'. Then each ``{state.<key>}`` (template_handler's token)
+    puts in another value ``state`` holds (the device's own numbers: the
+    simulator passes its state as ``InWire`` reads it), with the same format
+    specs, for a notice that reports several fields at once; a key ``state``
+    does not hold is left as written. ``put_in`` is ``fill_state``'s."""
+
+    def slot(m: re.Match) -> str:
+        return put_in(formatted(notice.value if m.group(1) == "value" else notice.key, m.group(2)))
+
+    return fill_state(_NOTIFICATION_SLOT.sub(slot, notice.template), state or {}, as_held, put_in)
 
 
 def _registration_matcher(commands: dict, cmd_name: Any) -> re.Pattern | None:
     """The pattern a register/unregister command arrives as: its request's
-    line (``http_request_line``, its query included) or its send template,
-    ``{listener_port}`` a port capture, any other token one run of
-    non-separators, an HTTP body or trailing whitespace allowed."""
+    line (``http_request_line``, its query included) or its send template as
+    its bytes arrive (``send_templates.as_it_arrives``), ``{listener_port}``
+    a port capture, any other token one run of non-separators, an HTTP body
+    or trailing whitespace allowed."""
     cmd = commands.get(cmd_name) if isinstance(cmd_name, str) else None
     form = command_form(cmd)
     if form == "http":
-        template = sent_line(*request_target(cmd), cmd.get("query_params"))
+        template, reads = sent_line(*request_target(cmd), cmd.get("query_params")), as_written
         if template is None:
             return None
     elif form == "raw":
-        template = str(cmd["send"])
+        template, reads = str(cmd["send"]), as_it_arrives
     else:
         return None
-    pattern = placeholder_pattern(template, _registration_token)
+    pattern = placeholder_pattern(template, _registration_token, reads)
     return re.compile(r"^" + pattern + r"\s*(?:\|.*)?$")
 
 

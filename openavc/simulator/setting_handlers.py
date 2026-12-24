@@ -53,7 +53,14 @@ from openavc.drivers.spec import placeholder_names
 from openavc.simulator.command_handler import CommandHandler
 from openavc.simulator.driver_sends import with_config
 from openavc.simulator.http_request_line import sent_line
-from openavc.simulator.send_templates import send_param_specs, send_regex, spec_int_base
+from openavc.simulator.send_templates import (
+    as_it_arrives,
+    as_written,
+    send_param_specs,
+    send_regex,
+    spec_int_base,
+    words_read,
+)
 from openavc.transport.binary_helpers import sent_text
 
 logger = logging.getLogger("openavc.simulator.yaml_auto")
@@ -199,9 +206,13 @@ def wire_line(template: str, instance_config: Callable[[], dict]) -> str | None:
 
 
 def _value_map(entry: dict) -> dict | None:
-    """The setting's value -> device word table, when it declares one."""
+    """The setting's value -> device word table, when it declares one, each
+    word as the write that carries it arrives (``send_templates.words_read``)."""
     value_map = entry.get("map")
-    return value_map if isinstance(value_map, dict) and value_map else None
+    if not isinstance(value_map, dict) or not value_map:
+        return None
+    is_http = command_form(entry["write"], "setting_write") == "http"
+    return words_read(value_map, as_written if is_http else as_it_arrives)
 
 
 def _capture_type(entry: dict, value_map: dict | None) -> str:
@@ -213,7 +224,8 @@ def _capture_type(entry: dict, value_map: dict | None) -> str:
 
 
 def _pattern(name: str, line: str, params: dict) -> re.Pattern | None:
-    pattern_str = send_regex(line, params)
+    # The line is already the one that arrives (``wire_line``, ``_http_line``).
+    pattern_str = send_regex(line, params, reads=as_written)
     try:
         return re.compile(f"^{pattern_str}$")
     except re.error:

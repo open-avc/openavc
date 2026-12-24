@@ -58,9 +58,9 @@ def check_reply_framing(
     ``responses``, to a query handler's answer, and to every push it sends. The
     two reply forms an author writes by hand — an explicit ``respond:``
     template and a script ``handler:`` calling ``respond()`` — are returned
-    **verbatim**, so on those the terminator is theirs to add. No other check
-    can see it missing, because a reply that never arrives contradicts no
-    response rule: ``response_parsing`` compares reply text against the
+    with nothing added, so on those the terminator is theirs to add. No other
+    check can see it missing, because a reply that never arrives contradicts
+    no response rule: ``response_parsing`` compares reply text against the
     driver's patterns, and a frame that never completes has no text to compare.
 
     A reply whose lines end in the delimiter and which trails text after the

@@ -74,17 +74,12 @@ def response_lines(response_text: str, delimiter: str | None = None) -> list[str
     A handler answering with several lines sends the driver several messages,
     and each is matched against the response rules on its own — matching the
     concatenation instead finds nothing and reports a driver that is fine.
-    The terminator arrives either as a real newline (a Python literal in
-    script code) or as the two characters ``\\r`` (a YAML respond: template);
-    both mean the same thing here. A driver framed on a terminator of its own
+    ``response_text`` is the reply as it is sent, a typed escape already the
+    character it names. A driver framed on a terminator of its own
     (``>``, ``#``) is split on it too, and the driver never sees it: its
     rules are written without it.
     """
-    text = (
-        response_text.replace("\\r\\n", "\n")
-        .replace("\\r", "\n")
-        .replace("\\n", "\n")
-    )
+    text = response_text
     if delimiter and delimiter.strip("\r\n"):
         text = text.replace(delimiter, "\n")
     return [line for line in (raw.strip() for raw in text.splitlines()) if line]

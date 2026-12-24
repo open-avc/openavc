@@ -3,7 +3,7 @@ the simulator built from the same file sends, for the tests that hold one to
 the other.
 
 The validator never runs a handler: it predicts a ``respond:`` template's
-reply (``handler_replies.template_reply``) and a ``notifications:`` message
+reply (``Simulated.reply_text``) and a ``notifications:`` message
 (``notification_checks.rendered``) from the simulated device's starting state,
 and says which ``{state.key}`` references stay literal by judging each against
 the keys the device holds (``validator_simulator.state_keys``). Here the
@@ -21,7 +21,7 @@ from typing import Any, NamedTuple
 
 from openavc.drivers.spec import without_null_sections
 from openavc.simulator.driver_sends import probed_lines
-from openavc.simulator.handler_replies import _reply_templates, template_reply
+from openavc.simulator.handler_replies import _reply_templates
 from openavc.simulator.notification_checks import rendered
 from openavc.simulator.template_handler import CAPTURE_TOKEN, STATE_TOKEN, state_ref, unheld_refs
 from openavc.simulator.validate import _known_state_keys
@@ -87,8 +87,8 @@ def _replies(definition: dict, device: Any, keys: StateKeys) -> list[Compared]:
         _family, handler, match = simulator._first_handler(text)
         sent = simulator._execute_explicit_handler(handler, match)
         found.append(_comparison(
-            f"reply to {line!r}", handler.respond, template_reply(handler.respond, device),
-            (sent or b"").decode(), keys,
+            f"reply to {line!r}", handler.respond, device.reply_text(handler.respond),
+            received_text(sent or b""), keys,
         ))
     return found
 
@@ -142,11 +142,11 @@ def _sent_notification(definition: dict, template: str, key: Any, value: Any) ->
     """The message the simulator delivers for ``template`` when ``key``
     takes ``value``, through its own send path."""
     simulator = _fresh(definition)
-    delivered: list[str] = []
+    delivered: list[str | bytes] = []
     simulator._deliver_notification = delivered.append
     simulator._send_notification(template, key, value)
     (message,) = delivered
-    return message
+    return received_text(message) if isinstance(message, bytes) else message
 
 
 def _comparison(where: str, template: str, judged: str, sent: str, keys: StateKeys) -> Compared:
