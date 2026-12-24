@@ -20,6 +20,30 @@ from openavc.simulator.reply_delay import seconds_before_reply
 
 logger = logging.getLogger(__name__)
 
+# How long a read waits for a client's next bytes, in seconds.
+_IDLE_LOOKS = (30.0,)
+# The same with an unfinished line held: how long the client must stay quiet
+# before the line counts as whole. Some text protocols are genuinely
+# unterminated (single-character queries with no CR), and holding those bytes
+# until more arrive would mean they never dispatch at all. The total sits below
+# the command pacing unterminated protocols configure (e.g. 100 ms) and far
+# above genuine TCP fragmentation gaps. It is two looks, not one, because a
+# simulator held up by a busy computer comes back to a wait that already ran
+# out, with the rest of the line not read yet: the second look starts after the
+# hold-up and reads it.
+_UNFINISHED_LINE_LOOKS = (0.06, 0.02)
+
+
+async def _next_bytes(reader: asyncio.StreamReader, looks: tuple[float, ...]) -> bytes | None:
+    """What the client sent next, ``b""`` once it has left, or None when it
+    stayed quiet through every one of ``looks``."""
+    for seconds in looks:
+        try:
+            return await asyncio.wait_for(reader.read(4096), timeout=seconds)
+        except asyncio.TimeoutError:
+            continue
+    return None
+
 
 class TCPSimulator(BaseSimulator):
     """TCP protocol simulator. You implement handle_command(); the framework does the rest."""
@@ -272,29 +296,18 @@ class TCPSimulator(BaseSimulator):
             # quiet-window flush can dispatch one message per client write.
             chunks: list[bytes] = [bytes(buffer)] if buffer else []
             while True:
-                # With bytes already buffered, read with a short quiet window
-                # instead of the long idle timeout: some text protocols are
-                # genuinely unterminated (single-character queries with no
-                # CR), and holding those bytes until more data arrives means
-                # they never dispatch at all. The window sits below the
-                # command pacing unterminated protocols configure (e.g.
-                # 100 ms) and far above genuine TCP fragmentation gaps.
-                try:
-                    raw = await asyncio.wait_for(
-                        reader.read(4096), timeout=0.08 if buffer else 30.0
-                    )
-                except asyncio.TimeoutError:
-                    if buffer:
-                        # No terminator ever arrived. A fragmented line that
-                        # HAS a terminator completes through the delimiter
-                        # branch below before this fires; what's left here is
-                        # an unterminated protocol, where the client's write
-                        # boundary is the only message boundary there is.
-                        # Dispatch one message per original write so
-                        # back-to-back bare commands don't merge.
-                        buffer.clear()
-                        return [c for c in chunks if c]
-                    return []
+                raw = await _next_bytes(
+                    reader, _UNFINISHED_LINE_LOOKS if buffer else _IDLE_LOOKS
+                )
+                if raw is None:
+                    # Quiet. A fragmented line that HAS a terminator completes
+                    # through the delimiter branch below before this; what's
+                    # left here is an unterminated protocol, where the client's
+                    # write boundary is the only message boundary there is.
+                    # Dispatch one message per original write so back-to-back
+                    # bare commands don't merge.
+                    buffer.clear()
+                    return [c for c in chunks if c]
                 if not raw:
                     return None
                 # Append to the persistent partial-line buffer. If the chunk

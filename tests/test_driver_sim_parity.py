@@ -24,6 +24,7 @@ corpus idioms between them:
 """
 
 import asyncio
+import time
 
 import pytest
 
@@ -357,6 +358,29 @@ async def test_display_fragmented_command_still_one_message():
         reader, writer = await asyncio.open_connection("127.0.0.1", port)
         writer.write(b"INP")
         await writer.drain()
+        await asyncio.sleep(0.02)
+        writer.write(b"?\r\n")
+        await writer.drain()
+        data = await asyncio.wait_for(reader.read(256), timeout=2.0)
+        assert data == b"SRC5\r\n"
+        writer.close()
+    finally:
+        await sim.stop()
+
+
+@pytest.mark.parametrize("stall", [0.075, 0.1, 0.3])
+async def test_display_fragments_either_side_of_a_stall_are_one_message(stall):
+    """A busy computer can hold up the simulator between the two halves of a
+    line. The time it was held up is not silence from the client, so the
+    halves are still one command."""
+    sim, port = await _start_sim(_display_def())
+    sim.set_state("input", 5)
+    try:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        writer.write(b"INP")
+        await writer.drain()
+        # The whole loop stops, after the first half was read.
+        asyncio.get_running_loop().call_later(0.01, time.sleep, stall)
         await asyncio.sleep(0.02)
         writer.write(b"?\r\n")
         await writer.drain()
