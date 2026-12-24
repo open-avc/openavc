@@ -32,9 +32,7 @@ from openavc.discovery.ssdp_scanner import (
     SSDPScanner,
     SSDPResult,
     parse_ssdp_response,
-    _extract_port_from_url,
     _location_host_is_sender,
-    _parse_upnp_xml,
     M_SEARCH_TEMPLATE,
     MAX_DESCRIPTION_FETCHES,
     MAX_SSDP_SOURCES,
@@ -42,6 +40,7 @@ from openavc.discovery.ssdp_scanner import (
     SSDP_ADDR,
     SSDP_PORT,
 )
+from openavc.discovery.upnp_description import parse_description, port_in
 from openavc.discovery.result import (
     DiscoveredDevice,
     merge_device_info,
@@ -881,16 +880,16 @@ class TestParseSSDPResponse:
 
 class TestExtractPortFromUrl:
     def test_with_port(self):
-        assert _extract_port_from_url("http://192.168.1.50:8080/desc.xml") == 8080
+        assert port_in("http://192.168.1.50:8080/desc.xml") == 8080
 
     def test_without_port(self):
-        assert _extract_port_from_url("http://192.168.1.50/desc.xml") is None
+        assert port_in("http://192.168.1.50/desc.xml") is None
 
     def test_https_with_port(self):
-        assert _extract_port_from_url("https://192.168.1.50:443/desc.xml") == 443
+        assert port_in("https://192.168.1.50:443/desc.xml") == 443
 
     def test_high_port(self):
-        assert _extract_port_from_url("http://10.0.0.1:49152/desc.xml") == 49152
+        assert port_in("http://10.0.0.1:49152/desc.xml") == 49152
 
 
 class TestSSDPCategory:
@@ -982,10 +981,12 @@ class TestParseUpnpXml:
             <modelName>Widget-6a</modelName>
           </device>
         </root>"""
-        result = SSDPResult(ip="192.168.1.50")
-        _parse_upnp_xml(result, xml)
-        assert result.device_types == ["urn:acme:device:WidgetFamily:1"]
+        result = parse_description("http://192.168.1.50:49152/desc.xml", xml)
+        assert result.device_type == "urn:acme:device:WidgetFamily:1"
         assert result.model_name == "Widget-6a"
+        heard = SSDPResult(ip="192.168.1.50")
+        heard.add_description(result)
+        assert heard.device_types == ["urn:acme:device:WidgetFamily:1"]
 
     def test_standard_xml(self):
         xml = """<?xml version="1.0"?>
@@ -999,8 +1000,7 @@ class TestParseUpnpXml:
             <UDN>uuid:12345678-1234-1234-1234-123456789012</UDN>
           </device>
         </root>"""
-        result = SSDPResult(ip="192.168.1.50")
-        _parse_upnp_xml(result, xml)
+        result = parse_description("http://192.168.1.50:49152/desc.xml", xml)
         assert result.friendly_name == "Living Room TV"
         assert result.manufacturer == "Samsung Electronics"
         assert result.model_name == "UE55"
@@ -1017,8 +1017,7 @@ class TestParseUpnpXml:
             <modelName>PA1004UL</modelName>
           </device>
         </root>"""
-        result = SSDPResult(ip="192.168.1.60")
-        _parse_upnp_xml(result, xml)
+        result = parse_description("http://192.168.1.60:49152/desc.xml", xml)
         assert result.friendly_name == "Projector"
         assert result.manufacturer == "NEC"
         assert result.model_name == "PA1004UL"
@@ -1032,8 +1031,7 @@ class TestParseUpnpXml:
             <manufacturer>QSC</manufacturer>
           </device>
         </root>"""
-        result = SSDPResult(ip="192.168.1.70")
-        _parse_upnp_xml(result, xml)
+        result = parse_description("http://192.168.1.70:49152/desc.xml", xml)
         assert result.friendly_name == "Speaker"
         assert result.manufacturer == "QSC"
         assert result.model_name is None
@@ -1041,23 +1039,20 @@ class TestParseUpnpXml:
 
     def test_invalid_xml(self):
         """Should handle malformed XML gracefully."""
-        result = SSDPResult(ip="192.168.1.80")
-        _parse_upnp_xml(result, "<not valid xml")
-        assert result.friendly_name is None
+        result = parse_description("http://192.168.1.80:49152/desc.xml", "<not valid xml")
+        assert result is None
 
     def test_empty_xml(self):
-        result = SSDPResult(ip="192.168.1.90")
-        _parse_upnp_xml(result, "")
-        assert result.friendly_name is None
+        result = parse_description("http://192.168.1.90:49152/desc.xml", "")
+        assert result is None
 
     def test_xml_no_device_element(self):
         xml = """<?xml version="1.0"?>
         <root xmlns="urn:schemas-upnp-org:device-1-0">
           <specVersion><major>1</major><minor>0</minor></specVersion>
         </root>"""
-        result = SSDPResult(ip="192.168.1.91")
-        _parse_upnp_xml(result, xml)
-        assert result.friendly_name is None
+        result = parse_description("http://192.168.1.91:49152/desc.xml", xml)
+        assert result is None
 
 
 # ============================================================
@@ -1262,7 +1257,7 @@ class TestSSDPHttpGet:
             new_callable=AsyncMock,
             return_value=xml_body,
         ):
-            await scanner._fetch_single_description(result)
+            await scanner._fetch_single_description(result, result.location)
 
         assert result.friendly_name == "Test TV"
         assert result.manufacturer == "TestMfg"
@@ -1280,16 +1275,18 @@ class TestSSDPHttpGet:
             new_callable=AsyncMock,
             return_value=None,
         ):
-            await scanner._fetch_single_description(result)
+            await scanner._fetch_single_description(result, result.location)
         assert result.friendly_name is None
 
     @pytest.mark.asyncio
     async def test_fetch_description_no_location(self):
-        """No-op if location is None."""
+        """Nothing to fetch for a device that announced no description."""
         scanner = SSDPScanner()
-        result = SSDPResult(ip="192.168.1.50", location=None)
-        await scanner._fetch_single_description(result)
-        assert result.friendly_name is None
+        scanner._results["192.168.1.50"] = SSDPResult(ip="192.168.1.50", location=None)
+        with patch("openavc.discovery.ssdp_scanner._http_get", new_callable=AsyncMock) as get:
+            await scanner._fetch_descriptions()
+            assert await scanner.fetch_description("192.168.1.50") is False
+        get.assert_not_called()
 
 
 # ============================================================
@@ -1385,7 +1382,7 @@ class TestSSDPLocationSSRFGuard:
             "openavc.discovery.ssdp_scanner._http_get",
             new_callable=AsyncMock,
         ) as mock_get:
-            await scanner._fetch_single_description(result)
+            await scanner._fetch_single_description(result, result.location)
         mock_get.assert_not_called()
         assert result.friendly_name is None
 
@@ -1406,7 +1403,7 @@ class TestSSDPLocationSSRFGuard:
             new_callable=AsyncMock,
             return_value=xml_body,
         ) as mock_get:
-            await scanner._fetch_single_description(result)
+            await scanner._fetch_single_description(result, result.location)
         mock_get.assert_called_once()
         assert result.friendly_name == "Own Device"
 

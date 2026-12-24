@@ -246,7 +246,7 @@ class TestSsdpCapture:
             )
             scanner = SSDPScanner(capture=True)
             result = SSDPResult(ip="127.0.0.1", location=f"http://127.0.0.1:{port}/desc.xml")
-            await scanner._fetch_single_description(result)
+            await scanner._fetch_single_description(result, result.location)
         assert got == body
         assert head.startswith("HTTP/1.0 200 OK") and "Server: Acme/1.0" in head
         assert result.description_xml == body

@@ -74,7 +74,7 @@ class TestSsdpDescriptionFetch:
         result = SSDPResult(ip="10.77.0.40", location="http://10.77.0.40:49152/desc.xml")
         with patch("openavc.discovery.ssdp_scanner._http_get",
                    new_callable=AsyncMock, return_value=None) as fetch:
-            await scanner._fetch_single_description(result)
+            await scanner._fetch_single_description(result, result.location)
         assert fetch.await_args.kwargs["source_ip"] == "10.77.0.2"
 
 

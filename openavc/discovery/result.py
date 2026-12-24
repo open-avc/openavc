@@ -23,8 +23,8 @@ same; the add asks it for the name (``api/discovery._discovered_device_name``).
 THE rule for which source a device's maker, model and names are taken from
 when a scan's sources disagree is ``merge_device_info``'s, by the source's
 trust (``SOURCE_TRUST``), never by which string is longer; and the model a
-device identified through an mDNS service shows is that service's
-(``identity_of``).
+device identified through an mDNS service or a UPnP description shows is that
+one's (``identity_of``).
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ from types import MappingProxyType
 from typing import Any
 
 from openavc.audit.signal_text import evidence_text
+from openavc.discovery.upnp_description import upnp_model
 
 
 class DeviceState(str, Enum):
@@ -357,10 +358,10 @@ def identity_of(device: "DiscoveredDevice", adding_with: str | None = None) -> D
 
     The maker is the one the scan read, else the identifying driver's, unless
     that driver was identified through a shared protocol or names no maker
-    ("Generic"). The model is the one the mDNS service that identified the
-    device gave (``_model_of``), else the scan's; the category is the scan's,
-    where the identifying driver's ranks over a probe's and the MAC lookup's
-    (``SOURCE_TRUST``).
+    ("Generic"). The model is the one the mDNS service or UPnP description
+    that identified the device gave (``_model_of``), else the scan's; the
+    category is the scan's, where the identifying driver's ranks over a
+    probe's and the MAC lookup's (``SOURCE_TRUST``).
 
     The ports are the ones the scan found open and the ones a project device
     holds, each named as ``_ports_of`` says.
@@ -406,25 +407,33 @@ def _port_label(port: int, claimants: tuple[PortClaimant, ...], own: str | None)
 
 
 def _model_of(device: "DiscoveredDevice") -> str | None:
-    """The model shown for ``device``: the one the mDNS service that
-    identified it gave, else the one the scan holds.
+    """The model shown for ``device``: the one the mDNS service or the UPnP
+    description that identified it gave, else the one the scan holds.
 
     A device's services can each name a model (its product code on the
     service a driver knows it by, a board code on another), and the scan
     holds one of them. The service that said what the device is says which,
-    and a re-match to another driver reads its own service's.
+    and a re-match to another driver reads its own service's. A device that
+    serves two UPnP descriptions reads the same way.
     """
-    from openavc.discovery.tier_matcher import KIND_MDNS
-
     match = device.identification
     record = match.record if match is not None else None
-    if record is not None and record.data.get("kind") == KIND_MDNS:
-        model = mdns_txt_identity(
-            record.data.get("txt") or {}, record.data.get("source_id"),
-        ).get("model")
-        if model:
-            return model
-    return device.model
+    return (_model_in(record, device.model) if record is not None else None) or device.model
+
+
+def _model_in(record: Evidence, held: str | None) -> str | None:
+    """The model an mDNS or SSDP record names, or None. An SSDP record whose
+    model the device already holds (``held``) names that one, with its model
+    number or without, as the device was read."""
+    from openavc.discovery.tier_matcher import KIND_MDNS, KIND_SSDP
+
+    data = record.data
+    if data.get("kind") == KIND_MDNS:
+        return mdns_txt_identity(data.get("txt") or {}, data.get("source_id")).get("model")
+    if data.get("kind") != KIND_SSDP:
+        return None
+    named = upnp_model(data.get("model"), data.get("model_number"))
+    return held if held in (data.get("model"), named) else named
 
 
 def _name_of(device: "DiscoveredDevice", model: str | None, adding_with: str | None) -> str:

@@ -56,6 +56,10 @@ reader of it relies on are the report contract's (``support/report_contract.py``
   address and port, that page, read with one more GET (the same fields
   without ``tries`` or ``followed``; never a second redirect); else null. A
   redirect anywhere else is kept in ``location`` and not followed.
+  ``ssdp`` shows one UPnP description's fields, chosen by a fixed order when
+  the device serves several (never the last one heard), and ``descriptions``
+  holds every one read, that one first, each with its ``location``, its
+  fields, its document and the ``device_types`` announced with it.
 - ``evidence``: the discovery Evidence records built from those observations,
   each with its line, ``text``, as the network check showed it.
 - ``verdict``: the matcher's identification, every driver each signal points
@@ -1024,8 +1028,8 @@ def _summary_ssdp(ssdp: dict[str, Any] | None) -> list[str]:
 
 def _ssdp_locations(ssdp: dict[str, Any]) -> list[str]:
     """Where the descriptions are. A device can announce several root
-    devices, each with its own description; the check reads one (the last
-    announced)."""
+    devices, each with its own description; the rows above are one's, and
+    each other one read is given with what it names."""
     locations = list(dict.fromkeys(
         [h.get("location") for h in ssdp.get("raw_headers") or [] if isinstance(h, dict)]
         + [ssdp.get("location")]
@@ -1033,12 +1037,27 @@ def _ssdp_locations(ssdp: dict[str, Any]) -> list[str]:
     locations = [loc for loc in locations if loc]
     if not locations:
         return []
-    read = ssdp.get("location")
     several = len(locations) > 1
     return [_row(
         "Descriptions at" if several else "Description at",
-        _e("; ".join(loc + (" (the one read)" if several and loc == read else "") for loc in locations)),
+        _e("; ".join(loc + (_description_note(ssdp, loc) if several else "") for loc in locations)),
     )]
+
+
+def _description_note(ssdp: dict[str, Any], location: str) -> str:
+    """What to say beside one of several descriptions: that the rows above
+    are its, what it names, or that it was not read."""
+    if location == ssdp.get("location"):
+        return " (shown above)"
+    read = next(
+        (d for d in ssdp.get("descriptions") or [] if d.get("location") == location), None,
+    )
+    if read is None:
+        return " (not read)"
+    named = " ".join(
+        str(read[key]) for key in ("manufacturer", "model_name", "model_number") if read.get(key)
+    )
+    return f" ({named})" if named else " (names no model)"
 
 
 def _summary_amx(amx: dict[str, Any] | None) -> list[str]:

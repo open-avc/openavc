@@ -398,7 +398,7 @@ class TestScanContactsOnlyItsSubnets:
             scanner._results[ip] = SSDPResult(ip=ip, location=f"http://{ip}:49152/d.xml")
         fetched: list[str] = []
 
-        async def fake_fetch(result):
+        async def fake_fetch(result, _location):
             fetched.append(result.ip)
 
         with patch.object(scanner, "_fetch_single_description", fake_fetch):

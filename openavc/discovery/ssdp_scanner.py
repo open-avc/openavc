@@ -19,8 +19,6 @@ import socket
 import struct
 from dataclasses import dataclass, field as dataclass_field
 from typing import Any, Callable
-from defusedxml.ElementTree import fromstring as _safe_xml_fromstring, ParseError as _XMLParseError
-from xml.etree import ElementTree
 
 from openavc.discovery.multicast import (
     ANY_INTERFACE,
@@ -32,6 +30,16 @@ from openavc.discovery.multicast import (
 from openavc.discovery import answer_ports
 from openavc.discovery.http_fetch import http_get
 from openavc.discovery.network_scanner import get_interface_ips
+from openavc.discovery.result import Evidence, SignalTier
+from openavc.discovery.upnp_description import (
+    SAID_FIELDS,
+    UPnPDescription,
+    description_order,
+    location_order,
+    parse_description,
+    port_in,
+    upnp_model,
+)
 
 log = logging.getLogger("discovery.ssdp")
 
@@ -57,10 +65,6 @@ SEARCH_TARGETS = [
     "urn:schemas-upnp-org:device:Basic:1",
 ]
 
-# UPnP XML namespaces
-UPNP_NS = {"upnp": "urn:schemas-upnp-org:device-1-0"}
-
-
 # A device answering ``ssdp:all`` sends one response per advertised type
 # (rootdevice, embedded devices, services) — bound how many distinct types
 # one IP may accumulate so a chatty or hostile stack can't grow the record
@@ -72,6 +76,11 @@ MAX_DEVICE_TYPES_PER_IP = 32
 # endless stream of distinct source IPs; without this the ``_results`` dict
 # (and the description fan-out below) would grow without limit.
 MAX_SSDP_SOURCES = 512
+
+# A device can serve several root descriptions (a TV's media renderer on one
+# port and its remote control on another), each announced with its own
+# LOCATION. Every one is read, up to this many per address.
+MAX_DESCRIPTIONS_PER_IP = 8
 
 # UPnP description fetches run concurrently but capped. A scan window can
 # accumulate hundreds of responders and — unlike a bounded ping/port sweep —
@@ -86,9 +95,21 @@ MAX_CAPTURED_HEADER_SETS = 64
 CAPTURE_DESCRIPTION_BYTES = 256 * 1024
 
 
+def _named(**values: str | None) -> dict[str, Any]:
+    """The values that say something, by name."""
+    return {name: value for name, value in values.items() if value}
+
+
 @dataclass
 class SSDPResult:
-    """A device discovered via SSDP/UPnP."""
+    """A device discovered via SSDP/UPnP.
+
+    ``locations`` is every description address it announced and
+    ``descriptions`` the ones read, by address. ``location``, ``port`` and the
+    description fields below are one description's, chosen by a fixed order
+    (``description_order``); before any is read, ``location`` is the first in
+    ``location_order``.
+    """
     ip: str
     port: int | None = None
     usn: str | None = None         # Unique Service Name
@@ -102,7 +123,13 @@ class SSDPResult:
     # URN — which is NOT necessarily the last response to arrive, so a
     # single last-writer-wins ``st`` cannot carry the match.
     device_types: list[str] = dataclass_field(default_factory=list)
-    # Fields populated from UPnP XML description
+    locations: list[str] = dataclass_field(default_factory=list)
+    descriptions: dict[str, UPnPDescription] = dataclass_field(default_factory=dict)
+    # Where each type was announced: the description address its message gave,
+    # None for a message that gave none. Empty for a type heard only with an
+    # address past the cap.
+    _heard_at: dict[str, set[str | None]] = dataclass_field(default_factory=dict, repr=False)
+    # Fields populated from the chosen UPnP XML description
     friendly_name: str | None = None
     manufacturer: str | None = None
     model_name: str | None = None
@@ -115,8 +142,65 @@ class SSDPResult:
     description_head: str | None = None
     description_xml: str | None = None
 
-    def note_device_type(self, value: str | None) -> None:
-        """Record one observed UPnP type identifier, deduplicated.
+    def __post_init__(self) -> None:
+        if self.location and not self.locations:
+            self.locations = [self.location]
+
+    def note_location(self, location: str | None) -> None:
+        """Record one description address the device announced, deduplicated
+        and capped (``MAX_DESCRIPTIONS_PER_IP``)."""
+        if not location:
+            return
+        if location not in self.locations and len(self.locations) < MAX_DESCRIPTIONS_PER_IP:
+            self.locations.append(location)
+        if not self.descriptions:
+            self._point_at(self.locations_in_order()[0])
+
+    def locations_in_order(self) -> list[str]:
+        """The description addresses, in the order they are fetched."""
+        return sorted(self.locations, key=location_order)
+
+    def web_ports(self) -> dict[int, str]:
+        """The port each announced description names, with its scheme."""
+        return {
+            port: "https" if location.lower().startswith("https:") else "http"
+            for location in self.locations_in_order()
+            if (port := port_in(location))
+        }
+
+    def _point_at(self, location: str) -> None:
+        self.location = location
+        self.port = port_in(location) or self.port
+
+    def add_description(self, description: UPnPDescription) -> None:
+        """Keep one description read, and show the device's fields from the
+        one that leads (``description_order``)."""
+        if description.location not in self.locations:
+            self.locations.append(description.location)
+        self.descriptions[description.location] = description
+        self.note_device_type(description.device_type, description.location)
+        lead = self.descriptions_in_order()[0]
+        self._point_at(lead.location)
+        for name in SAID_FIELDS:
+            setattr(self, name, getattr(lead, name))
+
+    def descriptions_in_order(self) -> list[UPnPDescription]:
+        """The descriptions read, the one the device's fields come from first."""
+        return sorted(self.descriptions.values(), key=description_order)
+
+    def types_at(self, description: UPnPDescription) -> list[str]:
+        """The types the device announced with ``description``'s address, and,
+        for the one that leads, those it announced with no address at all."""
+        leads = description.location == (self.location or "")
+        return [t for t in self._types() if self._heard_with(t, description.location, leads)]
+
+    def _heard_with(self, device_type: str, location: str, leads: bool) -> bool:
+        heard = self._heard_at.get(device_type, {None})
+        return location in heard or (leads and heard == {None})
+
+    def note_device_type(self, value: str | None, location: str | None = None) -> None:
+        """Record one observed UPnP type identifier, deduplicated, and the
+        description address its message gave (``location``).
 
         Per-unit ``uuid:*`` identifiers are skipped — no driver rule can
         meaningfully claim one. ``upnp:rootdevice`` is kept: paired with a
@@ -128,11 +212,13 @@ class SSDPResult:
         v = value.strip()
         if not v or v.lower().startswith("uuid:"):
             return
-        if v in self.device_types:
-            return
-        if len(self.device_types) >= MAX_DEVICE_TYPES_PER_IP:
-            return
-        self.device_types.append(v)
+        if v not in self.device_types:
+            if len(self.device_types) >= MAX_DEVICE_TYPES_PER_IP:
+                return
+            self.device_types.append(v)
+        heard = self._heard_at.setdefault(v, set())
+        if location is None or location in self.locations:
+            heard.add(location)
 
     def to_device_info(self, *, join_model_number: bool = True) -> dict[str, Any]:
         """Convert to a dict suitable for merge_device_info().
@@ -149,14 +235,9 @@ class SSDPResult:
         if self.manufacturer:
             info["manufacturer"] = self.manufacturer
 
-        # Use model_name, append model_number if both present
-        if self.model_name:
-            model = self.model_name
-            if join_model_number and self.model_number and self.model_number not in model:
-                model = f"{model} {self.model_number}"
-            info["model"] = model
-        elif self.model_number:
-            info["model"] = self.model_number
+        model = upnp_model(self.model_name, self.model_number if join_model_number else None)
+        if model or self.model_number:
+            info["model"] = model or self.model_number
 
         if self.serial_number:
             info["serial_number"] = self.serial_number
@@ -180,57 +261,71 @@ class SSDPResult:
         # is a MediaRenderer too), so it comes from the identifying driver.
         return info
 
-    def to_evidence_records(self) -> list:
-        """Emit one passive_listener Evidence record per observed UPnP type.
+    def to_evidence_records(self) -> list[Evidence]:
+        """Emit one passive_listener Evidence record per observed UPnP type
+        and description it was announced with.
 
         A driver's ``ssdp:`` fingerprint names the family device-type URN,
         which is just one of the several types a device advertises — every
         distinct observed type gets a record so the matcher can find the
-        claimed one regardless of response arrival order. Empty when no
-        type was observed at all (e.g. a response with only USN/Location).
+        claimed one regardless of response arrival order. A type announced
+        with two descriptions gets a record for each, with what that one says,
+        so a driver's ``model:`` filter finds its own whichever was heard
+        last; two that say the same are one. The records run in the
+        descriptions' fixed order, a type whose description was not read last.
+        Empty when no type was observed at all (e.g. a response with only
+        USN/Location).
         """
-        from openavc.discovery.result import Evidence, SignalTier
+        records: list[Evidence] = []
+        for device_type, said in self._announced():
+            data = self._evidence_data(device_type, said)
+            if not any(record.data == data for record in records):
+                records.append(Evidence(
+                    tier=SignalTier.PASSIVE_LISTENER,
+                    source=f"ssdp:{device_type}",
+                    data=data,
+                ))
+        return records
+
+    def _announced(self) -> list[tuple[str, UPnPDescription]]:
+        """Each type observed, with the description that says what it is (one
+        that names nothing when it was not read)."""
+        said = [(t, d) for d in self._said() for t in self.types_at(d)]
+        described = {t for t, _ in said}
+        unread = UPnPDescription("")
+        return [*said, *((t, unread) for t in self._types() if t not in described)]
+
+    # A result built directly (tests, companions) may set ``st`` and the
+    # description fields without note_device_type and add_description: its
+    # one type is ``st``, and its one description is its own fields.
+
+    def _types(self) -> list[str]:
+        return self.device_types or [t for t in (self.st,) if t]
+
+    def _said(self) -> list[UPnPDescription]:
+        return self.descriptions_in_order() or [UPnPDescription(
+            self.location or "", **{name: getattr(self, name) for name in SAID_FIELDS},
+        )]
+
+    def _evidence_data(self, device_type: str, said: UPnPDescription) -> dict[str, Any]:
+        """One record's data: the type, and what its description says.
+
+        The description's fields double as the matcher's observed-field map
+        (``txt``), so ssdp rules can filter on model/manufacturer the way
+        mdns rules filter on TXT records.
+        """
         from openavc.discovery.tier_matcher import KIND_SSDP
 
-        # Direct constructions (tests, companions) may set ``st`` without
-        # going through note_device_type — fall back to it.
-        types = self.device_types or ([self.st] if self.st else [])
-
-        # Device-description fields double as the matcher's observed-field
-        # map, so ssdp rules can filter on model/manufacturer the way mdns
-        # rules filter on TXT records.
-        txt = {
-            key: value
-            for key, value in (
-                ("model", self.model_name),
-                ("manufacturer", self.manufacturer),
-                ("friendly_name", self.friendly_name),
-            )
-            if value
+        txt = _named(
+            manufacturer=said.manufacturer, model=said.model_name, friendly_name=said.friendly_name,
+        )
+        return {
+            "kind": KIND_SSDP,
+            "source_id": device_type,
+            **txt,
+            **_named(model_number=said.model_number, server=self.server),
+            **({"txt": txt} if txt else {}),
         }
-
-        records = []
-        for device_type in types:
-            data = {
-                "kind": KIND_SSDP,
-                "source_id": device_type,
-            }
-            if self.manufacturer:
-                data["manufacturer"] = self.manufacturer
-            if self.model_name:
-                data["model"] = self.model_name
-            if self.friendly_name:
-                data["friendly_name"] = self.friendly_name
-            if self.server:
-                data["server"] = self.server
-            if txt:
-                data["txt"] = dict(txt)
-            records.append(Evidence(
-                tier=SignalTier.PASSIVE_LISTENER,
-                source=f"ssdp:{device_type}",
-                data=data,
-            ))
-        return records
 
 
 class SSDPScanner:
@@ -376,7 +471,8 @@ class SSDPScanner:
         self._close_socket()
 
     async def fetch_description(self, ip: str) -> bool:
-        """Fetch the UPnP description of the device at ``ip`` now.
+        """Fetch the UPnP descriptions of the device at ``ip`` now, one at a
+        time.
 
         For a listener that keeps running (a device audit's), where the fetch
         a scan makes when its listen window closes never comes. Same guard as
@@ -384,9 +480,10 @@ class SSDPScanner:
         when a description was read.
         """
         result = self._results.get(ip)
-        if result is None or not result.location:
+        if result is None:
             return False
-        await self._fetch_single_description(result)
+        for location in result.locations_in_order():
+            await self._fetch_single_description(result, location)
         return bool(result.description_xml or result.friendly_name or result.model_name)
 
     async def _send_searches(self) -> None:
@@ -500,6 +597,8 @@ class SSDPScanner:
             self._results[sender_ip] = SSDPResult(ip=sender_ip)
 
         result = self._results[sender_ip]
+        location = headers.get("location") or None
+        result.note_location(location)
         if self._capture and len(result.raw_headers) < MAX_CAPTURED_HEADER_SETS:
             result.raw_headers.append(dict(headers))
         result.usn = headers.get("usn", result.usn)
@@ -512,21 +611,15 @@ class SSDPScanner:
         # Accumulate every advertised type — an ssdp:all responder sends
         # one response per type, and the family device-type URN a driver
         # fingerprints is rarely the last to arrive.
-        result.note_device_type(type_urn)
+        result.note_device_type(type_urn, location)
         usn = headers.get("usn") or ""
         if "::" in usn:
-            result.note_device_type(usn.split("::", 1)[1])
-
-        location = headers.get("location")
-        if location:
-            result.location = location
-            # Extract port from location URL
-            port = _extract_port_from_url(location)
-            if port:
-                result.port = port
+            result.note_device_type(usn.split("::", 1)[1], location)
 
     async def _fetch_descriptions(self) -> None:
-        """Fetch UPnP device description XML for each discovered device.
+        """Fetch every UPnP description each discovered device announced, each
+        device's first before any device's second, so one that announces
+        several never keeps another's from being read.
 
         Concurrency-capped: a scan window can accumulate many responders and
         each fetch opens an outbound TCP connection, so an uncapped gather
@@ -536,21 +629,25 @@ class SSDPScanner:
         """
         sem = asyncio.Semaphore(MAX_DESCRIPTION_FETCHES)
 
-        async def fetch_guarded(result: SSDPResult) -> None:
+        async def fetch_guarded(result: SSDPResult, location: str) -> None:
             async with sem:
-                await self._fetch_single_description(result)
+                await self._fetch_single_description(result, location)
 
-        tasks = [
-            fetch_guarded(result)
+        wanted = [
+            (turn, result, location)
             for result in self._results.values()
-            if result.location
-            and (self._fetch_scope is None or self._fetch_scope(result.ip))
+            if self._fetch_scope is None or self._fetch_scope(result.ip)
+            for turn, location in enumerate(result.locations_in_order())
         ]
-        if tasks:
-            await asyncio.gather(*tasks, return_exceptions=True)
+        wanted.sort(key=lambda fetch: fetch[0])
+        if wanted:
+            await asyncio.gather(
+                *(fetch_guarded(result, location) for _, result, location in wanted),
+                return_exceptions=True,
+            )
 
-    async def _fetch_single_description(self, result: SSDPResult) -> None:
-        """Fetch and parse a single UPnP device description.
+    async def _fetch_single_description(self, result: SSDPResult, location: str) -> None:
+        """Fetch and parse the description at ``location``, one of ``result``'s.
 
         A UPnP device serves its own description, so a legitimate LOCATION
         host is the responder's own IP. A spoofed SSDP responder can put any
@@ -559,37 +656,42 @@ class SSDPScanner:
         the fetch only proceeds when the LOCATION host is an IP literal equal
         to the sender IP.
         """
-        if not result.location:
-            return
-
-        if not _location_host_is_sender(result.location, result.ip):
+        if not _location_host_is_sender(location, result.ip):
             log.debug(
                 "Skipping UPnP description fetch for %s: LOCATION host in %s "
                 "is not the responder's own IP (possible SSRF attempt)",
-                result.ip, result.location,
+                result.ip, location,
             )
             return
 
         try:
-            if self._capture:
-                fetched = await _http_fetch(
-                    result.location, timeout=3.0, source_ip=self._control_ip,
-                    max_bytes=CAPTURE_DESCRIPTION_BYTES, read_to_end=True,
-                )
-                xml_text = fetched[1] if fetched else None
-                if fetched:
-                    result.description_head, result.description_xml = fetched
-            else:
-                xml_text = await _http_get(
-                    result.location, timeout=3.0, source_ip=self._control_ip,
-                )
-            if xml_text:
-                _parse_upnp_xml(result, xml_text)
+            description = await self._read_description(location)
         except Exception:
             log.debug(
                 "Failed to fetch UPnP description from %s",
-                result.location, exc_info=True,
+                location, exc_info=True,
             )
+            return
+        if description is not None:
+            result.add_description(description)
+
+    async def _read_description(self, location: str) -> UPnPDescription | None:
+        """The description at ``location``, or None when nothing readable came
+        back. In capture mode a document that is no description is kept too,
+        naming nothing."""
+        if not self._capture:
+            xml_text = await _http_get(location, timeout=3.0, source_ip=self._control_ip)
+            return parse_description(location, xml_text) if xml_text else None
+        fetched = await _http_fetch(
+            location, timeout=3.0, source_ip=self._control_ip,
+            max_bytes=CAPTURE_DESCRIPTION_BYTES, read_to_end=True,
+        )
+        if not fetched:
+            return None
+        head, xml_text = fetched
+        description = parse_description(location, xml_text) or UPnPDescription(location)
+        description.description_head, description.description_xml = head, xml_text
+        return description
 
     def _close_socket(self) -> None:
         """Safely close both sockets.
@@ -655,14 +757,6 @@ def parse_ssdp_response(text: str) -> dict[str, str] | None:
     return headers if headers else None
 
 
-def _extract_port_from_url(url: str) -> int | None:
-    """Extract port number from a URL like 'http://192.168.1.50:8080/desc.xml'."""
-    match = re.search(r"https?://[^/:]+:(\d+)", url)
-    if match:
-        return int(match.group(1))
-    return None
-
-
 def _location_host_is_sender(location: str, sender_ip: str) -> bool:
     """True only when the LOCATION URL host is an IP literal equal to sender_ip.
 
@@ -682,73 +776,6 @@ def _location_host_is_sender(location: str, sender_ip: str) -> bool:
 
 
 # --- UPnP XML Parsing ---
-
-
-def _parse_upnp_xml(result: SSDPResult, xml_text: str) -> None:
-    """Parse UPnP device description XML and populate the SSDPResult.
-
-    Expected format (simplified):
-        <root xmlns="urn:schemas-upnp-org:device-1-0">
-          <device>
-            <friendlyName>Living Room TV</friendlyName>
-            <manufacturer>Acme Display Co</manufacturer>
-            <modelName>Foo-55</modelName>
-            <modelNumber>FOO-55-1000</modelNumber>
-            <serialNumber>ABC123</serialNumber>
-            <UDN>uuid:abc-def-123</UDN>
-          </device>
-        </root>
-    """
-    try:
-        root = _safe_xml_fromstring(xml_text)
-    except (_XMLParseError, Exception):
-        log.debug("Failed to parse UPnP XML")
-        return
-
-    # Find device element — try with namespace first, then without
-    device = root.find("upnp:device", UPNP_NS)
-    if device is None:
-        device = root.find("device")
-    if device is None:
-        # Try searching all descendants
-        for elem in root.iter():
-            tag = elem.tag
-            if isinstance(tag, str) and tag.endswith("}device"):
-                device = elem
-                break
-    if device is None:
-        return
-
-    # Extract fields — try with namespace, then without
-    result.friendly_name = _get_xml_text(device, "friendlyName")
-    result.manufacturer = _get_xml_text(device, "manufacturer")
-    result.model_name = _get_xml_text(device, "modelName")
-    result.model_number = _get_xml_text(device, "modelNumber")
-    result.serial_number = _get_xml_text(device, "serialNumber")
-    result.udn = _get_xml_text(device, "UDN")
-    # The description's deviceType is the definitive device-type URN —
-    # present even when the matching M-SEARCH response was lost or
-    # arrived under a generic ST like upnp:rootdevice.
-    result.note_device_type(_get_xml_text(device, "deviceType"))
-
-
-def _get_xml_text(parent: ElementTree.Element, tag: str) -> str | None:
-    """Get text content of a child element, handling namespaces."""
-    # Try with UPnP namespace
-    elem = parent.find(f"upnp:{tag}", UPNP_NS)
-    if elem is None:
-        # Try without namespace
-        elem = parent.find(tag)
-    if elem is None:
-        # Try with wildcard namespace
-        for child in parent:
-            child_tag = child.tag
-            if isinstance(child_tag, str) and child_tag.endswith(f"}}{tag}"):
-                elem = child
-                break
-    if elem is not None and elem.text:
-        return elem.text.strip()
-    return None
 
 
 # --- HTTP Fetch ---

@@ -489,7 +489,15 @@ def test_the_summary_says_why_only_with_the_signals_that_point_somewhere():
             "device_types": ["urn:acme-com:device:Widget:1"],
             "location": "http://10.0.0.50:1400/b.xml",
             "raw_headers": [{"location": "http://10.0.0.50:1400/a.xml"},
-                            {"location": "http://10.0.0.50:1400/b.xml"}],
+                            {"location": "http://10.0.0.50:1400/b.xml"},
+                            {"location": "http://10.0.0.50:1400/c.xml"},
+                            {"location": "http://10.0.0.50:1400/d.xml"}],
+            "descriptions": [
+                {"location": "http://10.0.0.50:1400/b.xml", "model_name": "Widget 3000"},
+                {"location": "http://10.0.0.50:1400/a.xml", "manufacturer": "Acme",
+                 "model_name": "Widget Remote", "model_number": "R1"},
+                {"location": "http://10.0.0.50:1400/d.xml"},
+            ],
         }},
         "verdict": {
             "sentence": "OpenAVC recognizes this device: Acme Widget.",
@@ -518,7 +526,11 @@ def test_the_summary_says_why_only_with_the_signals_that_point_somewhere():
     assert ("Manufacturer &quot;acme&quot; named in the greeting on port 23 suggests "
             "Acme Widget") in page
     assert "no driver claims it" not in page
-    assert ("http://10.0.0.50:1400/a.xml; http://10.0.0.50:1400/b.xml (the one read)") in page
+    # Each description a device serves, with what the ones not shown above name.
+    assert ("http://10.0.0.50:1400/a.xml (Acme Widget Remote R1); "
+            "http://10.0.0.50:1400/b.xml (shown above); "
+            "http://10.0.0.50:1400/c.xml (not read); "
+            "http://10.0.0.50:1400/d.xml (names no model)") in page
 
 
 def test_the_file_name_is_manufacturer_model_and_time():

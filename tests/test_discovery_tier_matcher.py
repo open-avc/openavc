@@ -409,7 +409,8 @@ class TestTierMatcherIdentified:
         # a generic upnp:rootdevice, and the family URN reached the record
         # only via an earlier response / the devdesc deviceType. Matching
         # must consider every observed type, not just the most recent ST.
-        from openavc.discovery.ssdp_scanner import SSDPResult, _parse_upnp_xml
+        from openavc.discovery.ssdp_scanner import SSDPResult
+        from openavc.discovery.upnp_description import parse_description
 
         idx = SignalIndex()
         idx.add_rule(SignalRule.for_ssdp(
@@ -419,14 +420,14 @@ class TestTierMatcherIdentified:
 
         r = SSDPResult(ip="10.0.0.62", st="upnp:rootdevice")
         r.note_device_type("upnp:rootdevice")
-        _parse_upnp_xml(r, """<?xml version="1.0"?>
+        r.add_description(parse_description("http://10.0.0.62:49152/desc.xml", """<?xml version="1.0"?>
         <root xmlns="urn:schemas-upnp-org:device-1-0">
           <device>
             <deviceType>urn:foo:device:AcmeFamily:1</deviceType>
             <friendlyName>Widget 6a</friendlyName>
             <modelName>Widget-6a</modelName>
           </device>
-        </root>""")
+        </root>"""))
 
         result = m.match(r.to_evidence_records())
         assert result.state == DeviceState.IDENTIFIED

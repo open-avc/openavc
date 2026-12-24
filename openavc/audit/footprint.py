@@ -63,7 +63,7 @@ import ipaddress
 import logging
 import socket
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any, Callable
 from urllib.parse import urlsplit
 
@@ -121,7 +121,7 @@ from openavc.discovery.scan_evidence import (
     names_and_mac,
 )
 from openavc.discovery.snmp_scanner import SNMPScanner
-from openavc.discovery.ssdp_scanner import SSDPScanner
+from openavc.discovery.ssdp_scanner import SSDPResult, SSDPScanner
 from openavc.discovery.ws_discovery_scanner import WSD_PORT, ProbeTargets, WSDiscoveryScanner
 from openavc.transport.endpoint import is_link_local
 
@@ -158,6 +158,8 @@ WEB_RETRY_PAUSE = 2.0
 # How long the WS-Discovery question's answers are waited for: a device
 # answers within a few seconds of being asked.
 WS_DISCOVERY_SECONDS = 4.0
+# The most one UPnP description may take to read, a device's read one at a time.
+DESCRIPTION_SECONDS = 8.0
 # The port the question is asked on (tests answer on one of their own).
 WS_DISCOVERY_PORT = WSD_PORT
 # How long the listeners run at most. The session ends them first.
@@ -456,6 +458,30 @@ def local_route_ip(ip: str) -> str:
 
 
 ProgressCallback = Callable[[Activity], None]
+
+
+def _ssdp_section(ssdp: SSDPResult) -> dict[str, Any]:
+    """What the report holds of a device's UPnP announcements and descriptions."""
+    return {
+        "device_types": list(ssdp.device_types),
+        "usn": ssdp.usn,
+        "st": ssdp.st,
+        "server": ssdp.server,
+        "location": ssdp.location,
+        "friendly_name": ssdp.friendly_name,
+        "manufacturer": ssdp.manufacturer,
+        "model_name": ssdp.model_name,
+        "model_number": ssdp.model_number,
+        "serial_number": ssdp.serial_number,
+        "udn": ssdp.udn,
+        "raw_headers": [dict(h) for h in ssdp.raw_headers],
+        "description_head": ssdp.description_head,
+        "description_xml": ssdp.description_xml,
+        "descriptions": [
+            {**asdict(description), "device_types": ssdp.types_at(description)}
+            for description in ssdp.descriptions_in_order()
+        ],
+    }
 
 
 class NetworkCheck:
@@ -796,22 +822,27 @@ class NetworkCheck:
         fp = self.footprint
         open_ports = set(fp.open_ports())
         web = {p: scheme for p, scheme in self._web_ports.items() if p in open_ports}
-        mdns = self._mdns.results.get(fp.ip) if self._mdns else None
-        if mdns is not None:
-            for svc in mdns.service_list():
-                kind = _WEB_MDNS_TYPES.get((svc.service_type or "").lower().rstrip("."))
-                if kind and svc.port:
-                    web.setdefault(svc.port, kind)
-        ssdp = self._ssdp.results.get(fp.ip) if self._ssdp else None
-        if ssdp is not None and ssdp.port:
-            web.setdefault(ssdp.port, "https" if (ssdp.location or "").lower().startswith(
-                "https:") else "http")
+        # The conventional ports first, and a port both name by its own scheme.
+        web = {**web, **self._announced_web_ports(), **web}
         tls_only: set[int] = set()
         for hint in self.discovery.discovery_hints:
             spec = hint.tcp_probe
             if spec is not None and spec.tls and spec.port in open_ports and spec.port not in web:
                 tls_only.add(spec.port)
         return web, tls_only
+
+    def _announced_web_ports(self) -> dict[int, str]:
+        """The web servers the device announced itself, port -> scheme; a port
+        both an mDNS service and a UPnP description name has the service's."""
+        ip = self.footprint.ip
+        web: dict[int, str] = {}
+        mdns = self._mdns.results.get(ip) if self._mdns else None
+        for svc in mdns.service_list() if mdns is not None else []:
+            kind = _WEB_MDNS_TYPES.get((svc.service_type or "").lower().rstrip("."))
+            if kind and svc.port:
+                web.setdefault(svc.port, kind)
+        ssdp = self._ssdp.results.get(ip) if self._ssdp else None
+        return {**(ssdp.web_ports() if ssdp is not None else {}), **web}
 
     async def _web(self) -> None:
         fp = self.footprint
@@ -907,12 +938,7 @@ class NetworkCheck:
             )
             await asyncio.sleep(min(1.0, left))
 
-        if self._ssdp is not None and fp.ip in self._ssdp.results:
-            try:
-                await asyncio.wait_for(self._ssdp.fetch_description(fp.ip), timeout=8.0)
-            except (asyncio.TimeoutError, OSError):
-                log.debug("SSDP description fetch timed out", exc_info=True)
-
+        await self._fetch_descriptions()
         self._read_listeners()
         self._read_ws_discovery()
         heard = [
@@ -942,6 +968,20 @@ class NetworkCheck:
                 "xaddrs": list(result.xaddrs),
                 "endpoint_reference": result.endpoint_reference,
             }
+
+    async def _fetch_descriptions(self) -> None:
+        """Read every UPnP description the device announced."""
+        ip = self.footprint.ip
+        heard = self._ssdp.results.get(ip) if self._ssdp is not None else None
+        if self._ssdp is None or heard is None:
+            return
+        try:
+            await asyncio.wait_for(
+                self._ssdp.fetch_description(ip),
+                timeout=DESCRIPTION_SECONDS * max(1, len(heard.locations)),
+            )
+        except (asyncio.TimeoutError, OSError):
+            log.debug("SSDP description fetch timed out", exc_info=True)
 
     def _read_listeners(self) -> None:
         fp = self.footprint
@@ -980,22 +1020,7 @@ class NetworkCheck:
 
         ssdp = self._ssdp.results.get(ip) if self._ssdp else None
         if ssdp is not None:
-            fp.ssdp = {
-                "device_types": list(ssdp.device_types),
-                "usn": ssdp.usn,
-                "st": ssdp.st,
-                "server": ssdp.server,
-                "location": ssdp.location,
-                "friendly_name": ssdp.friendly_name,
-                "manufacturer": ssdp.manufacturer,
-                "model_name": ssdp.model_name,
-                "model_number": ssdp.model_number,
-                "serial_number": ssdp.serial_number,
-                "udn": ssdp.udn,
-                "raw_headers": [dict(h) for h in ssdp.raw_headers],
-                "description_head": ssdp.description_head,
-                "description_xml": ssdp.description_xml,
-            }
+            fp.ssdp = _ssdp_section(ssdp)
 
         beacon = self._amx.results.get(ip) if self._amx else None
         if beacon is not None:
