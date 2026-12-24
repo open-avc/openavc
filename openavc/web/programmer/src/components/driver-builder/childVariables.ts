@@ -7,8 +7,9 @@
  *  `tests/fixtures/child_variables_cases.json`.
  *
  *  A Builder picker of the names a write may set on a child (a command
- *  addressed to one child, a reply rule's child_set or child_list) asks
- *  this, since the platform accepts each of these there. No React. */
+ *  addressed to one child, a reply rule's child_set or child_list) or a
+ *  query may report about one (`queryEntryHelpers.childVariableNames`)
+ *  asks this, since the platform accepts each of these there. No React. */
 
 import { CHILD_RESERVED_PROP_SCHEMA } from "../../api/types";
 

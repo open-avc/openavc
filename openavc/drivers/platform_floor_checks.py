@@ -3,13 +3,15 @@
 Every field the platform grew carries the release that grew it (``since`` in
 ``spec``'s registry, read by ``spec.platform_requirements``), so the floor a
 driver needs is computed, and ``platform_version_errors`` says when its
-``min_platform_version`` is lower. Three floors are not a field: a Python driver
+``min_platform_version`` is lower. Four floors are not a field: a Python driver
 loads only from ``PYTHON_DRIVER_SINCE`` (a declaration below it is refused;
 none declared asks for one only when another need does); a serial line
 setting written in a form the older releases misread needs
-``serial_line.SPELLINGS_SINCE``; and an HTTP driver's query line with more in
+``serial_line.SPELLINGS_SINCE``; an HTTP driver's query line with more in
 it than a path, which they send as a GET of the whole line, needs
-``http_line.READ_SINCE``. The highest is the one named. The author's doors
+``http_line.READ_SINCE``; and a query reporting a property every child has,
+on a type that does not declare it, needs ``CHILD_PROPERTY_READ_SINCE``,
+since they refuse the driver. The highest is the one named. The author's doors
 refuse it (``avcdriver_semantic.check_driver_definition``, which re-exports
 this); publishing additionally requires the declaration.
 
@@ -18,17 +20,19 @@ the install gate reads it, so a release candidate is older than its release:
 a driver declaring ``0.40.0-rc1`` does not cover a field 0.40.0 grew.
 
 Purity contract: standard library plus ``spec``, ``serial_line``, the driver
-model, the HTTP line reading and the version rule; vendored into openavc-drivers and openavc-sdk with the
-definition walk.
+model, the query entries' reading, the HTTP line reading and the version rule;
+vendored into openavc-drivers and openavc-sdk with the definition walk.
 """
 
 from __future__ import annotations
 
 from typing import Any, Callable, NamedTuple
 
+from openavc.drivers.declared_names import DeclaredSections
 from openavc.drivers.driver_model import query_lines, read_driver, runs_as_command
+from openavc.drivers.query_entry_checks import ChildRead, child_reads
 from openavc.drivers.serial_line import SPELLINGS_SINCE, spelling_floors
-from openavc.drivers.spec import platform_requirements, transport_traits
+from openavc.drivers.spec import CHILD_RESERVED_PROPS, platform_requirements, transport_traits
 from openavc.drivers.transport_choice import declared_transport
 from openavc.transport.http_line import READ_SINCE, more_than_a_path
 from openavc.utils.version_rule import read_version
@@ -36,6 +40,11 @@ from openavc.utils.version_rule import read_version
 #: The first release whose platform package a Python driver imports: 0.24.x
 #: and earlier shipped it under another name, so no Python driver loads there.
 PYTHON_DRIVER_SINCE = "0.25.0"
+
+#: The first release that loads a driver whose query reports a property every
+#: child has (``online``, ``label``, the offline pair) on a type that does not
+#: declare it. The ones before refuse the driver.
+CHILD_PROPERTY_READ_SINCE = "0.43.0"
 
 
 # How many offending fields a min_platform_version message names before it
@@ -145,6 +154,45 @@ def _request_line_need(driver_def: dict[str, Any], tier: str) -> _Need | None:
     )
 
 
+def _child_property_need(driver_def: dict[str, Any], tier: str) -> _Need | None:
+    """The queries that report a property every child has, on a child type
+    that does not declare it: declared, it is a variable of the type's own,
+    which every release reads."""
+    if tier == "python":
+        return None
+    child_types = DeclaredSections(driver_def).child_types
+    places = [
+        (f"{read.place} reads '{read.variable}'", CHILD_PROPERTY_READ_SINCE)
+        for read in child_reads(driver_def)
+        if _undeclared_property(read, child_types)
+    ]
+    if not places:
+        return None
+    named, _ = _requirement_summary(places, CHILD_PROPERTY_READ_SINCE)
+    refused = (
+        f"platform releases before {CHILD_PROPERTY_READ_SINCE} refuse a query that reports "
+        f"a property its child type does not declare ({named})"
+    )
+    fix = "Declare it under that child type's state_variables"
+    return _Need(
+        CHILD_PROPERTY_READ_SINCE,
+        lambda declared: (
+            f'min_platform_version is "{declared}", but {refused}. {fix}, or '
+            f'raise min_platform_version to "{CHILD_PROPERTY_READ_SINCE}".'
+        ),
+        f"min_platform_version is not declared, but {refused}. {fix}, or add "
+        f'min_platform_version: "{CHILD_PROPERTY_READ_SINCE}".',
+    )
+
+
+def _undeclared_property(read: ChildRead, child_types: dict[Any, Any]) -> bool:
+    type_def = child_types.get(read.child_type) if isinstance(read.child_type, str) else None
+    if not isinstance(type_def, dict) or read.variable not in CHILD_RESERVED_PROPS:
+        return False
+    declared = type_def.get("state_variables")
+    return not isinstance(declared, dict) or read.variable not in declared
+
+
 def _python_need(tier: str) -> _Need | None:
     """A Python driver that declares a release declares one it loads on; one
     that declares none asks for no declaration on that account alone."""
@@ -173,8 +221,8 @@ def platform_version_errors(
     tier: str = "yaml",
 ) -> list[str]:
     """Check ``min_platform_version`` against the release the driver needs:
-    its fields', its format's, its serial spellings' and its request lines',
-    the highest named.
+    its fields', its format's, its serial spellings', its request lines' and
+    its child reads', the highest named.
 
     Every field the platform grew carries the release that grew it (``since``
     in the registry), so what a driver needs is computable rather than
@@ -204,11 +252,12 @@ def platform_version_errors(
 
 def _needs(driver_def: dict[str, Any], tier: str) -> list[_Need]:
     """Every reason this driver needs a release: its fields', its serial
-    spellings', its request lines', its format's."""
+    spellings', its request lines', its child reads', its format's."""
     found = (
         _field_need(driver_def, tier),
         _spelling_need(driver_def),
         _request_line_need(driver_def, tier),
+        _child_property_need(driver_def, tier),
         _python_need(tier),
     )
     return [need for need in found if need is not None]

@@ -14,10 +14,11 @@ reported in is the walk's.
 What an entry may name is read from the definition once, into
 ``QueryEntries``: the config fields a ``when:`` gate names, the device's own
 state variables (what ``when_state:`` and a plain ``query_for:`` name), the
-child types and their variables, and ``ListReads``, what the ``child_list:``
-rules fill. A query sent once reports a child variable only through one of
-those rules, and a paged per-child query only through a rule that can place
-each page. The runtime reads a page with the first rule that matches it, so
+child types and their variables (``declared_names.child_variables``, so a
+property every child has, such as ``online``, is one), and ``ListReads``,
+what the ``child_list:`` rules fill. A query sent once reports a child
+variable only through one of those rules, and a paged per-child query only
+through a rule that can place each page. The runtime reads a page with the first rule that matches it, so
 that rule comes before one counting from a fixed start (``page_order_errors``,
 which only the author's doors refuse).
 
@@ -39,14 +40,17 @@ driver contract (openavc-drivers' catalog CI, openavc-sdk).
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Iterator
+from typing import Any, NamedTuple
 
 from openavc.drivers.capture_ref import names_a_capture
 from openavc.drivers.declared_names import (
     DeclaredSections,
+    child_variables,
     config_field_names,
     declared_enum_values,
 )
+from openavc.drivers.driver_model import THEN_QUERY, QueryLine, read_driver
 from openavc.drivers.query_entry import EACH_CHILD, QueryEntry, read_query_entry
 from openavc.drivers.reply_rule import rule_name
 from openavc.drivers.spec import placeholder_names
@@ -59,6 +63,11 @@ _ENTRY_SHAPES = (
 )
 
 _FIXED_START = "Take the start from the reply (start: $2) or name each item (id: $1)"
+
+
+def _names_a_child(send: Any) -> bool:
+    """Whether a line's template has ``{child_id}`` in it."""
+    return isinstance(send, str) and "child_id" in placeholder_names(send)
 
 
 def then_query_errors(index: int, rule: dict[str, Any]) -> list[str]:
@@ -106,7 +115,7 @@ class FollowUp:
             return []
         send = entry.get("send") if isinstance(entry, dict) else entry
         read = entry.get("query_for") if isinstance(entry, dict) else None
-        if isinstance(send, str) and "child_id" in placeholder_names(send):
+        if _names_a_child(send):
             return self._routed_errors(where, read)
         if isinstance(read, str) and read in self._written:
             return [
@@ -191,6 +200,37 @@ class ListReads:
         return self._type_paged.get(child_type)
 
 
+class ChildRead(NamedTuple):
+    """A query entry whose reply reports a child's variable: where the entry
+    sits, the child type (as written; None when a follow-up's rule writes no
+    one type) and the variable."""
+
+    place: str
+    child_type: Any
+    variable: str
+
+
+def child_reads(driver_def: dict[str, Any]) -> Iterator[ChildRead]:
+    """Each entry whose ``query_for:`` names a child's variable, in the
+    model's order: one sent per child, a list read (``<type>.<variable>``)
+    and a follow-up about the child its rule writes."""
+    rules = DeclaredSections(driver_def).responses
+    for line in read_driver(driver_def).wire.queries:
+        if isinstance(line.entry.query_for, str):
+            yield from _child_read(line, rules)
+
+
+def _child_read(line: QueryLine, rules: list[Any]) -> Iterator[ChildRead]:
+    read = line.entry.query_for
+    if line.entry.form == EACH_CHILD:
+        yield ChildRead(line.place, line.entry.each_child, read)
+    elif line.origin == THEN_QUERY and _names_a_child(line.entry.send):
+        yield ChildRead(line.place, FollowUp(rules[line.source]).child_of, read)
+    elif "." in read:
+        child_type, _, variable = read.partition(".")
+        yield ChildRead(line.place, child_type, variable)
+
+
 class QueryEntries:
     """The checks of one query entry, against what the definition declares:
     its config fields, and the rules, the device's state variables and the
@@ -204,26 +244,23 @@ class QueryEntries:
 
     # --- what the definition declares ---------------------------------------
 
-    def _variables_of(self, child_type: Any) -> Any:
+    def _has(self, child_type: Any, var: Any) -> bool:
+        """Whether the driver declares the type and its children have the
+        variable: one it declares, or a property every child has."""
         type_def = self._child_types.get(child_type) if isinstance(child_type, str) else None
-        return type_def.get("state_variables") if isinstance(type_def, dict) else None
+        return isinstance(type_def, dict) and var in child_variables(type_def)
 
-    def _declares(self, child_type: Any, var: Any) -> bool:
-        child_vars = self._variables_of(child_type)
-        return isinstance(child_vars, dict) and var in child_vars
-
-    def _types_declaring(self, var: Any) -> list[Any]:
-        """Every child type with a state variable of this name, sorted."""
+    def _types_with(self, var: Any) -> list[Any]:
+        """Every child type whose children have a variable of this name, sorted
+        as text (a file may write a type's name as a number)."""
         return sorted(
-            t for t, d in self._child_types.items()
-            if isinstance(d, dict)
-            and isinstance(d.get("state_variables"), dict)
-            and var in d["state_variables"]
+            (t for t, d in self._child_types.items() if isinstance(d, dict) and var in child_variables(d)),
+            key=str,
         )
 
     def _names_a_child_variable(self, var: Any) -> bool:
-        """A child type declares it, or it is written ``<type>.<variable>``."""
-        return bool(self._types_declaring(var)) or (isinstance(var, str) and "." in var)
+        """A child type has it, or it is written ``<type>.<variable>``."""
+        return bool(self._types_with(var)) or (isinstance(var, str) and "." in var)
 
     # --- one entry ----------------------------------------------------------
 
@@ -243,8 +280,7 @@ class QueryEntries:
         routed = (
             follow_up is not None
             and "each_child" not in entry
-            and isinstance(entry.get("send"), str)
-            and "child_id" in placeholder_names(entry["send"])
+            and _names_a_child(entry.get("send"))
         )
         return [
             *self._when_errors(where, entry),
@@ -307,7 +343,7 @@ class QueryEntries:
 
     def _routed_read_errors(self, where: str, read: str, child_of: Any) -> list[str]:
         # No single child type to name: the then_query checks report that.
-        if child_of and not self._declares(child_of, read):
+        if child_of and not self._has(child_of, read):
             return [
                 f"{where}: query_for '{read}' is not a state variable of child "
                 f"type {child_of!r}, the child {{child_id}} names here"
@@ -318,7 +354,7 @@ class QueryEntries:
         self, where: str, entry: dict[str, Any], read: str,
     ) -> list[str]:
         child_type = entry.get("each_child")
-        if not self._declares(child_type, read):
+        if not self._has(child_type, read):
             return [
                 f"{where}: query_for '{read}' is not a state variable of child "
                 f"type {child_type!r}"
@@ -348,7 +384,7 @@ class QueryEntries:
         if not isinstance(entry, dict) or "page_size" not in entry:
             return []
         child_type, read = entry.get("each_child"), entry.get("query_for")
-        if not isinstance(read, str) or not self._declares(child_type, read):
+        if not isinstance(read, str) or not self._has(child_type, read):
             return []
         out_of_order = self._lists.ahead_of_its_pages(child_type, read)
         if out_of_order is None:
@@ -370,7 +406,7 @@ class QueryEntries:
                 f"{where}: query_for '{read}': '{child_type}' is not a declared "
                 f"child_entity_type"
             ]
-        if not self._declares(child_type, var):
+        if not self._has(child_type, var):
             return [
                 f"{where}: query_for '{read}': '{var}' is not a state variable "
                 f"of child type '{child_type}'"
@@ -388,7 +424,7 @@ class QueryEntries:
             return []
         # Two child types can share a variable name, so a bare child variable
         # on a query sent once says nothing about which children it reports.
-        owners = self._types_declaring(read)
+        owners = self._types_with(read)
         if owners:
             return [
                 f"{where}: query_for '{read}' is a child variable; on a query "

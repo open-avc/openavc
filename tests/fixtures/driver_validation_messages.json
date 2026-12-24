@@ -1031,6 +1031,9 @@
  "query_entry_query_for_undeclared_var": [
   "polling.queries[0]: query_for 'ghost' is not a declared state variable"
  ],
+ "query_entry_reads_a_property_the_type_does_not_declare": [
+  "min_platform_version is \"0.42.0\", but platform releases before 0.43.0 refuse a query that reports a property its child type does not declare (polling.queries[0] reads 'online'). Declare it under that child type's state_variables, or raise min_platform_version to \"0.43.0\"."
+ ],
  "quick_action_entry_empty": [
   "quick_actions[0]: must be a non-empty command id string"
  ],

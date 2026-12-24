@@ -1045,9 +1045,12 @@ export interface DriverEachChildQuery {
   when?: string;
   when_state?: DriverWhenState;
   /**
-   * State variable each reply reports, from the child type's state_variables.
-   * Lets the auto-generated simulator answer the query from that child's own
-   * state instead of leaving it unmodeled. Requires platform 0.24.0.
+   * State variable each reply reports, from the child type's state_variables,
+   * or a property every child has (online, label, offline_reason,
+   * offline_detail; one the type does not declare needs min_platform_version
+   * 0.43.0). Lets the auto-generated simulator answer the query from that
+   * child's own state instead of leaving it unmodeled. Requires platform
+   * 0.24.0.
    */
   query_for?: string;
   /**

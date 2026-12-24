@@ -646,6 +646,11 @@ CASES: dict[str, Any] = {
     ),
     # A list read names its child variable with the type, and a child_list
     # rule has to fill it; a bare child variable says nothing about which type.
+    "query_entry_reads_a_property_the_type_does_not_declare": _d(
+        child_entity_types=dict(_CHILD_TYPES),
+        polling={"queries": [{"each_child": "zone", "send": "ZO{child_id}?", "query_for": "online"}]},
+        min_platform_version="0.42.0",
+    ),
     "query_entry_query_for_bare_child_var": _list_read(send="LEVELS?", query_for="level"),
     "query_entry_query_for_list_unknown_type": _list_read(send="LEVELS?", query_for="bus.level"),
     "query_entry_query_for_list_unknown_var": _list_read(send="LEVELS?", query_for="zone.gain"),

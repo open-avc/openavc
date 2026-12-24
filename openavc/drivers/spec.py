@@ -2274,7 +2274,7 @@ DEFS = {
             },
             'query_for': {
                 'type': 'string',
-                'doc': "State variable each reply reports, from the child type's state_variables. Lets the auto-generated simulator answer the query from that child's own state instead of leaving it unmodeled.",
+                'doc': "State variable each reply reports, from the child type's state_variables, or a property every child has (online, label, offline_reason, offline_detail; one the type does not declare needs min_platform_version 0.43.0). Lets the auto-generated simulator answer the query from that child's own state instead of leaving it unmodeled.",
                 'since': '0.24.0',
             },
             'page_size': {

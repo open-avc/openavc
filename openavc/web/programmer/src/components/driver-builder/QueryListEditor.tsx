@@ -3,6 +3,7 @@ import type { DriverDefinition, DriverWhenState } from "../../api/types";
 import {
   buildQueryEntry,
   carryQueryExtras,
+  childVariableNames,
   firstGateEntry,
   gateFieldNames,
   isEachChild,
@@ -52,9 +53,6 @@ export function QueryListEditor({
   const stateVarNames = Object.keys(draft.state_variables ?? {});
   const listReads = listReadOptions(draft);
   const gateVariables = stateGateVariables(draft);
-
-  const childVars = (type: string) =>
-    Object.keys(draft.child_entity_types?.[type]?.state_variables ?? {});
 
   const setQueryGate = (index: number, gate: DriverWhenState | undefined) => {
     const next = [...queries];
@@ -171,15 +169,15 @@ export function QueryListEditor({
             )}
             {draft.transport !== "osc" && (() => {
               // Device-level variables on a plain query; the child type's
-              // own variables on a per-child query (each child answers
-              // from its own state), and on a query whose {child_id} names
-              // the child a response rule writes.
+              // variables on a per-child query (each child answers from its
+              // own state), and on a query whose {child_id} names the child
+              // a response rule writes.
               // A query sent once may also be a list read that a
               // child_list rule spreads across every child.
               const reportOptions = eachChild
-                ? childVars(query.each_child)
+                ? childVariableNames(draft, query.each_child)
                 : routed
-                  ? childVars(routedChildType!)
+                  ? childVariableNames(draft, routedChildType!)
                   : [...stateVarNames, ...listReads];
               if (reportOptions.length === 0) return null;
               return (

@@ -9689,6 +9689,50 @@
   },
   "transport": "tcp"
  },
+ "query_entry_reads_a_property_the_type_does_not_declare": {
+  "child_entity_types": {
+   "zone": {
+    "id_format": {
+     "max": 8,
+     "min": 1,
+     "type": "integer"
+    },
+    "instances": {
+     "count": 4
+    },
+    "state_variables": {
+     "level": {
+      "label": "Level",
+      "type": "number"
+     }
+    }
+   }
+  },
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "min_platform_version": "0.42.0",
+  "name": "Acme Widget",
+  "polling": {
+   "queries": [
+    {
+     "each_child": "zone",
+     "query_for": "online",
+     "send": "ZO{child_id}?"
+    }
+   ]
+  },
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "quick_action_entry_empty": {
   "commands": {
    "noop": {

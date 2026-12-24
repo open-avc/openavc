@@ -5,6 +5,7 @@ import { WhenStateEditor } from "./WhenStateEditor";
 import {
   buildQueryEntry,
   carryQueryExtras,
+  childVariableNames,
   firstGateEntry,
   gateFieldNames,
   isEachChild,
@@ -240,11 +241,9 @@ export function LifecycleEditor({ draft, onUpdate }: LifecycleEditorProps) {
               {transport !== "osc" && !opaque && (() => {
                 // As on a poll query: a device-level variable (or a list
                 // read a child_list rule spreads) on a step sent once, the
-                // child type's own variables on a per-child step.
+                // child type's variables on a per-child step.
                 const reportOptions = eachChild
-                  ? Object.keys(
-                      draft.child_entity_types?.[childKey]?.state_variables ?? {},
-                    )
+                  ? childVariableNames(draft, childKey)
                   : [...stateVarNames, ...listReads];
                 if (reportOptions.length === 0) return null;
                 return (

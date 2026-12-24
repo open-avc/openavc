@@ -7,6 +7,7 @@ import type {
   DriverWhenState,
 } from "../../api/types";
 import { isNumericType } from "../shared/valueTypeTraits";
+import { childVariables } from "./childVariables";
 import { oscArgsAsText, type OscArgText } from "./fieldText";
 
 /**
@@ -37,8 +38,8 @@ import { oscArgsAsText, type OscArgText } from "./fieldText";
  * auto-generated simulator answers the query without name-guessing. On the
  * plain `{send}` form it names a device-level variable, or
  * `<child type>.<variable>` for a list read a `child_list` rule spreads across
- * every child; on an `each_child` form it names one of that child type's state
- * variables (each child answers from its own state). The OSC args form
+ * every child; on an `each_child` form it names one of that child type's
+ * variables (`childVariableNames`; each child answers from its own state). The OSC args form
  * doesn't carry one.
  *
  * OSC on_connect items with arguments are keyed on `address` (paired with
@@ -305,28 +306,34 @@ export function namesRoutedChild(send: string): boolean {
   return /\{child_id(?::[^{}]*)?\}/.test(send);
 }
 
+/** The variables a query about one child of this type can report: those the
+ *  type declares, then the properties every child has (online, label, the
+ *  offline pair). None for a type the driver does not declare. */
+export function childVariableNames(draft: DriverDefinition, type: string): string[] {
+  const typeDef = draft.child_entity_types?.[type];
+  return typeDef ? Object.keys(childVariables(typeDef)) : [];
+}
+
 /** The `<child type>.<variable>` pairs a query sent once can report: the
- *  child variables a `child_list` rule spreads from one reply, where the
- *  child type declares the variable. The platform's check
- *  (`_list_read_errors` in `openavc/drivers/query_entry_checks.py`) refuses
- *  a list read of a type the driver does not declare, or of a property
- *  every child has that its type leaves undeclared, though a `child_list`
- *  rule may fill one. */
+ *  child variables a `child_list` rule spreads from one reply. The
+ *  platform's check (`_list_read_errors` in
+ *  `openavc/drivers/query_entry_checks.py`) refuses a list read of a type
+ *  the driver does not declare, or of a name its children do not have. */
 export function listReadOptions(draft: DriverDefinition): string[] {
-  const names = (draft.responses ?? []).flatMap((resp) => declaredListReads(draft, resp.child_list));
+  const names = (draft.responses ?? []).flatMap((resp) => listReads(draft, resp.child_list));
   return [...new Set(names)];
 }
 
 /** The `<child type>.<variable>` names one child_list rule fills that its
- *  type declares, in the rule's order. */
-function declaredListReads(
+ *  type's children have, in the rule's order. */
+function listReads(
   draft: DriverDefinition,
   list: DriverChildListEntry | undefined,
 ): string[] {
   if (!list || typeof list.state !== "object" || list.state === null) return [];
-  const declared = draft.child_entity_types?.[list.type]?.state_variables ?? {};
+  const names = new Set(childVariableNames(draft, list.type));
   return Object.keys(list.state)
-    .filter((prop) => prop in declared)
+    .filter((prop) => names.has(prop))
     .map((prop) => `${list.type}.${prop}`);
 }
 

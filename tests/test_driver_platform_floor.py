@@ -528,3 +528,88 @@ def test_the_published_floor_pattern_takes_only_versions_the_rule_reads():
     for floor in ("0.40.0", "12.0.3", "0.40.0-rc1", "0.40.0-rc.2", "0.40.0-beta.1", "0.40.0-dev1"):
         assert pattern.match(floor), floor
         assert read_version(floor) is not None, floor
+
+
+# --- queries that report a property every child has ----------------------------
+
+
+def _zones(declared: dict | None = None, **over) -> dict:
+    """A driver whose queries ask each zone whether it is fitted, what it is
+    called, and for the whole list of fitted zones."""
+    return _d(**{
+        "child_entity_types": {"zone": {
+            "label": "Zone",
+            "id_format": {"type": "integer", "min": 1, "max": 4},
+            "instances": {"count": 4},
+            "state_variables": {"level": {"type": "integer", "label": "Level"}, **(declared or {})},
+        }},
+        "on_connect": [{"send": "ZLIST?", "query_for": "zone.online"}],
+        "polling": {"queries": [{"each_child": "zone", "send": "ZO{child_id}?", "query_for": "online"}]},
+        "responses": [
+            {"match": r"^ZL(\d+)=(\d+)$",
+             "child_set": [{"type": "zone", "id": "$1", "state": {"level": "$2"}}],
+             "then_query": [{"send": "ZN{child_id}?", "query_for": "label"}]},
+            {"match": r"^ZO(\d+)=(\d)$",
+             "child_set": [{"type": "zone", "id": "$1", "state": {"online": "$2"}}]},
+            {"match": "^ZLIST (.+)$",
+             "child_list": {"type": "zone", "element": r"(\d)", "separator": " ", "state": {"online": "$1"}}},
+        ],
+        **over,
+    })
+
+
+_OWN = {
+    "online": {"type": "boolean", "label": "Fitted"},
+    "label": {"type": "string", "label": "Zone name"},
+}
+
+
+def test_a_query_reporting_a_property_every_child_has_needs_the_release_that_loads_it():
+    """Releases before 0.43.0 refuse the driver, a follow-up's read too."""
+    assert validate_driver_definition(_zones(), strict=True) == []
+    (message,) = platform_version_errors(_zones(min_platform_version="0.42.1"))
+    for read in (
+        "polling.queries[0] reads 'online'", "on_connect[0] reads 'online'",
+        "responses[0].then_query[0] reads 'label'",
+    ):
+        assert read in message
+    assert 'raise min_platform_version to "0.43.0"' in message
+    assert platform_version_errors(_zones(min_platform_version="0.43.0")) == []
+    (message,) = platform_version_errors(_zones(), require_declaration=True)
+    assert 'add min_platform_version: "0.43.0"' in message
+
+
+def test_a_type_that_declares_the_property_itself_keeps_its_floor():
+    declared = _zones(_OWN, min_platform_version="0.41.0")
+    assert validate_driver_definition(declared, strict=True) == []
+
+
+def test_a_name_no_child_has_is_still_refused():
+    queries = [{"each_child": "zone", "send": "Z{child_id}?", "query_for": "ghost"}]
+    assert validate_driver_definition(_zones(polling={"queries": queries}), strict=True) == [
+        "polling.queries[0]: query_for 'ghost' is not a state variable of child type 'zone'"
+    ]
+
+
+def test_a_child_type_the_driver_does_not_declare_has_no_properties():
+    queries = [{"each_child": "room", "send": "R{child_id}?", "query_for": "online"}]
+    definition = _zones(polling={"queries": queries}, on_connect=[], min_platform_version="0.43.0")
+    said = validate_driver_definition(definition, strict=True)
+    assert "polling.queries[0]: query_for 'online' is not a state variable of child type 'room'" in said
+
+
+def test_a_child_property_on_a_query_sent_once_is_told_to_name_its_type():
+    definition = _zones(polling={"queries": [{"send": "Z?", "query_for": "online"}]}, min_platform_version="0.43.0")
+    definition["child_entity_types"][2] = definition["child_entity_types"]["zone"]
+    said = validate_driver_definition(definition)
+    assert any("name its child type too: '2.online'" in e for e in said), said
+
+
+async def test_the_simulator_answers_each_child_s_property_from_its_own_state():
+    from openavc.simulator.yaml_auto import YAMLAutoSimulator
+
+    seeds = {"zone.1.online": True, "zone.2.online": False}
+    simulator = YAMLAutoSimulator("w1", {}, driver_def=_zones(simulator={"initial_state": seeds}))
+    asked = {n: simulator.handle_command(f"ZO{n}?".encode()) for n in (1, 2)}
+    assert asked == {1: b"ZO1=1\r", 2: b"ZO2=0\r"}
+
