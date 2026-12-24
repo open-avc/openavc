@@ -56,7 +56,7 @@ def phase(monkeypatch):
 
     def _put(name: str) -> RunState:
         record = _in_phase(name)
-        monkeypatch.setattr(main.app.state, "run_state", record, raising=False)
+        monkeypatch.setitem(main.app.state._state, "run_state", record)
         return record
 
     return _put

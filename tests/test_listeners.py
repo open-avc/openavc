@@ -583,7 +583,7 @@ def served_record(monkeypatch):
     lifespan makes it, the start still running."""
     monkeypatch.setattr(listen_sockets, "_stop_heard", False)
     record = RunState()
-    monkeypatch.setattr(main.app.state, "run_state", record, raising=False)
+    monkeypatch.setitem(main.app.state._state, "run_state", record)
     return record
 
 
@@ -632,7 +632,7 @@ def test_a_signal_before_the_lifespan_made_its_record_still_stops(monkeypatch):
     import uvicorn
 
     monkeypatch.setattr(listen_sockets, "_stop_heard", False)
-    monkeypatch.delattr(main.app.state, "run_state", raising=False)
+    monkeypatch.delitem(main.app.state._state, "run_state", raising=False)
     server = main._main_server(uvicorn.Config("openavc.main:app"))
     server.handle_exit(signal.SIGTERM, None)
     assert listen_sockets.stop_heard() is True

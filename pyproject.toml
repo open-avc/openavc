@@ -41,7 +41,7 @@ dependencies = [
 # Lightweight test/lint tools used by the CI gate. Pinned so CI runs against
 # the same versions everywhere (the gate installs this, not `dev`).
 test = [
-    "pytest==9.1.1",             # MIT - Testing framework. Held below 9.2 until it is tried with pytest-xdist 3.9: with xdist 3.8, 9.2 left every test without its group, so `--dist loadgroup` spread a file across workers (tests/test_xdist_groups.py runs a grouped session to check)
+    "pytest==9.2.0",             # MIT - Testing framework. 9.2 needs pytest-xdist 3.9 or later to keep a file on one worker under `--dist loadgroup` (tests/test_xdist_groups.py checks)
     "pytest-asyncio==1.5.0",     # Apache-2.0 - Async test support
     "pytest-timeout==2.4.0",     # MIT - Per-test timeout: a hung test fails fast (with a stack dump) instead of stalling CI to its 6h ceiling
     "pytest-xdist==3.9.0",       # MIT - Parallel runs (`pytest tests/ -n auto --dist loadgroup`): one worker per core, a file per worker unless it opts out (tests/conftest.py). Never in addopts, so a single-file run stays one process
