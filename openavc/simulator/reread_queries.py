@@ -289,21 +289,33 @@ def _driver_read_backs(scope: _ReadBackScope, model: DriverModel) -> Iterator[_R
                 yield _ReadBack(entry, alone=len(_read_back_lines(cmd_def)) == 1)
 
 
-def _still_unanswered(
-    read_backs: list[_ReadBack], sent: tuple[SentLine, ...],
-) -> Iterator[_ReadBack]:
-    """``read_backs`` without the lines already ``sent``, unless one is what
-    says which variable such a line reads. The entry the line is answered from
-    names none; the command reads back that line and no other; and no other
-    command's read-back of it names a different variable."""
-    names_its_own = {line.text: _names_its_variable(_answered_from(line)) for line in sent}
+def _variables_read_back(read_backs: list[_ReadBack]) -> dict[str, set[str]]:
+    """The variables ``read_backs`` name for each line they send."""
     named: dict[str, set[str]] = {}
     for one in read_backs:
         if one.variable is not None:
             named.setdefault(one.line, set()).add(one.variable)
+    return named
+
+
+def _says_what_its_line_reads(one: _ReadBack, named: dict[str, set[str]]) -> bool:
+    """A command's only read-back, naming the one variable any command names
+    for that line."""
+    return one.alone and named.get(one.line) == {one.variable}
+
+
+def _still_unanswered(
+    read_backs: list[_ReadBack], sent: tuple[SentLine, ...],
+) -> Iterator[_ReadBack]:
+    """``read_backs`` without the lines already ``sent``, unless the entry a
+    sent line is answered from names no variable and the read-back says which
+    one the line reads."""
+    names_its_own = {line.text: _names_its_variable(_answered_from(line)) for line in sent}
+    named = _variables_read_back(read_backs)
     for one in read_backs:
-        says_which = one.alone and named.get(one.line) == {one.variable}
-        if one.line not in names_its_own or (says_which and not names_its_own[one.line]):
+        if one.line not in names_its_own:
+            yield one
+        elif not names_its_own[one.line] and _says_what_its_line_reads(one, named):
             yield one
 
 
