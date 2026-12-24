@@ -51,6 +51,7 @@ from typing import Any
 
 from openavc.drivers.command_form import command_form
 from openavc.drivers.driver_model import POLL, READ_BACK, START_UP, read_driver, runs_as_command
+from openavc.drivers.param_wire import param_to_wire
 from openavc.drivers.pattern_fill import effective_config as effective_config
 from openavc.drivers.pattern_fill import fill_address, fill_pattern, safe_substitute
 from openavc.drivers.query_entry import fill_child_line
@@ -165,9 +166,9 @@ def command_sample(template: str, params: dict, driver_def: dict) -> str | None:
 
     The config goes in first (``with_config``: a field a parameter is named
     for is left for the parameter), then each parameter's sample value
-    through the shared substitution, which applies any ``{name:spec}``
-    format spec exactly the way the runtime send path does (numeric strings
-    coerce before formatting).
+    as the driver sends it (``_sample_on_the_wire``) through the shared
+    substitution, which applies any ``{name:spec}`` format spec exactly the
+    way the runtime send path does (numeric strings coerce before formatting).
     """
     sample = parameter_sample(template, params, driver_def)
     return None if _left_unfilled(template, sample) else sample
@@ -178,39 +179,43 @@ def parameter_sample(template: str, params: dict, driver_def: dict) -> str:
     each parameter's sample value filled in, a placeholder naming neither
     left as typed."""
     filled = with_config(template, effective_config(driver_def), params)
-    test_values = {name: _test_value(param_def) for name, param_def in params.items()}
+    test_values = {name: _sample_on_the_wire(param_def) for name, param_def in params.items()}
     return _as_dispatched(safe_substitute(filled, test_values))
 
 
-def _test_value(param_def: dict) -> str:
-    """The sample value a parameter is sent with, by its type."""
+def _sample_on_the_wire(param_def: dict) -> str:
+    """A parameter's sample value as the driver sends it: through its
+    ``map:`` or its ``scale`` / ``offset`` (``param_to_wire``).
+
+    A boolean no map translates is "1", not "true": it is commonly written
+    with a numeric format spec ({flag:02d}) so a fixed-width protocol gets its
+    01/00 flag byte, and the word cannot be formatted that way — it would be
+    left as a literal placeholder and reported as a command no handler
+    matches."""
+    wire = param_to_wire(_test_value(param_def), param_def)
+    return "1" if wire is True and param_def.get("type") == "boolean" else str(wire)
+
+
+def _test_value(param_def: dict) -> Any:
+    """The value a parameter is sampled with, by its type, as a call would
+    pass it."""
     param_type = param_def.get("type", "string")
     if param_type in ("integer", "child_id"):
-        return str(param_def.get("default", param_def.get("min", 1)))
+        return param_def.get("default", param_def.get("min", 1))
     if param_type == "number":
-        return str(param_def.get("default", param_def.get("min", 1.0)))
+        return param_def.get("default", param_def.get("min", 1.0))
     if param_type == "boolean":
-        # "1", not "true": a boolean is commonly written with a numeric
-        # format spec ({flag:02d}) so a fixed-width protocol gets its 01/00
-        # flag byte, and the word cannot be formatted that way — it would be
-        # left as a literal placeholder and reported as a command no handler
-        # matches.
-        return "1"
+        return True
     if param_type == "enum":
-        return _enum_wire_value(param_def)
-    return str(param_def.get("default", "test"))
+        return _first_choice(param_def)
+    return param_def.get("default", "test")
 
 
-def _enum_wire_value(param_def: dict) -> str:
-    """An enum's first value as it goes on the wire.
-
-    An entry is a plain wire value or a ``{value, label}`` pair; the label
-    only names it in the picker. Stringifying the pair whole put a Python
-    dict in the sample and reported the command as one no handler matches.
-    """
-    values = param_def.get("values") or ["test"]
-    first = values[0]
-    return str(first.get("value", "") if isinstance(first, dict) else first)
+def _first_choice(param_def: dict) -> Any:
+    """An enum's first value. An entry is a plain value or a ``{value,
+    label}`` pair; the label only names it in the picker."""
+    first = (param_def.get("values") or ["test"])[0]
+    return first.get("value", "") if isinstance(first, dict) else first
 
 
 def _left_unfilled(template: str, sample: str) -> bool:

@@ -66,6 +66,7 @@ from openavc.drivers.inline_merge import InlineMerge
 from openavc.drivers.json_replies import JsonReplies
 from openavc.drivers.liveness_block import LivenessBlock
 from openavc.drivers.one_line_values import refuse_added_lines
+from openavc.drivers.param_wire import param_to_wire
 from openavc.drivers.osc_wire import OscWire
 from openavc.drivers.query_entries import QueryEntries
 from openavc.drivers.reply_gate import ReplyGate
@@ -86,22 +87,6 @@ from openavc.transport.frame_parsers import FrameParser
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
-
-
-def _param_wire_value(name: str, value: Any, pdef: dict[str, Any]) -> dict[str, Any]:
-    """A parameter as it goes on the wire, when its declaration translates
-    it: its ``map:`` word, else through its ``scale`` / ``offset`` (the real
-    value back to the device's own number); nothing when it declares
-    neither. A parameter has no ``unknown`` (``compiled_protocol.param_conversion``),
-    so a None goes out as it would with no conversion."""
-    mapped = compiled_protocol.map_word(value, pdef.get("map"))
-    if mapped is not None:
-        return {name: mapped}
-    conversion = compiled_protocol.param_conversion(pdef)
-    if conversion is not None:
-        return {name: compiled_protocol.value_to_wire(value, conversion)}
-    return {}
-
 
 
 def _unfilled_fix(where: str) -> str:
@@ -491,9 +476,8 @@ class ConfigurableDriver(
     def _apply_param_wire_maps(
         param_defs: dict[str, Any], params: dict[str, Any]
     ) -> dict[str, Any]:
-        """Translate param values to what goes on the wire: through their
-        declared ``map:`` lookup, else through their ``scale`` / ``offset``
-        (the real value back to the device's own number).
+        """Translate param values to what goes on the wire
+        (``param_wire.param_to_wire``).
 
         Keys match through ``compiled_protocol.map_word``, the rule a device
         setting's map uses: a coerced ``child_id`` int hits its string key, an
@@ -504,9 +488,10 @@ class ConfigurableDriver(
         if not isinstance(param_defs, dict) or not params:
             return params
         changed: dict[str, Any] = {}
-        for name, pdef in param_defs.items():
-            if isinstance(pdef, dict) and name in params:
-                changed.update(_param_wire_value(name, params[name], pdef))
+        for name in param_defs.keys() & params.keys():
+            wire = param_to_wire(params[name], param_defs[name])
+            if wire is not params[name]:
+                changed[name] = wire
         return {**params, **changed} if changed else params
 
     def _push_params(self) -> dict[str, Any]:

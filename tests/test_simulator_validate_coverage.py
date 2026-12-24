@@ -12,6 +12,13 @@ All drivers here are invented (acme_widget) with synthetic payloads.
 
 import textwrap
 
+import pytest
+
+from openavc.core.event_bus import EventBus
+from openavc.core.state_store import StateStore
+from openavc.drivers.configurable import create_configurable_driver_class
+from openavc.drivers.dry_run import preview_command
+from openavc.simulator.driver_sends import command_sample
 from openavc.simulator.validate import validate_yaml_driver
 
 
@@ -758,3 +765,59 @@ def test_a_value_inside_the_protocols_own_braces_is_sampled(tmp_path):
             set: { name: "$1" }
     """)
     assert _messages(result, "command_coverage") == []
+
+
+# ── A parameter the driver translates is sampled as it goes on the wire ──
+
+
+def test_a_mapped_parameter_is_sampled_with_the_word_the_device_gets(tmp_path):
+    """The driver sends channel 1 as 0; the simulator answers that address and
+    not the one the parameter's own value spells."""
+    r = _validate(tmp_path, """\
+        id: acme_widget
+        transport: osc
+        state_variables:
+          level: {type: integer}
+        commands:
+          read_mute:
+            address: "/ch/{ch}/mute"
+            params:
+              ch: {type: integer, min: 1, max: 2, map: {1: 0, 2: 1}}
+            read_back: "/ch/{ch}/mute"
+        simulator:
+          initial_state: {level: 1}
+          command_handlers:
+            - address: "/ch/0/mute"
+              handler: |
+                respond("/ch/0/mute", [("i", state["level"])])
+    """)
+    assert not [i.message for i in r.issues if i.severity in ("error", "warning")]
+
+
+_SAMPLED = {
+    "a map": ({"type": "integer", "min": 1, "map": {1: 0, 2: 1}}, 1),
+    "a map keyed by text": ({"type": "integer", "min": 1, "map": {"01": "A", "2": "B"}}, 1),
+    "a map with no entry for it": ({"type": "integer", "min": 5, "map": {1: 0}}, 5),
+    "a choice": ({"type": "enum", "values": ["hdmi", "sdi"], "map": {"hdmi": "11", "sdi": "12"}}, "hdmi"),
+    "a boolean's words": ({"type": "boolean", "map": {"true": "ON", "false": "OFF"}}, True),
+    "a scale": ({"type": "number", "min": -10, "scale": 0.1}, -10),
+    "an offset": ({"type": "integer", "min": 0, "offset": -18}, 0),
+    "neither": ({"type": "integer", "min": 3}, 3),
+}
+
+
+@pytest.mark.parametrize("name", list(_SAMPLED))
+async def test_a_sample_is_what_the_driver_sends_for_that_value(name):
+    param, value = _SAMPLED[name]
+    command = {"send": "SET {p}\r", "params": {"p": {"label": "P", **param}}}
+    definition = {
+        "id": "acme_widget", "name": "Acme Widget", "transport": "tcp",
+        "state_variables": {}, "commands": {"set": command}, "responses": [],
+    }
+    bus = EventBus()
+    state = StateStore()
+    state.set_event_bus(bus)
+    driver = create_configurable_driver_class(definition)("w1", {}, state, bus)
+    sent = await preview_command(driver, "set", {"p": value}, command)
+    assert sent["error"] is None
+    assert command_sample(command["send"], command["params"], definition) == sent["wire"].strip()
