@@ -56,7 +56,7 @@ from openavc.core.custom_ui_review import (
     stylesheet_class_names,
     stylesheet_class_usage,
 )
-from openavc.ui.page_references import (
+from openavc.ui.custom_file_uses import (
     custom_file_places,
     custom_file_users,
     holder_phrase,
@@ -173,7 +173,7 @@ class CustomUIToolsMixin:
 
     def _uses_of(self, project: Any) -> list[Any]:
         """Every page, element and master element in the project that points
-        into ``ui/``, with its page (``page_references.custom_file_places``)."""
+        into ``ui/``, with its page (``custom_file_uses.custom_file_places``)."""
         return custom_file_places(project)
 
     def _findings_reply(

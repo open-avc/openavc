@@ -37,7 +37,7 @@ What names a macro
 - **A custom control's own code.** A control or a page handed over to markup
   runs a macro by naming it in a message to the panel, so its code (the entry
   file and what it loads, comments left out: ``custom_ui_review.control_text``)
-  is searched for the id as text, wherever ``page_references.custom_file_places``
+  is searched for the id as text, wherever ``custom_file_uses.custom_file_places``
   finds a ``custom_file``, master elements included. Read only when the caller hands over the files
   (``control_text``); the finding names the slot ``custom_file``.
 - **A plugin's settings.** A setting its schema types as a macro
@@ -75,7 +75,7 @@ from openavc.core.custom_ui_review import control_text_reader
 from openavc.core.device_references import find_script_references, plugin_finding
 from openavc.core.plugin_config import project_config_references
 from openavc.core.project_unit import SCRIPTS_DIR, UI_DIR
-from openavc.ui.page_references import custom_file_places
+from openavc.ui.custom_file_uses import custom_file_places
 
 #: The first segment of every event a macro's run sends (``event_bus.EVENTS``).
 MACRO_EVENT_PREFIX = "macro"

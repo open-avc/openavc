@@ -104,6 +104,7 @@ from openavc.core.ui_events import (
 )
 from openavc.drivers.param_labels import param_label
 from openavc.drivers.param_validation import required_param_sentence
+from openavc.ui.custom_file_uses import CustomFileUse, custom_file_references, mapping_of, name_in
 from openavc.ui.page_review import Finding, _entry_name
 from openavc.ui.missing_pages import (
     PageNames,
@@ -137,13 +138,6 @@ ACTION_SLOTS = (
     "press", "release", "hold", "change", "submit", "select",
     "route", "audio_route", "mute_route", "audio_mute_route",
 )
-
-
-def _mapping(value: Any) -> Mapping[str, Any] | None:
-    if isinstance(value, Mapping):
-        return value
-    dump = getattr(value, "model_dump", None)
-    return dump() if callable(dump) else None
 
 
 @dataclass(frozen=True)
@@ -356,11 +350,6 @@ def plugin_element_finding(
     return None
 
 
-def _named(value: Any) -> str | None:
-    """The name ``value`` gives, or None: only a non-empty string names anything."""
-    return value if isinstance(value, str) and value else None
-
-
 def _grant_findings(
     holder: _Holder, grant: Any, who: str, project: _Project,
 ) -> list[Finding]:
@@ -373,7 +362,7 @@ def _grant_findings(
     control itself, or the page a custom page shows. Variables are not checked,
     for the same reason bound ``var.`` keys are not: a script can create one.
     """
-    grant = _mapping(grant)
+    grant = mapping_of(grant)
     granted = (grant.get("devices") or []) if grant else []
     return [
         holder.finding(
@@ -384,7 +373,7 @@ def _grant_findings(
             f"grant.devices.{device}",
         )
         for device in granted
-        if _named(device) is not None and device not in project.device_ids
+        if name_in(device) is not None and device not in project.device_ids
     ]
 
 
@@ -398,7 +387,7 @@ def _navigation_finding(
 
     A target that is not a name says nothing.
     """
-    target = _named(target)
+    target = name_in(target)
     wrong = None if target is None else wrong_move(target, project.names)
     return at.finding("dangling_reference", f"navigates to {wrong}", key) if wrong else None
 
@@ -408,129 +397,9 @@ def _subpage_finding(
 ) -> Finding | None:
     """A Sub-page Container shown a page that is no sub-page, ``said`` as the
     place that names it does (``ui/missing_pages.no_such_subpage``)."""
-    target = _named(target)
+    target = name_in(target)
     wrong = None if target is None else no_such_subpage(target, project.names)
     return at.finding("dangling_reference", f"{said} {wrong}", key) if wrong else None
-
-
-@dataclass(frozen=True)
-class CustomFileUse:
-    """One place a page names a file in the project's ``ui/`` folder."""
-
-    what: str
-    """How it reads mid-sentence: ``page`` or ``custom control``."""
-
-    holder_id: str
-    file: str
-    granted: tuple[str, ...]
-    """The device and variable ids that holder's grant lets the markup reach."""
-
-
-def _granted_ids(grant: Any) -> tuple[str, ...]:
-    dump = _mapping(grant) or {}
-    ids: list[str] = []
-    for field in ("devices", "variables"):
-        value = dump.get(field)
-        if isinstance(value, (list, tuple)):
-            ids.extend(str(v) for v in value if isinstance(v, str))
-    return tuple(ids)
-
-
-def custom_file_references(page: Any) -> list[CustomFileUse]:
-    """Every place this page names a file in the project's ``ui/`` folder.
-
-    The page itself when it has handed the screen over to markup, then each
-    ``custom`` element on it, in the order they are written. One walk with three
-    callers -- the missing-file warning below, the tool that lists the folder
-    with what uses each file, and the tool that refuses to delete a file
-    something still points at. A second implementation of "where can a
-    custom_file appear" is how one of them would end up disagreeing with the
-    panel about whether a control is still in use.
-
-    Each use carries its grant, because the review of the markup itself asks a
-    question only the pair can answer: whether the control's own source ever
-    names what it was given.
-    """
-    found: list[CustomFileUse] = []
-    if str(getattr(page, "render_mode", "") or "") == "custom":
-        named = _named(getattr(page, "custom_file", None))
-        if named:
-            found.append(CustomFileUse(
-                "page", str(getattr(page, "id", "?")), named,
-                _granted_ids(getattr(page, "grant", None)),
-            ))
-    for element in getattr(page, "elements", []) or []:
-        use = _control_file_use(element, "custom control")
-        if use is not None:
-            found.append(use)
-    return found
-
-
-#: How a master element's use of a ``ui/`` file reads (``CustomFileUse.what``).
-MASTER_CONTROL = "master element"
-
-
-def _control_file_use(element: Any, what: str) -> CustomFileUse | None:
-    """The ``ui/`` file a ``custom`` element shows, as a use, or None."""
-    dump = _mapping(element)
-    if dump is None or dump.get("type") != "custom":
-        return None
-    named = _named(dump.get("custom_file"))
-    if not named:
-        return None
-    return CustomFileUse(what, str(dump.get("id", "?")), named, _granted_ids(dump.get("grant")))
-
-
-def custom_file_places(project: Any) -> list[tuple[Any, CustomFileUse]]:
-    """THE every place a project names a file in its ``ui/`` folder, each with
-    the page it is on: each page's (``custom_file_references``), then each
-    ``custom`` master element's, which is drawn on every page it lists and is
-    on no one page (``None``). The delete refusal, the folder listing, the
-    markup review and the macro walk ask it, so a control moved onto a master
-    element is still in use to all of them."""
-    ui = getattr(project, "ui", None)
-    places: list[tuple[Any, CustomFileUse]] = [
-        (page, use) for page in getattr(ui, "pages", None) or [] for use in custom_file_references(page)
-    ]
-    masters = (_control_file_use(m, MASTER_CONTROL) for m in getattr(ui, "master_elements", None) or [])
-    return places + [(None, use) for use in masters if use is not None]
-
-
-def holder_phrase(page: Any, use: CustomFileUse) -> str:
-    """How the holder of a ``custom_file_places`` use reads mid-sentence:
-    "page 'lights'", "element 'roomMap' on page 'main'", "master element 'clock'"."""
-    if use.what == "page":
-        return f"page '{use.holder_id}'"
-    if page is None:
-        return f"{MASTER_CONTROL} '{use.holder_id}'"
-    return f"element '{use.holder_id}' on page '{getattr(page, 'id', '?')}'"
-
-
-def custom_file_users(project: Any, file_path: str) -> list[str]:
-    """Who still shows ``file_path``, named the way a refusal reads.
-
-    THE answer every door that deletes out of ``ui/`` asks before it unlinks
-    anything: the AI's ``delete_ui_file`` and the REST door the IDE's Code view
-    deletes through. Both used to be able to disagree about whether a control was
-    still in use, and one of them did -- the REST door asked nothing at all and
-    deleted a file an element was still drawing, which the panel then reports
-    from the wall rather than at delete time.
-
-    ``file_path`` may name a control's whole folder, so a use inside it counts:
-    deleting ``room_map/`` takes ``room_map/index.html`` with it.
-
-    Each phrase reads mid-sentence (``holder_phrase``) -- "page 'lights'",
-    "element 'roomMap' on page 'main'", "master element 'clock'" -- and the list
-    is sorted so a refusal is stable to read. Empty means nothing points at it
-    and the delete may go ahead.
-    """
-    wanted = str(file_path).replace("\\", "/").strip("/")
-    who: set[str] = set()
-    for page, use in custom_file_places(project):
-        named = use.file.replace("\\", "/").strip("/")
-        if named == wanted or named.startswith(wanted + "/"):
-            who.add(holder_phrase(page, use))
-    return sorted(who)
 
 
 def _missing_file_finding(
@@ -657,7 +526,7 @@ def _controls(
     """Each element the write answers for, in the order the page holds them."""
     shows = {use.holder_id: use for use in uses if use.what != "page"}
     for element in getattr(page, "elements", []) or []:
-        dump = _mapping(element)
+        dump = mapping_of(element)
         if dump is None:
             continue
         el_id = str(dump.get("id", "?"))
@@ -751,7 +620,7 @@ def _show_reads(control: _Control) -> Iterator[_Read]:
     """The keys a control shows, its value then its look."""
     show = _bindings(control.dump, "show")
     for slot in ("value", "look"):
-        binding = _mapping(show.get(slot))
+        binding = mapping_of(show.get(slot))
         key = binding.get("key") if binding else None
         yield _Read(f"show.{slot}", key, asked=key, by_child=True)
 
@@ -794,7 +663,7 @@ def _matrix_reads(control: _Control) -> Iterator[_Read]:
     """
     if control.what != "matrix":
         return
-    config = _mapping(control.dump.get("matrix_config"))
+    config = mapping_of(control.dump.get("matrix_config"))
     if not config:
         return
     for name in MATRIX_KEY_PATTERNS:
@@ -817,8 +686,8 @@ def _state_key_findings(control: _Control, project: _Project) -> list[Finding]:
 
 def _bindings(dump: Mapping[str, Any], part: str) -> Mapping[str, Any]:
     """One half of an element's bindings (``show`` or ``do``), or empty."""
-    bindings = _mapping(dump.get("bindings")) or {}
-    return _mapping(bindings.get(part)) or {}
+    bindings = mapping_of(dump.get("bindings")) or {}
+    return mapping_of(bindings.get(part)) or {}
 
 
 def _plugin_findings(control: _Control, project: _Project) -> list[Finding]:
@@ -844,7 +713,7 @@ def _container_findings(control: _Control, project: _Project) -> list[Finding]:
     container is drawn inside: either way it opens empty."""
     if control.what != SUBPAGE_CONTAINER:
         return []
-    default = _named(control.dump.get("default_page"))
+    default = name_in(control.dump.get("default_page"))
     inside = None if default is None else opens_inside_itself(control.id, default, project.names)
     return _found(
         _subpage_finding(control, "opens with", default, project, "default_page"),
@@ -932,8 +801,8 @@ def _switch_findings(
     """A ``ui.subpage`` naming a container that is not one, then a page that
     is no sub-page, then a sub-page the container is drawn inside: the press
     reaches no container, empties the one it reaches, or changes nothing."""
-    container = _named(action.get("container"))
-    target = _named(action.get("page"))
+    container = name_in(action.get("container"))
+    target = name_in(action.get("page"))
     wrong = None if container is None else no_such_container(container, project.names)
     inside = (
         None if None in (container, target)
@@ -949,7 +818,7 @@ def _switch_findings(
 def _macro_findings(
     action: Mapping[str, Any], site: _Site, project: _Project,
 ) -> list[Finding]:
-    macro = _named(action.get("macro"))
+    macro = name_in(action.get("macro"))
     if macro is None or macro in project.macro_ids:
         return []
     return [site.finding(
@@ -971,7 +840,7 @@ def _command_findings(
     """
     device = action.get("device")
     command = action.get("command")
-    if _named(device) is not None and device not in project.device_ids:
+    if name_in(device) is not None and device not in project.device_ids:
         return [site.finding(
             "dangling_reference",
             f"commands device '{device}', which is not in "
@@ -1023,7 +892,7 @@ def _value_map_findings(
     """The map's values the select cannot pick. Each entry is run as an action
     of its own, so it is asked about at its own place (``_do_findings``):
     that is where the AI's unreachable device command was hiding."""
-    return _stray_findings(_mapping(action.get("map")) or {}, site)
+    return _stray_findings(mapping_of(action.get("map")) or {}, site)
 
 
 def _stray_findings(mapped: Mapping[Any, Any], site: _Site) -> list[Finding]:

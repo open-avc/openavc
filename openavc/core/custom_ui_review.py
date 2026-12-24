@@ -717,11 +717,11 @@ def file_paths(ui_dir: Path) -> set[str]:
 def custom_file_uses(project: Any) -> list[Any]:
     """Every element and page in the project that points into ``ui/``.
 
-    Returns ``page_references.CustomFileUse`` records. Imported where it is used
+    Returns ``custom_file_uses.CustomFileUse`` records. Imported where it is used
     rather than at module scope so the text checks above stay a leaf: this is
     the only function here that knows what a project is.
     """
-    from openavc.ui.page_references import custom_file_places
+    from openavc.ui.custom_file_uses import custom_file_places
 
     return [use for _, use in custom_file_places(project)]
 

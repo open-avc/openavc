@@ -377,7 +377,7 @@ def _reviewed_uses(page: Any, touched: set[str]) -> list:
     The page's own markup is not one of its elements, so it is not scoped by
     ``touched`` -- the same rule the dangling-file check next to it follows.
     """
-    from openavc.ui.page_references import custom_file_references
+    from openavc.ui.custom_file_uses import custom_file_references
 
     return [
         use for use in custom_file_references(page)

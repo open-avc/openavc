@@ -46,7 +46,7 @@ from openavc.core.custom_ui import (
     tree_totals,
 )
 from openavc.core.custom_ui_review import review_saved_file
-from openavc.ui.page_references import custom_file_users
+from openavc.ui.custom_file_uses import custom_file_users
 from openavc.utils.fileio import atomic_write_bytes, atomic_write_text
 from openavc.utils.logger import get_logger
 from openavc.utils.tree_removal import delete_whole
@@ -221,7 +221,7 @@ async def delete_ui_file(project_id: str, file_path: str) -> dict[str, str]:
     """Delete a custom UI file, or a whole control folder.
 
     A file something still shows is not a file to delete, so this asks the same
-    walk the AI's ``delete_ui_file`` asks (``ui/page_references.custom_file_users``)
+    walk the AI's ``delete_ui_file`` asks (``ui/custom_file_uses.custom_file_users``)
     and refuses with the pages and elements named. The panel is honest about the
     aftermath -- an element whose file is gone draws "This file is not in the
     project." -- but finding out from the wall is not finding out in time.
