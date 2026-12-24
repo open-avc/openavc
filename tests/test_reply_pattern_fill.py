@@ -310,11 +310,30 @@ async def test_the_osc_simulator_answers_and_reports_at_the_address_the_setting_
     assert state.get("device.w1.level") == 7
 
 
+def _said_of_set_level(definition: dict[str, Any], folder: Path) -> list[str]:
+    path = folder / "acme_widget.avcdriver"
+    path.write_text(yaml.safe_dump(definition), encoding="utf-8")
+    return [str(i) for i in validate_yaml_driver(path).issues if "set_level" in str(i)]
+
+
 def test_the_validator_finds_the_osc_command_answered(tmp_path: Path) -> None:
-    path = tmp_path / "acme_widget.avcdriver"
-    path.write_text(yaml.safe_dump(_osc_widget("A*")), encoding="utf-8")
-    result = validate_yaml_driver(path)
-    assert not [i for i in result.issues if "set_level" in str(i)], result.issues
+    assert _said_of_set_level(_osc_widget("[AB]"), tmp_path) == []
+
+
+@pytest.mark.parametrize("unit", ["A*", "A?", "A["])
+def test_the_validator_finds_an_osc_command_answered_at_one_of_its_addresses(
+    unit: str, tmp_path: Path
+) -> None:
+    """A text parameter's sample is no address a rule names, so the check asks
+    whether the command can produce one that is."""
+    definition = _osc_widget(unit)
+    definition["responses"][0]["address"] = "/ws/{unit}/mix/01/level"
+    command = definition["commands"]["set_level"]
+    command["address"] = "/ws/{unit}/mix/{mix}/level"
+    command["params"]["mix"] = {"type": "string", "required": True}
+    assert _said_of_set_level(definition, tmp_path) == []
+    command["address"] = "/ws/{unit}/bus/{mix}/level"
+    assert _said_of_set_level(definition, tmp_path) != []
 
 
 # --- a Generic device's own reply patterns -----------------------------------
