@@ -149,8 +149,8 @@ start** or **Off**, with the reason under it when it is not running.
 Each device in the project, with its ID, its driver and its connection: **Connected**,
 **Offline**, **Restarting**, **Asleep**, **Paused**, **Disabled** or **Driver not installed**,
 as in the Programmer. On a system running a release earlier than OpenAVC 0.42.0, the connection
-is **Connected**, **Offline** or **Error**. A device's error message and its current values are
-under its name.
+is **Connected**, **Offline** or **Error**. The reason a device is offline and its current
+values are under its name.
 
 While the system is online, click **Commands** beside a device to list its commands. Fill in any
 values a command takes and click the command to send it. The system's answer appears under the

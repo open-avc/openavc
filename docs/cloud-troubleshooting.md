@@ -145,8 +145,8 @@ A check that takes longer than 90 seconds is stopped.
 ### Send a device command
 
 The **Devices** card lists each device with its connection and current values. An offline
-device's reason is among the values under its name, such as **offline detail**: "Can't reach
-192.168.1.100:4352. Check the IP address and network."
+device's reason is under its name, such as "Can't reach 192.168.1.100:4352. Check the IP address
+and network."
 
 1. Click **Commands** beside a device to list its commands.
 2. Fill in any values a command takes and click the command.
