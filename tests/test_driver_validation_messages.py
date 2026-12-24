@@ -319,6 +319,23 @@ CASES: dict[str, Any] = {
     "default_config_stopbits_null": _d(
         transport="serial", default_config={"port": "", "stopbits": None}
     ),
+    # The other settings a connect reads: one no device can connect with.
+    "default_config_timeout_not_a_number": _d(default_config={"port": 5500, "timeout": "abc"}),
+    "default_config_command_delay_not_a_number": _d(
+        default_config={"port": 5500, "inter_command_delay": "x"}
+    ),
+    "default_config_verify_timeout_not_a_number": _d(
+        transport="osc", default_config={"port": 5500, "verify_timeout": "abc"}
+    ),
+    "default_config_port_not_a_port": _d(default_config={"port": "telnet"}),
+    "default_config_listen_port_not_a_port": _d(
+        transport="osc", default_config={"port": 5500, "listen_port": 70000}
+    ),
+    "default_config_delimiter_not_text": _d(default_config={"port": 5500, "delimiter": 13}),
+    "default_config_headers_not_headers": _d(
+        transport="http", default_config={"default_headers": "abc"}
+    ),
+    "default_config_transport_unknown": _d(default_config={"port": 5500, "transport": "pigeon"}),
     # A spelling the releases before every spelling was read misread, on a
     # driver offered to them.
     "default_config_parity_word_below_its_release": _d(

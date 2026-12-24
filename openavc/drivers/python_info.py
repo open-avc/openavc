@@ -54,6 +54,7 @@ from openavc.drivers.child_type_checks import (
     followed_count_errors,
 )
 from openavc.drivers.command_checks import SharedCommandChecks, state_name_errors
+from openavc.drivers.connection_settings import connection_setting_errors
 from openavc.drivers.conversion_checks import python_param_map_errors
 from openavc.drivers.declared_names import DeclaredSections
 from openavc.drivers.discovery_block import discovery_refusals
@@ -240,7 +241,7 @@ def check_python_driver_info(
     has always been held to here (``_PythonWalk``). The checks of the sections
     both kinds of driver declare alike (``_SHARED_SECTIONS``: the state
     variables, the child types, each command's parameter aids and its
-    ``sets:`` and ``query_for:``, a parameter's ``map``, a secret parameter's type, the push block, the shape of ``bridge`` and ``default_config``, the serial line settings in
+    ``sets:`` and ``query_for:``, a parameter's ``map``, a secret parameter's type, the push block, the shape of ``bridge`` and ``default_config``, the serial line settings and the other connection settings in
     ``default_config``, the ``discovery:`` block, the ``transport``, a ``values:`` list naming one option twice, a command's ``restarts_device_for`` outside 1 to 600 (``restart_window``), the routing block's own ``params``; the rest of the routing block is of the first kind) refuse only in ``strict`` mode, where a driver is written
     (``drivers.check``, catalog CI, the Code view's save). Where a driver is
     loaded or a device connects they are the ``notices``, so a driver that
@@ -584,6 +585,11 @@ def _line_setting_section(info: dict[str, Any], coverage: _Coverage) -> list[str
     return [message for _, message in line_setting_errors(seen)]
 
 
+def _connection_setting_section(info: dict[str, Any], coverage: _Coverage) -> list[str]:
+    """Each other connection setting default_config holds, by ``connection_settings``."""
+    return [message for _, message in connection_setting_errors(info, coverage.judged)]
+
+
 def _transport_section(info: dict[str, Any], coverage: _Coverage) -> list[str]:
     """A ``transport`` that is none of the transports, a null or a blank one
     too (``shape_checks.transport_refusal``); one left out reads as tcp."""
@@ -615,6 +621,7 @@ _SHARED_SECTIONS: tuple[tuple[str, Callable[[dict[str, Any], _Coverage], list[st
     ("push", _whole_block("push", push_block_errors, lambda block: _push_reads(block))),
     ("", lambda info, cov: [m for f in ("default_config", "bridge") if cov.section_seen(f) for m in section_shape(f, info[f], cov.judged, "python")]),
     ("default_config", _line_setting_section),
+    ("default_config", _connection_setting_section),
     ("discovery", _whole_block("discovery", discovery_refusals)),
     ("routing", _whole_block("routing", routing_block_authored_errors, lambda block: _routing_reads(block))),
     ("transport", _transport_section),

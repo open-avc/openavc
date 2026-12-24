@@ -4200,6 +4200,46 @@
   },
   "transport": "serial"
  },
+ "default_config_command_delay_not_a_number": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "default_config": {
+   "inter_command_delay": "x",
+   "port": 5500
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
+ "default_config_delimiter_not_text": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "default_config": {
+   "delimiter": 13,
+   "port": 5500
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "default_config_flow_control_unknown": {
   "commands": {
    "noop": {
@@ -4219,6 +4259,45 @@
    }
   },
   "transport": "serial"
+ },
+ "default_config_headers_not_headers": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "default_config": {
+   "default_headers": "abc"
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "http"
+ },
+ "default_config_listen_port_not_a_port": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "default_config": {
+   "listen_port": 70000,
+   "port": 5500
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "osc"
  },
  "default_config_parity_no_reading": {
   "commands": {
@@ -4261,6 +4340,25 @@
   },
   "transport": "serial"
  },
+ "default_config_port_not_a_port": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "default_config": {
+   "port": "telnet"
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "default_config_stopbits_null": {
   "commands": {
    "noop": {
@@ -4280,6 +4378,66 @@
    }
   },
   "transport": "serial"
+ },
+ "default_config_timeout_not_a_number": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "default_config": {
+   "port": 5500,
+   "timeout": "abc"
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
+ "default_config_transport_unknown": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "default_config": {
+   "port": 5500,
+   "transport": "pigeon"
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
+ "default_config_verify_timeout_not_a_number": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "default_config": {
+   "port": 5500,
+   "verify_timeout": "abc"
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "osc"
  },
  "device_setting_map_boolean_key_not_boolean": {
   "commands": {

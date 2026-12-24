@@ -56,17 +56,27 @@ def declared_transport(info: Mapping[str, Any] | None) -> str:
     return _named(info.get("transport")) or DEFAULT_TRANSPORT
 
 
+def transport_declarations(info: Mapping[str, Any]) -> dict[str, Any]:
+    """What a driver declares its transports with, as written, by its place:
+    all that ``offered_transports`` reads."""
+    schema = info.get("config_schema")
+    return {
+        "transport": info.get("transport"),
+        "transports": info.get("transports"),
+        "config_schema.transport": schema.get("transport") if isinstance(schema, Mapping) else None,
+    }
+
+
 def offered_transports(info: Mapping[str, Any]) -> tuple[str, ...]:
     """Each transport a device on this driver can connect over, the declared
     one first: the driver's ``transports``, and the choices of a
     ``transport`` field in its config schema (a device's Connection
     setting). A name it cannot read is no choice."""
-    listed = info.get("transports")
-    schema = info.get("config_schema")
-    field = schema.get("transport") if isinstance(schema, Mapping) else None
+    declared = transport_declarations(info)
+    field = declared["config_schema.transport"]
     choices = field.get("values") if isinstance(field, Mapping) else None
     names = [declared_transport(info)]
-    for choice in [*_entries(listed), *_entries(choices)]:
+    for choice in [*_entries(declared["transports"]), *_entries(choices)]:
         names.append(_named(choice.get("value") if isinstance(choice, Mapping) else choice))
     return tuple(dict.fromkeys(name for name in names if name))
 

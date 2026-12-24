@@ -41,7 +41,11 @@ Not asked here, on purpose: a Python simulator's ``SIMULATOR_INFO.delimiter``
 driver's lines on, and may differ from what the driver splits replies on; the
 ``auth:`` sign-in's credential lines carry their own ending (``auth_block``).
 
-Pure: stdlib, ``transport_choice`` and ``binary_helpers``.
+The checker asks ``line_ending`` too, for a ``default_config`` delimiter that is
+not text (``connection_settings.py``).
+
+Purity contract, as ``spec``: stdlib, ``spec``, ``transport_choice`` and
+``binary_helpers``. The community catalog vendors it with the driver contract.
 """
 
 from __future__ import annotations

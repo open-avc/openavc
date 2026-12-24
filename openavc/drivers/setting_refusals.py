@@ -10,8 +10,10 @@ device manager stops retrying (retrying can never change the answer).
   retries) is read by the usable-number rule through :func:`number_setting`:
   text that reads as a number is that number, blank or null is the default, and
   anything else is refused. A port, an OSC listen port and the HTTP headers
-  have their own readings beside it; the serial line settings are
-  ``transport_ladder.serial_line_settings``'.
+  have their own readings beside it. What each value reads as is
+  ``connection_settings.py``'s, which the checker asks too, so a driver whose
+  ``default_config`` would be refused here is refused where it is written; the
+  serial line settings are ``transport_ladder.serial_line_settings``'.
 * Each refusal is written once (:class:`SettingRefused`) and says where to
   change the setting in its reader's words: Edit Device on the device card, the
   draft's Connection tab in the Driver Builder (:func:`in_the_authors_words`),
@@ -30,6 +32,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from openavc.core.connection_fault import INVALID_CONFIG, ConnectionFaultError
+from openavc.drivers.connection_settings import as_headers, as_port, is_unset
 from openavc.drivers.param_labels import param_label
 from openavc.drivers.transport_choice import declared_transport
 from openavc.drivers.usable_number import usable_number
@@ -183,18 +186,9 @@ SETTINGS_UNUSABLE = (
 )
 
 
-def _as_port(value: object) -> int | None:
-    """``value`` as the number a socket takes, or None."""
-    try:
-        number = int(value)  # type: ignore[call-overload]
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return number if 0 <= number <= 65535 else None
-
-
 def port_number(port: object) -> int:
     """``port`` as the number a socket takes, or the typed refusal naming it."""
-    number = _as_port(port)
+    number = as_port(port)
     if number is None:
         raise not_a_port(port)
     return number
@@ -208,10 +202,6 @@ def not_a_port(port: object) -> ConnectionFaultError:
     )
 
 
-def _is_unset(value: object) -> bool:
-    return value is None or (isinstance(value, str) and not value.strip())
-
-
 def _setting_label(driver: TransportLadder, key: str) -> str:
     """The name Edit Device gives ``key``."""
     return param_label(key, (driver.DRIVER_INFO.get("config_schema") or {}).get(key))
@@ -221,7 +211,7 @@ def number_setting(driver: TransportLadder, key: str, default: float) -> float:
     """The number a setting reads as (``usable_number``), ``default`` when it
     is absent, blank or null, or the typed refusal naming it."""
     raw = driver.config.get(key)
-    if _is_unset(raw):
+    if is_unset(raw):
         return default
     number = usable_number(raw)
     if number is None:
@@ -249,9 +239,9 @@ def listen_port_setting(driver: TransportLadder) -> int:
     """The port an OSC device's replies are heard on, 0 (the port it sends
     from) when none is set."""
     raw = driver.config.get("listen_port")
-    if _is_unset(raw):
+    if is_unset(raw):
         return 0
-    number = _as_port(raw)
+    number = as_port(raw)
     if number is None:
         raise SettingRefused(
             "This device's {label} setting is {value!r}, which is not a port "
@@ -263,15 +253,15 @@ def listen_port_setting(driver: TransportLadder) -> int:
 
 def default_headers_setting(driver: TransportLadder) -> dict[str, Any]:
     """The headers every HTTP request carries."""
-    raw = driver.config.get("default_headers") or {}
-    try:
-        return dict(raw)
-    except (TypeError, ValueError):
+    raw = driver.config.get("default_headers")
+    headers = as_headers(raw)
+    if headers is None:
         raise SettingRefused(
             "This device's {label} setting is {value!r}, which is not a set of "
             "headers. Enter each header as a name and a value {settings}.",
             setting="default_headers", label=_setting_label(driver, "default_headers"), value=raw,
-        ) from None
+        )
+    return headers
 
 
 def delimiter_not_text(delimiter: object, from_driver: bool) -> ConnectionFaultError:

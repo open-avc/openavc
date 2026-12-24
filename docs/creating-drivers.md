@@ -527,7 +527,7 @@ The tables below document each field in detail.
 | `delimiter` | No | Message delimiter. Default: `"\\r"`. Use `"\\r\\n"` for CRLF. Write a byte above 7F in single quotes (`'\xFE'`): in double quotes it is sent as two bytes. |
 | `command_prefix` | No | A constant string prepended to every command's `send` string. Set it once for a protocol whose commands all share a fixed lead-in (a "packet header") instead of repeating it on each command. Byte-stream transports only (TCP/serial/UDP). |
 | `command_suffix` | No | A constant string appended to every command's `send` string (its terminator). Set it once so you don't type `\r` on every command. Byte-stream transports only. Supports the same escape sequences as `send`. |
-| `default_config` | No | Default values for config fields. |
+| `default_config` | No | Default values for config fields. A [connection setting no device can connect with](#connection-settings-that-are-refused) is refused. |
 | `config_schema` | No | Describes config fields shown in "Add Device" dialog. |
 | `device_settings` | No | Configurable settings that live on the device. See below. |
 | `state_variables` | No | State properties this driver exposes. |
@@ -2519,6 +2519,18 @@ commands:
 The answer to an HTTP command is matched against `responses` whatever its status, so state shows what the device reports. A status of 400 or above then means the command did not finish (OpenAVC 0.41.0 and later). A 4xx (a path the device does not know, a refused password, a value it will not take, busy) reads as "The equipment could not accept the command". A 5xx reads as "The command did not finish successfully". Send Command shows the failure, a panel press says so, a macro step counts it as failed, and a command's `read_back` still runs. A device setting write answered 400 or above fails the same way, and a queued setting stays queued for the next connect. The status is in the device's log ("Command 'power_on' was answered HTTP 404"), its traffic view and the Driver Builder's Live Test, which shows the answer's body under what was received. A 2xx or 3xx is done; redirects are not followed.
 
 Poll, `on_connect` and follow-up requests are not failed by their status: their answers are read as usual and weighed against the password (below).
+
+#### Connection settings that are refused
+
+Every device added on a driver starts from its `default_config`, so a connection setting there that can't be used would leave each of them offline. Validate, the Builder's save, the Code view's save, `python -m openavc.drivers.check` and the community catalog refuse one, on any transport that reads it, and name the setting and what to write:
+
+- `timeout`, `connect_timeout`, `verify_timeout`, `inter_command_delay`, `keepalive` or `retries` that is not a number. A number written as text (`"5"`) is fine.
+- `port` or `listen_port` that is not a port number.
+- `delimiter` that is not text, such as `13`. Write `"\r"`.
+- `default_headers` that is not a set of names and values.
+- `transport` that is not one of the transports.
+
+Leave a number out or blank to use its default, and leave `port` blank when the integrator has to enter it. A driver that already has one of these still loads, with the problem shown on its entry under Installed. Serial line settings are checked the same way (see [Serial config fields](#serial-config-fields)).
 
 #### TCP config fields
 

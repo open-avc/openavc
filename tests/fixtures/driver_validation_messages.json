@@ -433,8 +433,20 @@
  "default_config_baudrate_not_a_number": [
   "default_config.baudrate: a serial port can't use 'fast' as its baud rate; write a whole number, such as 9600"
  ],
+ "default_config_command_delay_not_a_number": [
+  "default_config.inter_command_delay: 'x' is not a number; write the seconds as a number, such as 0.1"
+ ],
+ "default_config_delimiter_not_text": [
+  "default_config.delimiter: 13 is not text; write the line ending as text, such as \"\\r\" or \"\\r\\n\""
+ ],
  "default_config_flow_control_unknown": [
   "default_config.flow_control: a serial port can't use 'auto' as its flow control; write none, hardware (RTS/CTS) or software (XON/XOFF)"
+ ],
+ "default_config_headers_not_headers": [
+  "default_config.default_headers: 'abc' is not a set of headers; write each header as a name and a value"
+ ],
+ "default_config_listen_port_not_a_port": [
+  "default_config.listen_port: 70000 is not a port number; write a number from 1 to 65535, or 0 for the port it sends from"
  ],
  "default_config_parity_no_reading": [
   "default_config.parity: a serial port can't use 'X' as its parity; write N (none), E (even), O (odd), M (mark) or S (space)"
@@ -442,8 +454,20 @@
  "default_config_parity_word_below_its_release": [
   "min_platform_version is \"0.40.0\", but platform releases before 0.41.0 can't read default_config.parity written \"Even\". Write it \"E\", or raise min_platform_version to \"0.41.0\"."
  ],
+ "default_config_port_not_a_port": [
+  "default_config.port: 'telnet' is not a port number; write a number from 1 to 65535"
+ ],
  "default_config_stopbits_null": [
   "default_config.stopbits: a serial port can't use null as its stop bits; write 1, 1.5 or 2"
+ ],
+ "default_config_timeout_not_a_number": [
+  "default_config.timeout: 'abc' is not a number; write the seconds as a number, such as 5"
+ ],
+ "default_config_transport_unknown": [
+  "default_config.transport: 'pigeon' is not a transport; write tcp, serial, udp, osc, http, ssh, mqtt, snmp or gpio"
+ ],
+ "default_config_verify_timeout_not_a_number": [
+  "default_config.verify_timeout: 'abc' is not a number; write the seconds as a number, such as 3, or 0 to skip the check"
  ],
  "device_setting_map_boolean_key_not_boolean": [
   "Device setting 'knob': map key 'maybe' is not a value a boolean setting takes; use \"true\" and \"false\""

@@ -2,7 +2,8 @@
 
 ``openavc/drivers/spec.py``, ``openavc/drivers/avcdriver_semantic.py`` and the
 check modules it imports (``action_checks``, ``command_checks`` (with the form rule it
-asks, ``command_form``), ``condition_checks``,
+asks, ``command_form``), ``condition_checks``, ``connection_settings`` (with the line
+ending rule it asks, ``line_ending``),
 ``child_fault_checks``, ``child_type_checks``, ``conversion_checks``, ``declared_names``, ``discovery_block`` (with the reading it reads through, ``discovery_reading``, and its probes', ``discovery_probes``), ``discovery_hint``, ``driver_id``, ``driver_warnings``, ``framing_checks``,
 ``liveness_checks``,
 ``param_aid_checks``, ``push_block_checks``, ``query_entry_checks``, with the reader it asks,
@@ -47,6 +48,7 @@ ALLOWED = {
     "openavc.drivers.command_checks",
     "openavc.drivers.command_form",
     "openavc.drivers.condition_checks",
+    "openavc.drivers.connection_settings",
     "openavc.drivers.conversion_checks",
     "openavc.drivers.declared_names",
     "openavc.drivers.discovery_block",
@@ -60,6 +62,7 @@ ALLOWED = {
     "openavc.drivers.framing_checks",
     "openavc.drivers.ir_code",
     "openavc.drivers.json_value_spec",
+    "openavc.drivers.line_ending",
     "openavc.drivers.liveness_checks",
     "openavc.drivers.needed_params",
     "openavc.drivers.param_aid_checks",

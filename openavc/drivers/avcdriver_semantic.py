@@ -15,7 +15,8 @@ watchdog (``liveness_checks``), the ``routing:`` block
 (``routing_checks``), where a value conversion may be declared
 (``conversion_checks``), a secret parameter's type (``param_aid_checks``), the ``{name}`` placeholders in its wire templates
 (``substitution_checks``), the serial line settings its default_config
-holds (``serial_line``) and its ``discovery:`` block (``discovery_block``,
+holds (``serial_line``) and the other settings a connect reads from it
+(``connection_settings``), and its ``discovery:`` block (``discovery_block``,
 the one reader the discovery engine runs too). The walk is ``_DefinitionWalk``, one method per
 part in the order they report; the sections other parts name into are read
 once (``declared_names.DeclaredSections``) and handed to the checks that
@@ -61,6 +62,7 @@ from openavc.drivers.child_type_checks import (
     undeclared_child_type_reason as undeclared_child_type_reason,
 )
 from openavc.drivers.command_checks import CommandSection
+from openavc.drivers.connection_settings import connection_setting_errors
 from openavc.drivers.conversion_checks import (
     action_param_map_issues,
     param_unknown_issues,
@@ -331,6 +333,7 @@ class _DefinitionWalk:
             (self.rules_as_meant, "responses"),
             (self.routing_authored, "routing"),
             (self.line_settings, "default_config"),
+            (self.connection_settings, "default_config"),
             (self.discovery_authored, "discovery"),
             (self.model_problems, ""),
             (self.transport_named, "transport"),
@@ -428,6 +431,14 @@ class _DefinitionWalk:
         for key, message in line_setting_errors(self.driver_def.get("default_config")):
             errors.ctx = f"default_config.{key}"
             errors.append(message)
+
+    def connection_settings(self) -> None:
+        """Each other connection setting default_config holds that no device
+        can connect with, read as the connect reads it (connection_settings)."""
+        self.authored.at_each(
+            (f"default_config.{key}", message)
+            for key, message in connection_setting_errors(self.driver_def)
+        )
 
     def parts(self) -> list[tuple[Callable[[], None], str]]:
         """Each part in the order they report, with the section a message it
