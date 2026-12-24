@@ -1912,17 +1912,23 @@ class PanelApp {
         // season, the room's mode) changes what the Image shows. The pictures
         // are named in the look itself, never read out of a variable, so the
         // asset check still sees every one of them.
-        if (element.bindings?.show?.look) {
-            this.bindings.push({
-                type: 'image_look',
-                element: el,
-                elementDef: element,
-                binding: element.bindings.show.look,
-            });
-            this._preloadStatePictures(element.bindings.show.look);
-        }
+        this._registerPictureLook({
+            type: 'image_look', element: el, elementDef: element, binding: element.bindings?.show?.look,
+        });
 
         return el;
+    }
+
+    /** Follow a binding the element has; nothing for one it was not given. */
+    _register(entry) {
+        if (entry.binding) this.bindings.push(entry);
+    }
+
+    /** Follow a picture-per-state look, its pictures fetched ahead. */
+    _registerPictureLook(entry) {
+        if (!entry.binding) return;
+        this._register(entry);
+        this._preloadStatePictures(entry.binding);
     }
 
     /**
@@ -2109,16 +2115,9 @@ class PanelApp {
 
         applyStyle(el, this.theme.styleFor(element.type, element.style));
 
-        // Value binding
-        if (element.bindings?.show?.value) {
-            this.bindings.push({
-                type: 'gauge_value',
-                element: el,
-                elementDef: element,
-                binding: element.bindings.show.value,
-                _gauge: gauge,
-            });
-        }
+        this._register({
+            type: 'gauge_value', element: el, elementDef: element, binding: element.bindings?.show?.value, _gauge: gauge,
+        });
 
         return el;
     }
@@ -2150,16 +2149,9 @@ class PanelApp {
 
         applyStyle(el, this.theme.styleFor(element.type, element.style));
 
-        // Value binding
-        if (element.bindings?.show?.value) {
-            this.bindings.push({
-                type: 'level_meter_value',
-                element: el,
-                elementDef: element,
-                binding: element.bindings.show.value,
-                _meter: meter,
-            });
-        }
+        this._register({
+            type: 'level_meter_value', element: el, elementDef: element, binding: element.bindings?.show?.value, _meter: meter,
+        });
 
         return el;
     }
@@ -2247,15 +2239,9 @@ class PanelApp {
 
         // Appearance: the frame's colour or background picture per state (a
         // divisible space in use, an alarm zone gone red).
-        if (element.bindings?.show?.look) {
-            this.bindings.push({
-                type: 'group_look',
-                element: el,
-                elementDef: element,
-                binding: element.bindings.show.look,
-            });
-            this._preloadStatePictures(element.bindings.show.look);
-        }
+        this._registerPictureLook({
+            type: 'group_look', element: el, elementDef: element, binding: element.bindings?.show?.look,
+        });
         return el;
     }
 
@@ -2273,15 +2259,9 @@ class PanelApp {
 
         applyStyle(el, this.theme.styleFor(element.type, element.style));
 
-        if (element.bindings?.show?.look) {
-            this.bindings.push({
-                type: 'group_look',
-                element: el,
-                elementDef: element,
-                binding: element.bindings.show.look,
-            });
-            this._preloadStatePictures(element.bindings.show.look);
-        }
+        this._registerPictureLook({
+            type: 'group_look', element: el, elementDef: element, binding: element.bindings?.show?.look,
+        });
 
         const box = document.createElement('div');
         box.className = 'subpage-host';

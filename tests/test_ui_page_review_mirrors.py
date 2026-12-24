@@ -387,7 +387,7 @@ def _look_binding_types(own: dict[str, str], renderer_by_type: dict[str, str]) -
     found = {}
     for el_type, fn_name in renderer_by_type.items():
         for block in _PUSH_BLOCK.findall(own[fn_name]):
-            if "bindings.show.look" in block and (m := re.search(r"type:\s*'([\w_]+)'", block)) is not None:
+            if _slot_read("look").search(block) and (m := re.search(r"type:\s*'([\w_]+)'", block)) is not None:
                 found[el_type] = m.group(1)
     assert found, "no renderer registers a show.look binding"
     return found
@@ -597,9 +597,10 @@ _PROP_READ = re.compile(r"\b(?:element|elementDef)\??\.([a-z_][a-z0-9_]*)")
 _PROP_READ_DEF = re.compile(r"\belementDef\??\.([a-z_][a-z0-9_]*)")
 _NAMES_ELEMENT_DEF = re.compile(r"\belementDef\b")
 _REGISTERED_BINDING = re.compile(r"type:\s*'([\w_]+)'")
-#: One ``this.bindings.push({ ... })`` call, so a registration's binding type
-#: can be read together with the slot it was registered from.
-_PUSH_BLOCK = re.compile(r"this\.bindings\.push\(\{.*?\}\);", re.S)
+#: One ``this.bindings.push({ ... })`` call, or the same entry handed to the
+#: panel's ``_register`` or ``_registerPictureLook``, so a registration's binding
+#: type can be read together with the slot it was registered from.
+_PUSH_BLOCK = re.compile(r"this\.(?:bindings\.push|_register(?:PictureLook)?)\(\{.*?\}\);", re.S)
 
 
 def _calls(body: str) -> list[tuple[str, str]]:
