@@ -569,7 +569,8 @@ export interface DriverParamDef {
    */
   offset?: number;
   /**
-   * Wire-value translation applied after validation, before substitution: the
+   * YAML drivers only (a Python driver maps a value in its own code). Wire-
+   * value translation applied after validation, before substitution: the
    * validated value is replaced by the wire value of the key it names (the key
    * it spells exactly, else one that differs only in case, else one it equals
    * as a true/false or a number). Values the map does not name pass through
@@ -1434,7 +1435,11 @@ export interface DriverSimulatorDef {
   controls?: Array<Record<string, unknown>>;
   state_machines?: Record<string, Record<string, unknown>>;
   command_handlers?: Array<Record<string, unknown>>;
-  /** Unsolicited messages emitted on state change, keyed by state variable. */
+  /**
+   * Unsolicited messages emitted on state change, keyed by state variable. An
+   * escape typed in one (\x02) is the byte it names, as in a command's send;
+   * an event-stream or HTTP callback message is sent as written.
+   */
   notifications?: Record<string, unknown>;
   /**
    * How much the device can take in at once, for the simulator's Capacity
