@@ -14,7 +14,7 @@ vi.mock("../../api/restClient", () => api);
 import { DriverEditor } from "./DriverEditor";
 import type { DriverDraft } from "../../store/driverBuilderStore.helpers";
 
-const WORDS = "Response 0: invalid regex '(?<n>\\d+)': unknown extension ?<n at position 1";
+const WORDS = "Response Rule 1: invalid regex '(?<n>\\d+)': unknown extension ?<n at position 1";
 
 const draft = {
   id: "acme_widget",
@@ -40,12 +40,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.listDriverDefinitions.mockResolvedValue([]);
   api.validateDriverDefinition.mockResolvedValue({
-    issues: [{ severity: "error", message: WORDS, path: "responses[0]" }],
+    issues: [{ severity: "error", message: WORDS, path: "responses[0].match" }],
   });
 });
 
 describe("the Responses section of a saved driver", () => {
-  it("shows the platform's issue about a rule in that rule's card", async () => {
+  it("shows the platform's issue about a pattern in its rule's card and marks the pattern", async () => {
     render(
       <DriverEditor
         draft={draft}
@@ -66,5 +66,6 @@ describe("the Responses section of a saved driver", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Behavior/ }));
     const card = screen.getByRole("group", { name: "Response Rule 1" });
     expect(await within(card).findByText(WORDS)).toBeInTheDocument();
+    expect(within(card).getByPlaceholderText("e.g., In(\\d+) All")).toHaveAttribute("aria-invalid", "true");
   });
 });

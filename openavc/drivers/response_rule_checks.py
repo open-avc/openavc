@@ -1,7 +1,8 @@
 """A response rule's load-time checks: one entry of a YAML driver's ``responses:``.
 
 ``validate_driver_definition`` walks the list and asks ``response_rule_errors``
-about each rule, tagging what comes back with the rule's place in the list.
+about each rule, which tags each message with the rule's place in the list, or
+with its pattern's.
 What one rule says about itself is decided here, in a fixed order: first the
 checks every rule gets (``throttle``, ``only_when``, ``require``,
 ``after_json``, where ``child_list`` may sit, a value map written into
@@ -51,6 +52,8 @@ from openavc.drivers.child_ids import coerce_child_local_id
 from openavc.drivers.condition_checks import condition_block_errors
 from openavc.drivers.declared_names import child_writable_props, declared_id_kind
 from openavc.drivers.json_value_spec import CHILD, written_key
+from openavc.drivers.reply_rule import rule_name
+from openavc.drivers.tagged_errors import TaggedErrors
 from openavc.drivers.usable_number import is_number_value
 from openavc.utils.regex_safety import regex_safety_error
 
@@ -60,30 +63,39 @@ _JSON_SPEC_KEYS = frozenset({"key", "path", "type", "map", "contains"})
 
 def response_rule_errors(
     index: int, rule: Any, child_types: dict[str, Any], any_json_rule: bool
-) -> list[str]:
-    """Every error in one response rule, in the order the author reads them.
+) -> TaggedErrors:
+    """Every error in one response rule, in the order the author reads them,
+    each tagged with its place: what is wrong with a text rule's pattern at the
+    pattern (``responses[2].match``), which is what marks the Driver Builder's
+    pattern box, and everything else at the rule.
 
     ``index`` is the rule's place in ``responses:``; ``child_types`` the
     driver's ``child_entity_types`` (empty when it declares none or declares
     them malformed); ``any_json_rule`` whether some rule in the list reads
     JSON, which is what gives ``after_json:`` an effect.
     """
-    where = f"Response {index}"
+    where = rule_name(index)
+    errors = TaggedErrors()
+    errors.ctx = f"responses[{index}]"
     if not isinstance(rule, dict):
-        return [f"{where}: must be a mapping"]
-    errors = [
+        errors.append(f"{where}: must be a mapping")
+        return errors
+    errors.extend([
         *_throttle_errors(where, rule),
         *condition_block_errors(where, rule.get("only_when"), field="only_when"),
         *_require_errors(where, rule),
         *_after_json_errors(where, rule, any_json_rule),
         *_child_list_placement_errors(where, rule),
         *_capture_set_errors(where, rule),
-    ]
+    ])
     if "address" in rule:
-        return errors + _osc_rule_errors(where, rule, child_types)
-    if rule.get("json"):
-        return errors + _json_rule_errors(where, rule, child_types)
-    return errors + _text_rule_errors(where, rule, child_types)
+        errors.extend(_osc_rule_errors(where, rule, child_types))
+    elif rule.get("json"):
+        errors.extend(_json_rule_errors(where, rule, child_types))
+    else:
+        errors.at_each((f"{errors.ctx}.match", message) for message in _pattern_errors(where, rule))
+        errors.extend(_text_route_errors(where, rule, child_types))
+    return errors
 
 
 # --- the checks every rule gets -------------------------------------------------
@@ -259,21 +271,25 @@ def _maps_nothing(rule: dict[str, Any]) -> bool:
     )
 
 
-def _text_rule_errors(
+def _pattern_errors(where: str, rule: dict[str, Any]) -> list[str]:
+    """A text rule needs a pattern, one Python's regular expressions read and
+    that cannot run away on hostile input."""
+    pattern = rule.get("match", "")
+    if not pattern:
+        return [f"{where}: missing match or address"]
+    if not isinstance(pattern, str):
+        return [f"{where}: match must be a string, got {type(pattern).__name__}"]
+    unsafe = regex_safety_error(where, pattern)
+    return [unsafe] if unsafe else []
+
+
+def _text_route_errors(
     where: str, rule: dict[str, Any], child_types: dict[str, Any]
 ) -> list[str]:
-    """A text rule's pattern is checked for catastrophic backtracking; its
-    child_list and child_set count captures against it."""
+    """A text rule's child_list and child_set count their captures against
+    its pattern."""
     pattern = rule.get("match", "")
     errors = []
-    if not pattern:
-        errors.append(f"{where}: missing match or address")
-    elif not isinstance(pattern, str):
-        errors.append(f"{where}: match must be a string, got {type(pattern).__name__}")
-    else:
-        redos = regex_safety_error(where, pattern)
-        if redos:
-            errors.append(redos)
     if rule.get("child_list") is not None:
         errors += _child_list_errors(
             f"{where}: child_list", rule["child_list"], pattern, child_types

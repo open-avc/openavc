@@ -910,7 +910,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'commands_not_a_mapping': [('comma
                                  "and a 'udp' command is sent beside it, so nothing would answer"),
                                 ('commands.a', "Command 'a' param 'p': type 'file' requires a Python driver"),
                                 ('commands.a', "Command 'a': 'returns_file' requires a Python driver")],
- 'commands_after_responses_before_settings': [('responses[0]', 'Response 0: must be a mapping'),
+ 'commands_after_responses_before_settings': [('responses[0]', 'Response Rule 1: must be a mapping'),
                                               ('commands.a',
                                                "Command 'a': must have 'send' (TCP/serial), 'path'/'method' (HTTP), 'address' (OSC), "
                                                "'udp' (a datagram beside the main transport), or 'ir' (an IR code through the bound "

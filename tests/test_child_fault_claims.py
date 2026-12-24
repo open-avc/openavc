@@ -78,14 +78,14 @@ def _strict(definition: dict[str, Any]) -> list[str]:
 
 def test_a_child_writing_parent_offline_is_refused_naming_the_three_codes() -> None:
     assert _strict(_driver(_down("parent_offline"))) == [
-        f"Response 0: child_set[0]: state 'offline_reason' writes 'parent_offline', "
+        f"Response Rule 1: child_set[0]: state 'offline_reason' writes 'parent_offline', "
         f"{PARENT}; {CODES}"
     ]
 
 
 def test_a_misspelt_code_is_refused_with_the_nearest_code() -> None:
     assert _strict(_driver(_down("not_respondng"))) == [
-        "Response 0: child_set[0]: state 'offline_reason' writes 'not_respondng', "
+        "Response Rule 1: child_set[0]: state 'offline_reason' writes 'not_respondng', "
         "which is not a child fault code (did you mean 'not_responding'?); "
         f"{CODES}"
     ]
@@ -95,7 +95,7 @@ def test_a_value_that_is_not_text_is_stored_as_text_and_refused() -> None:
     """The runtime stores 3 as '3', a code nothing matches."""
     errors = _strict(_driver(_down(3)))
     assert errors == [
-        "Response 0: child_set[0]: state 'offline_reason' writes 3, which is not "
+        "Response Rule 1: child_set[0]: state 'offline_reason' writes 3, which is not "
         f"a child fault code; {CODES}"
     ]
 
@@ -103,14 +103,14 @@ def test_a_value_that_is_not_text_is_stored_as_text_and_refused() -> None:
 def test_each_target_of_a_value_map_is_read() -> None:
     reason = {"group": 2, "map": {"UP": "", "DOWN": "not_responding", "LOST": "parent_offline"}}
     assert _strict(_driver(_down(reason))) == [
-        "Response 0: child_set[0]: state 'offline_reason' maps 'LOST' to "
+        "Response Rule 1: child_set[0]: state 'offline_reason' maps 'LOST' to "
         f"'parent_offline', {PARENT}; {CODES}"
     ]
 
 
 def test_a_long_form_value_is_read() -> None:
     assert _strict(_driver(_down({"value": "fault"}))) == [
-        "Response 0: child_set[0]: state 'offline_reason' writes 'fault', which is "
+        "Response Rule 1: child_set[0]: state 'offline_reason' writes 'fault', which is "
         f"not a child fault code; {CODES}"
     ]
 
@@ -130,7 +130,7 @@ def test_a_long_form_value_is_judged_as_written_whatever_its_map_says(
     reason: Any, given: str, told: bool,
 ) -> None:
     refusal = (
-        f"Response 0: child_set[0]: state 'offline_reason' writes {given!r}, which is "
+        f"Response Rule 1: child_set[0]: state 'offline_reason' writes {given!r}, which is "
         f"not a child fault code; {CODES}"
     )
     assert _strict(_driver(_down(reason))) == ([refusal] if told else [])
@@ -153,7 +153,7 @@ async def test_an_osc_child_is_given_its_long_form_value_too() -> None:
     }
     definition = _driver(rule, transport="osc", commands={"status": {"address": "/status"}})
     assert _strict(definition) == [
-        "Response 0: child_set[0]: state 'offline_reason' writes '1', which is "
+        "Response Rule 1: child_set[0]: state 'offline_reason' writes '1', which is "
         f"not a child fault code; {CODES}"
     ]
     drv = _started(definition)
@@ -172,7 +172,7 @@ def test_a_child_list_s_state_is_read() -> None:
         },
     }
     assert _strict(_driver(rule)) == [
-        f"Response 0: child_list: state 'offline_reason' writes 'parent_offline', "
+        f"Response Rule 1: child_list: state 'offline_reason' writes 'parent_offline', "
         f"{PARENT}; {CODES}"
     ]
 
@@ -190,7 +190,7 @@ def test_an_osc_child_s_argument_map_is_read() -> None:
     }
     definition = _driver(rule, transport="osc", commands={"status": {"address": "/status"}})
     assert _strict(definition) == [
-        "Response 0: child_set[0]: state 'offline_reason' maps '2' to 'lost', which "
+        "Response Rule 1: child_set[0]: state 'offline_reason' maps '2' to 'lost', which "
         f"is not a child fault code; {CODES}"
     ]
 
@@ -209,7 +209,7 @@ def test_a_json_child_s_spec_map_is_read_and_its_path_is_not() -> None:
     }
     definition = _driver(rule, transport="http", commands={"status": {"method": "GET", "path": "/"}})
     assert _strict(definition) == [
-        "Response 0: child_set[0]: state 'offline_reason' maps '1' to "
+        "Response Rule 1: child_set[0]: state 'offline_reason' maps '1' to "
         f"'parent_offline', {PARENT}; {CODES}"
     ]
 
@@ -245,7 +245,7 @@ def test_at_load_the_same_sentence_is_a_notice_and_the_driver_loads() -> None:
     verdict = check_driver_definition(_driver(_down("parent_offline")))
     assert verdict.errors == []
     assert verdict.notices == [
-        f"Response 0: child_set[0]: state 'offline_reason' writes 'parent_offline', "
+        f"Response Rule 1: child_set[0]: state 'offline_reason' writes 'parent_offline', "
         f"{PARENT}; {CODES}"
     ]
 

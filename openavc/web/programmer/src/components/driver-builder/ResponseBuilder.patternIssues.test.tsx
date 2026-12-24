@@ -53,23 +53,24 @@ describe("A reply rule's pattern", () => {
   });
 
   it("shows what the platform says about its rule in that rule's card", () => {
-    const words = "Response 1: invalid regex '(?<n>\\d+)': unknown extension ?<n at position 1";
+    const words = "Response Rule 2: throttle must be a positive number of seconds";
     render(
       <ResponseBuilder
-        draft={draft(["OK", "(?<n>\\d+)"])}
+        draft={draft(["OK", "LVL=(\\d+)"])}
         onUpdate={vi.fn()}
         issues={[issue("responses[1]", words)]}
       />,
     );
     expect(within(card(2)).getByText(words)).toBeInTheDocument();
     expect(within(card(1)).queryByText(words)).toBeNull();
+    expect(patternBox(2)).not.toHaveAttribute("aria-invalid", "true");
   });
 
   it("is marked, with the words beside it, when the platform's issue is the pattern's", () => {
-    const words = "with the default settings filled in, the pattern does not compile";
+    const words = "Response Rule 1: invalid regex '(?<n>\\d+)': unknown extension ?<n at position 1";
     render(
       <ResponseBuilder
-        draft={draft(["LVL={unit}(\\d+)", "OK"])}
+        draft={draft(["(?<n>\\d+)", "OK"])}
         onUpdate={vi.fn()}
         issues={[issue("responses[0].match", words)]}
       />,
@@ -93,7 +94,7 @@ describe("A reply rule's pattern", () => {
   });
 
   it("keeps a rule's issue in its card when the rule has no pattern box", () => {
-    const words = "Response 0: a JSON rule has nothing to read";
+    const words = "Response Rule 1: a JSON rule has nothing to read";
     render(
       <ResponseBuilder
         draft={draft([""], [0])}
@@ -106,7 +107,7 @@ describe("A reply rule's pattern", () => {
 
   it("takes no issue from a rule whose number only starts the same", () => {
     const patterns = Array.from({ length: 11 }, (_, i) => `R${i}=(\\d+)`);
-    const words = "Response 10: invalid regex";
+    const words = "Response Rule 11: invalid regex";
     render(
       <ResponseBuilder
         draft={draft(patterns)}

@@ -137,9 +137,9 @@ SECTION_CASES: list[tuple[str, dict[str, Any], str]] = [
         "responses",
     ),
     (
-        "responses[i]",
+        "responses[i].match",
         _d(responses=[{"match": "OK"}, {"match": "("}]),
-        "responses[1]",
+        "responses[1].match",
     ),
     (
         "commands",

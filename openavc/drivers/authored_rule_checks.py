@@ -28,14 +28,14 @@ from typing import Any
 from openavc.drivers.capture_ref import names_a_capture
 from openavc.drivers.declared_names import declared_id_kind
 from openavc.drivers.json_value_spec import FLAT, UNNAMED, written_key
-from openavc.drivers.reply_rule import JSON, OSC, listed_mappings, rule_form
+from openavc.drivers.reply_rule import JSON, OSC, listed_mappings, rule_form, rule_name
 from openavc.drivers.response_rule_checks import literal_id_errors
 
 
 def authored_rule_errors(index: int, rule: Any, child_types: dict[str, Any]) -> list[str]:
     """What only the author's doors refuse in one response rule (the module
     docstring), each message opening with the rule's place."""
-    where = f"Response {index}"
+    where = rule_name(index)
     if not isinstance(rule, dict):
         return []
     unread = _unread_set_errors(where, rule)

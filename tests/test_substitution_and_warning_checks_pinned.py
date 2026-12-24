@@ -1410,7 +1410,7 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
  'port_open_tcp': [],
  'port_open_transport_not_text': [('error', 'transport', "transport: must be 'tcp', 'serial', 'udp', 'http', 'osc' or 'bridge', not 5")],
  'port_open_udp_with_tcp': [],
- 'resp_entry_not_mapping': [('error', 'responses[0]', 'Response 0: must be a mapping'),
+ 'resp_entry_not_mapping': [('error', 'responses[0]', 'Response Rule 1: must be a mapping'),
                             ('error',
                              'responses[1].match',
                              "responses[1].match: '{q}' resolves to nothing. It names no config "
@@ -1429,7 +1429,7 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                         'at its default config, and there is no liveness block, so the device '
                         'reads connected for as long as the connection stays open. Add a liveness '
                         'block that asks something the device answers in every state.')],
- 'resp_match_not_text': [('error', 'responses[0]', 'Response 0: match must be a string, got int'),
+ 'resp_match_not_text': [('error', 'responses[0].match', 'Response Rule 1: match must be a string, got int'),
                          ('warning',
                           'liveness',
                           'Nothing notices if the device stops answering over tcp: it sends no '
@@ -1550,8 +1550,8 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                            'Add a liveness block that asks something the device answers in every '
                            'state.')],
  'silence_tcp_polls': [],
- 'then_query': [('error', 'responses[0]', 'Response 0: must be a mapping'),
-                ('error', 'responses[2]', 'Response 2: then_query must list at least one query'),
+ 'then_query': [('error', 'responses[0]', 'Response Rule 1: must be a mapping'),
+                ('error', 'responses[2]', 'Response Rule 3: then_query must list at least one query'),
                 ('error',
                  'responses[1].then_query[0]',
                  "responses[1].then_query[0]: '{zz}' resolves to nothing. It names no config field "

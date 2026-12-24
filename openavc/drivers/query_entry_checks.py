@@ -48,6 +48,7 @@ from openavc.drivers.declared_names import (
     declared_enum_values,
 )
 from openavc.drivers.query_entry import EACH_CHILD, QueryEntry, read_query_entry
+from openavc.drivers.reply_rule import rule_name
 from openavc.drivers.spec import placeholder_names
 from openavc.drivers.usable_number import is_number_value
 
@@ -66,10 +67,10 @@ def then_query_errors(index: int, rule: dict[str, Any]) -> list[str]:
     Empty when its entries are to be checked: a text rule's non-empty list.
     """
     if rule.get("json") or "address" in rule:
-        return [f"Response {index}: then_query works on text rules (match:) only"]
+        return [f"{rule_name(index)}: then_query works on text rules (match:) only"]
     follow = rule.get("then_query")
     if not isinstance(follow, list) or not follow:
-        return [f"Response {index}: then_query must list at least one query"]
+        return [f"{rule_name(index)}: then_query must list at least one query"]
     return []
 
 

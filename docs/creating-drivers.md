@@ -56,7 +56,7 @@ Every section header carries a "Learn more" link that opens the matching part of
 
 ### Validation
 
-Validation runs on every keystroke. Issues appear as inline rows at the top of the affected tab, and the tab label shows a colored dot: red for errors (block save), amber for warnings (never block a save).
+Validation runs on every keystroke. Issues appear as inline rows at the top of the affected tab, and the tab label shows a colored dot: red for errors (block save), amber for warnings (never block a save). An issue with a response rule also appears in that rule's card on the Behavior tab.
 
 What's flagged:
 
@@ -65,7 +65,7 @@ What's flagged:
 - **Publish quality** (warnings): missing `description`, `version`, `author`, or `help.overview`.
 - **Commands, setting writes and the connection watchdog**: any `{placeholder}` in what they send (a command's send/path/body/headers/query_params/address/args, a setting write's, the `liveness` probe and its args, an `on_connect` OSC message's args) that names nothing they fill from: a command fills from its parameters and the config, a setting write from `{value}` and the config, the probe and the `on_connect` messages from the config alone. Catches typos that would otherwise leave a literal `{level}` on the wire. For a command that declares no parameters this is a warning, since a macro or script can pass the value when it runs the command. In a command or a setting write the push tokens (`{listener_port}`, `{push_callback_url}`, `{push_session}`) count as filled. `{child_id}` does not: only a query sent once per child, or one that follows a reply naming a child, fills it, so a command that acts on a child declares a parameter for it. A query line and a response's `match` are flagged the same way; they fill from the config and `{listener_port}`. An OSC argument whose value its type cannot send (`type: f, value: abc`) is flagged too.
 - **Parameter names**: illegal characters surface as an inline error instead of being silently stripped.
-- **Responses**: a state variable a rule writes, or a bare `only_when:` key, that the driver does not declare under State Variables; and a child's `offline_reason` written as anything but `not_fitted`, `not_responding`, `service_fault` or `""` (see [Saying what is wrong with a sub-unit](#saying-what-is-wrong-with-a-sub-unit)).
+- **Responses**: a pattern the platform cannot use (see [the `responses` entry](#responses-entry)); a state variable a rule writes, or a bare `only_when:` key, that the driver does not declare under State Variables; and a child's `offline_reason` written as anything but `not_fitted`, `not_responding`, `service_fault` or `""` (see [Saying what is wrong with a sub-unit](#saying-what-is-wrong-with-a-sub-unit)).
 - **Polling** (warnings): a poll that takes longer than its interval, and a device that could stop answering with nothing to notice (see [Checking the file against the driver contract](#checking-the-file-against-the-driver-contract)).
 - **Parameter labels** (warnings): a command parameter with no label.
 
@@ -1641,7 +1641,7 @@ responses:
 
 Each entry takes the forms a `polling.queries` entry takes: a query string or command name, `{ send, when, when_state, query_for }`, or `{ each_child, send }` for one query per child. In an entry sent once, `{child_id}` is the id of the child the rule's `child_set` writes, and `query_for` names one of that child type's variables; a rule that writes no child, or children of more than one type, is rejected. The queries are spaced like poll lines, and none are sent while `polling.when_state` holds the poll. A match that arrives while the rule's queries are going out, or within 2 seconds of the last one, sends nothing more (counted per child), so a device that answers the query with a line the same rule matches is asked once; the next poll reads anything that changes inside that window. From OpenAVC 0.41.0, a child the device takes off the roster is not queried, even by queries already on their way, and a child added to the roster, or back on it, is read at once. The queries go out on every match, not only when a value changes: if a poll query's answer matches the rule (a poll that asks every output whether it is in service, in the example above), every poll sends them as well. When the device reports that value's changes by itself, ask it in `on_connect` instead of the poll. A query that reads back a value the rule has just written is rejected. Works on `match:` rules only. The simulator answers these queries the way it answers poll queries, so give each a `query_for`. Takes effect on platform 0.38.0 and does not raise `min_platform_version`: an older platform ignores `then_query` and still runs the driver, so keep the poll that reads these values, which is what reads them there.
 
-Response patterns (and the `auth` prompt regexes) are validated when the driver loads: an invalid regex, or one with nested/overlapping quantifiers that can cause catastrophic backtracking against hostile device input (for example `(.+)+`, `(a|a)+`, `(foo|foobar)*`), is rejected and the driver won't load. Anchor and bound your patterns instead.
+Response patterns (and the `auth` prompt regexes) are validated when the driver loads: an invalid regex, or one with nested/overlapping quantifiers that can cause catastrophic backtracking against hostile device input (for example `(.+)+`, `(a|a)+`, `(foo|foobar)*`), is rejected and the driver won't load. Anchor and bound your patterns instead. Patterns are Python regular expressions: an inline flag such as `(?i)` and a named group written `(?P<name>...)` work, and a named group written `(?<name>...)` is rejected. The Driver Builder checks a pattern the same way a load does.
 
 **Config values in patterns**: You can use config value placeholders like `{level_control}` in response patterns, with a format spec if you need one (`{set_id:02d}`). They are resolved when the driver connects. This is useful for protocols like QSC Q-SYS where responses include user-configured control names. The value goes in as plain text, never as regex: a control named `Gain.1 (L)` matches exactly `Gain.1 (L)`, so a name with a dot, a bracket or a plus sign needs no escaping by whoever types it. Write the regex around the placeholder, not through it: `\{unit}` or a group name built from a placeholder becomes something else once the value is in. When the driver is saved or checked, each pattern is tried with the driver's `default_config` filled in, and one that does not compile then is refused; a driver already installed with one still loads, and the pattern is named on its Installed entry.
 
@@ -4510,13 +4510,13 @@ A response rule writes, and gates its `only_when:` on, the state variables the
 driver declares, so a misspelled name is caught here rather than on the device:
 
 ```
-my_driver.avcdriver: error: Response 2: set 'powr' writes a state variable this driver does not declare (did you mean 'power'?); declare it under state_variables
+my_driver.avcdriver: error: Response Rule 3: set 'powr' writes a state variable this driver does not declare (did you mean 'power'?); declare it under state_variables
 ```
 
 A sub-unit's fault reason is one of the codes a driver may write:
 
 ```
-my_driver.avcdriver: error: Response 3: child_set[0]: state 'offline_reason' maps 'DOWN' to 'not_respondng', which is not a child fault code (did you mean 'not_responding'?); write not_fitted, not_responding or service_fault, or "" for none
+my_driver.avcdriver: error: Response Rule 4: child_set[0]: state 'offline_reason' maps 'DOWN' to 'not_respondng', which is not a child fault code (did you mean 'not_responding'?); write not_fitted, not_responding or service_fault, or "" for none
 ```
 
 The same checks run in the Driver Builder's Validate and save and in the

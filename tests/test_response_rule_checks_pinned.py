@@ -517,476 +517,476 @@ def _definition(case: str) -> dict[str, Any]:
 
 
 EXPECTED: dict[str, list[tuple[str, str]]] = {'json_child_set_state_key_as_written': [
-    ('responses[0]', 'Response 0: child_set[0]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
-    ('responses[0]', 'Response 0: child_set[1]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
-    ('responses[0]', 'Response 0: child_set[2]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
-    ('responses[0]', 'Response 0: child_set[3]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
-    ('responses[0]', 'Response 0: child_set[4]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
-    ('responses[0]', 'Response 0: child_set[5]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
-    ('responses[0]', 'Response 0: child_set[6]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
+    ('responses[0]', 'Response Rule 1: child_set[0]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
+    ('responses[0]', 'Response Rule 1: child_set[1]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
+    ('responses[0]', 'Response Rule 1: child_set[2]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
+    ('responses[0]', 'Response Rule 1: child_set[3]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
+    ('responses[0]', 'Response Rule 1: child_set[4]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
+    ('responses[0]', 'Response Rule 1: child_set[5]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
+    ('responses[0]', 'Response Rule 1: child_set[6]: state \'level\' needs a JSON path: "a.b" or {key: a.b}'),
     ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
  'json_child_set_state_keys_not_text': [('responses[0]',
-  "Response 0: child_set[0]: state 'level' has ['1', 'zz'], which a json rule does not read; the "
+  "Response Rule 1: child_set[0]: state 'level' has ['1', 'zz'], which a json rule does not read; the "
   'spec is {key, type, map, contains}'),
  ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
- 'not_a_mapping': [('responses[0]', 'Response 0: must be a mapping'),
-                   ('responses[1]', 'Response 1: must be a mapping'),
-                   ('responses[2]', 'Response 2: must be a mapping'),
+ 'not_a_mapping': [('responses[0]', 'Response Rule 1: must be a mapping'),
+                   ('responses[1]', 'Response Rule 2: must be a mapping'),
+                   ('responses[2]', 'Response Rule 3: must be a mapping'),
                    ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
- 'throttle_values': [('responses[0]', 'Response 0: throttle must be a positive number of seconds'),
-                     ('responses[1]', 'Response 1: throttle must be a positive number of seconds'),
-                     ('responses[2]', 'Response 2: throttle must be a positive number of seconds'),
-                     ('responses[3]', 'Response 3: throttle must be a positive number of seconds'),
+ 'throttle_values': [('responses[0]', 'Response Rule 1: throttle must be a positive number of seconds'),
+                     ('responses[1]', 'Response Rule 2: throttle must be a positive number of seconds'),
+                     ('responses[2]', 'Response Rule 3: throttle must be a positive number of seconds'),
+                     ('responses[3]', 'Response Rule 4: throttle must be a positive number of seconds'),
                      ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
- 'only_when_shapes': [('responses[0]', "Response 0: 'only_when' must be a mapping"),
-                      ('responses[1]', "Response 1: 'only_when' must be a mapping"),
-                      ('responses[2]', 'Response 2: only_when.any must be a non-empty list'),
-                      ('responses[3]', 'Response 3: only_when.all must be a non-empty list'),
-                      ('responses[4]', 'Response 4: only_when.any[0]: condition must be a mapping'),
+ 'only_when_shapes': [('responses[0]', "Response Rule 1: 'only_when' must be a mapping"),
+                      ('responses[1]', "Response Rule 2: 'only_when' must be a mapping"),
+                      ('responses[2]', 'Response Rule 3: only_when.any must be a non-empty list'),
+                      ('responses[3]', 'Response Rule 4: only_when.all must be a non-empty list'),
+                      ('responses[4]', 'Response Rule 5: only_when.any[0]: condition must be a mapping'),
                       ('responses[4]',
-                       "Response 4: only_when.any[1]: condition missing 'key' (state key string)"),
-                      ('responses[4]', "Response 4: only_when.all[0]: unknown operator 'zz'"),
+                       "Response Rule 5: only_when.any[1]: condition missing 'key' (state key string)"),
+                      ('responses[4]', "Response Rule 5: only_when.all[0]: unknown operator 'zz'"),
                       ('responses[5]',
-                       "Response 5: only_when: condition missing 'key' (state key string)"),
-                      ('responses[5]', "Response 5: only_when: unknown operator 'nope'"),
+                       "Response Rule 6: only_when: condition missing 'key' (state key string)"),
+                      ('responses[5]', "Response Rule 6: only_when: unknown operator 'nope'"),
                       ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
- 'require_shapes': [('responses[0]', 'Response 0: require only applies to json: true responses'),
-                    ('responses[1]', 'Response 1: require must name a JSON key'),
-                    ('responses[2]', 'Response 2: require must name a JSON key'),
+ 'require_shapes': [('responses[0]', 'Response Rule 1: require only applies to json: true responses'),
+                    ('responses[1]', 'Response Rule 2: require must name a JSON key'),
+                    ('responses[2]', 'Response Rule 3: require must name a JSON key'),
                     ('responses[3]',
-                     'Response 3: require list entries must be non-empty JSON key names'),
+                     'Response Rule 4: require list entries must be non-empty JSON key names'),
                     ('responses[4]',
-                     'Response 4: require list entries must be non-empty JSON key names'),
+                     'Response Rule 5: require list entries must be non-empty JSON key names'),
                     ('responses[5]',
-                     'Response 5: require list entries must be non-empty JSON key names'),
+                     'Response Rule 6: require list entries must be non-empty JSON key names'),
                     ('responses[6]',
-                     'Response 6: require must be a JSON key name or a list of them'),
+                     'Response Rule 7: require must be a JSON key name or a list of them'),
                     ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
  'after_json_no_json_rule': [('responses[0]',
-                              'Response 0: after_json has no effect: no response rule in this '
+                              'Response Rule 1: after_json has no effect: no response rule in this '
                               'driver is json: true'),
                              ('child_entity_types.bare',
                               'child_entity_types.bare: must be a mapping')],
  'after_json_with_json_rule': [('responses[0]',
-                                'Response 0: after_json applies to regex rules; a json: true rule '
+                                'Response Rule 1: after_json applies to regex rules; a json: true rule '
                                 'already reads the body'),
                                ('responses[1]',
-                                'Response 1: after_json applies to regex rules; an OSC address '
+                                'Response Rule 2: after_json applies to regex rules; an OSC address '
                                 'rule never runs after a json rule'),
                                ('child_entity_types.bare',
                                 'child_entity_types.bare: must be a mapping')],
  'child_list_placement': [('responses[0]',
-                           'Response 0: child_list works on text rules (match:) only; a json: true '
+                           'Response Rule 1: child_list works on text rules (match:) only; a json: true '
                            'rule routes to children with child_set'),
                           ('responses[1]',
-                           'Response 1: child_list works on text rules (match:) only; an OSC rule '
+                           'Response Rule 2: child_list works on text rules (match:) only; an OSC rule '
                            'routes to children with child_set'),
                           ('responses[2]',
-                           'Response 2: has both child_set and child_list; keep child_list, which '
+                           'Response Rule 3: has both child_set and child_list; keep child_list, which '
                            'also reads a list of one item'),
-                          ('responses[2]', 'Response 2: child_set must be a non-empty list'),
+                          ('responses[2]', 'Response Rule 3: child_set must be a non-empty list'),
                           ('responses[3]',
-                           "Response 3: child_list: group $1 exceeds the 0 group(s) of the rule's "
+                           "Response Rule 4: child_list: group $1 exceeds the 0 group(s) of the rule's "
                            'match'),
                           ('responses[3]',
-                           "Response 3: child_list: missing 'element' (the regex for one item of "
+                           "Response Rule 4: child_list: missing 'element' (the regex for one item of "
                            'the list)'),
                           ('responses[3]',
-                           "Response 3: child_list: missing 'state' mapping (prop -> $N or "
+                           "Response Rule 4: child_list: missing 'state' mapping (prop -> $N or "
                            'literal)'),
                           ('child_entity_types.bare',
                            'child_entity_types.bare: must be a mapping')],
  'capture_set_shape': [('responses[0]',
-                        'Response 0: set.a must be a capture reference like "$1" or a static '
+                        'Response Rule 1: set.a must be a capture reference like "$1" or a static '
                         'value; move a value map into mappings:'),
                        ('responses[0]',
-                        'Response 0: set.b must be a capture reference like "$1" or a static '
+                        'Response Rule 1: set.b must be a capture reference like "$1" or a static '
                         'value; move a value map into mappings:'),
                        ('responses[1]',
-                        'Response 1: set.a must be a capture reference like "$1" or a static '
+                        'Response Rule 2: set.a must be a capture reference like "$1" or a static '
                         'value; move a value map into mappings:'),
                        ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
  'common_checks_in_order': [('responses[0]',
-                             'Response 0: throttle must be a positive number of seconds'),
-                            ('responses[0]', "Response 0: 'only_when' must be a mapping"),
+                             'Response Rule 1: throttle must be a positive number of seconds'),
+                            ('responses[0]', "Response Rule 1: 'only_when' must be a mapping"),
                             ('responses[0]',
-                             'Response 0: require only applies to json: true responses'),
+                             'Response Rule 1: require only applies to json: true responses'),
                             ('responses[0]',
-                             'Response 0: require must be a JSON key name or a list of them'),
+                             'Response Rule 1: require must be a JSON key name or a list of them'),
                             ('responses[0]',
-                             'Response 0: after_json has no effect: no response rule in this '
+                             'Response Rule 1: after_json has no effect: no response rule in this '
                              'driver is json: true'),
                             ('responses[0]',
-                             'Response 0: has both child_set and child_list; keep child_list, '
+                             'Response Rule 1: has both child_set and child_list; keep child_list, '
                              'which also reads a list of one item'),
                             ('responses[0]',
-                             'Response 0: set.a must be a capture reference like "$1" or a static '
+                             'Response Rule 1: set.a must be a capture reference like "$1" or a static '
                              'value; move a value map into mappings:'),
                             ('responses[0]',
-                             'Response 0: child_list: type None is not a declared '
+                             'Response Rule 1: child_list: type None is not a declared '
                              'child_entity_type'),
-                            ('responses[0]', 'Response 0: child_set must be a non-empty list'),
+                            ('responses[0]', 'Response Rule 1: child_set must be a non-empty list'),
                             ('child_entity_types.bare',
                              'child_entity_types.bare: must be a mapping')],
- 'osc_address': [('responses[0]', "Response 0: OSC address must start with '/'"),
-                 ('responses[1]', "Response 1: OSC address must start with '/'"),
-                 ('responses[2]', "Response 2: OSC address must start with '/'"),
+ 'osc_address': [('responses[0]', "Response Rule 1: OSC address must start with '/'"),
+                 ('responses[1]', "Response Rule 2: OSC address must start with '/'"),
+                 ('responses[2]', "Response Rule 3: OSC address must start with '/'"),
                  ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
- 'osc_child_set_container': [('responses[0]', 'Response 0: child_set must be a non-empty list'),
-                             ('responses[1]', 'Response 1: child_set must be a non-empty list'),
-                             ('responses[2]', "Response 2: OSC address must start with '/'"),
-                             ('responses[2]', 'Response 2: child_set must be a non-empty list'),
+ 'osc_child_set_container': [('responses[0]', 'Response Rule 1: child_set must be a non-empty list'),
+                             ('responses[1]', 'Response Rule 2: child_set must be a non-empty list'),
+                             ('responses[2]', "Response Rule 3: OSC address must start with '/'"),
+                             ('responses[2]', 'Response Rule 3: child_set must be a non-empty list'),
                              ('child_entity_types.bare',
                               'child_entity_types.bare: must be a mapping')],
- 'osc_child_set_entry_type': [('responses[0]', 'Response 0: child_set[0]: must be a mapping'),
+ 'osc_child_set_entry_type': [('responses[0]', 'Response Rule 1: child_set[0]: must be a mapping'),
                               ('responses[0]',
-                               "Response 0: child_set[1]: type 'nope' is not a declared "
+                               "Response Rule 1: child_set[1]: type 'nope' is not a declared "
                                'child_entity_type'),
                               ('responses[0]',
-                               'Response 0: child_set[2]: type 5 is not a declared '
+                               'Response Rule 1: child_set[2]: type 5 is not a declared '
                                'child_entity_type'),
                               ('child_entity_types.bare',
                                'child_entity_types.bare: must be a mapping')],
  'osc_child_set_id': [('responses[0]',
-                       "Response 0: child_set[0]: missing 'id' ({segment: N} for an address "
+                       "Response Rule 1: child_set[0]: missing 'id' ({segment: N} for an address "
                        'segment, or a literal)'),
                       ('responses[0]',
-                       "Response 0: child_set[1]: id needs an integer 'segment' (0-based index "
+                       "Response Rule 1: child_set[1]: id needs an integer 'segment' (0-based index "
                        'into the /-split address; OSC rules have no capture groups)'),
                       ('responses[0]',
-                       "Response 0: child_set[2]: id needs an integer 'segment' (0-based index "
+                       "Response Rule 1: child_set[2]: id needs an integer 'segment' (0-based index "
                        'into the /-split address; OSC rules have no capture groups)'),
-                      ('responses[0]', 'Response 0: child_set[3]: id segment must be 0 or higher'),
+                      ('responses[0]', 'Response Rule 1: child_set[3]: id segment must be 0 or higher'),
                       ('responses[0]',
-                       'Response 0: child_set[4]: id segment 3 is past the end of the address pattern '
+                       'Response Rule 1: child_set[4]: id segment 3 is past the end of the address pattern '
                        '(3 segment(s))'),
                       ('responses[0]',
-                       "Response 0: child_set[6]: id needs an integer 'segment' (0-based index "
+                       "Response Rule 1: child_set[6]: id needs an integer 'segment' (0-based index "
                        'into the /-split address; OSC rules have no capture groups)'),
                       ('responses[0]',
-                       'Response 0: child_set[7]: OSC rules have no capture groups; use {segment: '
+                       'Response Rule 1: child_set[7]: OSC rules have no capture groups; use {segment: '
                        'N} for the id, {arg: N} for values'),
                       ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
- 'osc_child_set_id_no_segments': [('responses[1]', "Response 1: OSC address must start with '/'"),
+ 'osc_child_set_id_no_segments': [('responses[1]', "Response Rule 2: OSC address must start with '/'"),
                                   ('child_entity_types.bare',
                                    'child_entity_types.bare: must be a mapping')],
  'osc_child_set_id_map': [('responses[0]',
-                           'Response 0: child_set[0]: id map must be a non-empty mapping of wire '
+                           'Response Rule 1: child_set[0]: id map must be a non-empty mapping of wire '
                            'id -> local child id'),
                           ('responses[0]',
-                           'Response 0: child_set[1]: id map must be a non-empty mapping of wire '
+                           'Response Rule 1: child_set[1]: id map must be a non-empty mapping of wire '
                            'id -> local child id'),
                           ('responses[0]',
-                           'Response 0: child_set[2]: id map entries must be scalar wire id -> '
+                           'Response Rule 1: child_set[2]: id map entries must be scalar wire id -> '
                            'local id pairs'),
                           ('responses[0]',
-                           'Response 0: child_set[3]: id map entries must be scalar wire id -> '
+                           'Response Rule 1: child_set[3]: id map entries must be scalar wire id -> '
                            'local id pairs'),
                           ('responses[0]',
-                           'Response 0: child_set[4]: id map entries must be scalar wire id -> '
+                           'Response Rule 1: child_set[4]: id map entries must be scalar wire id -> '
                            'local id pairs'),
                           ('responses[0]',
-                           "Response 0: child_set[5]: id map value 'x' is not an integer (zone "
+                           "Response Rule 1: child_set[5]: id map value 'x' is not an integer (zone "
                            'declares integer ids)'),
                           ('responses[0]',
-                           'Response 0: child_set[6]: id map entries must be scalar wire id -> '
+                           'Response Rule 1: child_set[6]: id map entries must be scalar wire id -> '
                            'local id pairs'),
                           ('responses[0]',
-                           "Response 0: child_set[8]: id needs an integer 'segment' (0-based index "
+                           "Response Rule 1: child_set[8]: id needs an integer 'segment' (0-based index "
                            'into the /-split address; OSC rules have no capture groups)'),
                           ('responses[0]',
-                           "Response 0: child_set[8]: id map value 'q' is not an integer (zone "
+                           "Response Rule 1: child_set[8]: id map value 'q' is not an integer (zone "
                            'declares integer ids)'),
                           ('child_entity_types.bare',
                            'child_entity_types.bare: must be a mapping')],
  'osc_child_set_state': [('responses[0]',
-                          "Response 0: child_set[0]: missing 'state' mapping (prop -> {arg: N} or "
+                          "Response Rule 1: child_set[0]: missing 'state' mapping (prop -> {arg: N} or "
                           'literal)'),
                          ('responses[0]',
-                          "Response 0: child_set[1]: missing 'state' mapping (prop -> {arg: N} or "
+                          "Response Rule 1: child_set[1]: missing 'state' mapping (prop -> {arg: N} or "
                           'literal)'),
                          ('responses[0]',
-                          "Response 0: child_set[2]: missing 'state' mapping (prop -> {arg: N} or "
+                          "Response Rule 1: child_set[2]: missing 'state' mapping (prop -> {arg: N} or "
                           'literal)'),
                          ('responses[0]',
-                          'Response 0: child_set[3]: OSC rules have no capture groups; use '
+                          'Response Rule 1: child_set[3]: OSC rules have no capture groups; use '
                           '{segment: N} for the id, {arg: N} for values'),
                          ('responses[0]',
-                          "Response 0: child_set[3]: missing 'state' mapping (prop -> {arg: N} or "
+                          "Response Rule 1: child_set[3]: missing 'state' mapping (prop -> {arg: N} or "
                           'literal)'),
                          ('responses[0]',
-                          "Response 0: child_set[4]: state prop 'nope' is not declared in "
+                          "Response Rule 1: child_set[4]: state prop 'nope' is not declared in "
                           'child_entity_types.zone.state_variables'),
                          ('responses[0]',
-                          "Response 0: child_set[5]: state 'level': OSC rules have no capture "
+                          "Response Rule 1: child_set[5]: state 'level': OSC rules have no capture "
                           'groups; use {arg: N}'),
                          ('responses[0]',
-                          "Response 0: child_set[6]: state 'level' needs {arg: N} or {value: ...}"),
+                          "Response Rule 1: child_set[6]: state 'level' needs {arg: N} or {value: ...}"),
                          ('responses[0]',
-                          "Response 0: child_set[7]: state 'level' arg must be an integer >= 0 "
+                          "Response Rule 1: child_set[7]: state 'level' arg must be an integer >= 0 "
                           '(got True)'),
                          ('responses[0]',
-                          "Response 0: child_set[8]: state 'level' arg must be an integer >= 0 "
+                          "Response Rule 1: child_set[8]: state 'level' arg must be an integer >= 0 "
                           '(got -1)'),
                          ('responses[0]',
-                          "Response 0: child_set[9]: state 'level' arg must be an integer >= 0 "
+                          "Response Rule 1: child_set[9]: state 'level' arg must be an integer >= 0 "
                           "(got '0')"),
                          ('responses[0]',
-                          "Response 0: child_set[13]: state prop 'nope' is not declared in "
+                          "Response Rule 1: child_set[13]: state prop 'nope' is not declared in "
                           'child_entity_types.zone.state_variables'),
                          ('responses[0]',
-                          "Response 0: child_set[13]: state 'nope': OSC rules have no capture "
+                          "Response Rule 1: child_set[13]: state 'nope': OSC rules have no capture "
                           'groups; use {arg: N}'),
                          ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
  'osc_with_common_checks': [('responses[0]',
-                             'Response 0: throttle must be a positive number of seconds'),
-                            ('responses[0]', "Response 0: OSC address must start with '/'"),
+                             'Response Rule 1: throttle must be a positive number of seconds'),
+                            ('responses[0]', "Response Rule 1: OSC address must start with '/'"),
                             ('responses[0]',
-                             "Response 0: child_set[0]: missing 'id' ({segment: N} for an address "
+                             "Response Rule 1: child_set[0]: missing 'id' ({segment: N} for an address "
                              'segment, or a literal)'),
                             ('responses[0]',
-                             "Response 0: child_set[0]: missing 'state' mapping (prop -> {arg: N} "
+                             "Response Rule 1: child_set[0]: missing 'state' mapping (prop -> {arg: N} "
                              'or literal)'),
                             ('child_entity_types.bare',
                              'child_entity_types.bare: must be a mapping')],
  'json_needs_something': [('responses[0]',
-                           "Response 0: json response needs a 'set' map, a 'mappings' list or a "
+                           "Response Rule 1: json response needs a 'set' map, a 'mappings' list or a "
                            "'child_set'"),
                           ('responses[1]',
-                           "Response 1: json response needs a 'set' map, a 'mappings' list or a "
+                           "Response Rule 2: json response needs a 'set' map, a 'mappings' list or a "
                            "'child_set'"),
                           ('responses[3]',
-                           "Response 3: json response needs a 'set' map, a 'mappings' list or a "
+                           "Response Rule 4: json response needs a 'set' map, a 'mappings' list or a "
                            "'child_set'"),
                           ('child_entity_types.bare',
                            'child_entity_types.bare: must be a mapping')],
  'json_contains': [('responses[0]',
-                    'Response 0: set.a: contains must be a scalar to look for (a flag name, a '
+                    'Response Rule 1: set.a: contains must be a scalar to look for (a flag name, a '
                     'number, true/false), not NoneType'),
                    ('responses[0]',
-                    'Response 0: set.b: contains must be a scalar to look for (a flag name, a '
+                    'Response Rule 1: set.b: contains must be a scalar to look for (a flag name, a '
                     'number, true/false), not list'),
                    ('responses[0]',
-                    'Response 0: set.c: contains must be a scalar to look for (a flag name, a '
+                    'Response Rule 1: set.c: contains must be a scalar to look for (a flag name, a '
                     'number, true/false), not dict'),
                    ('responses[1]',
-                    'Response 1: mappings[1]: contains must be a scalar to look for (a flag name, '
+                    'Response Rule 2: mappings[1]: contains must be a scalar to look for (a flag name, '
                     'a number, true/false), not dict'),
                    ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
- 'json_child_set_container': [('responses[0]', 'Response 0: child_set must be a non-empty list'),
-                              ('responses[1]', 'Response 1: child_set must be a non-empty list'),
+ 'json_child_set_container': [('responses[0]', 'Response Rule 1: child_set must be a non-empty list'),
+                              ('responses[1]', 'Response Rule 2: child_set must be a non-empty list'),
                               ('responses[2]',
-                               'Response 2: set.a: contains must be a scalar to look for (a flag '
+                               'Response Rule 3: set.a: contains must be a scalar to look for (a flag '
                                'name, a number, true/false), not list'),
-                              ('responses[2]', 'Response 2: child_set must be a non-empty list'),
+                              ('responses[2]', 'Response Rule 3: child_set must be a non-empty list'),
                               ('child_entity_types.bare',
                                'child_entity_types.bare: must be a mapping')],
- 'json_child_set_entry': [('responses[0]', 'Response 0: child_set[0]: must be a mapping'),
+ 'json_child_set_entry': [('responses[0]', 'Response Rule 1: child_set[0]: must be a mapping'),
                           ('responses[0]',
-                           "Response 0: child_set[1]: type 'nope' is not a declared "
+                           "Response Rule 1: child_set[1]: type 'nope' is not a declared "
                            'child_entity_type'),
                           ('responses[0]',
-                           'Response 0: child_set[2]: type None is not a declared '
+                           'Response Rule 1: child_set[2]: type None is not a declared '
                            'child_entity_type'),
                           ('child_entity_types.bare',
                            'child_entity_types.bare: must be a mapping')],
  'json_child_set_id': [('responses[0]',
-                        "Response 0: child_set[0]: missing 'id' (a literal child id: a json body "
+                        "Response Rule 1: child_set[0]: missing 'id' (a literal child id: a json body "
                         'has no captures to route on, so write one entry per child)'),
                        ('responses[0]',
-                        'Response 0: child_set[1]: a json rule has no captures or address '
+                        'Response Rule 1: child_set[1]: a json rule has no captures or address '
                         "segments, so id must be a literal child id (got {'group': 1})"),
                        ('responses[0]',
-                        'Response 0: child_set[2]: a json rule has no captures or address '
+                        'Response Rule 1: child_set[2]: a json rule has no captures or address '
                         "segments, so id must be a literal child id (got '$1')"),
                        ('responses[0]',
-                        'Response 0: child_set[3]: id must be a literal child id (got True)'),
+                        'Response Rule 1: child_set[3]: id must be a literal child id (got True)'),
                        ('responses[0]',
-                        'Response 0: child_set[4]: id must be a literal child id (got 1.5)'),
+                        'Response Rule 1: child_set[4]: id must be a literal child id (got 1.5)'),
                        ('responses[0]',
-                        'Response 0: child_set[5]: id must be a literal child id (got [1])'),
+                        'Response Rule 1: child_set[5]: id must be a literal child id (got [1])'),
                        ('responses[0]',
-                        "Response 0: child_set[6]: id 'x' is not an integer (zone declares integer "
+                        "Response Rule 1: child_set[6]: id 'x' is not an integer (zone declares integer "
                         'ids)'),
                        ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
  'json_child_set_state': [('responses[0]',
-                           "Response 0: child_set[0]: missing 'state' mapping (prop -> JSON path)"),
+                           "Response Rule 1: child_set[0]: missing 'state' mapping (prop -> JSON path)"),
                           ('responses[0]',
-                           "Response 0: child_set[1]: missing 'state' mapping (prop -> JSON path)"),
+                           "Response Rule 1: child_set[1]: missing 'state' mapping (prop -> JSON path)"),
                           ('responses[0]',
-                           "Response 0: child_set[2]: id 'x' is not an integer (zone declares "
+                           "Response Rule 1: child_set[2]: id 'x' is not an integer (zone declares "
                            'integer ids)'),
                           ('responses[0]',
-                           "Response 0: child_set[2]: missing 'state' mapping (prop -> JSON path)"),
+                           "Response Rule 1: child_set[2]: missing 'state' mapping (prop -> JSON path)"),
                           ('responses[0]',
-                           "Response 0: child_set[3]: state prop 'nope' is not declared in "
+                           "Response Rule 1: child_set[3]: state prop 'nope' is not declared in "
                            'child_entity_types.zone.state_variables'),
                           ('responses[0]',
-                           'Response 0: child_set[4]: state \'level\' needs a JSON path: "a.b" or '
+                           'Response Rule 1: child_set[4]: state \'level\' needs a JSON path: "a.b" or '
                            '{key: a.b}'),
                           ('responses[0]',
-                           'Response 0: child_set[5]: state \'level\' needs a JSON path: "a.b" or '
+                           'Response Rule 1: child_set[5]: state \'level\' needs a JSON path: "a.b" or '
                            '{key: a.b}'),
                           ('responses[0]',
-                           'Response 0: child_set[7]: state \'level\' needs a JSON path: "a.b" or '
+                           'Response Rule 1: child_set[7]: state \'level\' needs a JSON path: "a.b" or '
                            '{key: a.b}'),
                           ('responses[0]',
-                           "Response 0: child_set[8]: state 'level' has ['arg', 'group'], which a "
+                           "Response Rule 1: child_set[8]: state 'level' has ['arg', 'group'], which a "
                            'json rule does not read; the spec is {key, type, map, contains}'),
                           ('responses[0]',
-                           "Response 0: child_set[9]: state 'level': contains must be a scalar to "
+                           "Response Rule 1: child_set[9]: state 'level': contains must be a scalar to "
                            'look for (a flag name, a number, true/false), not NoneType'),
                           ('responses[0]',
-                           "Response 0: child_set[11]: state 'level': a json rule has no capture "
+                           "Response Rule 1: child_set[11]: state 'level': a json rule has no capture "
                            'groups; use a JSON path'),
                           ('responses[0]',
-                           "Response 0: child_set[12]: state 'level' must be a JSON path (a "
+                           "Response Rule 1: child_set[12]: state 'level' must be a JSON path (a "
                            'literal value has nothing to read)'),
                           ('responses[0]',
-                           "Response 0: child_set[13]: state 'level' must be a JSON path (a "
+                           "Response Rule 1: child_set[13]: state 'level' must be a JSON path (a "
                            'literal value has nothing to read)'),
                           ('responses[0]',
-                           "Response 0: child_set[14]: state 'level' must be a JSON path (a "
+                           "Response Rule 1: child_set[14]: state 'level' must be a JSON path (a "
                            'literal value has nothing to read)'),
                           ('responses[0]',
-                           "Response 0: child_set[15]: state 'level' must be a JSON path (a "
+                           "Response Rule 1: child_set[15]: state 'level' must be a JSON path (a "
                            'literal value has nothing to read)'),
                           ('responses[0]',
-                           "Response 0: child_set[16]: state prop 'nope' is not declared in "
+                           "Response Rule 1: child_set[16]: state prop 'nope' is not declared in "
                            'child_entity_types.zone.state_variables'),
                           ('responses[0]',
-                           'Response 0: child_set[16]: state \'nope\' needs a JSON path: "a.b" or '
+                           'Response Rule 1: child_set[16]: state \'nope\' needs a JSON path: "a.b" or '
                            '{key: a.b}'),
                           ('responses[0]',
-                           "Response 0: child_set[16]: state 'nope' has ['wrong'], which a json "
+                           "Response Rule 1: child_set[16]: state 'nope' has ['wrong'], which a json "
                            'rule does not read; the spec is {key, type, map, contains}'),
                           ('child_entity_types.bare',
                            'child_entity_types.bare: must be a mapping')],
  'json_with_common_checks': [('responses[0]',
-                              'Response 0: throttle must be a positive number of seconds'),
-                             ('responses[0]', "Response 0: 'only_when' must be a mapping"),
+                              'Response Rule 1: throttle must be a positive number of seconds'),
+                             ('responses[0]', "Response Rule 1: 'only_when' must be a mapping"),
                              ('responses[0]',
-                              'Response 0: require list entries must be non-empty JSON key names'),
+                              'Response Rule 1: require list entries must be non-empty JSON key names'),
                              ('responses[0]',
-                              'Response 0: after_json applies to regex rules; a json: true rule '
+                              'Response Rule 1: after_json applies to regex rules; a json: true rule '
                               'already reads the body'),
                              ('responses[0]',
-                              'Response 0: child_list works on text rules (match:) only; a json: '
+                              'Response Rule 1: child_list works on text rules (match:) only; a json: '
                               'true rule routes to children with child_set'),
                              ('responses[0]',
-                              'Response 0: set.a: contains must be a scalar to look for (a flag '
+                              'Response Rule 1: set.a: contains must be a scalar to look for (a flag '
                               'name, a number, true/false), not dict'),
-                             ('responses[0]', 'Response 0: child_set must be a non-empty list'),
+                             ('responses[0]', 'Response Rule 1: child_set must be a non-empty list'),
                              ('child_entity_types.bare',
                               'child_entity_types.bare: must be a mapping')],
- 'text_match': [('responses[0]', 'Response 0: missing match or address'),
-                ('responses[1]', 'Response 1: missing match or address'),
-                ('responses[2]', 'Response 2: missing match or address'),
-                ('responses[3]',
-                 "Response 3: regex '(a+)+$' has a nested quantifier; this can cause catastrophic "
+ 'text_match': [('responses[0].match', 'Response Rule 1: missing match or address'),
+                ('responses[1].match', 'Response Rule 2: missing match or address'),
+                ('responses[2].match', 'Response Rule 3: missing match or address'),
+                ('responses[3].match',
+                 "Response Rule 4: regex '(a+)+$' has a nested quantifier; this can cause catastrophic "
                  'backtracking against hostile input'),
-                ('responses[4]',
-                 "Response 4: invalid regex '(': missing ), unterminated subpattern at position 0"),
+                ('responses[4].match',
+                 "Response Rule 5: invalid regex '(': missing ), unterminated subpattern at position 0"),
                 ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
- 'text_child_set_container': [('responses[0]', 'Response 0: child_set must be a non-empty list'),
-                              ('responses[1]', 'Response 1: child_set must be a non-empty list'),
-                              ('responses[4]', 'Response 4: missing match or address'),
-                              ('responses[4]', 'Response 4: child_set must be a non-empty list'),
+ 'text_child_set_container': [('responses[0]', 'Response Rule 1: child_set must be a non-empty list'),
+                              ('responses[1]', 'Response Rule 2: child_set must be a non-empty list'),
+                              ('responses[4].match', 'Response Rule 5: missing match or address'),
+                              ('responses[4]', 'Response Rule 5: child_set must be a non-empty list'),
                               ('child_entity_types.bare',
                                'child_entity_types.bare: must be a mapping')],
- 'text_child_set_entry': [('responses[0]', 'Response 0: child_set[0]: must be a mapping'),
+ 'text_child_set_entry': [('responses[0]', 'Response Rule 1: child_set[0]: must be a mapping'),
                           ('responses[0]',
-                           "Response 0: child_set[1]: type 'nope' is not a declared "
+                           "Response Rule 1: child_set[1]: type 'nope' is not a declared "
                            'child_entity_type'),
                           ('responses[0]',
-                           "Response 0: child_set[2]: type ['zone'] is not a declared "
+                           "Response Rule 1: child_set[2]: type ['zone'] is not a declared "
                            'child_entity_type'),
                           ('child_entity_types.bare',
                            'child_entity_types.bare: must be a mapping')],
  'text_child_set_id': [('responses[0]',
-                        "Response 0: child_set[0]: missing 'id' (a capture ref like $1, a literal, "
+                        "Response Rule 1: child_set[0]: missing 'id' (a capture ref like $1, a literal, "
                         'or {group, map})'),
                        ('responses[0]',
-                        'Response 0: child_set[4]: id: capture ref must be $1 or higher'),
+                        'Response Rule 1: child_set[4]: id: capture ref must be $1 or higher'),
                        ('responses[0]',
-                        "Response 0: child_set[5]: id: capture ref $3 exceeds the pattern's 2 "
+                        "Response Rule 1: child_set[5]: id: capture ref $3 exceeds the pattern's 2 "
                         'group(s)'),
                        ('responses[0]',
-                        "Response 0: child_set[11]: id group: capture ref $9 exceeds the pattern's "
+                        "Response Rule 1: child_set[11]: id group: capture ref $9 exceeds the pattern's "
                         '2 group(s)'),
                        ('responses[0]',
-                        'Response 0: child_set[12]: id group: capture ref must be $1 or higher'),
+                        'Response Rule 1: child_set[12]: id group: capture ref must be $1 or higher'),
                        ('responses[0]',
-                        'Response 0: child_set[13]: id group must be a capture ref (1, 2, ... or '
+                        'Response Rule 1: child_set[13]: id group must be a capture ref (1, 2, ... or '
                         "'$1')"),
                        ('responses[0]',
-                        'Response 0: child_set[14]: id group must be a capture ref (1, 2, ... or '
+                        'Response Rule 1: child_set[14]: id group must be a capture ref (1, 2, ... or '
                         "'$1')"),
                        ('responses[0]',
-                        'Response 0: child_set[15]: id group must be a capture ref (1, 2, ... or '
+                        'Response Rule 1: child_set[15]: id group must be a capture ref (1, 2, ... or '
                         "'$1')"),
                        ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
  'text_child_set_id_map': [('responses[0]',
-                            'Response 0: child_set[0]: id map must be a non-empty mapping of wire '
+                            'Response Rule 1: child_set[0]: id map must be a non-empty mapping of wire '
                             'id -> local child id'),
                            ('responses[0]',
-                            'Response 0: child_set[1]: id map must be a non-empty mapping of wire '
+                            'Response Rule 1: child_set[1]: id map must be a non-empty mapping of wire '
                             'id -> local child id'),
                            ('responses[0]',
-                            'Response 0: child_set[2]: id map entries must be scalar wire id -> '
+                            'Response Rule 1: child_set[2]: id map entries must be scalar wire id -> '
                             'local id pairs'),
                            ('responses[0]',
-                            'Response 0: child_set[3]: id map entries must be scalar wire id -> '
+                            'Response Rule 1: child_set[3]: id map entries must be scalar wire id -> '
                             'local id pairs'),
                            ('responses[0]',
-                            'Response 0: child_set[4]: id map entries must be scalar wire id -> '
+                            'Response Rule 1: child_set[4]: id map entries must be scalar wire id -> '
                             'local id pairs'),
                            ('responses[0]',
-                            "Response 0: child_set[5]: id map value 'one' is not an integer (zone "
+                            "Response Rule 1: child_set[5]: id map value 'one' is not an integer (zone "
                             'declares integer ids)'),
                            ('responses[0]',
-                            'Response 0: child_set[8]: id group: capture ref must be $1 or higher'),
+                            'Response Rule 1: child_set[8]: id group: capture ref must be $1 or higher'),
                            ('responses[0]',
-                            "Response 0: child_set[8]: id map value 'x' is not an integer (zone "
+                            "Response Rule 1: child_set[8]: id map value 'x' is not an integer (zone "
                             'declares integer ids)'),
                            ('child_entity_types.bare',
                             'child_entity_types.bare: must be a mapping')],
  'text_child_set_state': [('responses[0]',
-                           "Response 0: child_set[0]: missing 'state' mapping (prop -> $N or "
+                           "Response Rule 1: child_set[0]: missing 'state' mapping (prop -> $N or "
                            'literal)'),
                           ('responses[0]',
-                           "Response 0: child_set[1]: missing 'state' mapping (prop -> $N or "
+                           "Response Rule 1: child_set[1]: missing 'state' mapping (prop -> $N or "
                            'literal)'),
                           ('responses[0]',
-                           "Response 0: child_set[2]: id: capture ref $9 exceeds the pattern's 2 "
+                           "Response Rule 1: child_set[2]: id: capture ref $9 exceeds the pattern's 2 "
                            'group(s)'),
                           ('responses[0]',
-                           "Response 0: child_set[2]: missing 'state' mapping (prop -> $N or "
+                           "Response Rule 1: child_set[2]: missing 'state' mapping (prop -> $N or "
                            'literal)'),
                           ('responses[0]',
-                           "Response 0: child_set[3]: state prop 'nope' is not declared in "
+                           "Response Rule 1: child_set[3]: state prop 'nope' is not declared in "
                            'child_entity_types.zone.state_variables'),
                           ('responses[0]',
-                           "Response 0: child_set[4]: state 'level': capture ref $5 exceeds the "
+                           "Response Rule 1: child_set[4]: state 'level': capture ref $5 exceeds the "
                            "pattern's 2 group(s)"),
                           ('responses[0]',
-                           "Response 0: child_set[8]: state prop 'nope' is not declared in "
+                           "Response Rule 1: child_set[8]: state prop 'nope' is not declared in "
                            'child_entity_types.zone.state_variables'),
                           ('child_entity_types.bare',
                            'child_entity_types.bare: must be a mapping')],
- 'text_child_set_unbounded': [('responses[0]',
-                               "Response 0: invalid regex '{prefix}(\\d': missing ), unterminated "
+ 'text_child_set_unbounded': [('responses[0].match',
+                               "Response Rule 1: invalid regex '{prefix}(\\d': missing ), unterminated "
                                'subpattern at position 8'),
-                              ('responses[1]', 'Response 1: missing match or address'),
-                              ('responses[2]', 'Response 2: missing match or address'),
-                              ('responses[3]',
-                               "Response 3: regex '(a+)+$' has a nested quantifier; this can cause "
+                              ('responses[1].match', 'Response Rule 2: missing match or address'),
+                              ('responses[2].match', 'Response Rule 3: missing match or address'),
+                              ('responses[3].match',
+                               "Response Rule 4: regex '(a+)+$' has a nested quantifier; this can cause "
                                'catastrophic backtracking against hostile input'),
                               ('responses[3]',
-                               'Response 3: child_set[0]: id group: capture ref $9 exceeds the '
+                               'Response Rule 4: child_set[0]: id group: capture ref $9 exceeds the '
                                "pattern's 1 group(s)"),
                               ('responses[3]',
-                               "Response 3: child_set[0]: state 'level': capture ref $7 exceeds "
+                               "Response Rule 4: child_set[0]: state 'level': capture ref $7 exceeds "
                                "the pattern's 1 group(s)"),
                               ('child_entity_types.bare',
                                'child_entity_types.bare: must be a mapping'),
@@ -995,219 +995,219 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'json_child_set_state_key_as_writt
                                'config field (only config values substitute here), so the pattern '
                                'would look for it as written')],
  'text_with_common_checks': [('responses[0]',
-                              'Response 0: throttle must be a positive number of seconds'),
+                              'Response Rule 1: throttle must be a positive number of seconds'),
                              ('responses[0]',
-                              'Response 0: require only applies to json: true responses'),
+                              'Response Rule 1: require only applies to json: true responses'),
                              ('responses[0]',
-                              'Response 0: set.a must be a capture reference like "$1" or a static '
+                              'Response Rule 1: set.a must be a capture reference like "$1" or a static '
                               'value; move a value map into mappings:'),
-                             ('responses[0]',
-                              "Response 0: invalid regex '(': missing ), unterminated subpattern "
+                             ('responses[0].match',
+                              "Response Rule 1: invalid regex '(': missing ), unterminated subpattern "
                               'at position 0'),
                              ('responses[0]',
-                              'Response 0: child_set[0]: id: capture ref must be $1 or higher'),
+                              'Response Rule 1: child_set[0]: id: capture ref must be $1 or higher'),
                              ('responses[0]',
-                              "Response 0: child_set[0]: missing 'state' mapping (prop -> $N or "
+                              "Response Rule 1: child_set[0]: missing 'state' mapping (prop -> $N or "
                               'literal)'),
                              ('child_entity_types.bare',
                               'child_entity_types.bare: must be a mapping')],
- 'child_list_container': [('responses[0]', 'Response 0: child_list: must be a mapping'),
-                          ('responses[1]', 'Response 1: child_list: must be a mapping'),
+ 'child_list_container': [('responses[0]', 'Response Rule 1: child_list: must be a mapping'),
+                          ('responses[1]', 'Response Rule 2: child_list: must be a mapping'),
                           ('responses[2]',
-                           "Response 2: child_list: type 'nope' is not a declared "
+                           "Response Rule 3: child_list: type 'nope' is not a declared "
                            'child_entity_type'),
                           ('responses[3]',
-                           'Response 3: child_list: type 5 is not a declared child_entity_type'),
+                           'Response Rule 4: child_list: type 5 is not a declared child_entity_type'),
                           ('responses[4]',
-                           "Response 4: child_list: type 'bare' is not a declared "
+                           "Response Rule 5: child_list: type 'bare' is not a declared "
                            'child_entity_type'),
                           ('child_entity_types.bare',
                            'child_entity_types.bare: must be a mapping')],
  'child_list_group': [('responses[3]',
-                       "Response 3: child_list: group $3 exceeds the 2 group(s) of the rule's "
+                       "Response Rule 4: child_list: group $3 exceeds the 2 group(s) of the rule's "
                        'match'),
                       ('responses[4]',
-                       'Response 4: child_list: group must be a capture ref ($1, $2, ...)'),
+                       'Response Rule 5: child_list: group must be a capture ref ($1, $2, ...)'),
                       ('responses[5]',
-                       'Response 5: child_list: group must be a capture ref ($1, $2, ...)'),
+                       'Response Rule 6: child_list: group must be a capture ref ($1, $2, ...)'),
                       ('responses[6]',
-                       'Response 6: child_list: group must be a capture ref ($1, $2, ...)'),
+                       'Response Rule 7: child_list: group must be a capture ref ($1, $2, ...)'),
                       ('responses[7]',
-                       'Response 7: child_list: group must be a capture ref ($1, $2, ...)'),
+                       'Response Rule 8: child_list: group must be a capture ref ($1, $2, ...)'),
                       ('responses[8]',
-                       'Response 8: child_list: group must be a capture ref ($1, $2, ...)'),
-                      ('responses[9]',
-                       "Response 9: invalid regex '{p}(': missing ), unterminated subpattern at "
+                       'Response Rule 9: child_list: group must be a capture ref ($1, $2, ...)'),
+                      ('responses[9].match',
+                       "Response Rule 10: invalid regex '{p}(': missing ), unterminated subpattern at "
                        'position 3'),
-                      ('responses[10]', 'Response 10: match must be a string, got int'),
-                      ('responses[11]', 'Response 11: missing match or address'),
+                      ('responses[10].match', 'Response Rule 11: match must be a string, got int'),
+                      ('responses[11].match', 'Response Rule 12: missing match or address'),
                       ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping'),
                       ('responses[9].match',
                        "responses[9].match: '{p}' resolves to nothing. It names no config field "
                        '(only config values substitute here), so the pattern would look for it as '
                        'written')],
  'child_list_element': [('responses[0]',
-                         "Response 0: child_list: missing 'element' (the regex for one item of the "
+                         "Response Rule 1: child_list: missing 'element' (the regex for one item of the "
                          'list)'),
                         ('responses[1]',
-                         "Response 1: child_list: missing 'element' (the regex for one item of the "
+                         "Response Rule 2: child_list: missing 'element' (the regex for one item of the "
                          'list)'),
                         ('responses[2]',
-                         "Response 2: child_list: missing 'element' (the regex for one item of the "
+                         "Response Rule 3: child_list: missing 'element' (the regex for one item of the "
                          'list)'),
                         ('responses[3]',
-                         'Response 3: child_list: element is not a valid regular expression '
+                         'Response Rule 4: child_list: element is not a valid regular expression '
                          '(missing ), unterminated subpattern at position 0)'),
                         ('responses[4]',
-                         "Response 4: child_list: element: regex '(a+)+$' has a nested quantifier; "
+                         "Response Rule 5: child_list: element: regex '(a+)+$' has a nested quantifier; "
                          'this can cause catastrophic backtracking against hostile input'),
                         ('responses[5]',
-                         'Response 5: child_list: element matches empty text, so it cannot tell '
+                         'Response Rule 6: child_list: element matches empty text, so it cannot tell '
                          'one item from the next'),
                         ('responses[6]',
-                         'Response 6: child_list: element matches empty text, so it cannot tell '
+                         'Response Rule 7: child_list: element matches empty text, so it cannot tell '
                          'one item from the next'),
                         ('responses[6]',
-                         "Response 6: child_list: state 'level' $1 exceeds the 0 group(s) of the "
+                         "Response Rule 7: child_list: state 'level' $1 exceeds the 0 group(s) of the "
                          'element'),
                         ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
  'child_list_separator': [('responses[0]',
-                           'Response 0: child_list: separator must be the text between items'),
+                           'Response Rule 1: child_list: separator must be the text between items'),
                           ('responses[1]',
-                           'Response 1: child_list: separator must be the text between items'),
+                           'Response Rule 2: child_list: separator must be the text between items'),
                           ('child_entity_types.bare',
                            'child_entity_types.bare: must be a mapping')],
  'child_list_id': [('responses[1]',
-                    'Response 1: child_list: id $2 exceeds the 1 group(s) of the element'),
+                    'Response Rule 2: child_list: id $2 exceeds the 1 group(s) of the element'),
                    ('responses[3]',
-                    'Response 3: child_list: id must be a capture ref ($1, $2, ...)'),
+                    'Response Rule 4: child_list: id must be a capture ref ($1, $2, ...)'),
                    ('responses[5]',
-                    'Response 5: child_list: id group $4 exceeds the 1 group(s) of the element'),
+                    'Response Rule 6: child_list: id group $4 exceeds the 1 group(s) of the element'),
                    ('responses[7]',
-                    'Response 7: child_list: id map must be a non-empty mapping of wire id -> '
+                    'Response Rule 8: child_list: id map must be a non-empty mapping of wire id -> '
                     'local child id'),
                    ('responses[8]',
-                    'Response 8: child_list: id map must be a non-empty mapping of wire id -> '
+                    'Response Rule 9: child_list: id map must be a non-empty mapping of wire id -> '
                     'local child id'),
                    ('responses[9]',
-                    'Response 9: child_list: id map must be a non-empty mapping of wire id -> '
+                    'Response Rule 10: child_list: id map must be a non-empty mapping of wire id -> '
                     'local child id'),
                    ('responses[10]',
-                    'Response 10: child_list: id map must be a non-empty mapping of wire id -> '
+                    'Response Rule 11: child_list: id map must be a non-empty mapping of wire id -> '
                     'local child id'),
                    ('responses[11]',
-                    "Response 11: child_list: id map value 'one' is not an integer (zone declares "
+                    "Response Rule 12: child_list: id map value 'one' is not an integer (zone declares "
                     'integer ids)'),
                    ('responses[13]',
-                    'Response 13: child_list: id group must be a capture ref ($1, $2, ...)'),
+                    'Response Rule 14: child_list: id group must be a capture ref ($1, $2, ...)'),
                    ('responses[14]',
-                    'Response 14: child_list: start counts places in the list, and with id each '
+                    'Response Rule 15: child_list: start counts places in the list, and with id each '
                     'item names its own child; remove one of them'),
                    ('responses[15]',
-                    'Response 15: child_list: start counts places in the list, and with id each '
+                    'Response Rule 16: child_list: start counts places in the list, and with id each '
                     'item names its own child; remove one of them'),
                    ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
  'child_list_start': [('responses[3]',
-                       "Response 3: child_list: start $4 exceeds the 2 group(s) of the rule's "
+                       "Response Rule 4: child_list: start $4 exceeds the 2 group(s) of the rule's "
                        'match'),
                       ('responses[4]',
-                       'Response 4: child_list: start must be a capture ref ($1, $2, ...)'),
+                       'Response Rule 5: child_list: start must be a capture ref ($1, $2, ...)'),
                       ('responses[5]',
-                       'Response 5: child_list: start must be a capture ref ($1, $2, ...)'),
+                       'Response Rule 6: child_list: start must be a capture ref ($1, $2, ...)'),
                       ('responses[6]',
-                       "Response 6: child_list: start must be the first item's child id or a "
+                       "Response Rule 7: child_list: start must be the first item's child id or a "
                        "capture ref of the rule's match"),
                       ('responses[7]',
-                       "Response 7: child_list: start must be the first item's child id or a "
+                       "Response Rule 8: child_list: start must be the first item's child id or a "
                        "capture ref of the rule's match"),
                       ('responses[8]',
-                       "Response 8: child_list: start must be the first item's child id or a "
+                       "Response Rule 9: child_list: start must be the first item's child id or a "
                        "capture ref of the rule's match"),
                       ('responses[9]',
-                       'Response 9: child_list: mic has string ids, so an item cannot be named by '
+                       'Response Rule 10: child_list: mic has string ids, so an item cannot be named by '
                        'its place in the list; give id: $N'),
                       ('responses[10]',
-                       'Response 10: child_list: mic has string ids, so an item cannot be named by '
+                       'Response Rule 11: child_list: mic has string ids, so an item cannot be named by '
                        'its place in the list; give id: $N'),
                       ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
  'child_list_state': [('responses[0]',
-                       "Response 0: child_list: missing 'state' mapping (prop -> $N or literal)"),
+                       "Response Rule 1: child_list: missing 'state' mapping (prop -> $N or literal)"),
                       ('responses[1]',
-                       "Response 1: child_list: missing 'state' mapping (prop -> $N or literal)"),
+                       "Response Rule 2: child_list: missing 'state' mapping (prop -> $N or literal)"),
                       ('responses[2]',
-                       "Response 2: child_list: missing 'state' mapping (prop -> $N or literal)"),
+                       "Response Rule 3: child_list: missing 'state' mapping (prop -> $N or literal)"),
                       ('responses[3]',
-                       "Response 3: child_list: state prop 'nope' is not declared in "
+                       "Response Rule 4: child_list: state prop 'nope' is not declared in "
                        'child_entity_types.zone.state_variables'),
                       ('responses[4]',
-                       "Response 4: child_list: state 'level' $2 exceeds the 1 group(s) of the "
+                       "Response Rule 5: child_list: state 'level' $2 exceeds the 1 group(s) of the "
                        'element'),
                       ('responses[5]',
-                       "Response 5: child_list: state 'level' must be a capture ref ($1, $2, ...)"),
+                       "Response Rule 6: child_list: state 'level' must be a capture ref ($1, $2, ...)"),
                       ('responses[6]',
-                       "Response 6: child_list: state 'level' must be a capture ref ($1, $2, ...)"),
+                       "Response Rule 7: child_list: state 'level' must be a capture ref ($1, $2, ...)"),
                       ('responses[8]',
-                       "Response 8: child_list: state 'level' group $3 exceeds the 1 group(s) of "
+                       "Response Rule 9: child_list: state 'level' group $3 exceeds the 1 group(s) of "
                        'the element'),
                       ('responses[9]',
-                       "Response 9: child_list: state 'level' group must be a capture ref ($1, $2, "
+                       "Response Rule 10: child_list: state 'level' group must be a capture ref ($1, $2, "
                        '...)'),
                       ('responses[11]',
-                       "Response 11: child_list: state 'level' needs a group (the item's capture) "
+                       "Response Rule 12: child_list: state 'level' needs a group (the item's capture) "
                        'or a value'),
                       ('responses[12]',
-                       "Response 12: child_list: state 'level' needs a group (the item's capture) "
+                       "Response Rule 13: child_list: state 'level' needs a group (the item's capture) "
                        'or a value'),
                       ('responses[14]',
-                       'Response 14: child_list: element is not a valid regular expression '
+                       'Response Rule 15: child_list: element is not a valid regular expression '
                        '(missing ), unterminated subpattern at position 0)'),
                       ('responses[15]',
-                       "Response 15: child_list: element: regex '(a+)+$' has a nested quantifier; "
+                       "Response Rule 16: child_list: element: regex '(a+)+$' has a nested quantifier; "
                        'this can cause catastrophic backtracking against hostile input'),
                       ('responses[15]',
-                       "Response 15: child_list: state 'level' $9 exceeds the 1 group(s) of the "
+                       "Response Rule 16: child_list: state 'level' $9 exceeds the 1 group(s) of the "
                        'element'),
                       ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
- 'child_list_everything_wrong': [('responses[0]',
-                                  "Response 0: invalid regex '(': missing ), unterminated "
+ 'child_list_everything_wrong': [('responses[0].match',
+                                  "Response Rule 1: invalid regex '(': missing ), unterminated "
                                   'subpattern at position 0'),
                                  ('responses[0]',
-                                  'Response 0: child_list: element is not a valid regular '
+                                  'Response Rule 1: child_list: element is not a valid regular '
                                   'expression (missing ), unterminated subpattern at position 0)'),
                                  ('responses[0]',
-                                  'Response 0: child_list: separator must be the text between '
+                                  'Response Rule 1: child_list: separator must be the text between '
                                   'items'),
                                  ('responses[0]',
-                                  "Response 0: child_list: id map value 'x' is not an integer "
+                                  "Response Rule 1: child_list: id map value 'x' is not an integer "
                                   '(zone declares integer ids)'),
                                  ('responses[0]',
-                                  'Response 0: child_list: start counts places in the list, and '
+                                  'Response Rule 1: child_list: start counts places in the list, and '
                                   'with id each item names its own child; remove one of them'),
                                  ('responses[0]',
-                                  "Response 0: child_list: state prop 'nope' is not declared in "
+                                  "Response Rule 1: child_list: state prop 'nope' is not declared in "
                                   'child_entity_types.zone.state_variables'),
                                  ('child_entity_types.bare',
                                   'child_entity_types.bare: must be a mapping')],
- 'form_precedence': [('responses[0]', "Response 0: OSC address must start with '/'"),
+ 'form_precedence': [('responses[0]', "Response Rule 1: OSC address must start with '/'"),
                      ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
  'json_contains_set_before_mappings': [('responses[0]',
-                                        'Response 0: set.a: contains must be a scalar to look for '
+                                        'Response Rule 1: set.a: contains must be a scalar to look for '
                                         '(a flag name, a number, true/false), not list'),
                                        ('responses[0]',
-                                        'Response 0: mappings[0]: contains must be a scalar to '
+                                        'Response Rule 1: mappings[0]: contains must be a scalar to '
                                         'look for (a flag name, a number, true/false), not dict'),
                                        ('child_entity_types.bare',
                                         'child_entity_types.bare: must be a mapping')],
  'throttle_nan': [('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
  'several_rules_each_tagged': [('responses[0]',
-                                'Response 0: throttle must be a positive number of seconds'),
-                               ('responses[1]', 'Response 1: must be a mapping'),
-                               ('responses[2]', "Response 2: OSC address must start with '/'"),
+                                'Response Rule 1: throttle must be a positive number of seconds'),
+                               ('responses[1]', 'Response Rule 2: must be a mapping'),
+                               ('responses[2]', "Response Rule 3: OSC address must start with '/'"),
                                ('responses[3]',
-                                "Response 3: json response needs a 'set' map, a 'mappings' list or "
+                                "Response Rule 4: json response needs a 'set' map, a 'mappings' list or "
                                 "a 'child_set'"),
                                ('responses[4]',
-                                "Response 4: child_set[0]: type 'nope' is not a declared "
+                                "Response Rule 5: child_set[0]: type 'nope' is not a declared "
                                 'child_entity_type'),
                                ('child_entity_types.bare',
                                 'child_entity_types.bare: must be a mapping')],
@@ -1216,18 +1216,18 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'json_child_set_state_key_as_writt
                            'child_entity_types.bare: must be a mapping')],
  'responses_absent': [('child_entity_types.bare', 'child_entity_types.bare: must be a mapping')],
  'no_child_types': [('responses[0]',
-                     "Response 0: child_set[0]: type 'zone' is not a declared child_entity_type"),
+                     "Response Rule 1: child_set[0]: type 'zone' is not a declared child_entity_type"),
                     ('responses[1]',
-                     "Response 1: child_set[0]: type 'zone' is not a declared child_entity_type"),
+                     "Response Rule 2: child_set[0]: type 'zone' is not a declared child_entity_type"),
                     ('responses[2]',
-                     "Response 2: child_set[0]: type 'zone' is not a declared child_entity_type"),
+                     "Response Rule 3: child_set[0]: type 'zone' is not a declared child_entity_type"),
                     ('responses[3]',
-                     "Response 3: child_list: type 'zone' is not a declared child_entity_type")],
+                     "Response Rule 4: child_list: type 'zone' is not a declared child_entity_type")],
  'child_list_other_id_kind': [('child_entity_types.odd',
                                "child_entity_types.odd.id_format: unknown type 'uuid' (expected "
                                "'integer' or 'string')")],
  'child_types_not_a_mapping': [('responses[0]',
-                                "Response 0: child_set[0]: type 'zone' is not a declared "
+                                "Response Rule 1: child_set[0]: type 'zone' is not a declared "
                                 'child_entity_type'),
                                ('child_entity_types', 'child_entity_types: must be a mapping')]}
 
@@ -1269,35 +1269,35 @@ def _acme(responses: list[Any]) -> dict[str, Any]:
     [
         (
             tx({"type": "zone", "id": "lit", "state": {"level": "$2"}}),
-            "Response 0: child_set[0]: id 'lit' is not an integer (zone declares integer ids)",
+            "Response Rule 1: child_set[0]: id 'lit' is not an integer (zone declares integer ids)",
         ),
         (
             tx({"type": "zone", "id": 1.5, "state": {"level": "$2"}}),
-            "Response 0: child_set[0]: id must be a literal child id (got 1.5)",
+            "Response Rule 1: child_set[0]: id must be a literal child id (got 1.5)",
         ),
         (
             osc({"type": "zone", "id": "x", "state": {"level": {"arg": 0}}}),
-            "Response 0: child_set[0]: id 'x' is not an integer (zone declares integer ids)",
+            "Response Rule 1: child_set[0]: id 'x' is not an integer (zone declares integer ids)",
         ),
         (
             osc({"type": "zone", "id": True, "state": {"level": {"arg": 0}}}),
-            "Response 0: child_set[0]: id must be a literal child id (got True)",
+            "Response Rule 1: child_set[0]: id must be a literal child id (got True)",
         ),
         (
             {"json": True, "set": {"level": {"key": 0}}},
-            'Response 0: set.level: key 0 is not text; write it in quotes, as "0"',
+            'Response Rule 1: set.level: key 0 is not text; write it in quotes, as "0"',
         ),
         (
             {"json": True, "set": {"level": {"path": None}}},
-            "Response 0: set.level: path must be text naming the JSON path to read (got None)",
+            "Response Rule 1: set.level: path must be text naming the JSON path to read (got None)",
         ),
         (
             {"json": True, "set": {"level": {"key": "v", "map": ["42"]}}},
-            "Response 0: set.level: map must be a mapping of reply value -> stored value (got list)",
+            "Response Rule 1: set.level: map must be a mapping of reply value -> stored value (got list)",
         ),
         (
             js({"type": "zone", "id": 1, "state": {"level": {"key": "v", "map": "on"}}}),
-            "Response 0: child_set[0]: state 'level': map must be a mapping of reply value -> "
+            "Response Rule 1: child_set[0]: state 'level': map must be a mapping of reply value -> "
             "stored value (got str)",
         ),
     ],
@@ -1328,4 +1328,4 @@ def test_a_rule_written_as_meant_draws_nothing_at_either_door(rule):
     from openavc.drivers.avcdriver_semantic import check_driver_definition
 
     verdict = check_driver_definition(_acme([rule]), strict=True)
-    assert not [m for m in verdict.errors if m.startswith("Response 0")]
+    assert not [m for m in verdict.errors if m.startswith("Response Rule 1")]

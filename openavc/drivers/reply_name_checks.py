@@ -26,6 +26,7 @@ from __future__ import annotations
 from typing import Any
 
 from openavc.drivers.declared_names import DeclaredSections, did_you_mean
+from openavc.drivers.reply_rule import rule_name
 from openavc.drivers.spec import PLATFORM_DEVICE_KEYS, PLATFORM_STATE_PROPS
 
 
@@ -49,7 +50,7 @@ def undeclared_name_errors(index: int, rule: Any, declared: DeclaredSections) ->
     if not isinstance(rule, dict) or "state_variables" in declared.misshapen:
         return []
     names = _DeclaredNames(declared.state_variables)
-    where = f"Response {index}"
+    where = rule_name(index)
     return names.target_errors(where, rule) + names.gate_errors(where, rule.get("only_when"))
 
 

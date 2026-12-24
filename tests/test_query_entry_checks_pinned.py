@@ -599,10 +599,10 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'polling_absent': [('child_entity_
                                              "polling.queries[0]: when_state 'power' is not a declared state "
                                              'variable')],
  'when_state_with_child_types_a_list': [('responses[0]',
-                                         "Response 0: child_list: type 'zone' is not a declared "
+                                         "Response Rule 1: child_list: type 'zone' is not a declared "
                                          'child_entity_type'),
                                         ('responses[1]',
-                                         "Response 1: child_list: type 'out' is not a declared "
+                                         "Response Rule 2: child_list: type 'out' is not a declared "
                                          'child_entity_type'),
                                         ('child_entity_types', 'child_entity_types: must be a mapping'),
                                         ('polling.queries[0]',
@@ -725,12 +725,12 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'polling_absent': [('child_entity_
                                   ('polling.queries[1]',
                                    'polling.queries[1]: a paged query reads a list, and no child_list rule '
                                    "fills 'level' on 'zone'")],
- 'list_rules_of_every_shape': [('responses[0]', 'Response 0: must be a mapping'),
-                               ('responses[1]', 'Response 1: child_list: must be a mapping'),
+ 'list_rules_of_every_shape': [('responses[0]', 'Response Rule 1: must be a mapping'),
+                               ('responses[1]', 'Response Rule 2: child_list: must be a mapping'),
                                ('responses[2]',
-                                "Response 2: child_list: missing 'state' mapping (prop -> $N or literal)"),
+                                "Response Rule 3: child_list: missing 'state' mapping (prop -> $N or literal)"),
                                ('responses[4]',
-                                'Response 4: child_list: start must be a capture ref ($1, $2, ...)'),
+                                'Response Rule 5: child_list: start must be a capture ref ($1, $2, ...)'),
                                ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping'),
                                ('polling.queries[1]',
                                 'polling.queries[1]: every page of this paged query would land on the same '
@@ -853,21 +853,21 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'polling_absent': [('child_entity_
  'when_state_on_a_string_that_lists_values': [('child_entity_types.bare',
                                                'child_entity_types.bare: must be a mapping')],
  'then_query_on_other_forms': [('responses[3]',
-                                'Response 3: set.mode must be a capture reference like "$1" or a static '
+                                'Response Rule 4: set.mode must be a capture reference like "$1" or a static '
                                 'value; move a value map into mappings:'),
                                ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping'),
-                               ('responses[2]', 'Response 2: then_query works on text rules (match:) only'),
-                               ('responses[3]', 'Response 3: then_query works on text rules (match:) only'),
-                               ('responses[4]', 'Response 4: then_query works on text rules (match:) only')],
+                               ('responses[2]', 'Response Rule 3: then_query works on text rules (match:) only'),
+                               ('responses[3]', 'Response Rule 4: then_query works on text rules (match:) only'),
+                               ('responses[4]', 'Response Rule 5: then_query works on text rules (match:) only')],
  'then_query_shapes': [('child_entity_types.bare', 'child_entity_types.bare: must be a mapping'),
-                       ('responses[2]', 'Response 2: then_query must list at least one query'),
-                       ('responses[3]', 'Response 3: then_query must list at least one query'),
-                       ('responses[4]', 'Response 4: then_query must list at least one query'),
-                       ('responses[5]', 'Response 5: then_query must list at least one query')],
- 'then_query_child_id_without_a_route': [('responses[3]', 'Response 3: child_set must be a non-empty list'),
-                                         ('responses[4]', 'Response 4: child_set must be a non-empty list'),
-                                         ('responses[5]', 'Response 5: child_set[0]: must be a mapping'),
-                                         ('responses[5]', 'Response 5: child_set[1]: must be a mapping'),
+                       ('responses[2]', 'Response Rule 3: then_query must list at least one query'),
+                       ('responses[3]', 'Response Rule 4: then_query must list at least one query'),
+                       ('responses[4]', 'Response Rule 5: then_query must list at least one query'),
+                       ('responses[5]', 'Response Rule 6: then_query must list at least one query')],
+ 'then_query_child_id_without_a_route': [('responses[3]', 'Response Rule 4: child_set must be a non-empty list'),
+                                         ('responses[4]', 'Response Rule 5: child_set must be a non-empty list'),
+                                         ('responses[5]', 'Response Rule 6: child_set[0]: must be a mapping'),
+                                         ('responses[5]', 'Response Rule 6: child_set[1]: must be a mapping'),
                                          ('child_entity_types.bare',
                                           'child_entity_types.bare: must be a mapping'),
                                          ('responses[2].then_query[0]',
@@ -896,7 +896,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'polling_absent': [('child_entity_
                                           'child with child_set, or send the query to every child with '
                                           'each_child')],
  'then_query_child_id_more_than_one_type': [('responses[3]',
-                                             'Response 3: child_set[1]: type None is not a declared '
+                                             'Response Rule 4: child_set[1]: type None is not a declared '
                                              'child_entity_type'),
                                             ('child_entity_types.bare',
                                              'child_entity_types.bare: must be a mapping'),
@@ -916,7 +916,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'polling_absent': [('child_entity_
                                              'type (None, zone). Send the query to every child of one type '
                                              'with each_child')],
  'then_query_child_id_one_type': [('responses[2]',
-                                   "Response 2: child_set[1]: missing 'state' mapping (prop -> $N or "
+                                   "Response Rule 3: child_set[1]: missing 'state' mapping (prop -> $N or "
                                    'literal)'),
                                   ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping'),
                                   ('responses[2].then_query[1]',
@@ -936,7 +936,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'polling_absent': [('child_entity_
                                    "responses[2].then_query[8]: query_for 'nope' is not a state variable of "
                                    "child type 'out'")],
  'then_query_child_type_without_variables': [('responses[3]',
-                                              "Response 3: child_set[0]: state prop 'x' is not declared in "
+                                              "Response Rule 4: child_set[0]: state prop 'x' is not declared in "
                                               'child_entity_types.bare.state_variables'),
                                              ('child_entity_types.bare',
                                               'child_entity_types.bare: must be a mapping'),
@@ -1019,7 +1019,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'polling_absent': [('child_entity_
                          ('responses[2].then_query[0]',
                           "responses[2].then_query[0]: 'when' field 'nope' is not a declared config field "
                           '(config_schema / default_config / config_derived)'),
-                         ('responses[3]', 'Response 3: then_query must list at least one query'),
+                         ('responses[3]', 'Response Rule 4: then_query must list at least one query'),
                          ('responses[4].then_query[0]',
                           "responses[4].then_query[0]: 'when' field 'nope' is not a declared config field "
                           '(config_schema / default_config / config_derived)')]}

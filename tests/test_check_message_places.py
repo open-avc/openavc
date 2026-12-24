@@ -238,4 +238,4 @@ def test_a_wrong_kind_its_declarations_message_already_names_is_said_once():
         i["message"] for i in validate_driver_issues({**BASE, **definition}, strict=True)
         if i["severity"] == "error"
     ]
-    assert issues == ["Response 0: throttle must be a positive number of seconds"]
+    assert issues == ["Response Rule 1: throttle must be a positive number of seconds"]

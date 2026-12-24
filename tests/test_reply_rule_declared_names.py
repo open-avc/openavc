@@ -52,7 +52,7 @@ def _strict(definition: dict[str, Any]) -> list[str]:
 def test_a_text_rule_s_set_target_it_does_not_declare_is_refused() -> None:
     errors = _strict(_driver({"match": r"PWR=(\w+)", "set": {"powr": "$1"}}))
     assert errors == [
-        "Response 0: set 'powr' writes a state variable this driver does not "
+        "Response Rule 1: set 'powr' writes a state variable this driver does not "
         "declare (did you mean 'power'?); declare it under state_variables"
     ]
 
@@ -60,7 +60,7 @@ def test_a_text_rule_s_set_target_it_does_not_declare_is_refused() -> None:
 def test_a_mappings_target_it_does_not_declare_is_refused() -> None:
     rule = {"match": r"IN=(\w+)", "mappings": [{"group": 1, "state": "source"}]}
     assert _strict(_driver(rule)) == [
-        "Response 0: mappings[0] writes 'source', a state variable this driver "
+        "Response Rule 1: mappings[0] writes 'source', a state variable this driver "
         "does not declare; declare it under state_variables"
     ]
 
@@ -68,7 +68,7 @@ def test_a_mappings_target_it_does_not_declare_is_refused() -> None:
 def test_a_json_rule_s_set_target_it_does_not_declare_is_refused() -> None:
     rule = {"json": True, "set": {"power": "pwr", "volume": "vol"}}
     assert _strict(_driver(rule, transport="http", commands={"status": {"method": "GET", "path": "/"}})) == [
-        "Response 0: set 'volume' writes a state variable this driver does not "
+        "Response Rule 1: set 'volume' writes a state variable this driver does not "
         "declare; declare it under state_variables"
     ]
 
@@ -77,7 +77,7 @@ def test_an_osc_rule_s_mappings_target_it_does_not_declare_is_refused() -> None:
     rule = {"address": "/main/fader", "mappings": [{"arg": 0, "state": "fader"}]}
     definition = _driver(rule, transport="osc", commands={"status": {"address": "/main/fader"}})
     assert _strict(definition) == [
-        "Response 0: mappings[0] writes 'fader', a state variable this driver "
+        "Response Rule 1: mappings[0] writes 'fader', a state variable this driver "
         "does not declare; declare it under state_variables"
     ]
 
@@ -85,7 +85,7 @@ def test_an_osc_rule_s_mappings_target_it_does_not_declare_is_refused() -> None:
 def test_a_bare_gate_key_it_does_not_declare_is_refused() -> None:
     rule = {"match": r"IN=(\w+)", "set": {"input": "$1"}, "only_when": {"key": "powr", "value": "on"}}
     assert _strict(_driver(rule)) == [
-        "Response 0: only_when key 'powr' is not a state variable this driver "
+        "Response Rule 1: only_when key 'powr' is not a state variable this driver "
         "declares (did you mean 'power'?); declare it under state_variables, or "
         "write a full state key such as var.<name> or device.$id.<name>"
     ]
@@ -99,8 +99,8 @@ def test_each_bare_key_of_a_gate_group_is_read() -> None:
     rule = {"match": r"IN=(\w+)", "set": {"input": "$1"}, "only_when": gate}
     errors = _strict(_driver(rule))
     assert [e.split(" is not")[0] for e in errors] == [
-        "Response 0: only_when.any[0] key 'zone_count'",
-        "Response 0: only_when.all[1] key 'mode'",
+        "Response Rule 1: only_when.any[0] key 'zone_count'",
+        "Response Rule 1: only_when.all[1] key 'mode'",
     ]
 
 
@@ -157,7 +157,7 @@ def test_at_load_the_same_sentence_is_a_notice_and_the_driver_loads() -> None:
     )
     verdict = check_driver_definition(definition)
     assert verdict.errors == []
-    assert [n.split(" ")[2] for n in verdict.notices] == ["set", "only_when"]
+    assert [n.split(" ")[3] for n in verdict.notices] == ["set", "only_when"]
 
 
 # --- a device's own protocol --------------------------------------------------------

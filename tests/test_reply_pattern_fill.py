@@ -149,7 +149,7 @@ def test_a_pattern_refused_as_written_is_said_once() -> None:
     # say it a second time.
     definition = _widget([{"match": r"{unit}LVL(\d+", "set": {"level": "$1"}}], unit="x")
     errors = validate_driver_definition(definition, strict=True)
-    assert [e for e in errors if e.startswith("Response 0: invalid regex")], errors
+    assert [e for e in errors if e.startswith("Response Rule 1: invalid regex")], errors
     assert not any(e.startswith(_REFUSED) for e in errors), errors
 
 

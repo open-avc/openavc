@@ -423,8 +423,8 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                  'ir_codes: must be a boolean (the code-set lives in default_config.ir_codes / the '
                  'device config)'),
                 ('error',
-                 'responses[0]',
-                 "Response 0: invalid regex '(': missing ), unterminated subpattern at position 0"),
+                 'responses[0].match',
+                 "Response Rule 1: invalid regex '(': missing ), unterminated subpattern at position 0"),
                 ('error', 'commands.bad', "Command 'bad': must be a dict"),
                 ('error', 'command_prefix', 'command_prefix: must be a string'),
                 ('error', 'command_suffix', 'command_suffix: must be a string'),
@@ -860,7 +860,7 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
  'responses_empty': [],
  'responses_empty_mapping': [('error', 'responses', 'responses: must be a list')],
  'responses_empty_text': [('error', 'responses', 'responses: must be a list')],
- 'responses_entry_not_a_mapping': [('error', 'responses[0]', 'Response 0: must be a mapping'),
+ 'responses_entry_not_a_mapping': [('error', 'responses[0]', 'Response Rule 1: must be a mapping'),
                                    ('warning',
                                     'liveness',
                                     'Nothing notices if the device stops answering over tcp: it '
@@ -908,7 +908,7 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                           'liveness block that asks something the device answers in every state.')],
  'then_query_empty': [('error',
                        'responses[0]',
-                       'Response 0: then_query must list at least one query'),
+                       'Response Rule 1: then_query must list at least one query'),
                       ('warning',
                        'liveness',
                        'Nothing notices if the device stops answering over tcp: it sends no poll '
@@ -917,7 +917,7 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                        'that asks something the device answers in every state.')],
  'then_query_none': [('error',
                       'responses[0]',
-                      'Response 0: then_query must list at least one query'),
+                      'Response Rule 1: then_query must list at least one query'),
                      ('warning',
                       'liveness',
                       'Nothing notices if the device stops answering over tcp: it sends no poll at '
@@ -926,7 +926,7 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                       'that asks something the device answers in every state.')],
  'then_query_on_json_rule': [('error',
                               'responses[0]',
-                              'Response 0: then_query works on text rules (match:) only'),
+                              'Response Rule 1: then_query works on text rules (match:) only'),
                              ('warning',
                               'liveness',
                               'Nothing notices if the device stops answering over tcp: it sends no '
@@ -936,7 +936,7 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                               'every state.')],
  'then_query_on_osc_rule': [('error',
                              'responses[0]',
-                             'Response 0: then_query works on text rules (match:) only'),
+                             'Response Rule 1: then_query works on text rules (match:) only'),
                             ('warning',
                              'liveness',
                              'Nothing notices if the device stops answering over tcp: it sends no '
@@ -964,7 +964,7 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                       'quotes')],
  'then_query_refused_empty_entries_are_not_read': [('error',
                                                     'responses[0]',
-                                                    'Response 0: then_query must list at least one '
+                                                    'Response Rule 1: then_query must list at least one '
                                                     'query'),
                                                    ('warning',
                                                     'liveness',
@@ -980,7 +980,7 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                                                     'responses[0].mappings: must be a list')],
  'then_query_refused_entries_are_not_read': [('error',
                                               'responses[0]',
-                                              'Response 0: then_query works on text rules (match:) '
+                                              'Response Rule 1: then_query works on text rules (match:) '
                                               'only'),
                                              ('warning',
                                               'liveness',
@@ -995,14 +995,14 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                                               'responses[0].mappings: must be a list')],
  'then_query_text': [('error',
                       'responses[0]',
-                      'Response 0: then_query must list at least one query'),
+                      'Response Rule 1: then_query must list at least one query'),
                      ('warning',
                       'liveness',
                       'Nothing notices if the device stops answering over tcp: it sends no poll at '
                       'its default config, and there is no liveness block, so the device reads '
                       'connected for as long as the connection stays open. Add a liveness block '
                       'that asks something the device answers in every state.')],
- 'then_query_three_rules': [('error', 'responses[1]', 'Response 1: must be a mapping'),
+ 'then_query_three_rules': [('error', 'responses[1]', 'Response Rule 2: must be a mapping'),
                             ('error',
                              'responses[0].then_query[0]',
                              "responses[0].then_query[0]: reads 'power', which this rule has just "
@@ -1014,7 +1014,7 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                              'config_derived)'),
                             ('error',
                              'responses[2]',
-                             'Response 2: then_query works on text rules (match:) only'),
+                             'Response Rule 3: then_query works on text rules (match:) only'),
                             ('error',
                              'responses[4].then_query[0]',
                              "responses[4].then_query[0]: reads 'power', which this rule has just "
@@ -1166,8 +1166,8 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                  'ir_codes: must be a boolean (the code-set lives in default_config.ir_codes / the '
                  'device config)'),
                 ('error',
-                 'responses[0]',
-                 "Response 0: invalid regex '(': missing ), unterminated subpattern at position 0"),
+                 'responses[0].match',
+                 "Response Rule 1: invalid regex '(': missing ), unterminated subpattern at position 0"),
                 ('error', 'commands.bad', "Command 'bad': must be a dict"),
                 ('error', 'command_prefix', 'command_prefix: must be a string'),
                 ('error', 'command_suffix', 'command_suffix: must be a string'),
@@ -1627,7 +1627,7 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
  'responses_empty': [],
  'responses_empty_mapping': [('error', 'responses', 'responses: must be a list')],
  'responses_empty_text': [('error', 'responses', 'responses: must be a list')],
- 'responses_entry_not_a_mapping': [('error', 'responses[0]', 'Response 0: must be a mapping'),
+ 'responses_entry_not_a_mapping': [('error', 'responses[0]', 'Response Rule 1: must be a mapping'),
                                    ('warning',
                                     'liveness',
                                     'Nothing notices if the device stops answering over tcp: it '
@@ -1675,7 +1675,7 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                           'liveness block that asks something the device answers in every state.')],
  'then_query_empty': [('error',
                        'responses[0]',
-                       'Response 0: then_query must list at least one query'),
+                       'Response Rule 1: then_query must list at least one query'),
                       ('warning',
                        'liveness',
                        'Nothing notices if the device stops answering over tcp: it sends no poll '
@@ -1684,7 +1684,7 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                        'that asks something the device answers in every state.')],
  'then_query_none': [('error',
                       'responses[0]',
-                      'Response 0: then_query must list at least one query'),
+                      'Response Rule 1: then_query must list at least one query'),
                      ('warning',
                       'liveness',
                       'Nothing notices if the device stops answering over tcp: it sends no poll at '
@@ -1693,7 +1693,7 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                       'that asks something the device answers in every state.')],
  'then_query_on_json_rule': [('error',
                               'responses[0]',
-                              'Response 0: then_query works on text rules (match:) only'),
+                              'Response Rule 1: then_query works on text rules (match:) only'),
                              ('warning',
                               'liveness',
                               'Nothing notices if the device stops answering over tcp: it sends no '
@@ -1703,7 +1703,7 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                               'every state.')],
  'then_query_on_osc_rule': [('error',
                              'responses[0]',
-                             'Response 0: then_query works on text rules (match:) only'),
+                             'Response Rule 1: then_query works on text rules (match:) only'),
                             ('warning',
                              'liveness',
                              'Nothing notices if the device stops answering over tcp: it sends no '
@@ -1734,7 +1734,7 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                                                     'responses[0].mappings: must be a list'),
                                                    ('error',
                                                     'responses[0]',
-                                                    'Response 0: then_query must list at least one '
+                                                    'Response Rule 1: then_query must list at least one '
                                                     'query'),
                                                    ('warning',
                                                     'liveness',
@@ -1750,7 +1750,7 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                                               'responses[0].mappings: must be a list'),
                                              ('error',
                                               'responses[0]',
-                                              'Response 0: then_query works on text rules (match:) '
+                                              'Response Rule 1: then_query works on text rules (match:) '
                                               'only'),
                                              ('warning',
                                               'liveness',
@@ -1762,7 +1762,7 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                                               'answers in every state.')],
  'then_query_text': [('error',
                       'responses[0]',
-                      'Response 0: then_query must list at least one query'),
+                      'Response Rule 1: then_query must list at least one query'),
                      ('warning',
                       'liveness',
                       'Nothing notices if the device stops answering over tcp: it sends no poll at '
@@ -1777,7 +1777,7 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                              'responses[4].then_query[2]',
                              'responses[4].then_query[2]: must be a string or a mapping; put it in '
                              'quotes'),
-                            ('error', 'responses[1]', 'Response 1: must be a mapping'),
+                            ('error', 'responses[1]', 'Response Rule 2: must be a mapping'),
                             ('error',
                              'responses[0].then_query[0]',
                              "responses[0].then_query[0]: reads 'power', which this rule has just "
@@ -1789,7 +1789,7 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                              'config_derived)'),
                             ('error',
                              'responses[2]',
-                             'Response 2: then_query works on text rules (match:) only'),
+                             'Response Rule 3: then_query works on text rules (match:) only'),
                             ('error',
                              'responses[4].then_query[0]',
                              "responses[4].then_query[0]: reads 'power', which this rule has just "

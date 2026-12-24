@@ -24,6 +24,9 @@ takes as written.
   list and its ``after_json:`` flag. Nothing is evaluated here: a condition
   needs the state store and a follow-up the transport, so the runtime asks.
 
+``rule_name(index)`` is how every message about a rule names it, the heading of
+the Driver Builder's card for it.
+
 Who asks it: the driver model's ``wire.replies`` (``driver_model``), which
 the runtime's compile reads (``compiled_protocol.compile_driver``), and the
 simulator's reply tables (``simulator/reply_rules``), the validator's json
@@ -108,6 +111,12 @@ def read_reply_rule(rule: Mapping[str, Any], state_variables: Any = None) -> Rep
         follow_ups=_follow_ups(rule),
         after_json=bool(rule.get("after_json")),
     )
+
+
+def rule_name(index: int) -> str:
+    """How a message names the rule at ``index`` of ``responses:``: counting
+    from 1, as the Driver Builder's card for it is headed."""
+    return f"Response Rule {index + 1}"
 
 
 def rule_form(rule: Mapping[str, Any]) -> str:

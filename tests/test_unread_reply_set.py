@@ -18,11 +18,11 @@ from openavc.drivers.compiled_protocol import compile_driver
 from openavc.drivers.driver_model import read_driver
 
 _OSC = (
-    "Response 0: set is not read on an OSC rule (address:), so its values are never "
+    "Response Rule 1: set is not read on an OSC rule (address:), so its values are never "
     "stored; write each one in mappings:, as { arg: 0, state: power }"
 )
 _JSON = (
-    "Response 0: set is not read on a json: true rule that has mappings:, so its values are "
+    "Response Rule 1: set is not read on a json: true rule that has mappings:, so its values are "
     "never stored; move each one into mappings:, as { key: <JSON field>, state: power }"
 )
 

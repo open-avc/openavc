@@ -264,22 +264,22 @@ def _verdict(rule: dict[str, Any], strict: bool) -> tuple[list[str], list[str]]:
 
 @pytest.mark.parametrize("rule, said", [
     ({"match": r"O(\d+) L(\d+)", "set": {"level": "$x"}},
-     "Response 0: set 'level': '$x' is not a numeric capture ref ($1, $2, ...)"),
+     "Response Rule 1: set 'level': '$x' is not a numeric capture ref ($1, $2, ...)"),
     ({"match": r"O(\d+) L(\d+)", "set": {"level": "$ 2"}},
-     "Response 0: set 'level': '$ 2' is not a numeric capture ref ($1, $2, ...)"),
+     "Response Rule 1: set 'level': '$ 2' is not a numeric capture ref ($1, $2, ...)"),
     ({"match": r"O(\d+) L(\d+)", "set": {"level": "$3"}},
-     "Response 0: set 'level': capture ref $3 exceeds the pattern's 2 group(s)"),
+     "Response Rule 1: set 'level': capture ref $3 exceeds the pattern's 2 group(s)"),
     ({"match": r"O(\d+) L(\d+)", "mappings": [{"group": 3, "state": "level"}]},
-     "Response 0: mappings[0] group: capture ref $3 exceeds the pattern's 2 group(s)"),
+     "Response Rule 1: mappings[0] group: capture ref $3 exceeds the pattern's 2 group(s)"),
     ({"match": r"O(\d+) L(\d+)", "child_set": [
         {"type": "channel", "id": "$1", "state": {"level": "$ 2"}},
-    ]}, "Response 0: child_set[0]: state 'level': '$ 2' is not a numeric capture ref ($1, $2, ...)"),
+    ]}, "Response Rule 1: child_set[0]: state 'level': '$ 2' is not a numeric capture ref ($1, $2, ...)"),
     ({"match": r"O(\d+) L(\d+)", "child_set": [
         {"type": "channel", "id": "$ 1", "state": {"level": "$2"}},
-    ]}, "Response 0: child_set[0]: id: '$ 1' is not a numeric capture ref ($1, $2, ...)"),
-    (_child_rule("2"), "Response 0: child_set[0]: state 'level' group: '2' is not a numeric capture ref ($1, $2, ...)"),
-    (_child_rule(0), "Response 0: child_set[0]: state 'level' group: capture ref must be $1 or higher"),
-    (_child_rule(3), "Response 0: child_set[0]: state 'level' group: capture ref $3 exceeds the pattern's 2 group(s)"),
+    ]}, "Response Rule 1: child_set[0]: id: '$ 1' is not a numeric capture ref ($1, $2, ...)"),
+    (_child_rule("2"), "Response Rule 1: child_set[0]: state 'level' group: '2' is not a numeric capture ref ($1, $2, ...)"),
+    (_child_rule(0), "Response Rule 1: child_set[0]: state 'level' group: capture ref must be $1 or higher"),
+    (_child_rule(3), "Response Rule 1: child_set[0]: state 'level' group: capture ref $3 exceeds the pattern's 2 group(s)"),
 ])
 def test_what_the_runtime_would_skip_is_refused_where_a_driver_is_written_and_named_where_one_loads(
     rule: dict[str, Any], said: str,

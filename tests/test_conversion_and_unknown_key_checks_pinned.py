@@ -454,9 +454,9 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'keys_nested_text_and_
                               "polling.when_state: name 'False' is not text. YAML reads bare "
                               'on/off/yes/no/true/false as booleans and bare digits as numbers. '
                               'Put it in quotes.')],
- 'keys_list_of_non_mappings': [('error', 'responses[0]', 'Response 0: must be a mapping'),
-                               ('error', 'responses[1]', 'Response 1: must be a mapping'),
-                               ('error', 'responses[2]', 'Response 2: must be a mapping'),
+ 'keys_list_of_non_mappings': [('error', 'responses[0]', 'Response Rule 1: must be a mapping'),
+                               ('error', 'responses[1]', 'Response Rule 2: must be a mapping'),
+                               ('error', 'responses[2]', 'Response Rule 3: must be a mapping'),
                                ('warning',
                                 'liveness',
                                 'Nothing notices if the device stops answering over tcp: it sends '

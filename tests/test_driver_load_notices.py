@@ -127,7 +127,7 @@ async def test_the_upload_loads_it_and_answers_with_the_notices(repo) -> None:
 
 
 REPLY_TARGET = (
-    "Response 0: set 'powr' writes a state variable this driver does not "
+    "Response Rule 1: set 'powr' writes a state variable this driver does not "
     "declare (did you mean 'power'?); declare it under state_variables"
 )
 
@@ -155,7 +155,7 @@ async def test_the_upload_answers_with_a_reply_rule_s_undeclared_name(repo) -> N
 
 
 CHILD_CLAIM = (
-    "Response 0: child_set[0]: state 'offline_reason' writes 'parent_offline', "
+    "Response Rule 1: child_set[0]: state 'offline_reason' writes 'parent_offline', "
     "the code the platform writes while the device is unreachable; write "
     'not_fitted, not_responding or service_fault, or "" for none'
 )

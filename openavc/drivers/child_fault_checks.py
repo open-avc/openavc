@@ -33,6 +33,7 @@ from typing import Any
 
 from openavc.drivers.capture_ref import names_a_capture
 from openavc.drivers.declared_names import did_you_mean
+from openavc.drivers.reply_rule import rule_name
 from openavc.drivers.spec import CHILD_DRIVER_FAULT_CODES, CHILD_PARENT_OFFLINE
 
 _PROP = "offline_reason"
@@ -57,7 +58,7 @@ def child_fault_code_errors(index: int, rule: Any) -> list[str]:
     if not isinstance(rule, dict):
         return []
     form = _Form(rule)
-    where = f"Response {index}"
+    where = rule_name(index)
     child_set = rule.get("child_set")
     errors: list[str] = []
     for j, entry in enumerate(child_set if isinstance(child_set, list) else ()):

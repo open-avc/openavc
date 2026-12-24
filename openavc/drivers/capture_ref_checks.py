@@ -27,6 +27,7 @@ import re
 from typing import Any
 
 from openavc.drivers.capture_ref import capture_group, names_a_capture
+from openavc.drivers.reply_rule import rule_name
 
 
 def capture_count(pattern: Any) -> int | None:
@@ -61,7 +62,7 @@ def capture_ref_errors(index: int, rule: Any) -> list[str]:
         return []
     if "address" in rule or rule.get("json"):
         return []
-    refs = _TextRefs(f"Response {index}", capture_count(rule.get("match")))
+    refs = _TextRefs(rule_name(index), capture_count(rule.get("match")))
     refs.flat(rule)
     for k, entry in _listed(rule.get("child_set")):
         refs.child(f"{refs.where}: child_set[{k}]", entry)

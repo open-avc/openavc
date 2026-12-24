@@ -105,64 +105,64 @@
   "child_entity_types.zone.id_format: unknown type 'uuid' (expected 'integer' or 'string')"
  ],
  "child_list_beside_child_set": [
-  "Response 0: has both child_set and child_list; keep child_list, which also reads a list of one item"
+  "Response Rule 1: has both child_set and child_list; keep child_list, which also reads a list of one item"
  ],
  "child_list_by_place_on_string_ids": [
-  "Response 0: child_list: bus has string ids, so an item cannot be named by its place in the list; give id: $N"
+  "Response Rule 1: child_list: bus has string ids, so an item cannot be named by its place in the list; give id: $N"
  ],
  "child_list_element_invalid": [
-  "Response 0: child_list: element is not a valid regular expression (missing ), unterminated subpattern at position 0)"
+  "Response Rule 1: child_list: element is not a valid regular expression (missing ), unterminated subpattern at position 0)"
  ],
  "child_list_element_matches_empty": [
-  "Response 0: child_list: element matches empty text, so it cannot tell one item from the next"
+  "Response Rule 1: child_list: element matches empty text, so it cannot tell one item from the next"
  ],
  "child_list_group_exceeds": [
-  "Response 0: child_list: group $2 exceeds the 1 group(s) of the rule's match"
+  "Response Rule 1: child_list: group $2 exceeds the 1 group(s) of the rule's match"
  ],
  "child_list_id_exceeds_element": [
-  "Response 0: child_list: id $2 exceeds the 1 group(s) of the element"
+  "Response Rule 1: child_list: id $2 exceeds the 1 group(s) of the element"
  ],
  "child_list_id_map_empty": [
-  "Response 0: child_list: id map must be a non-empty mapping of wire id -> local child id"
+  "Response Rule 1: child_list: id map must be a non-empty mapping of wire id -> local child id"
  ],
  "child_list_missing_element": [
-  "Response 0: child_list: missing 'element' (the regex for one item of the list)"
+  "Response Rule 1: child_list: missing 'element' (the regex for one item of the list)"
  ],
  "child_list_missing_state": [
-  "Response 0: child_list: missing 'state' mapping (prop -> $N or literal)"
+  "Response Rule 1: child_list: missing 'state' mapping (prop -> $N or literal)"
  ],
  "child_list_not_mapping": [
-  "Response 0: child_list: must be a mapping"
+  "Response Rule 1: child_list: must be a mapping"
  ],
  "child_list_offline_reason_not_a_code": [
-  "Response 0: child_list: state 'offline_reason' writes 'down', which is not a child fault code; write not_fitted, not_responding or service_fault, or \"\" for none"
+  "Response Rule 1: child_list: state 'offline_reason' writes 'down', which is not a child fault code; write not_fitted, not_responding or service_fault, or \"\" for none"
  ],
  "child_list_on_json_rule": [
-  "Response 0: child_list works on text rules (match:) only; a json: true rule routes to children with child_set"
+  "Response Rule 1: child_list works on text rules (match:) only; a json: true rule routes to children with child_set"
  ],
  "child_list_on_osc_rule": [
-  "Response 0: child_list works on text rules (match:) only; an OSC rule routes to children with child_set"
+  "Response Rule 1: child_list works on text rules (match:) only; an OSC rule routes to children with child_set"
  ],
  "child_list_separator_empty": [
-  "Response 0: child_list: separator must be the text between items"
+  "Response Rule 1: child_list: separator must be the text between items"
  ],
  "child_list_start_beside_id": [
-  "Response 0: child_list: start counts places in the list, and with id each item names its own child; remove one of them"
+  "Response Rule 1: child_list: start counts places in the list, and with id each item names its own child; remove one of them"
  ],
  "child_list_start_not_a_number": [
-  "Response 0: child_list: start must be the first item's child id or a capture ref of the rule's match"
+  "Response Rule 1: child_list: start must be the first item's child id or a capture ref of the rule's match"
  ],
  "child_list_state_prop_undeclared": [
-  "Response 0: child_list: state prop 'gain' is not declared in child_entity_types.zone.state_variables"
+  "Response Rule 1: child_list: state prop 'gain' is not declared in child_entity_types.zone.state_variables"
  ],
  "child_list_state_ref_exceeds": [
-  "Response 0: child_list: state 'level' $3 exceeds the 1 group(s) of the element"
+  "Response Rule 1: child_list: state 'level' $3 exceeds the 1 group(s) of the element"
  ],
  "child_list_state_spec_without_group": [
-  "Response 0: child_list: state 'level' needs a group (the item's capture) or a value"
+  "Response Rule 1: child_list: state 'level' needs a group (the item's capture) or a value"
  ],
  "child_list_unknown_type": [
-  "Response 0: child_list: type 'relay' is not a declared child_entity_type"
+  "Response Rule 1: child_list: type 'relay' is not a declared child_entity_type"
  ],
  "child_param_max_above_id_format": [
   "commands.set_zone.params.zone: max 99 is above child_entity_types.zone.id_format.max (8), so the gate would accept an id the child type cannot have"
@@ -177,61 +177,61 @@
   "commands.set_zone.params.zone: child_type 'zne' is not a declared child_entity_type (declared: zone)"
  ],
  "child_set_entry_not_mapping": [
-  "Response 0: child_set[0]: must be a mapping"
+  "Response Rule 1: child_set[0]: must be a mapping"
  ],
  "child_set_id_group_exceeds": [
-  "Response 0: child_set[0]: id group: capture ref $9 exceeds the pattern's 2 group(s)"
+  "Response Rule 1: child_set[0]: id group: capture ref $9 exceeds the pattern's 2 group(s)"
  ],
  "child_set_id_group_invalid": [
-  "Response 0: child_set[0]: id group must be a capture ref (1, 2, ... or '$1')"
+  "Response Rule 1: child_set[0]: id group must be a capture ref (1, 2, ... or '$1')"
  ],
  "child_set_id_group_zero": [
-  "Response 0: child_set[0]: id group: capture ref must be $1 or higher"
+  "Response Rule 1: child_set[0]: id group: capture ref must be $1 or higher"
  ],
  "child_set_id_map_bad_pairs": [
-  "Response 0: child_set[0]: id map entries must be scalar wire id -> local id pairs"
+  "Response Rule 1: child_set[0]: id map entries must be scalar wire id -> local id pairs"
  ],
  "child_set_id_map_empty": [
-  "Response 0: child_set[0]: id map must be a non-empty mapping of wire id -> local child id"
+  "Response Rule 1: child_set[0]: id map must be a non-empty mapping of wire id -> local child id"
  ],
  "child_set_id_map_non_integer_local": [
-  "Response 0: child_set[0]: id map value 'left' is not an integer (zone declares integer ids)"
+  "Response Rule 1: child_set[0]: id map value 'left' is not an integer (zone declares integer ids)"
  ],
  "child_set_id_ref_below_one": [
-  "Response 0: child_set[0]: id: capture ref must be $1 or higher"
+  "Response Rule 1: child_set[0]: id: capture ref must be $1 or higher"
  ],
  "child_set_id_ref_exceeds": [
-  "Response 0: child_set[0]: id: capture ref $9 exceeds the pattern's 2 group(s)"
+  "Response Rule 1: child_set[0]: id: capture ref $9 exceeds the pattern's 2 group(s)"
  ],
  "child_set_id_ref_not_numeric": [
-  "Response 0: child_set[0]: id: '$x' is not a numeric capture ref ($1, $2, ...)"
+  "Response Rule 1: child_set[0]: id: '$x' is not a numeric capture ref ($1, $2, ...)"
  ],
  "child_set_missing_id": [
-  "Response 0: child_set[0]: missing 'id' (a capture ref like $1, a literal, or {group, map})"
+  "Response Rule 1: child_set[0]: missing 'id' (a capture ref like $1, a literal, or {group, map})"
  ],
  "child_set_missing_state": [
-  "Response 0: child_set[0]: missing 'state' mapping (prop -> $N or literal)"
+  "Response Rule 1: child_set[0]: missing 'state' mapping (prop -> $N or literal)"
  ],
  "child_set_not_list": [
-  "Response 0: child_set must be a non-empty list"
+  "Response Rule 1: child_set must be a non-empty list"
  ],
  "child_set_offline_reason_literal_beside_a_map": [
-  "Response 0: child_set[0]: state 'offline_reason' writes '1', which is not a child fault code; write not_fitted, not_responding or service_fault, or \"\" for none"
+  "Response Rule 1: child_set[0]: state 'offline_reason' writes '1', which is not a child fault code; write not_fitted, not_responding or service_fault, or \"\" for none"
  ],
  "child_set_offline_reason_not_a_code": [
-  "Response 0: child_set[0]: state 'offline_reason' maps '1' to 'not_respondng', which is not a child fault code (did you mean 'not_responding'?); write not_fitted, not_responding or service_fault, or \"\" for none"
+  "Response Rule 1: child_set[0]: state 'offline_reason' maps '1' to 'not_respondng', which is not a child fault code (did you mean 'not_responding'?); write not_fitted, not_responding or service_fault, or \"\" for none"
  ],
  "child_set_offline_reason_parent_offline": [
-  "Response 0: child_set[0]: state 'offline_reason' writes 'parent_offline', the code the platform writes while the device is unreachable; write not_fitted, not_responding or service_fault, or \"\" for none"
+  "Response Rule 1: child_set[0]: state 'offline_reason' writes 'parent_offline', the code the platform writes while the device is unreachable; write not_fitted, not_responding or service_fault, or \"\" for none"
  ],
  "child_set_state_prop_undeclared": [
-  "Response 0: child_set[0]: state prop 'gain' is not declared in child_entity_types.zone.state_variables"
+  "Response Rule 1: child_set[0]: state prop 'gain' is not declared in child_entity_types.zone.state_variables"
  ],
  "child_set_state_ref_exceeds": [
-  "Response 0: child_set[0]: state 'level': capture ref $9 exceeds the pattern's 2 group(s)"
+  "Response Rule 1: child_set[0]: state 'level': capture ref $9 exceeds the pattern's 2 group(s)"
  ],
  "child_set_unknown_type": [
-  "Response 0: child_set[0]: type 'relay' is not a declared child_entity_type"
+  "Response Rule 1: child_set[0]: type 'relay' is not a declared child_entity_type"
  ],
  "child_state_variable_bad_cloud_priority": [
   "child_entity_types.zone.state_variables.level: cloud_priority must be 'low' or 'high' (got 'urgent'); omit it for the default cadence"
@@ -653,13 +653,13 @@
   "ir_codes: must be a boolean (the code-set lives in default_config.ir_codes / the device config)"
  ],
  "json_child_set_contains_not_scalar": [
-  "Response 0: child_set[0]: state 'level': contains must be a scalar to look for (a flag name, a number, true/false), not NoneType"
+  "Response Rule 1: child_set[0]: state 'level': contains must be a scalar to look for (a flag name, a number, true/false), not NoneType"
  ],
  "json_mappings_contains_not_scalar": [
-  "Response 0: mappings[0]: contains must be a scalar to look for (a flag name, a number, true/false), not dict"
+  "Response Rule 1: mappings[0]: contains must be a scalar to look for (a flag name, a number, true/false), not dict"
  ],
  "json_set_contains_not_scalar": [
-  "Response 0: set.power: contains must be a scalar to look for (a flag name, a number, true/false), not list"
+  "Response Rule 1: set.power: contains must be a scalar to look for (a flag name, a number, true/false), not list"
  ],
  "liveness_arg_value_its_type_cannot_take": [
   "liveness.args[0]: an OSC 'f' argument needs a number, so 'abc' cannot be sent"
@@ -712,52 +712,52 @@
   "on_connect[0]: 'query_for' is only valid on a plain {send} or each_child query entry"
  ],
  "osc_child_set_entry_not_mapping": [
-  "Response 0: child_set[0]: must be a mapping"
+  "Response Rule 1: child_set[0]: must be a mapping"
  ],
  "osc_child_set_id_capture_ref": [
-  "Response 0: child_set[0]: OSC rules have no capture groups; use {segment: N} for the id, {arg: N} for values"
+  "Response Rule 1: child_set[0]: OSC rules have no capture groups; use {segment: N} for the id, {arg: N} for values"
  ],
  "osc_child_set_id_map_bad_pairs": [
-  "Response 0: child_set[0]: id map entries must be scalar wire id -> local id pairs"
+  "Response Rule 1: child_set[0]: id map entries must be scalar wire id -> local id pairs"
  ],
  "osc_child_set_id_map_empty": [
-  "Response 0: child_set[0]: id map must be a non-empty mapping of wire id -> local child id"
+  "Response Rule 1: child_set[0]: id map must be a non-empty mapping of wire id -> local child id"
  ],
  "osc_child_set_id_map_non_integer_local": [
-  "Response 0: child_set[0]: id map value 'left' is not an integer (zone declares integer ids)"
+  "Response Rule 1: child_set[0]: id map value 'left' is not an integer (zone declares integer ids)"
  ],
  "osc_child_set_id_segment_negative": [
-  "Response 0: child_set[0]: id segment must be 0 or higher"
+  "Response Rule 1: child_set[0]: id segment must be 0 or higher"
  ],
  "osc_child_set_id_segment_not_int": [
-  "Response 0: child_set[0]: id needs an integer 'segment' (0-based index into the /-split address; OSC rules have no capture groups)"
+  "Response Rule 1: child_set[0]: id needs an integer 'segment' (0-based index into the /-split address; OSC rules have no capture groups)"
  ],
  "osc_child_set_id_segment_past_end": [
-  "Response 0: child_set[0]: id segment 7 is past the end of the address pattern (3 segment(s))"
+  "Response Rule 1: child_set[0]: id segment 7 is past the end of the address pattern (3 segment(s))"
  ],
  "osc_child_set_missing_id": [
-  "Response 0: child_set[0]: missing 'id' ({segment: N} for an address segment, or a literal)"
+  "Response Rule 1: child_set[0]: missing 'id' ({segment: N} for an address segment, or a literal)"
  ],
  "osc_child_set_missing_state": [
-  "Response 0: child_set[0]: missing 'state' mapping (prop -> {arg: N} or literal)"
+  "Response Rule 1: child_set[0]: missing 'state' mapping (prop -> {arg: N} or literal)"
  ],
  "osc_child_set_not_list": [
-  "Response 0: child_set must be a non-empty list"
+  "Response Rule 1: child_set must be a non-empty list"
  ],
  "osc_child_set_state_arg_negative": [
-  "Response 0: child_set[0]: state 'level' arg must be an integer >= 0 (got -2)"
+  "Response Rule 1: child_set[0]: state 'level' arg must be an integer >= 0 (got -2)"
  ],
  "osc_child_set_state_capture_ref": [
-  "Response 0: child_set[0]: state 'level': OSC rules have no capture groups; use {arg: N}"
+  "Response Rule 1: child_set[0]: state 'level': OSC rules have no capture groups; use {arg: N}"
  ],
  "osc_child_set_state_missing_arg_value": [
-  "Response 0: child_set[0]: state 'level' needs {arg: N} or {value: ...}"
+  "Response Rule 1: child_set[0]: state 'level' needs {arg: N} or {value: ...}"
  ],
  "osc_child_set_state_prop_undeclared": [
-  "Response 0: child_set[0]: state prop 'gain' is not declared in child_entity_types.zone.state_variables"
+  "Response Rule 1: child_set[0]: state prop 'gain' is not declared in child_entity_types.zone.state_variables"
  ],
  "osc_child_set_unknown_type": [
-  "Response 0: child_set[0]: type 'relay' is not a declared child_entity_type"
+  "Response Rule 1: child_set[0]: type 'relay' is not a declared child_entity_type"
  ],
  "param_decimals_negative": [
   "Command 'set_level' param 'level': decimals must be a non-negative integer"
@@ -1071,64 +1071,64 @@
   "responses[0].set.power: false is not text. YAML reads bare on/off/yes/no/true/false as booleans and bare digits as numbers. Put it in quotes."
  ],
  "response_after_json_on_json_rule": [
-  "Response 0: after_json applies to regex rules; a json: true rule already reads the body"
+  "Response Rule 1: after_json applies to regex rules; a json: true rule already reads the body"
  ],
  "response_after_json_on_osc_rule": [
-  "Response 1: after_json applies to regex rules; an OSC address rule never runs after a json rule"
+  "Response Rule 2: after_json applies to regex rules; an OSC address rule never runs after a json rule"
  ],
  "response_after_json_without_a_json_rule": [
-  "Response 0: after_json has no effect: no response rule in this driver is json: true",
-  "Response 0: set 'power': capture ref $1 exceeds the pattern's 0 group(s)"
+  "Response Rule 1: after_json has no effect: no response rule in this driver is json: true",
+  "Response Rule 1: set 'power': capture ref $1 exceeds the pattern's 0 group(s)"
  ],
  "response_json_child_set_entry_not_mapping": [
-  "Response 0: child_set[0]: must be a mapping"
+  "Response Rule 1: child_set[0]: must be a mapping"
  ],
  "response_json_child_set_id_is_capture_ref": [
-  "Response 0: child_set[0]: a json rule has no captures or address segments, so id must be a literal child id (got '$1')"
+  "Response Rule 1: child_set[0]: a json rule has no captures or address segments, so id must be a literal child id (got '$1')"
  ],
  "response_json_child_set_id_missing": [
-  "Response 0: child_set[0]: missing 'id' (a literal child id: a json body has no captures to route on, so write one entry per child)"
+  "Response Rule 1: child_set[0]: missing 'id' (a literal child id: a json body has no captures to route on, so write one entry per child)"
  ],
  "response_json_child_set_id_not_an_integer": [
-  "Response 0: child_set[0]: id 'main' is not an integer (zone declares integer ids)"
+  "Response Rule 1: child_set[0]: id 'main' is not an integer (zone declares integer ids)"
  ],
  "response_json_child_set_state_is_a_literal": [
-  "Response 0: child_set[0]: state 'level' must be a JSON path (a literal value has nothing to read)"
+  "Response Rule 1: child_set[0]: state 'level' must be a JSON path (a literal value has nothing to read)"
  ],
  "response_json_child_set_state_is_an_osc_arg": [
-  "Response 0: child_set[0]: state 'level' needs a JSON path: \"a.b\" or {key: a.b}",
-  "Response 0: child_set[0]: state 'level' has ['arg'], which a json rule does not read; the spec is {key, type, map, contains}"
+  "Response Rule 1: child_set[0]: state 'level' needs a JSON path: \"a.b\" or {key: a.b}",
+  "Response Rule 1: child_set[0]: state 'level' has ['arg'], which a json rule does not read; the spec is {key, type, map, contains}"
  ],
  "response_json_child_set_state_is_capture_ref": [
-  "Response 0: child_set[0]: state 'level': a json rule has no capture groups; use a JSON path"
+  "Response Rule 1: child_set[0]: state 'level': a json rule has no capture groups; use a JSON path"
  ],
  "response_json_child_set_state_missing": [
-  "Response 0: child_set[0]: missing 'state' mapping (prop -> JSON path)"
+  "Response Rule 1: child_set[0]: missing 'state' mapping (prop -> JSON path)"
  ],
  "response_json_without_set_or_mappings": [
-  "Response 0: json response needs a 'set' map, a 'mappings' list or a 'child_set'"
+  "Response Rule 1: json response needs a 'set' map, a 'mappings' list or a 'child_set'"
  ],
  "response_legacy_pattern_alias": [
-  "Response 0: missing match or address",
+  "Response Rule 1: missing match or address",
   "responses[0]: unknown key 'pattern'"
  ],
  "response_mappings_target_undeclared": [
-  "Response 0: mappings[0] writes 'source', a state variable this driver does not declare; declare it under state_variables"
+  "Response Rule 1: mappings[0] writes 'source', a state variable this driver does not declare; declare it under state_variables"
  ],
  "response_missing_pattern": [
-  "Response 0: missing match or address"
+  "Response Rule 1: missing match or address"
  ],
  "response_not_mapping": [
-  "Response 0: must be a mapping"
+  "Response Rule 1: must be a mapping"
  ],
  "response_only_when_group_key_undeclared": [
-  "Response 0: only_when.any[1] key 'zone_count' is not a state variable this driver declares; declare it under state_variables, or write a full state key such as var.<name> or device.$id.<name>"
+  "Response Rule 1: only_when.any[1] key 'zone_count' is not a state variable this driver declares; declare it under state_variables, or write a full state key such as var.<name> or device.$id.<name>"
  ],
  "response_only_when_key_undeclared": [
-  "Response 0: only_when key 'mode' is not a state variable this driver declares; declare it under state_variables, or write a full state key such as var.<name> or device.$id.<name>"
+  "Response Rule 1: only_when key 'mode' is not a state variable this driver declares; declare it under state_variables, or write a full state key such as var.<name> or device.$id.<name>"
  ],
  "response_osc_address_no_slash": [
-  "Response 0: OSC address must start with '/'"
+  "Response Rule 1: OSC address must start with '/'"
  ],
  "response_pattern_fails_under_the_defaults": [
   "responses[0].match: with the default settings filled in, the pattern does not compile (incomplete escape \\x at position 1); a setting's value goes in as literal text, so a {placeholder} cannot finish an escape or a group's name"
@@ -1137,34 +1137,34 @@
   "responses[0].match: '{zone_count}' resolves to nothing. It names no config field (only config values substitute here), so the pattern would look for it as written"
  ],
  "response_redos_pattern": [
-  "Response 0: regex '(a+)+$' has a nested quantifier; this can cause catastrophic backtracking against hostile input"
+  "Response Rule 1: regex '(a+)+$' has a nested quantifier; this can cause catastrophic backtracking against hostile input"
  ],
  "response_require_bad_list_entry": [
-  "Response 0: require list entries must be non-empty JSON key names"
+  "Response Rule 1: require list entries must be non-empty JSON key names"
  ],
  "response_require_empty_string": [
-  "Response 0: require must name a JSON key"
+  "Response Rule 1: require must name a JSON key"
  ],
  "response_require_without_json": [
-  "Response 0: require only applies to json: true responses"
+  "Response Rule 1: require only applies to json: true responses"
  ],
  "response_require_wrong_type": [
-  "Response 0: require must be a JSON key name or a list of them"
+  "Response Rule 1: require must be a JSON key name or a list of them"
  ],
  "response_set_target_undeclared": [
-  "Response 0: set 'powr' writes a state variable this driver does not declare (did you mean 'power'?); declare it under state_variables"
+  "Response Rule 1: set 'powr' writes a state variable this driver does not declare (did you mean 'power'?); declare it under state_variables"
  ],
  "response_set_value_is_list": [
-  "Response 0: set.power must be a capture reference like \"$1\" or a static value; move a value map into mappings:"
+  "Response Rule 1: set.power must be a capture reference like \"$1\" or a static value; move a value map into mappings:"
  ],
  "response_set_value_is_value_map": [
-  "Response 0: set.power must be a capture reference like \"$1\" or a static value; move a value map into mappings:"
+  "Response Rule 1: set.power must be a capture reference like \"$1\" or a static value; move a value map into mappings:"
  ],
  "response_throttle_bool": [
-  "Response 0: throttle must be a positive number of seconds"
+  "Response Rule 1: throttle must be a positive number of seconds"
  ],
  "response_throttle_zero": [
-  "Response 0: throttle must be a positive number of seconds"
+  "Response Rule 1: throttle must be a positive number of seconds"
  ],
  "responses_not_list": [
   "responses: must be a list"
@@ -1296,16 +1296,16 @@
   "responses[0].then_query[0]: each_child type 'relay' is not a declared child_entity_type"
  ],
  "then_query_empty": [
-  "Response 0: then_query must list at least one query"
+  "Response Rule 1: then_query must list at least one query"
  ],
  "then_query_not_list": [
-  "Response 0: then_query must list at least one query"
+  "Response Rule 1: then_query must list at least one query"
  ],
  "then_query_on_json_rule": [
-  "Response 0: then_query works on text rules (match:) only"
+  "Response Rule 1: then_query works on text rules (match:) only"
  ],
  "then_query_on_osc_rule": [
-  "Response 0: then_query works on text rules (match:) only"
+  "Response Rule 1: then_query works on text rules (match:) only"
  ],
  "then_query_placeholder_names_nothing": [
   "responses[0].then_query[0]: '{unit}' resolves to nothing. It names no config field (only config values substitute here), so it would be sent to the device as written"

@@ -260,8 +260,9 @@ def _within(place: str, name: str) -> bool:
 
 
 # How the checker opens a message about a reply: by its place among the
-# merged replies, counted from 0.
-_REPLY_OPENING = re.compile(r"^(Response \d+: |responses\[\d+\]\.?)")
+# merged replies, counted from 1 (``reply_rule.rule_name``), or as the path to
+# it, counted from 0.
+_REPLY_OPENING = re.compile(r"^(Response Rule \d+: |responses\[\d+\]\.?)")
 
 
 def _sentence(row: OwnRow, message: str) -> str:
