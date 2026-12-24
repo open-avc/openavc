@@ -1429,7 +1429,7 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'poll_delay_too_large': [],
                         'at its default config, and there is no liveness block, so the device '
                         'reads connected for as long as the connection stays open. Add a liveness '
                         'block that asks something the device answers in every state.')],
- 'resp_match_not_text': [('error', 'responses[0]', 'Response 0: pattern must be a string, got int'),
+ 'resp_match_not_text': [('error', 'responses[0]', 'Response 0: match must be a string, got int'),
                          ('warning',
                           'liveness',
                           'Nothing notices if the device stops answering over tcp: it sends no '

@@ -418,6 +418,7 @@
   "Config field 'model': learned_from must name a state variable"
  ],
  "config_learned_from_password_type": [
+  "config_schema.pin.type: must be 'string', 'text', 'integer', 'number', 'float', 'boolean', 'enum' or 'table', not 'password'",
   "Config field 'pin': a secret field cannot be learned_from a state variable, because the value would have to be shown as state first"
  ],
  "config_learned_from_secret": [
@@ -702,13 +703,13 @@
   "Response 0: child_set[0]: id map value 'left' is not an integer (zone declares integer ids)"
  ],
  "osc_child_set_id_segment_negative": [
-  "Response 0: child_set[0]: segment must be 0 or higher"
+  "Response 0: child_set[0]: id segment must be 0 or higher"
  ],
  "osc_child_set_id_segment_not_int": [
   "Response 0: child_set[0]: id needs an integer 'segment' (0-based index into the /-split address; OSC rules have no capture groups)"
  ],
  "osc_child_set_id_segment_past_end": [
-  "Response 0: child_set[0]: segment 7 is past the end of the address pattern (3 segment(s))"
+  "Response 0: child_set[0]: id segment 7 is past the end of the address pattern (3 segment(s))"
  ],
  "osc_child_set_missing_id": [
   "Response 0: child_set[0]: missing 'id' ({segment: N} for an address segment, or a literal)"

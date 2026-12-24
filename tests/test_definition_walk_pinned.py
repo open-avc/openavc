@@ -974,7 +974,10 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                                                     'the device reads connected for as long as the '
                                                     'connection stays open. Add a liveness block '
                                                     'that asks something the device answers in '
-                                                    'every state.')],
+                                                    'every state.'),
+                                                   ('notice',
+                                                    'responses[0].mappings',
+                                                    'responses[0].mappings: must be a list')],
  'then_query_refused_entries_are_not_read': [('error',
                                               'responses[0]',
                                               'Response 0: then_query works on text rules (match:) '
@@ -986,7 +989,10 @@ EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [('error'
                                               'there is no liveness block, so the device reads '
                                               'connected for as long as the connection stays open. '
                                               'Add a liveness block that asks something the device '
-                                              'answers in every state.')],
+                                              'answers in every state.'),
+                                             ('notice',
+                                              'responses[0].mappings',
+                                              'responses[0].mappings: must be a list')],
  'then_query_text': [('error',
                       'responses[0]',
                       'Response 0: then_query must list at least one query'),
@@ -1724,6 +1730,9 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                       'connected for as long as the connection stays open. Add a liveness block '
                       'that asks something the device answers in every state.')],
  'then_query_refused_empty_entries_are_not_read': [('error',
+                                                    'responses[0].mappings',
+                                                    'responses[0].mappings: must be a list'),
+                                                   ('error',
                                                     'responses[0]',
                                                     'Response 0: then_query must list at least one '
                                                     'query'),
@@ -1737,6 +1746,9 @@ STRICT_EXPECTED: dict[str, list[tuple[str, str, str]]] = {'actions_a_number': [(
                                                     'that asks something the device answers in '
                                                     'every state.')],
  'then_query_refused_entries_are_not_read': [('error',
+                                              'responses[0].mappings',
+                                              'responses[0].mappings: must be a list'),
+                                             ('error',
                                               'responses[0]',
                                               'Response 0: then_query works on text rules (match:) '
                                               'only'),

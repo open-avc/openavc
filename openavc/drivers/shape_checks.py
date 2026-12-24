@@ -621,12 +621,48 @@ def _within(inner: str, outer: str) -> bool:
     return inner == outer or inner.startswith((outer + ".", outer + "["))
 
 
-def unsaid(refusals: list[tuple[str, str]], places: list[str]) -> list[tuple[str, str]]:
-    """The refusals no other message speaks about: none tagged with the
-    refusal's place, a place inside it, or a place holding it."""
+def _named_in(message: str, path: str) -> bool:
+    """Whether ``message`` names each part of ``path``, a refusal's place
+    inside the one the message is tagged with (``params.level.label``): the
+    field, and the name of the entry holding it. An entry of a list is named
+    by its place (``args[2]``) or by the list alone, and one of a value map by
+    the map. ``params`` is not asked for (a message says "param 'level'")."""
+    path = _VALUE_MAP.sub(r"\1", path)
+    parts = [part for part in path.split(".") if part != "params"]
+    return all(_part_named(message, *_INDEXED.match(part).groups()) for part in parts)
+
+
+#: A value map in a place, and the author's key inside it.
+_VALUE_MAP = re.compile(r"(\bmap)\..*")
+
+#: One part of a place: a name, and the entry's index when it is a list's.
+_INDEXED = re.compile(r"([^\[]*)((?:\[\d+\])*)")
+
+
+def _part_named(message: str, name: str, index: str) -> bool:
+    indexed = re.escape(index)
+    after = rf"(?:{indexed}|(?!\[\d))" if index else ""
+    return re.search(rf"(?<!\w){re.escape(name)}(?!\w){after}", message) is not None
+
+
+def _speaks_for(place: str, message: str, loc: str) -> bool:
+    """Whether a message tagged with ``place`` already says what is wrong at
+    ``loc``: it is tagged with that place or one inside it, or with one
+    holding it and names it. One that names another field of the same
+    declaration (its ``scale``, where ``loc`` is its ``label``) does not."""
+    if _within(place, loc):
+        return True
+    return _within(loc, place) and _named_in(message, loc[len(place):].lstrip("."))
+
+
+def unsaid(
+    refusals: list[tuple[str, str]], said: list[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    """The refusals none of the messages in ``said``, each with its place,
+    speaks for (``_speaks_for``)."""
     return [
-        (loc, message) for loc, message in refusals
-        if not any(_within(loc, place) or _within(place, loc) for place in places)
+        (loc, sentence) for loc, sentence in refusals
+        if not any(_speaks_for(place, message, loc) for place, message in said)
     ]
 
 

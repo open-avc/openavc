@@ -268,6 +268,8 @@ def _text_rule_errors(
     errors = []
     if not pattern:
         errors.append(f"{where}: missing match or address")
+    elif not isinstance(pattern, str):
+        errors.append(f"{where}: match must be a string, got {type(pattern).__name__}")
     else:
         redos = regex_safety_error(where, pattern)
         if redos:
@@ -490,10 +492,10 @@ class _OscRoutes(_Routes):
                 f"/-split address; OSC rules have no capture groups)"
             ]
         if segment < 0:
-            return [f"{where}: segment must be 0 or higher"]
+            return [f"{where}: id segment must be 0 or higher"]
         if self.segments is not None and segment >= self.segments:
             return [
-                f"{where}: segment {segment} is past the end of the address "
+                f"{where}: id segment {segment} is past the end of the address "
                 f"pattern ({self.segments} segment(s))"
             ]
         return []

@@ -197,3 +197,45 @@ def test_a_python_driver_s_strict_errors_carry_their_places():
     })
     assert [place for place, _ in zip(errors.tags, errors)] == ["min_platform_version", "discovery"]
     assert len(errors.tags) == len(errors)
+
+
+# --- a wrong kind beside a problem of its declaration's own -----------------
+#
+# A message about a whole declaration names one of its fields; a value of the
+# wrong kind in another field is a second problem, and both are said at once.
+
+_CONVERTED_TEXT = {"type": "string", "label": 5, "scale": 2}
+
+
+@pytest.mark.parametrize("definition,place", [
+    pytest.param(
+        {"state_variables": {"volume": _CONVERTED_TEXT}}, "state_variables.volume",
+        id="a state variable",
+    ),
+    pytest.param(
+        {"commands": {"set": {"send": "S{level}", "params": {"level": _CONVERTED_TEXT}}}},
+        "commands.set.params.level",
+        id="a command's parameter",
+    ),
+    pytest.param(
+        {"child_entity_types": {"zone": {
+            "label": "Zone", "id_format": {"type": "integer"},
+            "state_variables": {"gain": _CONVERTED_TEXT}}}},
+        "child_entity_types.zone.state_variables.gain",
+        id="a child's state variable",
+    ),
+])
+def test_a_wrong_kind_is_said_beside_its_declarations_other_problem(definition, place):
+    assert _places(definition, "to use scale", strict=True) == [place]
+    assert _places(definition, f"{place}.label: must be a string", strict=True) == [f"{place}.label"]
+
+
+def test_a_wrong_kind_its_declarations_message_already_names_is_said_once():
+    """The rule's own message names the field in its own words, so the shape
+    walk's sentence about that field is not a second one."""
+    definition = {"responses": [{"match": "P", "throttle": "fast", "set": {"power": "true"}}]}
+    issues = [
+        i["message"] for i in validate_driver_issues({**BASE, **definition}, strict=True)
+        if i["severity"] == "error"
+    ]
+    assert issues == ["Response 0: throttle must be a positive number of seconds"]

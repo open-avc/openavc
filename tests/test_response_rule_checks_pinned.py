@@ -656,9 +656,9 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'json_child_set_state_key_as_writt
                       ('responses[0]',
                        "Response 0: child_set[2]: id needs an integer 'segment' (0-based index "
                        'into the /-split address; OSC rules have no capture groups)'),
-                      ('responses[0]', 'Response 0: child_set[3]: segment must be 0 or higher'),
+                      ('responses[0]', 'Response 0: child_set[3]: id segment must be 0 or higher'),
                       ('responses[0]',
-                       'Response 0: child_set[4]: segment 3 is past the end of the address pattern '
+                       'Response 0: child_set[4]: id segment 3 is past the end of the address pattern '
                        '(3 segment(s))'),
                       ('responses[0]',
                        "Response 0: child_set[6]: id needs an integer 'segment' (0-based index "
@@ -1039,7 +1039,7 @@ EXPECTED: dict[str, list[tuple[str, str]]] = {'json_child_set_state_key_as_writt
                       ('responses[9]',
                        "Response 9: invalid regex '{p}(': missing ), unterminated subpattern at "
                        'position 3'),
-                      ('responses[10]', 'Response 10: pattern must be a string, got int'),
+                      ('responses[10]', 'Response 10: match must be a string, got int'),
                       ('responses[11]', 'Response 11: missing match or address'),
                       ('child_entity_types.bare', 'child_entity_types.bare: must be a mapping'),
                       ('responses[9].match',
