@@ -83,6 +83,17 @@ async def test_a_driver_with_no_simulator_says_it_has_none(tmp_path):
     assert refusal.driver_id == "acme_absent"
 
 
+async def test_a_device_that_sends_through_a_bridge_is_given_no_server_of_its_own(tmp_path):
+    manager = _manager(tmp_path, _DRIVER.replace("transport: tcp", "transport: bridge"))
+    try:
+        refusal = await _refusal(manager)
+        assert refusal.cause == SimulatorCause.MISSING
+        assert "simulated with that bridge" in refusal.detail
+        assert manager.list_instances() == []
+    finally:
+        await manager.stop_all()
+
+
 async def test_a_sim_file_that_fails_to_import_is_a_build_failure_not_a_missing_simulator(
     tmp_path,
 ):

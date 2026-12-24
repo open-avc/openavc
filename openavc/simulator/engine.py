@@ -10,7 +10,8 @@ that the REST API and UI query.
 
 **Why a device is not running is decided here, in** :meth:`SimulatorManager.start_device`,
 **by the step that failed**: no simulator for its driver (none was found, even
-after a rescan), its simulator could not be built (the constructor raised, or
+after a rescan, or its device sends through a bridge and opens nothing a
+simulator could answer), its simulator could not be built (the constructor raised, or
 the driver's ``_sim.py`` failed to import), or it was built and could not
 start (a port it could not open). Each is a :class:`SimulatorRefusal` with its
 cause from ``core/connection_fault.py``'s ``SIMULATOR_*`` vocabulary and the
@@ -28,7 +29,7 @@ import yaml
 
 from openavc.core.connection_fault import SimulatorCause, simulator_error_text
 from openavc.drivers.pattern_fill import declared_defaults
-from openavc.drivers.spec import without_null_sections, without_null_settings
+from openavc.drivers.spec import transport_traits, without_null_sections, without_null_settings
 from openavc.drivers.transport_choice import declared_transport
 from openavc.simulator.base import BaseSimulator
 from openavc.simulator.simulator_file import load_simulator_folder
@@ -93,6 +94,21 @@ class SimulatorRefusal(Exception):
             "cause": self.cause,
             "detail": self.detail,
         }
+
+
+def _refuse_a_bridge_rider(info: SimulatorInfo, device_id: str) -> None:
+    """Refuse a device that opens no connection a simulator could answer (the
+    transport table's ``simulator`` column): an IR device, which sends
+    through its bridge. A transport the table does not know is left to the
+    build."""
+    traits = transport_traits(info.transport)
+    if traits is None or traits.simulator is not None:
+        return
+    raise SimulatorRefusal(
+        device_id, info.driver_id, SimulatorCause.MISSING,
+        "It sends through a bridge and has no connection of its own, so it is "
+        "simulated with that bridge.",
+    )
 
 
 def _files_under(root: Path, pattern: str) -> list[Path]:
@@ -329,7 +345,8 @@ class SimulatorManager:
 
     def _simulator_for(self, driver_id: str, device_id: str) -> SimulatorInfo:
         """The simulator ``driver_id`` has, or the refusal saying it has none
-        (or that its ``_sim.py`` did not import)."""
+        (or that its ``_sim.py`` did not import, or that its device opens no
+        connection for a simulator to answer)."""
         info = self._available.get(driver_id)
         if info is None and self._driver_paths:
             # The driver directories are walked once, at startup. A driver
@@ -344,6 +361,7 @@ class SimulatorManager:
             self.discover(self._driver_paths)
             info = self._available.get(driver_id)
         if info is not None:
+            _refuse_a_bridge_rider(info, device_id)
             return info
         load_error = self._load_errors.get(driver_id)
         if load_error:
