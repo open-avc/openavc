@@ -2,7 +2,8 @@
  * An operator picker's options and the one it shows, for every picker that
  * edits a condition's operator: a macro step's condition and a control's
  * visibility (ConditionEditor), a State Change trigger's own operator and a
- * trigger's guards (TriggerEditor).
+ * trigger's guards (TriggerEditor), and in the Driver Builder an action's
+ * visibility (ActionsEditor) and a response rule's only_when (OnlyWhenEditor).
  *
  * The operators are the runtime's (conditionOperators.gen.ts, from
  * core/condition_eval.py), in its order; each picker brings only its own
@@ -19,6 +20,19 @@ import { knownOperator, writtenOperator } from "../../api/conditionEval";
 
 /** A picker's words for each operator, and for `any` where its place takes it. */
 export type OperatorWords = Readonly<Record<Operator, string>> & { readonly [ANY_CHANGE]?: string };
+
+/** The words for a condition, everywhere but the trigger editors, which have
+ *  their own (triggerHelpers.ts). */
+export const CONDITION_WORDS: OperatorWords = {
+  eq: "equals",
+  ne: "not equals",
+  gt: "greater than",
+  lt: "less than",
+  gte: "greater or equal",
+  lte: "less or equal",
+  truthy: "has a value",
+  falsy: "is empty or zero",
+};
 
 export interface OperatorChoice {
   readonly value: string;

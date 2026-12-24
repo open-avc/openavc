@@ -139,3 +139,33 @@ describe("removing a group's last condition", () => {
     expect(visibleWhen()).toEqual(UNMUTED);
   });
 });
+
+describe("an action's visibility operator", () => {
+  const operatorSelect = () => screen.getByLabelText("Operator") as HTMLSelectElement;
+  const words = () => [...operatorSelect().options].map((o) => o.textContent);
+
+  it("lists each operator once, in the words the macro editor uses", () => {
+    openCard({ key: "level", operator: "gt", value: 5 });
+    expect(words()).toEqual([
+      "equals", "not equals", "greater than", "less than",
+      "greater or equal", "less or equal", "has a value", "is empty or zero",
+    ]);
+    expect(operatorSelect().value).toBe("gt");
+  });
+
+  it("shows another spelling of an operator as written and leaves it until another is picked", () => {
+    openCard({ key: "level", operator: "greater_than", value: 5 });
+    expect(operatorSelect().selectedOptions[0].textContent).toBe("greater than (greater_than)");
+    fireEvent.change(keyInputs()[0], { target: { value: "lamp" } });
+    expect(visibleWhen()).toEqual({ key: "lamp", operator: "greater_than", value: 5 });
+    fireEvent.change(operatorSelect(), { target: { value: "lte" } });
+    expect(visibleWhen()).toEqual({ key: "lamp", operator: "lte", value: 5 });
+  });
+
+  it("asks for no value under an operator that reads none", () => {
+    openCard({ key: "level", operator: "gt", value: 5 });
+    fireEvent.change(operatorSelect(), { target: { value: "truthy" } });
+    expect(visibleWhen()).toEqual({ key: "level", operator: "truthy" });
+    expect(screen.queryByPlaceholderText("value")).toBeNull();
+  });
+});

@@ -7,32 +7,28 @@ import { VariableKeyPicker } from "../shared/VariableKeyPicker";
 import { BooleanOptions } from "../shared/BooleanOptions";
 import { valueText } from "../shared/booleanWords";
 import { OPERATORS, type Operator } from "../../api/conditionOperators.gen";
-import { knownOperator, readsNoValue, referencedKey } from "../../api/conditionEval";
-import { operatorPicker } from "./operatorChoices";
+import { knownOperator, readsNoValue, referencedKey, writtenOperator } from "../../api/conditionEval";
+import { CONDITION_WORDS } from "./operatorChoices";
+import { OperatorSelect } from "./OperatorSelect";
 import { ComparedWith } from "../shared/ComparedWith";
 import { ConditionGroupsNote, withoutGroups, type OneKeyPlace } from "./ConditionGroupsNote";
 
-/** Each operator's words here; the operators and their order are the
- *  runtime's (operatorChoices.ts). */
-const OPERATOR_INFO: Readonly<Record<Operator, { label: string; hint: string }>> = {
-  eq: { label: "equals", hint: "Matches the value (text ignores case)" },
-  ne: { label: "not equals", hint: "Matches a different reported value (text ignores case)" },
-  gt: { label: "greater than", hint: "Numeric comparison: value > target" },
-  lt: { label: "less than", hint: "Numeric comparison: value < target" },
-  gte: { label: "greater or equal", hint: "Numeric comparison: value >= target" },
-  lte: { label: "less or equal", hint: "Numeric comparison: value <= target" },
-  truthy: { label: "has a value", hint: "True when the value is not empty, not zero, and not null" },
-  falsy: { label: "is empty or zero", hint: "True when the value is empty, zero, false, or null" },
+/** What each operator does, under its words (operatorChoices.ts). */
+const OPERATOR_HINTS: Readonly<Record<Operator, string>> = {
+  eq: "Matches the value (text ignores case)",
+  ne: "Matches a different reported value (text ignores case)",
+  gt: "Numeric comparison: value > target",
+  lt: "Numeric comparison: value < target",
+  gte: "Numeric comparison: value >= target",
+  lte: "Numeric comparison: value <= target",
+  truthy: "True when the value is not empty, not zero, and not null",
+  falsy: "True when the value is empty, zero, false, or null",
 };
 
-const OPERATOR_WORDS = Object.fromEntries(
-  OPERATORS.map((op) => [op, OPERATOR_INFO[op].label]),
-) as Record<Operator, string>;
-
-/** The words for the operator `op` names, itself or under another spelling. */
-function operatorInfo(op: string): { label: string; hint: string } | undefined {
+/** The hint for the operator `op` names, itself or under another spelling. */
+function operatorHint(op: unknown): string | undefined {
   const named = knownOperator(op);
-  return named === null ? undefined : OPERATOR_INFO[named];
+  return named === null ? undefined : OPERATOR_HINTS[named];
 }
 
 interface ConditionEditorProps {
@@ -52,13 +48,13 @@ interface ConditionEditorProps {
 export function ConditionEditor({
   condition, onChange, showTriggerContext = false, checksOneKey,
 }: ConditionEditorProps) {
-  const picker = operatorPicker(condition.operator, OPERATOR_WORDS);
-  const needsValue = !readsNoValue(picker.value);
+  const operator = writtenOperator(condition.operator);
+  const needsValue = !readsNoValue(operator);
   const [showHelp, setShowHelp] = useState(false);
   const liveValue = useConnectionStore((s) => s.liveState[condition.key]);
   // A value that names a key ($var.wanted) is compared with that key's value.
   const named = needsValue ? referencedKey(condition.value) : null;
-  const selectedOp = operatorInfo(picker.value);
+  const hint = operatorHint(operator);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-xs)" }}>
@@ -71,15 +67,11 @@ export function ConditionEditor({
           placeholder="State key..."
           style={{ flex: 2, minWidth: 140 }}
         />
-        <select
-          value={picker.value}
-          onChange={(e) => onChange({ ...condition, operator: e.target.value })}
+        <OperatorSelect
+          operator={condition.operator}
+          onPick={(operator) => onChange({ ...condition, operator })}
           style={{ ...selectStyle, flex: 1, minWidth: 100 }}
-        >
-          {picker.choices.map((op) => (
-            <option key={op.value} value={op.value}>{op.label}</option>
-          ))}
-        </select>
+        />
         {needsValue && (
           <ConditionValue condition={condition} onChange={onChange} keepsText={named !== null} />
         )}
@@ -92,9 +84,9 @@ export function ConditionEditor({
         </span>
       </div>
       {/* Operator hint */}
-      {selectedOp && (
+      {hint && (
         <div style={{ fontSize: 11, color: "var(--text-muted)", paddingLeft: 2 }}>
-          {selectedOp.hint}
+          {hint}
           {condition.key && liveValue !== undefined && (
             <span style={{ marginLeft: 8, color: "var(--text-secondary)" }}>
               Current value: <strong>{valueText(liveValue)}</strong>
@@ -112,7 +104,7 @@ export function ConditionEditor({
         }}>
           {OPERATORS.map((op) => (
             <div key={op} style={{ marginBottom: 2 }}>
-              <strong>{OPERATOR_INFO[op].label}</strong> &mdash; {OPERATOR_INFO[op].hint}
+              <strong>{CONDITION_WORDS[op]}</strong> &mdash; {OPERATOR_HINTS[op]}
             </div>
           ))}
           <div style={{ marginTop: 4 }}>

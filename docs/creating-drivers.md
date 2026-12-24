@@ -1452,7 +1452,7 @@ actions:
 - `confirm`: `true`, which asks "Send <button label>?", or the sentence to ask. Use it for anything disruptive. A command that declares its own `confirm` asks from its button without this, worded with the button's label; `confirm: false` here turns that off for the button, and a blank sentence leaves the command's own question in place.
 - `params`: the button's own input fields, in place of its command's. Give the same names as the command's parameters. What the operator enters goes to the command as it is, and the command's own parameter converts it, so `map`, `scale` and `offset` belong there; on a button's field they are refused when the driver is saved or checked.
 - `availability`: `online` (default) hides the button while the device is offline; `offline` shows it only while offline; `always` ignores connection state.
-- `visible_when`: show the button only when a device state condition holds — `{ key: "device.$id.alarm", operator: truthy }`, or an `{any: [...]}` / `{all: [...]}` group. `$id` resolves to the device's id. Operators: `eq, ne, gt, lt, gte, lte, truthy, falsy`.
+- `visible_when`: show the button only when a device state condition holds — `{ key: "device.$id.alarm", operator: truthy }`, or an `{any: [...]}` / `{all: [...]}` group. `$id` resolves to the device's id. Operators: `eq, ne, gt, lt, gte, lte, truthy, falsy`, or another spelling of one: `==`, `!=`, `>`, `<`, `>=`, `<=`, `equals`, `not_equals`, and from OpenAVC 0.43.0 `equal`, `not_equal`, `greater_than`, `less_than`, `greater_or_equal`, `less_or_equal`.
 
 Each promoted command id must name a declared command.
 

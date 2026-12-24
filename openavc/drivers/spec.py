@@ -1005,13 +1005,17 @@ YAML_ACTION_KINDS: tuple[str, ...] = tuple(
 # How an action's visibility tracks the device's connection state.
 AVAILABILITIES: tuple[str, ...] = ("online", "offline", "always")
 
-# Operators accepted in a visible_when condition. Mirrors the shared condition
-# evaluator (openavc/core/condition_eval.py) and the panel / Stream Deck
-# JS evaluator so an action condition behaves identically everywhere.
-# Ordered: canonical names first, then the accepted aliases.
+# Operators accepted in a visible_when or only_when condition: the shared
+# condition evaluator's (core/condition_eval.py OPERATORS, then its
+# OPERATOR_ALIASES), written out because this module imports nothing of the
+# platform. tests/test_visible_when_operators.py holds the two together.
+_SPELLED_OUT_OPERATORS = (
+    "equal", "not_equal", "greater_than", "less_than", "greater_or_equal", "less_or_equal",
+)
 VISIBLE_WHEN_OPERATORS: tuple[str, ...] = (
     "eq", "ne", "gt", "lt", "gte", "lte", "truthy", "falsy",
     "equals", "not_equals", "==", "!=", ">", "<", ">=", "<=",
+    *_SPELLED_OUT_OPERATORS,
 )
 
 # --- discovery ---------------------------------------------------------------
@@ -2755,6 +2759,7 @@ DEFS = {
             'operator': {
                 'type': 'string',
                 'enum': VISIBLE_WHEN_OPERATORS,
+                'since_values': dict.fromkeys(_SPELLED_OUT_OPERATORS, '0.43.0'),
                 'doc': 'Comparison operator. Default eq.',
             },
             'value': {

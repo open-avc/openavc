@@ -9,8 +9,9 @@ import type {
 import {
   ACTION_AVAILABILITIES,
   ACTION_KINDS_YAML,
-  VISIBLE_WHEN_OPERATORS,
 } from "../../api/types";
+import { readsNoValue, writtenOperator } from "../../api/conditionEval";
+import { OperatorSelect } from "../macros/OperatorSelect";
 import { ParamEditor } from "./ParamEditor";
 import {
   buttonConfirm,
@@ -629,10 +630,6 @@ function ActionCard({
   );
 }
 
-// Operators sorted for a stable dropdown; "eq" is the default the runtime
-// assumes when the key is omitted.
-const OPERATOR_OPTIONS = [...VISIBLE_WHEN_OPERATORS].sort();
-const NO_VALUE_OPERATORS = new Set(["truthy", "falsy"]);
 const GROUP_KEYS = ["any", "all"] as const;
 
 /**
@@ -718,8 +715,7 @@ function VisibleWhenEditor({
       {mode !== "always" && (
         <div style={{ marginTop: "var(--space-sm)" }}>
           {conditions.map((cond, i) => {
-            const operator = cond.operator ?? "eq";
-            const hideValue = NO_VALUE_OPERATORS.has(operator);
+            const hideValue = readsNoValue(writtenOperator(cond.operator));
             return (
               <div
                 key={i}
@@ -742,27 +738,17 @@ function VisibleWhenEditor({
                     fontSize: "var(--font-size-sm)",
                   }}
                 />
-                <select
-                  value={operator}
-                  onChange={(e) => {
-                    const op = e.target
-                      .value as DriverVisibleWhenCondition["operator"];
+                <OperatorSelect
+                  operator={cond.operator}
+                  onPick={(op) =>
                     updateCondition(i, {
-                      operator: op === "eq" ? undefined : op,
-                      // truthy/falsy take no value — drop it on switch.
-                      ...(NO_VALUE_OPERATORS.has(op ?? "eq")
-                        ? { value: undefined }
-                        : {}),
-                    });
-                  }}
+                      operator: op === "eq" ? undefined : (op as DriverVisibleWhenCondition["operator"]),
+                      // An operator that compares with nothing drops the value.
+                      ...(readsNoValue(op) ? { value: undefined } : {}),
+                    })
+                  }
                   style={{ fontSize: "var(--font-size-sm)" }}
-                >
-                  {OPERATOR_OPTIONS.map((op) => (
-                    <option key={op} value={op}>
-                      {op}
-                    </option>
-                  ))}
-                </select>
+                />
                 {!hideValue && (
                   <input
                     value={cond.value === undefined ? "" : String(cond.value)}

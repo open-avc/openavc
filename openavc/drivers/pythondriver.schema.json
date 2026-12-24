@@ -1742,9 +1742,15 @@
             ">",
             "<",
             ">=",
-            "<="
+            "<=",
+            "equal",
+            "not_equal",
+            "greater_than",
+            "less_than",
+            "greater_or_equal",
+            "less_or_equal"
           ],
-          "description": "Comparison operator. Default eq."
+          "description": "Comparison operator. Default eq. Value \"equal\" requires platform 0.43.0. Value \"greater_or_equal\" requires platform 0.43.0. Value \"greater_than\" requires platform 0.43.0. Value \"less_or_equal\" requires platform 0.43.0. Value \"less_than\" requires platform 0.43.0. Value \"not_equal\" requires platform 0.43.0."
         },
         "value": {
           "description": "Value to compare against (not needed for truthy/falsy)."

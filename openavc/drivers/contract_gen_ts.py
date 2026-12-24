@@ -662,8 +662,6 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
      "Action kinds a YAML driver may declare (setup needs a Python driver)."),
     ("ACTION_AVAILABILITIES", _LIST, lambda: spec.AVAILABILITIES,
      "When an action button shows, relative to connection state."),
-    ("VISIBLE_WHEN_OPERATORS", _SET, lambda: spec.VISIBLE_WHEN_OPERATORS,
-     "Operators a visible_when condition accepts."),
     ("OSC_ARG_TYPES", _LIST, lambda: spec.OSC_ARG_TYPES,
      "OSC argument type tags the runtime can encode."),
     ("AUTH_TYPES", _LIST, lambda: spec.AUTH_TYPES,

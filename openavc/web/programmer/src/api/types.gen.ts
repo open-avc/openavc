@@ -73,9 +73,6 @@ export const ACTION_KINDS_YAML = ["command", "link"] as const;
 /** When an action button shows, relative to connection state. */
 export const ACTION_AVAILABILITIES = ["online", "offline", "always"] as const;
 
-/** Operators a visible_when condition accepts. */
-export const VISIBLE_WHEN_OPERATORS: ReadonlySet<string> = new Set(["!=", "<", "<=", "==", ">", ">=", "eq", "equals", "falsy", "gt", "gte", "lt", "lte", "ne", "not_equals", "truthy"]);
-
 /** OSC argument type tags the runtime can encode. */
 export const OSC_ARG_TYPES = ["f", "i", "s", "h", "d", "T", "F", "N"] as const;
 
@@ -1113,8 +1110,14 @@ export interface DriverOscConnectItem {
 export interface DriverVisibleWhenCondition {
   /** State key compared against. May contain $id (replaced with the device id). */
   key: string;
-  /** Comparison operator. Default eq. */
-  operator?: "eq" | "ne" | "gt" | "lt" | "gte" | "lte" | "truthy" | "falsy" | "equals" | "not_equals" | "==" | "!=" | ">" | "<" | ">=" | "<=";
+  /**
+   * Comparison operator. Default eq. Value "equal" requires platform 0.43.0.
+   * Value "greater_or_equal" requires platform 0.43.0. Value "greater_than"
+   * requires platform 0.43.0. Value "less_or_equal" requires platform 0.43.0.
+   * Value "less_than" requires platform 0.43.0. Value "not_equal" requires
+   * platform 0.43.0.
+   */
+  operator?: "eq" | "ne" | "gt" | "lt" | "gte" | "lte" | "truthy" | "falsy" | "equals" | "not_equals" | "==" | "!=" | ">" | "<" | ">=" | "<=" | "equal" | "not_equal" | "greater_than" | "less_than" | "greater_or_equal" | "less_or_equal";
   /** Value to compare against (not needed for truthy/falsy). */
   value?: unknown;
 }

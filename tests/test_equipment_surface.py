@@ -2,6 +2,7 @@
 declare, and the floor every release that speaks the equipment protocol
 reads it at."""
 
+from openavc.core.condition_eval import OPERATOR_ALIASES
 from openavc.drivers.equipment_protocol import PROTOCOL
 from openavc.drivers.spec import (
     DEFS,
@@ -83,15 +84,34 @@ _YAML_WRITE_ONLY = {"device_settings.*.write.query_params"}
 _NOT_A_BUILDS_TRANSPORT = {f"transport={name}" for name in TRANSPORT_TRAITS if name != "http"}
 
 
+# A condition's operator has a short name the floor release reads ("gt"), and
+# longer spellings a later one added ("greater_than"). equipment_floor_problems
+# names a model that writes one of those, and the short name says the same.
+_SPELLING_OF_AN_OPERATOR = tuple(f".operator={alias}" for alias in OPERATOR_ALIASES)
+
+
 def test_nothing_in_the_surface_is_newer_than_its_floor_but_the_file_forms():
     """A field the floor release does not read would be dropped by every
     release before it, so it joins the surface with a new protocol. A file
     parameter is the one exception: equipment refuses it at connect. A YAML
     write's own HTTP field is not one a product writes."""
     newer = _newer_than_the_floor() - _YAML_WRITE_ONLY - _NOT_A_BUILDS_TRANSPORT
+    newer = {place for place in newer if not place.endswith(_SPELLING_OF_AN_OPERATOR)}
     assert newer, "the walk reached nothing"
     assert all(".params.*." in place for place in newer), sorted(newer)
     assert {place.rsplit(".", 1)[-1] for place in newer} == {"accept", "max_bytes", "type=file"}
+
+
+def test_a_model_spelling_an_operator_a_later_way_is_named_and_the_short_name_is_not():
+    condition = {"key": "device.$id.level", "operator": "greater_than", "value": 5}
+    action = {"id": "reset", "kind": "command", "command": "reset", "visible_when": condition}
+    model = {"id": "acme_widget", "transport": "http", "commands": {"reset": {}}, "actions": [action]}
+    assert equipment_floor_problems(model) == [
+        "actions[0].visible_when.operator: greater_than needs OpenAVC 0.43.0; a product works "
+        "with every release from 0.37.0, so describe it without this",
+    ]
+    condition["operator"] = OPERATOR_ALIASES["greater_than"]
+    assert equipment_floor_problems(model) == []
 
 
 def test_a_model_using_a_field_past_the_floor_is_named():
