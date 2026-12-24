@@ -118,19 +118,24 @@ def require_mutable_driver_file(filename: str, content: bytes) -> None:
 
 
 def driver_companions(main_path: Path) -> list[Path]:
-    """Existing simulator and discovery siblings belonging to this driver.
-
-    Python drivers use conventional names; YAML drivers declare their
-    discovery companion. Only files beside the installed driver travel with it.
-    """
-    if main_path.suffix == DRIVER_EXTENSION:
-        candidates = _declared_companion(main_path)
-    else:
-        candidates = [
-            main_path.with_name(f"{main_path.stem}{suffix}")
-            for suffix in COMPANION_SUFFIXES
-        ]
+    """The companions a driver file in the folder has there: the files that
+    travel with it (a project export, the device audit) and that a Python
+    driver's uninstall removes. Their names are ``companion_names``'; none for
+    a definition that cannot be read. What a definition's uninstall removes is
+    narrower (``owned_discovery_file``)."""
+    content = _definition_bytes(main_path) if main_path.suffix == DRIVER_EXTENSION else b""
+    if content is None:
+        return []
+    candidates = (main_path.with_name(name) for name in companion_names(main_path.name, content))
     return [path for path in candidates if path.is_file()]
+
+
+def _definition_bytes(main_path: Path) -> bytes | None:
+    """A definition's text as UTF-8, or None when it cannot be read as text."""
+    try:
+        return main_path.read_text(encoding="utf-8").encode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
 
 
 def companion_names(main_name: str, content: bytes) -> list[str]:
@@ -148,37 +153,38 @@ def companion_names(main_name: str, content: bytes) -> list[str]:
     return [f"{stem}{suffix}" for suffix in COMPANION_SUFFIXES]
 
 
-def own_discovery_file_name(main_path: Path) -> str | None:
-    """The name of the discovery file a YAML driver in the folder owns, which
-    an uninstall takes with it and an update replaces: the base name of what
-    it points at, when it names that file beside itself or the name is its own
-    id's (a path in another folder names no file here, and a file of that
-    name may be another driver's). None when it names none, or its file
-    cannot be read as text."""
-    try:
-        content = main_path.read_text(encoding="utf-8").encode("utf-8")
-    except (OSError, UnicodeDecodeError):
+def owned_discovery_file(main_path: Path) -> Path | None:
+    """The discovery file a YAML driver in the folder owns, which leaves with
+    it: the uninstall removes it, and an update replaces it. None for a Python
+    driver, whose companions go by name (``driver_companions``).
+
+    It is the file that travels with the driver (``companion_names``), held to
+    what may be deleted: only a ``_discovery.py`` file, since any other
+    ``.py`` may be a driver or a script of the user's own, and never a link to
+    a file outside the folder. A path into another folder names no file here,
+    and a file of that name may be another driver's; one named for this
+    driver's own id is still its own, and Discovery would go on running it."""
+    if main_path.suffix != DRIVER_EXTENSION:
         return None
+    content = _definition_bytes(main_path)
+    name = _owned_name(main_path.name, content) if content is not None else None
+    if name is None or not name.endswith(DISCOVERY_COMPANION_SUFFIX):
+        return None
+    path = main_path.with_name(name)
+    if not path.resolve().is_relative_to(main_path.parent.resolve()):
+        return None
+    return path if path.exists() else None
+
+
+def _owned_name(main_name: str, content: bytes) -> str | None:
+    """The file name a definition's discovery file has beside it: the one it
+    names there, else its own id's when it points into another folder."""
+    beside = companion_names(main_name, content)
+    if beside:
+        return beside[0]
     relpath = companion_relpath_from_yaml(content)
-    name = Path(relpath).name if relpath else ""
-    if not name or name in companion_names(main_path.name, content):
-        return name or None
-    driver_id = declared_driver_info(main_path.name, content).get("id")
-    return name if name == f"{driver_id}{DISCOVERY_COMPANION_SUFFIX}" else None
-
-
-def _declared_companion(main_path: Path) -> list[Path]:
-    """The discovery companion a YAML driver names, when it names a file
-    beside itself; nothing when it names none, or a path elsewhere."""
-    try:
-        definition = yaml.safe_load(main_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, yaml.YAMLError):
-        return []
-    relpath = companion_relpath_from_def(definition) if isinstance(definition, dict) else None
-    name = companion_name(relpath) if relpath else None
-    if name is None:
-        return []
-    return [main_path.with_name(name)]
+    own = f"{declared_driver_info(main_name, content).get('id')}{DISCOVERY_COMPANION_SUFFIX}"
+    return own if relpath and Path(relpath).name == own else None
 
 
 def driver_name_refusal(filename: str) -> str | None:

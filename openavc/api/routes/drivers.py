@@ -69,6 +69,7 @@ from openavc.drivers.driver_file_name import is_driver_file_name, is_driver_file
 from openavc.drivers.driver_loader import (
     COMPANION_SUFFIXES,
     declared_driver_info,
+    owned_discovery_file,
     require_mutable_driver_file,
     restore_driver_registration,
     serving_file,
@@ -78,7 +79,6 @@ from openavc.drivers.installed_files import (
     own_companions,
     remove_driver_file,
     remove_other_copies,
-    yaml_companion,
 )
 from openavc.drivers.refused_files import load_error, load_notices
 from openavc.utils.logger import get_logger
@@ -683,7 +683,7 @@ async def uninstall_driver(driver_id: str) -> dict[str, Any]:
         in_use_or_answer(driver_id, driver_files)
 
         for deleted_file in driver_files:
-            remove_driver_file(deleted_file, driver_repo)
+            remove_driver_file(deleted_file)
         # A built-in of the same id serves it again; else the id is dropped.
         if restore_driver_registration(driver_id, _driver_dirs(driver_repo)):
             await changed(driver_id)
@@ -748,7 +748,7 @@ async def update_driver(driver_id: str, request: Request) -> dict[str, Any]:
 
         # Resolve the existing companion (if any) before anything is fetched, so
         # the change knows what it takes away.
-        old_companion = yaml_companion(old_file, driver_repo)
+        old_companion = owned_discovery_file(old_file)
 
         # The new version's files, a Python driver's convention companions
         # included, exactly as install fetches them. Without those the new driver

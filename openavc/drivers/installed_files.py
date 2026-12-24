@@ -24,12 +24,11 @@ from pathlib import Path
 
 from openavc.drivers.driver_change import DriverChange, same_file
 from openavc.drivers.driver_loader import (
-    DISCOVERY_COMPANION_SUFFIX,
     DRIVER_EXTENSION,
     companion_names,
     driver_companions,
     driver_files_for,
-    own_discovery_file_name,
+    owned_discovery_file,
 )
 from openavc.drivers.python_modules import forget_module
 from openavc.utils.logger import get_logger
@@ -46,34 +45,7 @@ def files_of(driver_repo: Path, driver_id: str) -> list[Path]:
     ]
 
 
-def yaml_companion(main_file: Path, driver_repo: Path) -> Path | None:
-    """The companion file an installed YAML driver owns: the one the uninstall
-    removes with it and an update replaces.
-
-    Only a ``_discovery.py`` file in the driver folder itself, the one the
-    YAML owns (``own_discovery_file_name``). A name that resolves outside the
-    folder (a link), or any other ``.py``, is the user's own and is never
-    touched. ``None`` for a Python driver too, whose companions go by name
-    (``driver_companions``), and for a YAML that cannot be read.
-    """
-    if main_file.suffix != DRIVER_EXTENSION:
-        return None
-    name = own_discovery_file_name(main_file)
-    if name is None:
-        return None
-    candidate = driver_repo / name
-    try:
-        candidate.resolve().relative_to(driver_repo.resolve())
-    except ValueError:
-        return None
-    if candidate.exists() and candidate.name.endswith(DISCOVERY_COMPANION_SUFFIX):
-        return candidate
-    return None
-
-
-def remove_driver_file(
-    deleted_file: Path, driver_repo: Path, keep: Collection[str] = ()
-) -> None:
+def remove_driver_file(deleted_file: Path, keep: Collection[str] = ()) -> None:
     """Remove one installed driver file and the companions that travel with
     it, except those named in ``keep``.
 
@@ -87,8 +59,8 @@ def remove_driver_file(
     if deleted_file.suffix == ".py":
         companions = driver_companions(deleted_file)
     else:
-        declared = yaml_companion(deleted_file, driver_repo)
-        companions = [declared] if declared is not None else []
+        owned = owned_discovery_file(deleted_file)
+        companions = [owned] if owned is not None else []
     for path in (deleted_file, *(c for c in companions if c.name not in keep)):
         path.unlink(missing_ok=True)
     if deleted_file.suffix == ".py":
@@ -121,7 +93,7 @@ def remove_other_copies(change: DriverChange, driver_id: str, own: Collection[st
         try:
             if other.suffix == kept.suffix == ".py":
                 _move_companions(other, kept, dropped=change.removes)
-            remove_driver_file(other, change.folder, keep=own)
+            remove_driver_file(other, keep=own)
         except OSError as e:
             log.warning(
                 f"Driver '{driver_id}': {other.name}, which {kept.name} replaces, could not be "

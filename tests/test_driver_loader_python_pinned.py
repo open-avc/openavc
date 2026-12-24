@@ -839,6 +839,40 @@ def test_a_yaml_companion_must_sit_beside_its_driver(tmp_path, declared):
     assert driver_companions(main) == [tmp_path / "pin_comp_discovery.py"]
 
 
+@pytest.mark.parametrize("declared, travels, leaves", [
+    ("./pin_comp_discovery.py", True, True),
+    ("{file: pin_comp_discovery.py}", True, True),
+    ("./shared_discovery.py", True, True),
+    ("./pin_probe.py", True, False),  # may be a driver, or the user's own script
+    ("./sub/pin_comp_discovery.py", False, True),  # its own id's, which Discovery would go on running
+    ("./sub/shared_discovery.py", False, False),  # another driver's
+    ("./missing_discovery.py", False, False),
+    ("..", False, False),
+])
+def test_what_travels_with_a_definition_and_what_leaves_with_it(tmp_path, declared, travels, leaves):
+    """One reading of the discovery file a definition names, and the two
+    questions asked of it, side by side."""
+    from openavc.drivers.driver_loader import driver_companions, owned_discovery_file
+
+    for name in ("pin_comp_discovery.py", "shared_discovery.py", "pin_probe.py"):
+        (tmp_path / name).write_text("x = 1\n", encoding="utf-8")
+    main = tmp_path / "pin_comp.avcdriver"
+    main.write_text(_avcdriver("pin_comp") + f"discovery:\n  python: {declared}\n", encoding="utf-8")
+    beside = [tmp_path / declared.strip("{}").split("/")[-1].removeprefix("file: ")]
+    assert driver_companions(main) == (beside if travels else [])
+    assert owned_discovery_file(main) == (beside[0] if leaves else None)
+
+
+def test_a_definition_that_cannot_be_read_as_text_has_no_companions(tmp_path):
+    from openavc.drivers.driver_loader import driver_companions, owned_discovery_file
+
+    (tmp_path / "pin_comp_discovery.py").write_text("x = 1\n", encoding="utf-8")
+    main = tmp_path / "pin_comp.avcdriver"
+    main.write_bytes(b"name: \xff\xfe\ndiscovery:\n  python: ./pin_comp_discovery.py\n")
+    assert driver_companions(main) == []
+    assert owned_discovery_file(main) is None
+
+
 @pytest.mark.parametrize("info", ["None", "'pin_rl_bad_info'", "['id']"])
 def test_a_class_whose_driver_info_is_not_a_mapping_is_no_driver(tmp_path, isolated, caplog, info):
     """Skipped with the scan's warning, refused on reload in the reload's
