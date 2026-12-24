@@ -10,7 +10,9 @@ validator built from it (``validator_simulator.built_simulator``, which reports
 a build that raises), sends it the lines the driver sends (``driver_sends.
 probed_lines``) and judges the bytes that come back. A probe the simulator
 raises on is the other checks' finding, not this one's; its log is muted while
-it runs.
+it runs. Each line is asked of the device as it starts
+(``validator_simulator.rewinder``), so one that changed the device (switched it
+off) does not decide what a later one hears.
 
 Each reply falls one of three ways: it ends with the delimiter, or with only
 whitespace after it, which the driver strips from the next message (counted); it
@@ -30,7 +32,7 @@ from openavc.drivers.line_ending import reply_line_ending
 from openavc.simulator.driver_sends import effective_config, probed_lines
 from openavc.simulator.reply_reading import ReplyRules, frame_delimiter
 from openavc.simulator.validation_result import ValidationResult, examples
-from openavc.simulator.validator_simulator import muted_log
+from openavc.simulator.validator_simulator import muted_log, rewinder
 
 _FRAMING_EXAMPLES = 3
 
@@ -119,8 +121,6 @@ class _Heard:
             self.unframed.append(example)
 
 
-def _ask_the_simulator(sim: Any, probes: list[str], terminator: bytes) -> _Heard:
-    """Each probe's reply from ``sim``.
 def _ends_where_split(reply: bytes, terminator: bytes) -> bool:
     """Whether the driver has read the whole reply once its last delimiter is
     in: nothing follows it but whitespace, which the driver strips from the
@@ -129,6 +129,8 @@ def _ends_where_split(reply: bytes, terminator: bytes) -> bool:
     return bool(found) and not after.strip()
 
 
+def _ask_the_simulator(sim: Any, probes: list[str], terminator: bytes) -> _Heard:
+    """Each probe's reply from ``sim``, each asked of the device as it starts.
 
     The simulator's log is muted while it runs. A handler that raises logs a
     traceback, and a driver whose sample values do not suit every command has
@@ -136,14 +138,17 @@ def _ends_where_split(reply: bytes, terminator: bytes) -> bool:
     wall of them would bury its finding.
     """
     heard = _Heard()
+    rewind = rewinder(sim)
     with muted_log():
         for probe in probes:
+            rewind()
             try:
                 reply = sim.handle_command(probe.encode())
             except Exception:
                 continue
             if reply:
                 heard.take(probe, reply, terminator)
+    rewind()
     return heard
 
 

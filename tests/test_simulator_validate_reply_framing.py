@@ -24,6 +24,10 @@ read one reply late, and is a warning.
 
 from __future__ import annotations
 
+import itertools
+
+import pytest
+
 from openavc.simulator.reply_framing import check_reply_framing
 from openavc.simulator.validate import ValidationResult
 from openavc.simulator.validator_simulator import built_simulator
@@ -31,7 +35,12 @@ from openavc.simulator.validator_simulator import built_simulator
 
 def _run(driver_def: dict) -> ValidationResult:
     result = ValidationResult(driver_path="x", driver_id=driver_def["id"], driver_type="yaml")
-    check_reply_framing(result, driver_def, built_simulator(result, driver_def))
+    return _run_with(driver_def, built_simulator(result, driver_def), result)
+
+
+def _run_with(driver_def: dict, simulator, result: ValidationResult | None = None) -> ValidationResult:
+    result = result or ValidationResult("x", driver_def["id"], "yaml")
+    check_reply_framing(result, driver_def, simulator)
     return result
 
 
@@ -187,3 +196,51 @@ def test_whitespace_after_the_last_delimiter_is_read_as_nothing():
     assert not result.errors and not result.warnings
     (note,) = [i for i in result.infos if i.check == "reply_framing"]
     assert "terminated with" in note.message
+
+
+def _gated_driver(order: list[str]) -> dict:
+    """An invented device that answers its input command only while it is on,
+    with a reply that forgot its delimiter; its commands in ``order``."""
+    driver = _driver("")
+    sends = {"power_off": "PWR 0\r\n", "set_input": "INP 2\r\n", "query_power": "PWR?\r\n"}
+    driver["commands"] = {name: {"label": name, "send": sends[name]} for name in order}
+    driver["simulator"]["command_handlers"] = [
+        {"match": r"PWR 0", "handler": 'state["power"] = 0\nrespond("PWR 0\\r\\n")'},
+        {"match": r"PWR\?", "handler": 'respond("PWR " + str(state["power"]) + "\\r\\n")'},
+        {"match": r"INP (\d)", "handler": 'if state["power"]:\n    respond("INP " + match.group(1))'},
+    ]
+    return driver
+
+
+@pytest.mark.parametrize("order", list(itertools.permutations(["power_off", "set_input", "query_power"])))
+def test_the_order_of_the_commands_does_not_change_the_verdict(order):
+    """Each line is asked of the device as it starts, so one that switched it
+    off does not silence the reply that lost its delimiter."""
+    (issue,) = _run(_gated_driver(list(order))).errors
+    assert "1 of 3 simulator replies" in issue.message
+    assert "INP 2" in issue.message
+
+
+def test_a_state_machine_an_earlier_line_moved_is_put_back():
+    """A device that ignores every command while it is off is asked each one
+    from the state it starts in."""
+    driver = _gated_driver(["power_off", "set_input", "query_power"])
+    driver["simulator"]["state_machines"] = {
+        "power": {
+            "states": ["on", "off"], "initial": "on",
+            "transitions": [
+                {"from": "on", "to": "off", "trigger": "power_off"},
+                {"from": "off", "trigger": "*", "reject": True},
+            ],
+        }
+    }
+    driver["simulator"]["command_handlers"] = []
+    driver["commands"]["set_input"]["sets"] = {"input": "2"}
+    driver["commands"]["power_off"]["sets"] = {"input": "0"}
+    driver["state_variables"]["input"] = {"type": "string", "label": "Input"}
+    driver["responses"].append({"match": r"INP (\d)", "set": {"input": "$1"}})
+    simulator = built_simulator(ValidationResult("x", "acme_widget", "yaml"), driver)
+    before = simulator.state
+    _run_with(driver, simulator)
+    assert simulator.state == before
+    assert simulator._state_machines["power"].current == "on"

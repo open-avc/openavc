@@ -14,6 +14,9 @@ The platform's log is muted while the simulator is built and asked
 a sample value logs a traceback, which is ``handler_syntax``'s to report, not
 a wall to bury the validator's findings under.
 
+A check that sends the simulator lines puts it back as it started before each
+one (``rewinder``), so what one line changed never decides another's answer.
+
 What a check reads of the simulated device comes from that simulator too
 (``simulated``): the state it starts in, its conversion of a value to the
 device's own number, its reading of a key's variable (a child's among them),
@@ -24,6 +27,7 @@ judged and filled as the simulator fills it (``template_handler``).
 from __future__ import annotations
 
 import contextlib
+import copy
 import logging
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
@@ -160,3 +164,24 @@ def built_simulator(result: ValidationResult, driver_def: dict) -> Any | None:
                 f"openavc.drivers.check, report this message as an OpenAVC problem.",
             )
             return None
+
+
+def rewinder(simulator: Any) -> Callable[[], None]:
+    """A function that puts ``simulator`` back as it is now: its state, where
+    each state machine stands, and the settings a script handler can write
+    to. Everything a handled line can change that a later answer reads is one
+    of these; building the simulator again would answer the same and costs a
+    large driver seconds."""
+    state = copy.deepcopy(simulator._state)
+    config = copy.deepcopy(simulator.config)
+    standing = {name: machine.current for name, machine in simulator._state_machines.items()}
+
+    def rewind() -> None:
+        simulator._cancel_state_machine_timers()
+        for held, started in ((simulator._state, state), (simulator.config, config)):
+            held.clear()
+            held.update(copy.deepcopy(started))
+        for name, current in standing.items():
+            simulator._state_machines[name].current = current
+
+    return rewind
