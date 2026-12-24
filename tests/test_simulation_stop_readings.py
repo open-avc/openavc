@@ -116,3 +116,113 @@ async def test_a_device_the_simulator_never_reached_keeps_its_readings():
 
     assert devices.at_reconnect["mx2"]["outputs_reported"] == 0
     assert devices.at_reconnect["mx2"]["output"]["input"] == 0
+
+
+# ── What a driver says of a child as it registers it ──
+
+
+class _AcmeDsp(_AcmeMatrix):
+    """A driver whose blocks come from its settings: it names each one as it
+    registers it, on every connect, and reads their levels from the device."""
+
+    DRIVER_INFO: dict[str, Any] = {
+        **_AcmeMatrix.DRIVER_INFO,
+        "id": "acme_dsp",
+        "name": "Acme DSP",
+        "child_entity_types": {
+            "block": {
+                "label": "Block",
+                "dynamic": True,
+                "id_format": {"type": "string"},
+                "state_variables": {},
+            },
+        },
+    }
+
+    SCHEMA = {
+        "name": {"type": "string", "label": "Name"},
+        "channels": {"type": "integer", "label": "Channels"},
+        "level": {"type": "number", "label": "Level"},
+    }
+
+    def register_blocks(self) -> None:
+        self.register_child(
+            "block", "main", schema=self.SCHEMA,
+            initial_state={"name": "Main Level", "channels": 2},
+        )
+
+
+async def _handed_back(state: StateStore) -> _AcmeDsp:
+    """A simulated DSP with every reading taken, after Stop Simulation."""
+    driver = _AcmeDsp("dsp1", {"host": "127.0.0.1", "port": 19000}, state, EventBus())
+    driver.register_blocks()
+    driver.set_state("connected", True)
+    driver.set_child_state("block", "main", "level", -12.0)
+    sim = SimulationManager(SimpleNamespace(devices=_Devices(), state=state))
+    sim._forget_simulated_readings(driver)
+    return driver
+
+
+def _block(driver: _AcmeDsp) -> dict[str, Any]:
+    child = driver.get_child_state("block", "main")
+    return {prop: child[prop] for prop in ("name", "channels", "level")}
+
+
+@pytest.mark.asyncio
+async def test_a_child_registered_again_after_the_run_gets_its_names_back():
+    driver = await _handed_back(StateStore())
+    assert _block(driver) == {"name": None, "channels": None, "level": None}
+
+    driver.register_blocks()
+
+    assert _block(driver) == {"name": "Main Level", "channels": 2, "level": None}
+
+
+@pytest.mark.asyncio
+async def test_what_the_equipment_already_reported_is_kept():
+    """A report that arrives before the driver registers its children again is
+    newer than what the registration says."""
+    driver = await _handed_back(StateStore())
+    driver.set_child_state("block", "main", "channels", 8)
+
+    driver.register_blocks()
+
+    assert _block(driver) == {"name": "Main Level", "channels": 8, "level": None}
+
+
+@pytest.mark.asyncio
+async def test_only_the_first_registration_after_the_run_fills_a_child():
+    """After that a registration is the no-op it always is, so a driver that
+    registers from its poll cannot undo a reading the device took back."""
+    driver = await _handed_back(StateStore())
+    driver.register_blocks()
+    driver.set_child_state("block", "main", "name", None)
+
+    driver.register_blocks()
+
+    assert _block(driver)["name"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_child_removed_after_the_run_registers_as_a_new_one():
+    driver = await _handed_back(StateStore())
+    driver.deregister_child("block", "main")
+    driver.register_blocks()
+    driver.set_child_state("block", "main", "name", None)
+
+    driver.register_blocks()
+
+    assert _block(driver)["name"] is None
+
+
+def test_an_ordinary_reconnect_leaves_a_childs_readings_alone():
+    driver = _AcmeDsp("dsp2", {"host": "127.0.0.1", "port": 5000}, StateStore(), EventBus())
+    driver.register_blocks()
+    driver.set_state("connected", True)
+    driver.set_child_state_batch("block", "main", {"name": "Renamed", "level": -3.0})
+    driver.set_state("connected", False)
+    driver.set_state("connected", True)
+
+    driver.register_blocks()
+
+    assert _block(driver) == {"name": "Renamed", "channels": 2, "level": -3.0}

@@ -29,6 +29,9 @@ The rules worth knowing before changing anything here:
   ``initial_state`` and the three ``set_child_state*``) writes through
   ``_write_children`` and on to the host's ``_write_state``, which reports a
   value not of its declared type, the same for a batch as for one value.
+* A child already registered is registered again for nothing, except once
+  after its readings were taken back (``forget_child_readings``, Stop
+  Simulation): then what the driver says of it fills it in again.
 * Each registration is a fresh epoch, so a child removed and registered
   again is a new one. Work deferred for a child ends with its registration
   (THE child registration rule, drivers/child_registration.py, a mixin this
@@ -270,6 +273,9 @@ class ChildEntities(ChildRegistration):
         self._child_schemas: dict[
             tuple[str, int | str], dict[str, dict[str, Any]]
         ] = {}
+        # Registered children whose readings were taken back and that have not
+        # been registered again since (forget_child_readings).
+        self._forgotten_children: set[_Child] = set()
         # Project-side child metadata: {child_type: {local_id_padded: {label, config}}}.
         # Populated by DeviceManager.add_device after construction (via
         # set_project_child_entities) so existing driver subclasses with a
@@ -556,7 +562,9 @@ class ChildEntities(ChildRegistration):
 
         Subsequent calls with the same (child_type, local_id) are a silent
         no-op so drivers can call this opportunistically from a poll loop
-        without re-initializing state. To overwrite a child's state, use
+        without re-initializing state. The one exception is the first call
+        after ``forget_child_readings`` took the child's readings back: its
+        ``initial_state`` fills what is still unknown. To overwrite a child's state, use
         ``set_child_state`` / ``set_child_state_batch`` instead; to change a
         dynamic child's schema, ``deregister_child`` then register again.
 
@@ -581,10 +589,52 @@ class ChildEntities(ChildRegistration):
         """
         claimed = self._driver_claim(initial_state or {})
         seed = self._admit_child(child_type, local_id, claimed, schema)
-        if seed is not None:
-            self._write_state(
-                seed, self._child_declared(child_type, local_id, claimed),
-            )
+        if seed is None:
+            self._fill_forgotten(child_type, local_id, claimed)
+            return
+        self._write_state(
+            seed, self._child_declared(child_type, local_id, claimed),
+        )
+
+    def forget_child_readings(self) -> None:
+        """Set every reading of every registered child back to ``None``, the
+        value a child holds before anything has been said about it: what was
+        reported came from a simulator, and the equipment is next.
+
+        The children stay registered, so what is bound to them stays put, and
+        keep the platform's own keys (presence, fault, label). What the driver
+        said of a child as it registered it (a block's name and channel count,
+        read from the device's settings) goes with the rest, because nothing
+        tells it from a value the simulator supplied; the driver says it again
+        when it next registers the child (``_fill_forgotten``)."""
+        taken_back: list[_ChildWrite] = []
+        for child_type, local_id in self._registered_children():
+            schema = self._effective_child_schema(child_type, local_id)
+            readings = {prop: None for prop in schema if prop not in self._CHILD_RESERVED_PROPS}
+            if readings:
+                taken_back.append((child_type, local_id, readings))
+        if not taken_back:
+            return
+        self.set_children_state_batch(taken_back)
+        self._forgotten_children.update((child_type, local_id) for child_type, local_id, _ in taken_back)
+
+    def _fill_forgotten(
+        self, child_type: str, local_id: int | str, initial_state: dict[str, Any],
+    ) -> None:
+        """A registered child's ``register_child``: nothing, unless its
+        readings were taken back since it last registered. Then the values the
+        driver gives are written where the child still has none; one the
+        equipment has reported by now is newer and stays."""
+        if (child_type, local_id) not in self._forgotten_children:
+            return
+        self._forgotten_children.discard((child_type, local_id))
+        held = self.get_child_state(child_type, local_id)
+        given = {
+            prop: value for prop, value in initial_state.items()
+            if prop not in self._CHILD_RESERVED_PROPS and held.get(prop) is None
+        }
+        if given:
+            self.set_child_state_batch(child_type, local_id, given)
 
     def _register_child(
         self, child_type: str, local_id: int | str, initial_state: dict[str, Any],
@@ -818,6 +868,7 @@ class ChildEntities(ChildRegistration):
         if not bucket:
             del self._children[child_type]
         self._child_schemas.pop((child_type, local_id), None)
+        self._forgotten_children.discard((child_type, local_id))
         self._end_child_work((child_type, local_id))
 
     def list_children(self, child_type: str) -> list[int | str]:

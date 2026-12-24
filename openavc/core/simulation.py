@@ -87,7 +87,7 @@ from openavc.core.connection_fault import (
     simulator_error_text,
 )
 from openavc.core.simulation_partners import choose, simulated_with
-from openavc.drivers.spec import CHILD_RESERVED_PROPS, simulator_stand_in
+from openavc.drivers.spec import simulator_stand_in
 from openavc.drivers.transport_choice import effective_transport
 from openavc.drivers import plugin_drivers
 from openavc.system_config import APP_DIR, DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR
@@ -1582,9 +1582,8 @@ class SimulationManager:
         The same driver goes on to the equipment, and whatever the equipment
         does not report on its first connection (a unit in standby holding
         its queries, a value only a command reply sets) would otherwise keep
-        the simulator's value as if the equipment had reported it. Children
-        stay registered, so what is bound to them stays put, and keep the
-        platform's own keys (presence, fault, label).
+        the simulator's value as if the equipment had reported it. Its
+        children are the driver's to clear (``forget_child_readings``).
         """
         info = getattr(driver, "DRIVER_INFO", None) or {}
         readings = {
@@ -1593,18 +1592,8 @@ class SimulationManager:
         }
         if readings:
             driver.set_states(readings)
-        children = []
-        for child_type in info.get("child_entity_types", {}):
-            for local_id in driver.list_children(child_type):
-                props = {
-                    prop: None
-                    for prop in driver.get_child_schema(child_type, local_id)
-                    if prop not in CHILD_RESERVED_PROPS
-                }
-                if props:
-                    children.append((child_type, local_id, props))
-        if children:
-            driver.set_children_state_batch(children)
+        if info.get("child_entity_types"):
+            driver.forget_child_readings()
 
     async def _restore_connections(self) -> None:
         """Restore original device host/port and reconnect (concurrently —
