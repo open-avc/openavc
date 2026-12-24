@@ -29,6 +29,14 @@
 # with a question sent to a broadcast or multicast address, so with these
 # shut a scan hears none of those answers and names fewer devices.
 #
+# firewalld keeps the open ports of each zone apart, and an adapter belongs to
+# one zone, so a port opened in the default zone alone stays shut on an adapter
+# in another. Every port is opened in the default zone and in each other zone
+# that holds an adapter and treats traffic the normal way (its target is
+# "default"). A zone that drops or rejects what it has no rule for (drop,
+# block) was made to stay shut, and one that accepts everything (trusted) is
+# open already; both are left alone. ufw's rules cover every adapter.
+#
 # Ports are `port/proto` throughout, because a plugin port may be UDP and the
 # configured listeners never are. A state file from an older version holds
 # bare numbers; those are read as /tcp, which is what they were.
@@ -48,7 +56,11 @@
 #   server. The data directory is passed as a command-line argument.
 # - No active firewall (no ufw, no firewalld, or both inactive) -> no-op.
 #   Only ports this script opened earlier (tracked in $DATA_DIR/.firewall_ports)
-#   are ever removed; rules an admin added by hand are never touched.
+#   are ever removed; rules an admin added by hand are never touched. The
+#   record names the firewall that holds them (`by=ufw`, or
+#   `by=firewalld:<default zone>`), then each port: as it is in the default
+#   zone, `zone:port/proto` in another. A record with no `by=` is an older
+#   version's, whose ports are in the firewall found now, in its default zone.
 #
 # MUST exit 0 always. Non-zero exit from ExecStartPre permanently stops the
 # service (Restart=always does NOT retry ExecStartPre failures).
@@ -214,6 +226,70 @@ data_write() {
     as_data_owner /bin/sh -c 'rm -f "$1.new" && printf "%s\n" "$2" > "$1.new" && mv -f "$1.new" "$1"' sh "$1" "$2"
 }
 
+# Every zone that holds an adapter now.
+adapter_zones() {
+    firewall-cmd --get-active-zones 2>/dev/null |
+        awk '/^[^ \t]/ { zone = $1 } /^[ \t]+interfaces:[ \t]*[^ \t]/ { print zone }'
+}
+
+# The zones beside the default one to open the ports in: each that holds an
+# adapter, and each the record names. An adapter that is unplugged, or not up
+# yet as the service starts, takes its zone off the active list, and its ports
+# must still be open when it is back.
+other_zones() {
+    local zone
+    for zone in $( { adapter_zones; tr ' ' '\n' <<< "$MANAGED" | sed -n 's/:.*//p'; } | sort -u); do
+        [ "$zone" = "$DEFAULT_ZONE" ] && continue
+        [ "$(firewall-cmd --permanent --zone="$zone" --get-target 2>/dev/null)" = "default" ] && echo "$zone"
+    done
+}
+
+# Read the record into MANAGED: the ports this script opened in the firewall
+# found now, a port in the default zone as it is and one in another zone as
+# `zone:port/proto`.
+read_managed() {
+    local word port zone holder="" recorded_zone="$DEFAULT_ZONE"
+    MANAGED=""
+    [ -f "$STATE_FILE" ] || return
+    RECORD="$(as_data_owner cat "$STATE_FILE" 2>/dev/null)"
+    # A word that is neither a port nor the firewall's name is left out: what
+    # is read here reaches the firewall's command line and the system log.
+    for word in $RECORD; do
+        if [[ "$word" =~ ^by=(ufw|firewalld)(:([A-Za-z0-9_/-]+))?$ ]]; then
+            holder="${BASH_REMATCH[1]}"
+            recorded_zone="${BASH_REMATCH[3]}"
+        fi
+    done
+    [ -n "$holder" ] && [ "$holder" != "$BACKEND" ] && return
+    for word in $RECORD; do
+        [[ "$word" =~ ^(([A-Za-z0-9_/-]+):)?([0-9]+(-[0-9]+)?(/(tcp|udp))?)$ ]] || continue
+        zone="${BASH_REMATCH[2]:-$recorded_zone}"
+        # A state file written before UDP existed holds bare port numbers.
+        # Those were all TCP, so read them as such -- otherwise every one of
+        # them looks unmanaged, and the next run re-adds rules that are already
+        # there and never closes the ones that should go.
+        port="${BASH_REMATCH[3]}"
+        case "$port" in */*) ;; *) port="$port/tcp" ;; esac
+        [ "$zone" = "$DEFAULT_ZONE" ] || port="$zone:$port"
+        MANAGED="$MANAGED $port"
+    done
+    MANAGED="${MANAGED# }"
+}
+
+# Add or remove one port, in the zone it names (the default one if none).
+change_port() {
+    local change="$1" port="${2##*:}" zone=""
+    [ "$port" = "$2" ] || zone="${2%%:*}"
+    case "$BACKEND:$change" in
+        # A range is first-last; ufw writes it first:last.
+        ufw:add) run_or_print ufw allow "${port/-/:}" comment "OpenAVC (managed)" ;;
+        ufw:remove) run_or_print ufw delete allow "${port/-/:}" ;;
+        firewalld:*) run_or_print firewall-cmd --permanent ${zone:+"--zone=$zone"} "--$change-port=$port" ;;
+    esac
+    [ "$change" = "add" ] && change="opened" || change="closed"
+    log "$change port $port${zone:+ in zone $zone} ($BACKEND)"
+}
+
 main() {
     DESIRED="$(desired_ports)"
     if [ -z "$DESIRED" ]; then
@@ -230,22 +306,26 @@ main() {
         return
     fi
 
-    MANAGED=""
-    if [ -f "$STATE_FILE" ]; then
-        # A state file written before UDP existed holds bare port numbers.
-        # Those were all TCP, so read them as such -- otherwise every one of
-        # them looks unmanaged, and the next run re-adds rules that are already
-        # there and never closes the ones that should go. A word that is not a
-        # port is left out: what is read here reaches the firewall's command
-        # line and the system log.
-        for _p in $(as_data_owner cat "$STATE_FILE" 2>/dev/null); do
-            [[ "$_p" =~ ^[0-9]+(-[0-9]+)?(/(tcp|udp))?$ ]] || continue
-            case "$_p" in
-                */tcp|*/udp) MANAGED="$MANAGED $_p" ;;
-                *) MANAGED="$MANAGED $_p/tcp" ;;
-            esac
+    HOLDER="$BACKEND"
+    DEFAULT_ZONE=""
+    if [ "$BACKEND" = "firewalld" ]; then
+        DEFAULT_ZONE="$(firewall-cmd --get-default-zone 2>/dev/null)"
+        if [ -z "$DEFAULT_ZONE" ]; then
+            log "firewalld did not name its default zone; leaving firewall unchanged"
+            return
+        fi
+        HOLDER="firewalld:$DEFAULT_ZONE"
+    fi
+    RECORD=""
+    read_managed
+    if [ "$BACKEND" = "firewalld" ]; then
+        PORTS="$DESIRED"
+        for zone in $(other_zones); do
+            for p in $PORTS; do
+                DESIRED="$DESIRED $zone:$p"
+            done
         done
-        MANAGED="${MANAGED# }"
+        [ "$DRY_RUN" = "1" ] && echo "DEFAULT_ZONE=$DEFAULT_ZONE"
     fi
 
     # Ports to add: desired but not yet managed. Ports to remove: managed
@@ -260,30 +340,18 @@ main() {
     done
 
     [ "$DRY_RUN" = "1" ] && echo "ADD=${ADD# }" && echo "REMOVE=${REMOVE# }"
-    if [ -z "$ADD" ] && [ -z "$REMOVE" ]; then
-        return
-    fi
-
-    RELOAD=0
     for p in $ADD; do
-        case "$BACKEND" in
-            # A range is first-last; ufw writes it first:last.
-            ufw) run_or_print ufw allow "${p/-/:}" comment "OpenAVC (managed)" ;;
-            firewalld) run_or_print firewall-cmd --permanent --add-port="$p"; RELOAD=1 ;;
-        esac
-        log "opened port $p ($BACKEND)"
+        change_port add "$p"
     done
     for p in $REMOVE; do
-        case "$BACKEND" in
-            ufw) run_or_print ufw delete allow "${p/-/:}" ;;
-            firewalld) run_or_print firewall-cmd --permanent --remove-port="$p"; RELOAD=1 ;;
-        esac
-        log "closed port $p ($BACKEND)"
+        change_port remove "$p"
     done
-    [ "$RELOAD" = "1" ] && run_or_print firewall-cmd --reload
+    if [ "$BACKEND" = "firewalld" ] && [ -n "$ADD$REMOVE" ]; then
+        run_or_print firewall-cmd --reload
+    fi
 
-    if [ "$DRY_RUN" != "1" ]; then
-        data_write "$STATE_FILE" "$DESIRED" 2>/dev/null || \
+    if [ "$DRY_RUN" != "1" ] && [ "$RECORD" != "by=$HOLDER $DESIRED" ]; then
+        data_write "$STATE_FILE" "by=$HOLDER $DESIRED" 2>/dev/null || \
             log "could not write $STATE_FILE (ports stay open; next run may re-add)"
     fi
 }

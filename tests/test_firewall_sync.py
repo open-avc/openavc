@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -46,6 +47,57 @@ def _without_scan_ports(fields: dict, planned: list[str]) -> tuple[dict, list[st
     return fields, [line for line in planned if not any(_names_a_scan_port(w) for w in line.split())]
 
 
+#: A firewalld that knows these zones: what it answers a question with, and
+#: every change it is asked for, written down.
+FIREWALL_CMD = """#!/bin/sh
+case "$*" in
+  --get-default-zone) echo {default} ;;
+  --get-active-zones) printf '%s' {active} ;;
+  "--permanent --zone="*" --get-target")
+    zone="${{2#--zone=}}"
+    case "$zone" in {targets} *) echo "Error: INVALID_ZONE: $zone" >&2; exit 112 ;; esac ;;
+  *) echo "$*" >> {log} ;;
+esac
+"""
+
+#: The targets a stock firewalld ships its zones with.
+STOCK_TARGETS = {
+    "public": "default", "work": "default", "home": "default",
+    "trusted": "ACCEPT", "docker": "ACCEPT", "drop": "DROP", "block": "%%REJECT%%",
+}
+
+
+def firewalld(tmp_path, adapters, default="public", targets=None):
+    """Put a stub ``firewall-cmd`` in ``tmp_path`` whose active zones are
+    ``adapters`` (the zone's heading: its interfaces)."""
+    active = "".join(
+        f"{heading}\n" + (f"  interfaces: {names}\n" if names else "  sources: 10.9.0.0/16\n")
+        for heading, names in adapters.items()
+    )
+    folder = tmp_path / "stub-bin"
+    folder.mkdir(exist_ok=True)
+    stub = folder / "firewall-cmd"
+    stub.write_text(FIREWALL_CMD.format(
+        default=default, active=shlex.quote(active), log=shlex.quote(str(tmp_path / "changes.log")),
+        targets=" ".join(
+            f"{zone}) echo {shlex.quote(target)} ;;" for zone, target in {**STOCK_TARGETS, **(targets or {})}.items()
+        ),
+    ))
+    stub.chmod(0o755)
+
+
+def _environment(tmp_path, backend):
+    """What the helper runs under: the firewall it is to find, and the stub
+    ``firewall-cmd`` when that is firewalld (one zone, one adapter, unless the
+    test set up its own)."""
+    if backend == "firewalld" and not (tmp_path / "stub-bin").exists():
+        firewalld(tmp_path, {"public": "eth0"})
+    return {
+        **os.environ, "FIREWALL_SYNC_BACKEND": backend, "PYTHON": sys.executable,
+        "PATH": os.pathsep.join([str(tmp_path / "stub-bin"), os.environ["PATH"]]),
+    }
+
+
 def run_sync(
     tmp_path, config=None, state=None, backend="ufw", plugin_ports=None, push_ports=None,
     scan_ports=None, scan=False,
@@ -69,11 +121,7 @@ def run_sync(
         capture_output=True,
         text=True,
         timeout=60,
-        env={
-            **os.environ,
-            "FIREWALL_SYNC_BACKEND": backend,
-            "PYTHON": sys.executable,
-        },
+        env=_environment(tmp_path, backend),
     )
     # ExecStartPre contract: the helper must NEVER exit non-zero.
     assert result.returncode == 0, result.stderr
@@ -455,3 +503,130 @@ def test_only_ports_are_read_from_the_list_of_opened_ports(tmp_path):
 
     assert sorted(fields["REMOVE"].split()) == ["7000/tcp", "9000-9010/udp", "9999/tcp"]
     assert not any("root" in command or "force" in command for command in planned)
+
+
+#: The record of an install from before zones, with every port it opens.
+IN_STEP = " ".join(["8080/tcp", *SCAN])
+
+
+def really_sync(tmp_path, **config):
+    """Run the helper for real against the stub, the scan's own ports already
+    off the comparison: the changes it asked firewalld for, and the record."""
+    (tmp_path / "system.json").write_text(json.dumps(config))
+    changes = tmp_path / "changes.log"
+    changes.unlink(missing_ok=True)
+    result = subprocess.run(
+        [BASH, str(SCRIPT), str(tmp_path)], capture_output=True, text=True, timeout=60,
+        env=_environment(tmp_path, "firewalld"),
+    )
+    assert result.returncode == 0, result.stderr
+    asked = changes.read_text().splitlines() if changes.exists() else []
+    record = (tmp_path / ".firewall_ports").read_text().split() if (tmp_path / ".firewall_ports").exists() else []
+    return ([line for line in asked if not _names_a_scan_port(line)],
+            [word for word in record if not _names_a_scan_port(word)])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="firewalld is Linux's; Git Bash does not run the stub by name")
+class TestAnAdapterInAnotherZone:
+    """firewalld keeps each zone's open ports apart, so a port opened in the
+    default zone alone is refused on an adapter that is in another."""
+
+    @pytest.mark.parametrize("default_heading", ["public", "public (default)"])
+    def test_its_ports_are_opened_there_too(self, tmp_path, default_heading):
+        firewalld(tmp_path, {default_heading: "eth0", "work": "eth1"})
+        fields, planned = run_sync(
+            tmp_path, backend="firewalld",
+            plugin_ports=[{"port": 8189, "protocol": "udp", "reason": "WebRTC video"}],
+        )
+        assert planned == [
+            "firewall-cmd --permanent --add-port=8080/tcp",
+            "firewall-cmd --permanent --add-port=8189/udp",
+            "firewall-cmd --permanent --zone=work --add-port=8080/tcp",
+            "firewall-cmd --permanent --zone=work --add-port=8189/udp",
+            "firewall-cmd --reload",
+        ]
+        assert fields["DEFAULT_ZONE"] == "public"
+
+    def test_an_install_from_before_opens_only_what_the_other_zone_lacks(self, tmp_path):
+        """A port an administrator took out of the default zone, to allow it
+        from some addresses only, is not put back there."""
+        firewalld(tmp_path, {"public": "eth0", "work": "eth1"})
+        _fields, planned = run_sync(tmp_path, backend="firewalld", state=IN_STEP)
+        assert planned == ["firewall-cmd --permanent --zone=work --add-port=8080/tcp", "firewall-cmd --reload"]
+
+    @pytest.mark.parametrize("zone", ["drop", "block", "trusted", "docker", "unheard_of"])
+    def test_a_zone_that_does_not_take_the_normal_rules_is_left_alone(self, tmp_path, zone):
+        firewalld(tmp_path, {"public": "eth0", zone: "eth1"})
+        _fields, planned = run_sync(tmp_path, backend="firewalld", state=IN_STEP)
+        assert planned == []
+
+    def test_a_zone_with_no_adapter_is_left_alone(self, tmp_path):
+        firewalld(tmp_path, {"public": "eth0", "work": ""})
+        _fields, planned = run_sync(tmp_path, backend="firewalld", state=IN_STEP)
+        assert planned == []
+
+    def test_the_default_zone_is_opened_whatever_its_target(self, tmp_path):
+        firewalld(tmp_path, {"drop": "eth0"}, default="drop")
+        _fields, planned = run_sync(tmp_path, backend="firewalld")
+        assert planned == ["firewall-cmd --permanent --add-port=8080/tcp", "firewall-cmd --reload"]
+
+    def test_the_next_start_changes_nothing_and_a_feature_turned_off_closes_every_zone(self, tmp_path):
+        firewalld(tmp_path, {"public": "eth0", "work": "eth1"})
+        asked, record = really_sync(tmp_path, tls={"enabled": True})
+        assert len(asked) == 5
+        assert record == ["by=firewalld:public", "8080/tcp", "8443/tcp", "work:8080/tcp", "work:8443/tcp"]
+
+        assert really_sync(tmp_path, tls={"enabled": True}) == ([], record)
+
+        asked, record = really_sync(tmp_path)
+        assert asked == ["--permanent --remove-port=8443/tcp", "--permanent --zone=work --remove-port=8443/tcp",
+                         "--reload"]
+        assert record == ["by=firewalld:public", "8080/tcp", "work:8080/tcp"]
+
+    def test_an_adapter_away_at_a_start_finds_its_ports_open_when_it_is_back(self, tmp_path):
+        firewalld(tmp_path, {"public": "eth0", "work": "eth1"})
+        really_sync(tmp_path)
+        firewalld(tmp_path, {"public": "eth0"})
+        assert really_sync(tmp_path) == ([], ["by=firewalld:public", "8080/tcp", "work:8080/tcp"])
+        # A port wanted while it is away is opened for it as well.
+        asked, _record = really_sync(tmp_path, tls={"enabled": True})
+        assert "--permanent --zone=work --add-port=8443/tcp" in asked
+
+    def test_an_adapter_moved_to_another_zone_has_its_ports_there(self, tmp_path):
+        firewalld(tmp_path, {"public": "eth0", "work": "eth1"})
+        really_sync(tmp_path)
+        firewalld(tmp_path, {"public": "eth0", "home": "eth1"})
+        assert really_sync(tmp_path)[0] == ["--permanent --zone=home --add-port=8080/tcp", "--reload"]
+
+    def test_a_zone_an_administrator_shuts_is_closed(self, tmp_path):
+        firewalld(tmp_path, {"public": "eth0", "work": "eth1"})
+        really_sync(tmp_path)
+        firewalld(tmp_path, {"public": "eth0", "work": "eth1"}, targets={"work": "DROP"})
+        assert really_sync(tmp_path) == (["--permanent --zone=work --remove-port=8080/tcp", "--reload"],
+                                         ["by=firewalld:public", "8080/tcp"])
+
+    def test_a_new_default_zone_gets_the_ports(self, tmp_path):
+        """The record says which zone was the default when its ports were
+        opened, so they are not taken for the new one's."""
+        firewalld(tmp_path, {"public": "eth0"})
+        really_sync(tmp_path)
+        firewalld(tmp_path, {"home": "eth0"}, default="home")
+        assert really_sync(tmp_path) == (["--permanent --add-port=8080/tcp", "--reload"],
+                                         ["by=firewalld:home", "8080/tcp", "public:8080/tcp"])
+
+    def test_a_default_zone_that_cannot_be_read_changes_nothing(self, tmp_path):
+        firewalld(tmp_path, {"public": "eth0", "work": "eth1"})
+        _asked, record = really_sync(tmp_path)
+        firewalld(tmp_path, {}, default="''")
+        assert really_sync(tmp_path, tls={"enabled": True}) == ([], record)
+
+    def test_a_host_that_changes_firewall_has_its_ports_opened_in_the_new_one(self, tmp_path):
+        """Ports opened in ufw are not open in firewalld."""
+        firewalld(tmp_path, {"public": "eth0"})
+        (tmp_path / ".firewall_ports").write_text(" ".join(["by=ufw", "8080/tcp", *SCAN]))
+        assert really_sync(tmp_path)[0] == ["--permanent --add-port=8080/tcp", "--reload"]
+
+    def test_the_scan_reads_the_default_zones_ports_from_the_record(self, tmp_path):
+        firewalld(tmp_path, {"public": "eth0", "work": "eth1"})
+        really_sync(tmp_path)
+        assert answer_ports.closed(tmp_path, []) == []

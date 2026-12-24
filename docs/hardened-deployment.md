@@ -149,7 +149,7 @@ sudo systemctl restart openavc
 sudo firewall-cmd --list-all
 ```
 
-**Expected:** two rich rules naming `10.20.30.0/24`, and neither port listed under `ports:`. These commands change the default zone, which is where OpenAVC opens its ports; if the AV adapter is assigned to another zone, add `--zone=<name>` to each line. The same two notes as ufw apply: OpenAVC does not re-add the ports it opened while they stay the same, and a newly enabled port opens to every address until you scope it.
+**Expected:** two rich rules naming `10.20.30.0/24`, and neither port listed under `ports:`. These commands change the default zone. OpenAVC also opens its ports in each other zone that has a network adapter, unless the zone is set to drop, reject or accept all traffic. `sudo firewall-cmd --get-active-zones` lists the zones. For each other one, run the first four lines again with `--zone=<name>` added, before the reload. The same two notes as ufw apply: OpenAVC does not re-add the ports it opened while they stay the same, and a newly enabled port opens to every address until you scope it.
 
 ### Windows
 
