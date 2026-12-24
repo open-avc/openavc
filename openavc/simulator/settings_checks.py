@@ -9,12 +9,12 @@ seeds (``initial_state``), then the declared ``capacity`` and connection mode
 and both call these, so a rule written here holds for both and a setting the
 reader learns is one ``_SETTINGS`` row. ``_SETTINGS`` holds the settings this
 validator checks, not every one the reader takes: ``error_modes`` and
-``delays`` go unchecked, and ``state_machines`` are ``state_machine_checks``',
-for a ``simulator:`` section only.
+``delays`` go unchecked, and ``state_machines`` are ``state_machine_checks``'.
 
 - ``check_initial_state_types``: each declared variable's type against the
   value it is seeded with, one ``_SeedRule`` per declared type (an ``enum`` is
-  compared against its values). Reported at ``info``, never as a finding: the
+  compared against its values); a seed built in code is named as not checked.
+  Reported at ``info``, never as a finding: the
   declared type is the value the driver publishes, the seed the value the
   simulator puts on the wire, and the driver's own response rules map one to
   the other. Measured over the shipped corpus on 2026-07-31, 26 such
@@ -115,6 +115,13 @@ def _seeds(state_vars: dict, sim_initial: dict):
 
 def _check_seed(result: ValidationResult, seed: _Seed) -> None:
     """One seed against the rule for its declared type, or its enum's values."""
+    if seed.value is UNEVALUATED:
+        result.info(
+            "type_consistency",
+            f"State variable '{seed.name}' starts with a computed value, "
+            f"so its type could not be checked.",
+        )
+        return
     var_type = seed.declared_type
     for rule in _SEED_RULES:
         if var_type in rule.types:

@@ -324,6 +324,12 @@ _GOOD_DRIVER = _driver_source(_DRIVER_INFO)
 _GOOD_SIM = _sim_source(_SIMULATOR_INFO)
 
 
+_MACHINE: dict = {
+    "states": ["off", "on"], "initial": "off",
+    "transitions": [{"from": "off", "trigger": "power_on", "to": "on"}],
+}
+
+
 PYTHON_CASES: dict[str, tuple[str, str | None]] = {
     # ── reading the driver ──
     "driver_clean": _pair(),
@@ -486,6 +492,26 @@ PYTHON_CASES: dict[str, tuple[str, str | None]] = {
     "transport_list_holds_a_computed_name": _pair(
         {"transports": ["tcp", _Code("COMPUTED")]}, {"transport": "udp"},
     ),
+    # ── state machines ──
+    "machine_valid": _pair(sim={"state_machines": {"warm": _MACHINE}}),
+    "machine_missing_transitions": _pair(
+        sim={"state_machines": {"warm": {"states": ["on"], "initial": "on"}}},
+    ),
+    "machine_goes_nowhere_listed": _pair(sim={"state_machines": {"warm": {
+        **_MACHINE, "transitions": [{"from": "off", "trigger": "heat", "to": "warming"}],
+    }}}),
+    "machine_names_its_own_triggers": _pair(sim={"state_machines": {"warm": {
+        **_MACHINE, "transitions": [{"from": "off", "trigger": "any_word", "to": "on"}],
+    }}}),
+    "machines_a_list": _pair(sim={"state_machines": [_MACHINE]}),
+    "machines_none": _pair(sim={"state_machines": None}),
+    "machines_computed": _pair(sim={"state_machines": _Code("DEFAULTS")}),
+    "machine_holds_a_computed_value": _pair(sim={"state_machines": {
+        "warm": {**_MACHINE, "states": _Code("DEFAULTS")}, "cool": {"states": ["on"]},
+    }}),
+    "machines_merged_with_computed_ones": _raw(_GOOD_DRIVER, _GOOD_SIM.replace(
+        "'transport': 'tcp',", "'transport': 'tcp', 'state_machines': {**DEFAULTS, 'cool': {'states': ['on']}},",
+    )),
     # ── command names ──
     "commands_all_mentioned": _pair(),
     "commands_none_mentioned": _pair(body="    pass\n"),
@@ -1302,6 +1328,51 @@ PYTHON_EXPECTED: dict = {'capacity_and_single_client_bad_with_missing_name': {'d
                                               'will never mention them, so this is only worth '
                                               'checking when the simulator does dispatch by '
                                               'name.')]},
+ 'machine_goes_nowhere_listed': {'driver_id': 'acme_widget',
+                                 'issues': [('error',
+                                             'state_machine',
+                                             "state_machine 'warm' transition 0 'to' state "
+                                             "'warming' is not one of ['off', 'on']")]},
+ 'machine_holds_a_computed_value': {'driver_id': 'acme_widget',
+                                    'issues': [('error',
+                                                'state_machine',
+                                                "state_machine 'cool' needs an 'initial' state"),
+                                               ('error',
+                                                'state_machine',
+                                                "state_machine 'cool' needs a 'transitions' list"),
+                                               ('info',
+                                                'state_machine',
+                                                "Part of state_machine 'warm' is computed, so it "
+                                                'could not be checked.')]},
+ 'machine_missing_transitions': {'driver_id': 'acme_widget',
+                                 'issues': [('error',
+                                             'state_machine',
+                                             "state_machine 'warm' needs a 'transitions' list")]},
+ 'machine_names_its_own_triggers': {'driver_id': 'acme_widget', 'issues': []},
+ 'machine_valid': {'driver_id': 'acme_widget', 'issues': []},
+ 'machines_a_list': {'driver_id': 'acme_widget',
+                     'issues': [('error',
+                                 'state_machine',
+                                 'SIMULATOR_INFO["state_machines"] must be a mapping')]},
+ 'machines_computed': {'driver_id': 'acme_widget',
+                       'issues': [('info',
+                                   'state_machine',
+                                   'SIMULATOR_INFO["state_machines"] is computed, so it could not '
+                                   'be checked.')]},
+ 'machines_merged_with_computed_ones': {'driver_id': 'acme_widget',
+                                        'issues': [('error',
+                                                    'state_machine',
+                                                    "state_machine 'cool' needs an 'initial' "
+                                                    'state'),
+                                                   ('error',
+                                                    'state_machine',
+                                                    "state_machine 'cool' needs a 'transitions' "
+                                                    'list'),
+                                                   ('info',
+                                                    'state_machine',
+                                                    'Part of SIMULATOR_INFO["state_machines"] is '
+                                                    'computed, so it could not be checked.')]},
+ 'machines_none': {'driver_id': 'acme_widget', 'issues': []},
  'required_all_missing': {'driver_id': 'acme_widget',
                           'issues': [('error',
                                       'simulator_info',
@@ -1619,10 +1690,8 @@ PYTHON_EXPECTED: dict = {'capacity_and_single_client_bad_with_missing_name': {'d
  'types_seed_computed_value': {'driver_id': 'acme_widget',
                                'issues': [('info',
                                            'type_consistency',
-                                           "State variable 'power' is boolean but initial_state "
-                                           'value is _Unevaluated: <unevaluated>. Expected when '
-                                           'the wire form differs from the logical type. Confirm '
-                                           "the driver's response rules map it back.")]},
+                                           "State variable 'power' starts with a computed value, "
+                                           'so its type could not be checked.')]},
  'types_wire_values': {'driver_id': 'acme_widget',
                        'issues': [('info',
                                    'type_consistency',

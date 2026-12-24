@@ -23,12 +23,9 @@ seed's type (``settings_checks``, as for a YAML driver); whether it writes its
 state through ``set_state``, which holds a number to the driver's declared
 range (``state_write_checks``); the two transports, any the driver offers
 counted (``transport_choice.offered_transports``); whether each command's
-name appears in the simulator's source.
-
-A Python simulator's ``state_machines`` are not checked here, though
-``BaseSimulator._read_device_settings`` builds a Python simulator's machines as
-it does a YAML driver's (``state_machine_checks`` reads a ``simulator:``
-section only).
+name appears in the simulator's source; its declared state machines
+(``state_machine_checks``, as for a YAML driver, but for what fires a
+transition, which a Python simulator's code decides).
 """
 
 from __future__ import annotations
@@ -45,6 +42,7 @@ from openavc.drivers.spec import simulator_stand_in, transport_traits, without_n
 from openavc.drivers.transport_choice import declared_transport, offered_transports
 from openavc.simulator.control_checks import check_controls
 from openavc.simulator.settings_checks import check_declared_settings, check_initial_state_types
+from openavc.simulator.state_machine_checks import check_state_machines
 from openavc.simulator.state_write_checks import check_state_writes
 from openavc.simulator.validation_result import ValidationResult, examples
 
@@ -134,6 +132,25 @@ def _check_pair(
     _check_transports(result, driver_info, _declared(sim_info))
     if not chip:
         _check_command_names(result, source, driver_info.get("commands", {}))
+    _check_machines(result, sim_info)
+
+
+def _check_machines(result: ValidationResult, sim_info: dict) -> None:
+    """The simulator's state machines, each one written out in full; one
+    built in code, whole or in part, is named instead."""
+    where = 'SIMULATOR_INFO["state_machines"]'
+    machines = sim_info.get("state_machines")
+    if machines is UNEVALUATED:
+        result.info("state_machine", f"{where} is computed, so it could not be checked.")
+        return
+    unread: list = []
+    if isinstance(machines, dict):
+        unread = [name for name, machine in machines.items() if holds_unread({name: machine})]
+        machines = {name: machine for name, machine in machines.items() if name not in unread}
+    check_state_machines(result, {"state_machines": machines}, {}, where)
+    for name in unread:
+        machine = where if name == UNEVALUATED_KEY else f"state_machine '{name}'"
+        result.info("state_machine", f"Part of {machine} is computed, so it could not be checked.")
 
 
 # What a simulated chip's SIMULATOR_INFO need not hold.

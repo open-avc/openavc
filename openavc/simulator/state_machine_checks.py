@@ -1,4 +1,6 @@
-"""Whether a driver's ``simulator.state_machines`` run the way they are written.
+"""Whether a simulator's declared ``state_machines`` run the way they are
+written: a YAML driver's ``simulator:`` section and a Python simulator's
+``SIMULATOR_INFO`` alike, as ``BaseSimulator`` builds both.
 
 The runtime is ``StateMachine`` in ``openavc/simulator/base.py``. It leaves out
 a machine that is not a mapping or lacks ``states``, ``initial`` or
@@ -18,7 +20,10 @@ transition says of commands), names a state the machine does not list, or gives
 a delay that is not a number. It is a warning when a transition repeats an
 earlier one's ``from`` and ``trigger`` (no command ever picks it, though its
 delay, when it has one, still runs), has neither a trigger nor a delay and does
-not reject, or names a trigger no command has. A change to how a transition is
+not reject, or names a trigger no command has. That last is a YAML driver's
+only: its commands fire its machines by name, while a Python simulator's code
+calls ``transition`` with any word it likes, so that door passes no commands.
+A change to how a transition is
 chosen changes ``StateMachine._match`` and ``_Transitions`` together.
 """
 
@@ -30,13 +35,18 @@ from typing import Any
 from openavc.simulator.validation_result import ValidationResult
 
 
-def check_state_machines(result: ValidationResult, sim: dict, commands: dict) -> None:
-    """Each declared machine, in order; nothing when none are declared."""
+def check_state_machines(
+    result: ValidationResult, sim: dict, commands: dict,
+    where: str = "simulator.state_machines",
+) -> None:
+    """Each declared machine, in order; nothing when none are declared.
+    ``where`` names the setting as its file writes it; ``commands`` is empty
+    when a trigger is not a command's name."""
     machines = sim.get("state_machines")
     if not machines:
         return
     if not isinstance(machines, dict):
-        result.error("state_machine", "simulator.state_machines must be a mapping")
+        result.error("state_machine", f"{where} must be a mapping")
         return
     command_names = set(commands.keys())
     for name, machine in machines.items():
