@@ -58,8 +58,8 @@ def _bus_hearing(pattern: str) -> tuple[EventBus, list[str]]:
     "system.restart_requested", "system.panic", "System.Started", "  system.started",
 ])
 def test_every_name_in_the_platform_namespace_is_refused(name):
-    """The whole namespace, as the bus matches it: `fnmatch` folds case on
-    Windows, so `System.Started` reaches a `system.started` trigger there."""
+    """The whole namespace, in any case and padded too: the person who wrote
+    `System.Started` meant the platform's name."""
     reason = check_project_emit(name)
     assert reason is not None
     assert reason.startswith(f"Event '{name}' is not sent")

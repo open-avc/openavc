@@ -2,19 +2,19 @@
 (variablesShared.helpers.ts).
 
 The "Used By" panels scan the project for references to a variable or device
-state key. Three defects this covers:
+state key. Two defects this covers:
 
 * Touch-panel button bindings (press/release/change) are authored as ARRAYS of
   actions, but the scanner read them as single objects, so every var/state key
   referenced from a button's Set Variable action was silently omitted — an
   integrator deleting such a variable saw "referenced in 0 places" and broke the
   panel. The scanner now normalizes both array and legacy-object shapes.
-* ``globMatch`` built a RegExp from a script-derived key while escaping only "."
-  and "*", so a key with other regex metacharacters crashed the view
-  (SyntaxError) or hung it (ReDoS). The pattern is now fully escaped.
 * Wildcard script references only annotated keys already seeded by macros/UI, so
   device-only keys never picked up a wildcard subscription. ``collectWildcardMatches``
   resolves a pattern against an arbitrary candidate set including device keys.
+
+How a pattern is read is ``components/shared/globPattern.ts``'s, held to the
+platform's by ``tests/fixtures/glob_pattern_cases.json``.
 
 This bundles the real helper with the esbuild in openavc/web/programmer/node_modules and
 asserts the behavior. Skips when the Node toolchain or esbuild is absent rather
@@ -94,14 +94,6 @@ SCENARIOS = [
     "h126_array_allkeys_device",
     "h126_legacy_object_still_works",
     "h126_two_way_binding",
-    # globMatch escapes regex metacharacters.
-    "m176_metachar_no_crash",
-    "m176_no_redos",
-    # Backlog 67 — globMatch mirrors the runtime fnmatch semantics.
-    "fn_star_spans_dots",
-    "fn_question_single_char",
-    "fn_char_class",
-    "fn_unbalanced_bracket_no_throw",
     # wildcard matches device-only candidate keys.
     "l103_wildcard_matches_device_keys",
     "l103_wildcard_segment_scoped",

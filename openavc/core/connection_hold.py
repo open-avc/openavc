@@ -43,9 +43,10 @@ from __future__ import annotations
 import asyncio
 import re
 from dataclasses import dataclass, field
-from fnmatch import fnmatch
 from functools import cached_property
 from typing import Any, Callable
+
+from openavc.core.pattern_index import matches
 
 # How long a rebuild's hold waits for its first connect to settle before the
 # published values settle it: past a connect's own timeout and a save's
@@ -202,7 +203,7 @@ def watches(trigger: dict[str, Any], key: str) -> bool:
     if reads_as(TriggerConfig, "type", trigger.get("type")) != "state_change":
         return False
     pattern = trigger.get("state_key", "")
-    return bool(pattern) and (pattern == key or fnmatch(key, pattern))
+    return bool(pattern) and (pattern == key or matches(key, pattern))
 
 
 class HeldConnections:

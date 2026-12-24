@@ -1,16 +1,24 @@
-"""The index the state store and the event bus find their listeners in: it
-answers what ``fnmatch`` answers for every pattern, and keeps the order the
-bus has always called its handlers in."""
+"""How a pattern is matched (``pattern_index.matches``), the same on every
+system and in every reader, and the index the state store and the event bus
+find their listeners in: it answers what ``matches`` answers for every
+pattern, and keeps the order the bus has always called its handlers in."""
 
 from __future__ import annotations
 
+import json
 import os
-from fnmatch import fnmatch, fnmatchcase
+from pathlib import Path
 
 import pytest
 
+from openavc.cloud.alert_rule_shapes import matches_key_prefix
+from openavc.core.connection_hold import watches
 from openavc.core.event_bus import EventBus
-from openavc.core.pattern_index import PatternIndex
+from openavc.core.event_references import is_emitted
+from openavc.core.pattern_index import GLOB_CHARS, PatternIndex, matches
+from openavc.core.state_store import StateStore
+from openavc.core.ws_hub import bus_push_type
+from openavc.drivers import child_type_checks
 
 PATTERNS = [
     "*", "**", "*.*", "?", ".*", "", "device", "device.", "device.*", "device.**", "device.*.*",
@@ -27,20 +35,19 @@ NAMES = [
 ]
 
 
-def _lower(text: str) -> str:
-    """What ``os.path.normcase`` does on Windows, for either system to run."""
-    return text.replace("/", "\\").lower()
+CASES = json.loads(
+    (Path(__file__).parent / "fixtures" / "glob_pattern_cases.json").read_text(encoding="utf-8")
+)["cases"]
 
 
-@pytest.mark.parametrize("fold,matches", [
-    (None, fnmatchcase),
-    (os.path.normcase, fnmatch),
-    (_lower, lambda name, pattern: fnmatchcase(_lower(name), _lower(pattern))),
-], ids=["as written", "as this system folds", "as Windows folds"])
-def test_it_finds_what_matching_every_pattern_finds(fold, matches):
-    if fold is None and os.path.normcase("A") != "A":
-        pytest.skip("a glob is folded here whatever the index is asked")
-    index: PatternIndex[str] = PatternIndex(fold)
+@pytest.mark.parametrize("case", CASES, ids=lambda c: f"{c['pattern']} against {c['name'][:30]}")
+def test_a_pattern_is_read_as_the_shared_cases_say(case):
+    """The Programmer's copy runs the same list (globPattern.test.ts)."""
+    assert matches(case["name"], case["pattern"]) is case["matches"]
+
+
+def test_the_index_finds_what_matching_every_pattern_finds():
+    index: PatternIndex[str] = PatternIndex()
     for pattern in PATTERNS:
         index.add(pattern, pattern)
 
@@ -50,8 +57,7 @@ def test_it_finds_what_matching_every_pattern_finds(fold, matches):
 
 
 def test_a_pattern_taken_out_is_found_no_more_and_the_rest_still_are():
-    # Folded, so that every system matches a glob alike.
-    index: PatternIndex[str] = PatternIndex(_lower)
+    index: PatternIndex[str] = PatternIndex()
     for pattern in PATTERNS:
         index.add(pattern, f"{pattern} 1")
         index.add(pattern, f"{pattern} 2")
@@ -61,13 +67,48 @@ def test_a_pattern_taken_out_is_found_no_more_and_the_rest_still_are():
 
     for name in NAMES:
         found = [*index.everything, *index.matching(name)]
-        assert sorted(found) == sorted(
-            f"{p} 2" for p in PATTERNS if fnmatchcase(_lower(name), _lower(p))
-        ), name
+        assert sorted(found) == sorted(f"{p} 2" for p in PATTERNS if matches(name, p)), name
 
     for pattern in PATTERNS:
         index.remove(pattern, f"{pattern} 2")
     assert not any([*index.everything, *index.matching(name)] for name in NAMES)
+
+
+@pytest.fixture
+def on_windows(monkeypatch):
+    """The case folding ``fnmatch.fnmatch`` does on Windows, on any system."""
+    monkeypatch.setattr(os.path, "normcase", lambda text: text.replace("/", "\\").lower())
+
+
+async def test_a_key_in_other_capitals_is_not_heard_on_windows_either(on_windows):
+    """Every reader of a pattern hears one thing on every system."""
+    store, bus = StateStore(), EventBus()
+    heard: list[str] = []
+    store.subscribe("device.*.power", lambda key, *_: heard.append(key))
+    bus.on("custom.*.go", lambda event, _payload: heard.append(event))
+    store.set("DEVICE.P1.POWER", True)
+    await bus.emit("CUSTOM.A.GO")
+    assert heard == []
+    assert store.get_matching("device.p1.*") == {}
+
+    key, pattern = "DEVICE.P1.POWER", "device.p1.*"
+    assert not matches_key_prefix(key, pattern)
+    assert not watches({"type": "state_change", "state_key": pattern}, key)
+    assert not is_emitted("custom.*", ["CUSTOM.A"])
+    assert bus_push_type("Macro.Started.acme") is None
+
+
+def test_the_same_key_as_written_is_heard_on_windows(on_windows):
+    assert matches_key_prefix("device.p1.power", "device.p1.*")
+    assert watches({"type": "state_change", "state_key": "device.p1.*"}, "device.p1.power")
+    assert is_emitted("custom.*", ["custom.a"])
+    assert bus_push_type("macro.started.acme") == "macro.started"
+
+
+def test_the_driver_contract_s_wildcard_characters_are_the_platform_s():
+    """The contract is vendored and imports nothing of the platform's, so its
+    copy is written out."""
+    assert child_type_checks._GLOB_CHARACTERS == GLOB_CHARS
 
 
 async def test_the_bus_calls_its_handlers_pattern_by_pattern_in_the_order_first_registered():

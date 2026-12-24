@@ -56,6 +56,8 @@ from openavc.drivers.spec import CHILD_ID_TYPES, INSTANCE_SOURCES
 from openavc.drivers.state_variable_checks import CHILD_VARIABLE, state_variable_errors
 from openavc.drivers.usable_number import is_number_value
 
+# The characters that make a pattern a glob: core/pattern_index.GLOB_CHARS,
+# written out because this module imports nothing outside the driver contract.
 _GLOB_CHARACTERS = "*?["
 
 

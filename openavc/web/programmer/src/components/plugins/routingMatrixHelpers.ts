@@ -4,6 +4,7 @@ import {
   matrixRouteMatches,
   type MatrixRouteMatchMode,
 } from "../ui-builder/matrixModel";
+import { globRegExp } from "../shared/globPattern";
 
 /** The mode a layout that names none, or one this release does not know, is
  *  compared in: the one that never lights a crosspoint from a shared number.
@@ -88,16 +89,12 @@ export interface StatePatternMatch {
 /**
  * Enumerate state keys matching a rows/columns pattern. `*` matches any
  * non-empty run of characters anywhere in the pattern (the documented
- * semantics) — not just as a trailing suffix, which is all the previous
- * prefix-slice derivation supported (a mid-string pattern like
- * `plugin.x.tx.*.name` silently produced an empty matrix).
+ * semantics), not just at its end, and is what the row or column is named
+ * by; the rest is read by the platform's own rule (globRegExp).
  */
 export function matchStateKeys(keys: string[], pattern: string): StatePatternMatch[] {
   if (!pattern || !pattern.includes("*")) return [];
-  const escaped = pattern
-    .split("*")
-    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const rx = new RegExp("^" + escaped.join("(.+)") + "$");
+  const rx = globRegExp(pattern, "(.+)");
   const matches: StatePatternMatch[] = [];
   for (const key of keys) {
     const m = key.match(rx);

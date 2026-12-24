@@ -38,7 +38,6 @@ let in, for the same reason.
 Disabled entirely with OPENAVC_RATE_LIMIT_ENABLED=false.
 """
 
-import fnmatch
 import json
 import math
 import time
@@ -49,6 +48,7 @@ from starlette.responses import Response
 from starlette.types import Message
 
 from openavc import config
+from openavc.core.pattern_index import matches
 from openavc.middleware.response_layer import OnStart, ResponseLayer
 from openavc.utils.logger import get_logger
 from openavc.utils.request_origin import (
@@ -223,7 +223,7 @@ def _is_media_path(method: str, path: str) -> bool:
         for pat_method, pat_path in patterns:
             if pat_method is not None and pat_method != method.upper():
                 continue
-            if fnmatch.fnmatchcase(suffix, pat_path):
+            if matches(suffix, pat_path):
                 return True
     return False
 

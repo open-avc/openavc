@@ -41,12 +41,11 @@ import uuid
 from collections import Counter, deque
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from fnmatch import fnmatch
 from time import time
 from typing import TYPE_CHECKING, Any, Callable
 
 from openavc.core.finite_numbers import is_non_finite
-from openavc.core.pattern_index import GLOB_CHARS as GLOB_CHARS, PatternIndex
+from openavc.core.pattern_index import GLOB_CHARS as GLOB_CHARS, PatternIndex, matches
 from openavc.utils.log_redaction import REDACTED
 from openavc.utils.secret_audience import Exit
 from openavc.utils.secret_exits import named_secret_state, state_value_as
@@ -389,7 +388,7 @@ class StateStore:
 
     def get_matching(self, pattern: str) -> dict[str, Any]:
         """Get all key-value pairs where the key matches a glob pattern."""
-        return {k: v for k, v in self._store.items() if fnmatch(k, pattern)}
+        return {k: v for k, v in self._store.items() if matches(k, pattern)}
 
     def snapshot(self) -> dict[str, Any]:
         """Return a complete copy of the state store."""

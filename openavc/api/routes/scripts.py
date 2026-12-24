@@ -142,10 +142,10 @@ async def get_script_references() -> dict[str, Any]:
     references: list[dict[str, Any]] = []
 
     patterns = [
-        (re.compile(r'state\.get\(\s*["\']((device|var|ui|system|isc)\.[^"\']+?)["\']'), "read"),
-        (re.compile(r'state\.set\(\s*["\']((device|var|ui|system|isc)\.[^"\']+?)["\']'), "write"),
-        (re.compile(r'@on_state_change\(\s*["\']((device|var|ui|system|isc)\.[\w.*]+)["\']'), "subscribe"),
-        (re.compile(r'state\.get_namespace\(\s*["\']((device|var|ui|system|isc)\.[\w.]*)["\']'), "read"),
+        (re.compile(r'state\.get\(\s*["\']((device|var|ui|system|isc|plugin)\.[^"\']+?)["\']'), "read"),
+        (re.compile(r'state\.set\(\s*["\']((device|var|ui|system|isc|plugin)\.[^"\']+?)["\']'), "write"),
+        (re.compile(r'@on_state_change\(\s*["\']((device|var|ui|system|isc|plugin)\.[^"\']+)["\']'), "subscribe"),
+        (re.compile(r'state\.get_namespace\(\s*["\']((device|var|ui|system|isc|plugin)\.[^"\']*)["\']'), "read"),
     ]
 
     for script in engine.project.scripts:

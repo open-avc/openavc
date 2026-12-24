@@ -5,7 +5,8 @@ import type { ProjectConfig, ScriptReference } from "../../api/types";
 import { comparedWith, grantedVariables, masterLabel, masterNav, pluginReadVariables, triggerKeys } from "./keysRead";
 import type { PluginSetting } from "../../api/pluginReferences";
 import type { ViewId } from "../../components/layout/Sidebar";
-import { scanBindingForVars, scanBindingForAllKeys, collectWildcardMatches, hasGlobChars, stepParamsResolveVars } from "./variablesShared.helpers";
+import { scanBindingForVars, scanBindingForAllKeys, collectWildcardMatches, stepParamsResolveVars } from "./variablesShared.helpers";
+import { hasGlobChars } from "../../components/shared/globPattern";
 import { quotedValueText } from "../../components/shared/booleanWords";
 
 // ==========================================================================

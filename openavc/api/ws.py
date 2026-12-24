@@ -12,7 +12,6 @@ import json
 import re
 import time
 from collections import deque
-from fnmatch import fnmatch
 from typing import Any, Callable
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -40,6 +39,7 @@ from openavc.api.ws_send import (
 )
 from openavc.core.event_bus import check_event_emit, emit_page_move, event_visible
 from openavc.core.failed_press import tell_failed, used
+from openavc.core.pattern_index import matches
 from openavc.core.panel_reach import Interaction
 from openavc.core.panel_devices import (
     CLOSE_CODE_ANOTHER_PAGE,
@@ -429,7 +429,7 @@ def _subscribe_events(
         # stalling the emit path (it is dropped on overflow, same as a panel).
         if not event_visible(event, panel=panel):
             return
-        if not any(fnmatch(event, p) for p in patterns):
+        if not any(matches(event, p) for p in patterns):
             return
         engine.ws.send(ws, {
             "type": "event",

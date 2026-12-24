@@ -30,7 +30,6 @@ import logging
 import secrets
 import socket
 import uuid
-from fnmatch import fnmatch
 from pathlib import Path
 from time import time
 from typing import Any, TYPE_CHECKING
@@ -43,6 +42,7 @@ from openavc.core.isc_answers import (
 )
 from openavc.core.isc_lines import LINED_UP, PeerLines
 from openavc.core.isc_strangers import PeerInfo, is_message, no_room_for_another, read_beacon, texts_of
+from openavc.core.pattern_index import matches
 from openavc.core.project_unit import INSTANCE_ID_FILE
 from openavc.core.supervision import (
     GIVEN_UP, NEEDS_A_RESTART, RETRYING, RUNNING, Fault, Listener, Schedule, Supervisor,
@@ -1586,7 +1586,7 @@ class ISCManager:
         if not self._allowed_remote_commands:
             return False
         target = f"{device_id}.{command}"
-        return any(fnmatch(target, pattern) for pattern in self._allowed_remote_commands)
+        return any(matches(target, pattern) for pattern in self._allowed_remote_commands)
 
     async def _handle_remote_command(self, peer_id: str, msg: dict[str, Any]) -> None:
         """Execute a device command requested by a remote peer."""
@@ -1719,7 +1719,7 @@ class ISCManager:
 
     def _is_shared_key(self, key: str) -> bool:
         """Check if a key matches any shared state pattern."""
-        return any(fnmatch(key, pattern) for pattern in self._shared_patterns)
+        return any(matches(key, pattern) for pattern in self._shared_patterns)
 
     def _clear_isc_state(self) -> None:
         """Remove all isc.* keys from the state store."""

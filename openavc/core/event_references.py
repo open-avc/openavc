@@ -70,7 +70,6 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Iterable, Iterator, Mapping
-from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +78,7 @@ from openavc.core.event_bus import (
     silent_pattern_sentence,
     silent_platform_pattern,
 )
+from openavc.core.pattern_index import matches
 from openavc.core.script_state_writes import state_write_issues
 from openavc.ui.overrides import override_notes
 from openavc.ui.page_review import do_action_dicts
@@ -373,11 +373,11 @@ def is_emitted(pattern: str, emitters: Iterable[str]) -> bool:
     Matched both ways round, because either side can be a glob and they mean
     different things. A handler on `custom.source.*` is reached by a macro
     emitting `custom.source.hdmi1` (the runtime's own test,
-    ``fnmatch(event, pattern)``); a handler on `custom.source.hdmi1` is reached
+    ``pattern_index.matches``); a handler on `custom.source.hdmi1` is reached
     by a script emitting `f"custom.source.{name}"`, which is read here as a
     glob because that is the most this can know about it.
     """
-    return any(fnmatch(name, pattern) or fnmatch(pattern, name) for name in emitters)
+    return any(matches(name, pattern) or matches(pattern, name) for name in emitters)
 
 
 def project_script_sources(project: Any, scripts_dir: Path) -> dict[str, str]:

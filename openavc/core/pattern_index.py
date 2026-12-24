@@ -5,28 +5,31 @@ store's subscriptions (``core/state_store.py``) and the event bus's handlers
 (``core/event_bus.py``). A changed state key asks it three times (the store's
 own listeners, then ``state.changed`` and ``state.changed.<key>`` on the bus),
 and a project adds a pattern for each event trigger it has, so matching every
-pattern with ``fnmatch`` was most of what a changed key cost. A pattern is
+pattern was most of what a changed key cost. A pattern is
 sorted by its shape when it is added:
 
     "*"                  -> everything; the caller reads ``everything``
     "device.proj1.*"     -> found by its prefix, "device.proj1."
     "var.room_active"    -> found by the name itself
-    "device.*.power"     -> matched with fnmatch, one by one
+    "device.*.power"     -> matched with ``matches``, one by one
 
-The answer is ``fnmatch``'s for every pattern. ``fold`` is how a name and a
-pattern are read before they are compared: the bus passes
-``os.path.normcase``, which is what ``fnmatch`` itself does (it folds case on
-Windows); the store passes none, since a state key is its exact text, though
-``fnmatch`` still folds the case of a glob it is given on Windows.
+The answer is ``matches``'s for every pattern: THE rule for whether a state
+key, an event or a path matches a pattern, which every other reader of one
+asks. A name and a pattern are compared as written on every system, so a
+project hears the same things on Windows as on Linux. (``fnmatch.fnmatch``
+folds case on Windows, so nothing here calls it.) The IDE's copy is
+``components/shared/globPattern.ts``; both run
+``tests/fixtures/glob_pattern_cases.json``. A driver's OSC address pattern is
+OSC's own grammar and is not read here.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from fnmatch import fnmatch
+from collections.abc import Iterator
+from fnmatch import fnmatchcase
 from typing import Generic, TypeVar
 
-# The characters that make a pattern a glob (fnmatch) rather than one name or a
+# The characters that make a pattern a glob rather than one name or a
 # "prefix.*" namespace. Anything that has to be one concrete state key (a
 # variable's source_key, a config id that becomes part of a key) is checked
 # against this set.
@@ -39,11 +42,17 @@ def is_glob(text: str) -> bool:
     return any(c in text for c in GLOB_CHARS)
 
 
+def matches(name: str, pattern: str) -> bool:
+    """Whether ``name`` is one ``pattern`` names, case as written: ``*`` any
+    run of characters, dots included, ``?`` any one, ``[ab]`` one of those
+    listed, ``[!ab]`` one that is not."""
+    return fnmatchcase(name, pattern)
+
+
 class PatternIndex(Generic[T]):
     """Items kept under glob patterns, found by a name the pattern matches."""
 
-    def __init__(self, fold: Callable[[str], str] | None = None) -> None:
-        self._fold = fold
+    def __init__(self) -> None:
         #: The items under ``"*"``, which match every name: a caller handles
         #: them once, so ``matching`` leaves them out.
         self.everything: list[T] = []
@@ -53,7 +62,6 @@ class PatternIndex(Generic[T]):
 
     def add(self, pattern: str, item: T) -> None:
         """Keep ``item`` under ``pattern``, after any already there."""
-        pattern = self._read(pattern)
         if pattern == "*":
             self.everything.append(item)
         elif not is_glob(pattern):
@@ -67,7 +75,6 @@ class PatternIndex(Generic[T]):
         """Take ``item`` out from under ``pattern``. Each list is replaced,
         never changed, so a name being matched meanwhile is matched against
         the items there when it was asked."""
-        pattern = self._read(pattern)
         if pattern == "*":
             self.everything = _without(self.everything, item)
         elif not is_glob(pattern):
@@ -81,18 +88,14 @@ class PatternIndex(Generic[T]):
         """Each item whose pattern matches ``name``, those under ``"*"`` left
         out: by the name itself, by its prefixes from the shortest, then by
         each remaining glob, in the order added within each."""
-        name = self._read(name)
         yield from self._exact.get(name, ())
         # One lookup per dot in the name (six at most for a state key), however
         # many prefixes are registered.
         for prefix in _prefixes(name) if self._prefix else ():
             yield from self._prefix.get(prefix, ())
         for pattern, item in self._glob:
-            if fnmatch(name, pattern):
+            if matches(name, pattern):
                 yield item
-
-    def _read(self, text: str) -> str:
-        return text if self._fold is None else self._fold(text)
 
 
 def _prefixes(name: str) -> Iterator[str]:

@@ -25,7 +25,7 @@ You do not need to install anything. The `openavc` module is injected automatica
 
 ### @on_event(pattern)
 
-Register an async function to run when an event matches `pattern`. Supports glob wildcards (`*`).
+Register an async function to run when an event matches `pattern`. Supports glob wildcards: `*` for any run of characters, `?` for any one, `[ab]` for one of those listed. Capitals count: `ui.press.Start` does not match `ui.press.start`.
 
 ```python
 @on_event("ui.press.btn_power")
@@ -69,7 +69,7 @@ the Scripts view does not count it.
 
 ### @on_state_change(pattern)
 
-Register an async function to run when a state key matching `pattern` changes. Supports glob wildcards.
+Register an async function to run when a state key matching `pattern` changes. Supports the same wildcards as `@on_event`, and capitals count here too.
 
 ```python
 @on_state_change("device.projector_main.power")

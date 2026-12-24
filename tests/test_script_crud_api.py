@@ -202,6 +202,19 @@ def test_references_skips_invalid_stored_file(client, mock_engine):
     assert resp.status_code == 200
 
 
+def test_references_name_every_key_a_script_watches(client, mock_engine):
+    """A plugin's keys, a key with a hyphen and every wildcard."""
+    watched = ["plugin.acme.level", "device.dsp-1.*", "device.p?.power", "var.zone[12]"]
+    source = "".join(f'@on_state_change("{key}")\nasync def f(*_): pass\n' for key in watched)
+    source += 'state.get("plugin.acme.level")\nstate.get_namespace("device.dsp-1")\n'
+    (mock_engine.project_path.parent / "scripts" / "test_script.py").write_text(source, encoding="utf-8")
+
+    found = client.get("/api/scripts/references").json()["references"]
+
+    assert [r["key"] for r in found if r["usage_type"] == "subscribe"] == watched
+    assert [r["key"] for r in found if r["usage_type"] == "read"] == ["plugin.acme.level", "device.dsp-1"]
+
+
 def test_delete_script(client, mock_engine):
     resp = client.delete("/api/scripts/test_script")
     assert resp.status_code == 200

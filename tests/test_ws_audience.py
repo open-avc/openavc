@@ -395,8 +395,8 @@ def test_an_event_the_engine_does_not_push_is_answered_without_walking_its_patte
     from openavc.core import ws_hub
 
     calls = []
-    real = ws_hub.fnmatch
-    monkeypatch.setattr(ws_hub, "fnmatch", lambda name, pat: calls.append(pat) or real(name, pat))
+    real = ws_hub.matches
+    monkeypatch.setattr(ws_hub, "matches", lambda name, pat: calls.append(pat) or real(name, pat))
     for event in ("state.changed.var.a", "device.connected.p1", "custom.x", "plugin.acme.moved"):
         event_visible(event, panel=True)
     assert calls == []

@@ -10,10 +10,9 @@ Structure:
 - **An element id is spelled as the Builder takes one**: a lowercase letter,
   then lowercase letters, digits and underscores (``ELEMENT_ID_SPELLING``,
   ``element_id_issue``). The id is a segment of every state key and event the
-  control owns, and the event bus matches every handler's pattern with
-  ``fnmatch`` (``EventBus._find_handlers``), which folds case where the file
-  system does (Windows), so on Windows a press on ``Btn`` also reaches what
-  listens for ``btn``, and nowhere else does. The Builder reads the pattern
+  control owns, and every pattern is matched as written
+  (``core/pattern_index.matches``), so a press on ``Btn`` does not reach what
+  listens for ``btn``. The Builder reads the pattern
   and its sentence from the table ``core/project_values_gen`` renders
   (``ELEMENT_ID_RULE``) for its rename; the AI's create doors refuse
   a new control's id that breaks it, and a report says it of an id a saved

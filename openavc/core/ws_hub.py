@@ -45,13 +45,13 @@ from __future__ import annotations
 import asyncio
 import functools
 import json
-import os
 import re
-from fnmatch import fnmatch, translate
+from fnmatch import translate
 from typing import Any, Callable
 
 from openavc.core.macro_runs_in_flight import RunsInFlight
 from openavc.core.macro_text import MACRO_STOPPED
+from openavc.core.pattern_index import matches
 from openavc.core.state_store import StateStore
 from openavc.core.state_filter import KeyFilter
 from openavc.utils.background import failure_logger
@@ -211,18 +211,17 @@ def _exact_or_namespace(table: dict[str, Any], name: str) -> Any:
 # Every pattern above as one expression, built once at import: each event
 # stream subscriber asks inside every emit on the bus, a state change
 # included, and a name the engine does not push is then answered by one match.
-# Folded the way ``fnmatch`` folds names (``os.path.normcase``).
 _ANY_BUS_PUSH = re.compile(
-    "|".join(translate(os.path.normcase(pattern)) for pattern in BUS_PUSHES))
+    "|".join(translate(pattern) for pattern in BUS_PUSHES))
 
 
 def bus_push_type(event: str) -> str | None:
     """The type the engine pushes this bus event as, or None when it is not
     pushed (matched the way the bus matches its subscriptions)."""
-    if not _ANY_BUS_PUSH.match(os.path.normcase(event)):
+    if not _ANY_BUS_PUSH.match(event):
         return None
     for pattern, msg_type in BUS_PUSHES.items():
-        if fnmatch(event, pattern):
+        if matches(event, pattern):
             return msg_type
     return None
 

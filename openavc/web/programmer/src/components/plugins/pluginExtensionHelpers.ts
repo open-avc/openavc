@@ -7,6 +7,7 @@
 
 import type { PluginExtension } from "../../api/restClient";
 import { booleanWord } from "../shared/booleanWords";
+import { globRegExp } from "../shared/globPattern";
 
 /** The prefix of every state key a plugin owns (`plugin_namespace` in
  *  core/plugin_extension_rules.py, which holds this copy to it). */
@@ -26,29 +27,16 @@ export function drawablePanelElements(elements: PluginExtension[]): PluginExtens
   );
 }
 
-// Convert a glob-style pattern to an anchored RegExp.
-//
-// Replaces every `*` with `.*` (multi-segment, matches across `.`) and
-// escapes all other regex specials. Anchoring with ^…$ keeps a pattern
-// like `plugin.foo.*` from accidentally matching `plugin.football.*`,
-// the bug A70 called out.
+// A state pattern as an expression matching a whole key, by the platform's
+// own rule (globRegExp), so `plugin.foo.*` does not reach
+// `plugin.football.*`. Null for a blank one.
 export function compileStatePattern(pattern: string): RegExp | null {
   const trimmed = pattern.trim();
-  if (!trimmed) return null;
-  // Escape every regex special except `*`, then turn `*` into `.*`.
-  const escaped = trimmed
-    .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*/g, ".*");
-  try {
-    return new RegExp(`^${escaped}$`);
-  } catch {
-    return null;
-  }
+  return trimmed ? globRegExp(trimmed) : null;
 }
 
-// Match a driver id against the documented glob syntax (`dante_*`).
-// Every `*` is a wildcard wherever it appears; a pattern without `*`
-// must match exactly. Same compiler as state patterns so the two glob
+// Match a driver id against the documented glob syntax (`dante_*`); a
+// pattern without a wildcard must match exactly. Same compiler as state patterns so the two glob
 // surfaces can't drift apart.
 export function matchesDriverGlob(driverId: string, pattern: string): boolean {
   const re = compileStatePattern(pattern);

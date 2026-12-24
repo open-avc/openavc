@@ -40,12 +40,10 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
-import os
 import uuid
-from fnmatch import fnmatchcase
 from typing import Any, Callable, NamedTuple
 
-from openavc.core.pattern_index import PatternIndex
+from openavc.core.pattern_index import PatternIndex, matches
 from openavc.core.ws_hub import PANEL, PROGRAMMER, event_reach
 from openavc.ui.page_rules import is_navigation_word, subpage_ids
 from openavc.utils.logger import get_logger
@@ -232,9 +230,8 @@ def event_pattern(name: str) -> str:
 # protected the day it is added. The remote doors above are narrower still
 # (`custom.` only), and a plugin's emits are prefixed with its own id.
 #
-# Refused by name as the bus matches it: `fnmatch` folds case where the file
-# system does (Windows), so `System.Started` would reach a `system.started`
-# trigger there, and a padded name is no different to the person who wrote it.
+# Refused in any case and padded too: the bus tells `System.Started` from
+# `system.started`, but the person who wrote it meant the platform's name.
 
 PLATFORM_EVENT_PREFIX = "system."
 
@@ -313,7 +310,7 @@ def silent_platform_pattern(pattern: Any) -> bool:
     if not is_platform_event(pattern):
         return False
     folded = pattern.strip().casefold()
-    return not any(fnmatchcase(event, folded) for event in PLATFORM_EVENTS)
+    return not any(matches(event, folded) for event in PLATFORM_EVENTS)
 
 
 def silent_pattern_sentence(pattern: str) -> str:
@@ -376,9 +373,8 @@ class EventBus:
     def __init__(self):
         # pattern -> list of (handler_id, handler_fn, once_flag)
         self._handlers: dict[str, list[tuple[str, Callable, bool]]] = {}
-        # Each pattern above, found by an event it matches as ``fnmatch``
-        # matches one, with its place in the order they were first registered.
-        self._patterns: PatternIndex[tuple[int, str]] = PatternIndex(os.path.normcase)
+        # Each pattern above, found by an event it matches, with its place in the order they were first registered.
+        self._patterns: PatternIndex[tuple[int, str]] = PatternIndex()
         self._places: dict[str, int] = {}
         self._next_place = 0
 

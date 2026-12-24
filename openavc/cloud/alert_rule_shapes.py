@@ -11,23 +11,23 @@ what a reading does to a rule is ``core/monitors.alert_answer``'s.
 
 from __future__ import annotations
 
-from fnmatch import fnmatch
 from typing import Any
 
 from openavc.core.monitors import ALERT_OPERATORS, alert_operator, as_number
+from openavc.core.pattern_index import is_glob, matches
 from openavc.utils.regex_safety import regex_safety_error
 
 
 def matches_key_prefix(key: str, key_prefix: str) -> bool:
     """Match a state key against an absence rule's ``key_prefix``.
 
-    Treat a glob (containing ``*``, ``?`` or ``[``) as fnmatch; otherwise treat
-    it as a literal prefix (startswith). A bare ``fnmatch`` matched the portal
-    default ``"device."`` against nothing, so every absence rule using the
-    default silently never fired.
+    A glob (``pattern_index.is_glob``) is matched as one; anything else is a
+    literal prefix (startswith). Matched as a pattern, the portal's default
+    ``"device."`` reached nothing, so every absence rule using the default
+    silently never fired.
     """
-    if any(c in key_prefix for c in "*?["):
-        return fnmatch(key, key_prefix)
+    if is_glob(key_prefix):
+        return matches(key, key_prefix)
     return key.startswith(key_prefix)
 
 

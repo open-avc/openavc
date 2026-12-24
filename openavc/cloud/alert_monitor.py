@@ -28,7 +28,6 @@ import asyncio
 import time
 import uuid
 from collections.abc import Callable
-from fnmatch import fnmatch
 from typing import Any, TYPE_CHECKING
 
 from openavc.cloud.alert_absence import PRESENCE_PROPS, LastHeard, Reports, absence_alert
@@ -48,6 +47,7 @@ from openavc.core.device_presence import DISABLED
 from openavc.core.monitors import (
     RAISE, CLEAR, alert_answer, alert_operator, compile_alert_rules, monitor_reading, value_words,
 )
+from openavc.core.pattern_index import matches
 from openavc.utils.background import in_background
 from openavc.utils.logger import get_logger
 
@@ -342,7 +342,7 @@ class AlertMonitor:
         (``state_relay.is_cloud_excluded_key``) is never judged, on any path."""
         if rule.get("rule_type", "") not in CONDITION_RULES or is_cloud_excluded_key(key):
             return
-        if not fnmatch(key, rule.get("condition", {}).get("key", "")):
+        if not matches(key, rule.get("condition", {}).get("key", "")):
             return
         alert_key = f"rule:{rule['id']}:{key}"
         answer = alert_answer(rule, value)

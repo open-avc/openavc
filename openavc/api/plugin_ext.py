@@ -44,7 +44,6 @@ that value from what uvicorn logs so it never reaches the log file.
 from __future__ import annotations
 
 import base64
-import fnmatch
 import hashlib
 import hmac
 import logging
@@ -64,6 +63,7 @@ from openavc.api.host_policy import (
 )
 from openavc.core.host_policy import HostCategory, HostPolicyDenied
 from openavc.core.panel_transfer import TRANSFER_QUERY
+from openavc.core.pattern_index import matches
 from openavc.core.plugin_config import plugin_name
 from openavc.middleware import rate_limit as _rate_limit
 from openavc.utils.log_redaction import SecretRedactionFilter
@@ -358,7 +358,7 @@ def parse_panel_paths(panel_paths) -> tuple[tuple[str | None, str], ...]:
     """Validate + normalize ``panel_paths`` entries into (method, glob) pairs.
 
     Each entry is ``"/path/glob"`` (any method) or ``"METHOD /path/glob"``.
-    Globs are fnmatch patterns matched against the route path relative to the
+    Globs are matched (``pattern_index.matches``) against the route path relative to the
     ``/ext`` mount (``*`` crosses ``/``, so ``/whep/*`` covers every depth).
     Raises ValueError on a malformed entry — plugin authors should fail loudly
     at registration, not silently expose nothing.
@@ -414,7 +414,7 @@ def panel_path_allowed(plugin_id: str, method: str, path_suffix: str) -> bool:
     for pat_method, pat_path in _panel_reachable.get(plugin_id, ()):
         if pat_method is not None and pat_method != method.upper():
             continue
-        if fnmatch.fnmatchcase(path_suffix, pat_path):
+        if matches(path_suffix, pat_path):
             return True
     return False
 
