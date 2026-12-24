@@ -7,10 +7,10 @@
  */
 import { AlertCircle, Trash2 } from "lucide-react";
 import { CopyButton } from "../../components/shared/CopyButton";
+import { MAPPING_TYPE_OPTIONS } from "../../components/shared/valueTypeTraits";
 import { type CommandRow, type RespMode, type ResponseRow, slugify } from "./ownProtocolRows";
 
 const HTTP_METHODS = ["GET", "POST", "PUT", "DELETE"];
-const VALUE_TYPES = ["string", "integer", "number", "boolean"];
 
 export const inputStyle: React.CSSProperties = {
   padding: "var(--space-xs) var(--space-sm)",
@@ -261,9 +261,9 @@ function TargetCells({ row: r, onChange }: ResponseProps) {
       {r.mode !== "prefix_text" && (
         <Cell label="type" style={{ width: 110 }}>
           <select value={r.type} onChange={(e) => onChange({ type: e.target.value })} style={inputStyle}>
-            {VALUE_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
+            {MAPPING_TYPE_OPTIONS.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
               </option>
             ))}
           </select>
