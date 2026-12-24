@@ -34,6 +34,7 @@ from openavc.drivers.avcdriver_semantic import (
 )
 from openavc.drivers.base import BaseDriver
 from openavc.drivers.configurable import create_configurable_driver_class
+from openavc.transport.osc_codec import osc_encode_message
 
 CODES = 'write not_fitted, not_responding or service_fault, or "" for none'
 PARENT = "the code the platform writes while the device is unreachable"
@@ -114,9 +115,50 @@ def test_a_long_form_value_is_read() -> None:
     ]
 
 
-def test_a_long_form_value_its_map_covers_is_read_as_its_target() -> None:
+# A long form's literal beside a map: the literal is what the child is given,
+# and nothing the map says is.
+LITERALS_BESIDE_A_MAP = [
+    # reason, what the child is given, whether the author is told
+    ({"value": "1", "map": {"1": "service_fault"}}, "1", True),
+    ({"value": "service_fault", "map": {"service_fault": "parent_offline"}}, "service_fault", False),
+    ({"value": "not_responding", "map": {"9": "lost"}}, "not_responding", False),
+]
+
+
+@pytest.mark.parametrize("reason, given, told", LITERALS_BESIDE_A_MAP)
+def test_a_long_form_value_is_judged_as_written_whatever_its_map_says(
+    reason: Any, given: str, told: bool,
+) -> None:
+    refusal = (
+        f"Response 0: child_set[0]: state 'offline_reason' writes {given!r}, which is "
+        f"not a child fault code; {CODES}"
+    )
+    assert _strict(_driver(_down(reason))) == ([refusal] if told else [])
+
+
+@pytest.mark.parametrize("reason, given, told", LITERALS_BESIDE_A_MAP)
+async def test_a_child_is_given_the_long_form_value_the_check_judged(
+    reason: Any, given: str, told: bool,
+) -> None:
+    drv = _running(reason)
+    await drv.on_data_received(b"OUT3 DOWN")
+    assert _presence(drv, "output", 3) == (False, given)
+
+
+async def test_an_osc_child_is_given_its_long_form_value_too() -> None:
     reason = {"value": "1", "map": {"1": "service_fault"}}
-    assert _strict(_driver(_down(reason))) == []
+    rule = {
+        "address": "/out/*/fault",
+        "child_set": [{"type": "output", "id": {"segment": 1}, "state": {"offline_reason": reason}}],
+    }
+    definition = _driver(rule, transport="osc", commands={"status": {"address": "/status"}})
+    assert _strict(definition) == [
+        "Response 0: child_set[0]: state 'offline_reason' writes '1', which is "
+        f"not a child fault code; {CODES}"
+    ]
+    drv = _started(definition)
+    await drv.on_data_received(osc_encode_message("/out/3/fault", [("i", 1)]))
+    assert _presence(drv, "output", 3)[1] == "1"
 
 
 def test_a_child_list_s_state_is_read() -> None:
@@ -212,7 +254,11 @@ def test_at_load_the_same_sentence_is_a_notice_and_the_driver_loads() -> None:
 
 
 def _running(reason: Any):
-    cls = create_configurable_driver_class(_driver(_down(reason)))
+    return _started(_driver(_down(reason)))
+
+
+def _started(definition: dict[str, Any]):
+    cls = create_configurable_driver_class(definition)
     state = StateStore()
     state.set_event_bus(EventBus())
     drv = cls("wall", {}, state, EventBus())

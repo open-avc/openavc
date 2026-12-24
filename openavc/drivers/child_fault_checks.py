@@ -96,15 +96,14 @@ class _Form:
         return [("writes", expr)]
 
     def _long_form(self, expr: dict[str, Any]) -> list[tuple[str, Any]]:
-        """A long form's ``value:`` (read only when it names no wire source,
-        and as its map's target when the map covers it) and each map target."""
+        """A long form's ``value:``, written as it stands when the form names
+        no wire source (a ``map:`` beside it is never read), else each target
+        its map gives what the wire said."""
+        if self._writes_its_value(expr):
+            return [("writes", expr["value"])]
         value_map = expr.get("map")
-        value_map = value_map if isinstance(value_map, dict) else {}
-        written: list[tuple[str, Any]] = []
-        if self._writes_its_value(expr) and str(expr["value"]) not in value_map:
-            written.append(("writes", expr["value"]))
-        written += [(f"maps {key!r} to", code) for key, code in value_map.items()]
-        return written
+        targets = value_map.items() if isinstance(value_map, dict) else ()
+        return [(f"maps {key!r} to", code) for key, code in targets]
 
     def _writes_its_value(self, expr: dict[str, Any]) -> bool:
         """A long form's ``value:`` is written when it names no wire source;
