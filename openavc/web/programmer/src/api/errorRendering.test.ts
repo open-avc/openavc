@@ -254,6 +254,10 @@ function rawBodyThrows(text: string, fileName: string): number[] {
   return [...lines].sort((a, b) => a - b);
 }
 
+// Walks and parses the whole source tree, so on a machine busy with the rest
+// of the suite it can pass the default five seconds with nothing wrong.
+const TREE_SCAN_TIMEOUT_MS = 30_000;
+
 describe("error rendering", () => {
   it("never turns a caught error into text by hand", () => {
     const apiDir = join(SRC, "api") + sep;
@@ -261,6 +265,8 @@ describe("error rendering", () => {
     for (const path of sourceFiles(SRC)) {
       if (path.startsWith(apiDir)) continue;
       const text = readFileSync(path, "utf8");
+      // Only a file with a catch in it can turn a caught error into text.
+      if (!text.includes("catch")) continue;
       const source = text.split("\n");
       for (const line of rawCaughtRenderings(text, path)) {
         offenders.push(`${path.slice(SRC.length + 1)}:${line}  ${source[line - 1].trim()}`);
@@ -272,7 +278,7 @@ describe("error rendering", () => {
       "these turn a caught error into text by hand, which renders the raw ApiError "
         + "envelope; use parseApiError(e) from api/errors so the user sees the server's sentence",
     ).toEqual([]);
-  });
+  }, TREE_SCAN_TIMEOUT_MS);
 
   it("actually looks at the tree it is guarding", () => {
     // A guard that silently scans nothing passes forever. Pin that the walk

@@ -173,7 +173,8 @@ async def test_a_simulator_still_starting_when_the_wait_ends_fails_the_start(sho
     proc = _FakeProcess(stderr_chunks=[b"INFO:     Waiting for application startup.\n"])
 
     with pytest.raises(RuntimeError) as exc:
-        await _manager()._await_simulator_ready(proc, _closed_port())
+        with _closed_port() as port:
+            await _manager()._await_simulator_ready(proc, port)
     assert "did not answer" in str(exc.value)
 
 
@@ -182,7 +183,8 @@ async def test_a_ready_marker_with_nothing_on_the_port_fails_the_start(short_wai
     proc = _FakeProcess(stderr_chunks=[b"INFO:     Application startup complete.\n"])
 
     with pytest.raises(RuntimeError) as exc:
-        await _manager()._await_simulator_ready(proc, _closed_port())
+        with _closed_port() as port:
+            await _manager()._await_simulator_ready(proc, port)
     assert "did not answer" in str(exc.value)
 
 
@@ -220,11 +222,16 @@ async def test_an_answering_port_with_no_marker_is_ready_when_the_wait_ends(shor
     assert any("readiness not confirmed" in r.getMessage() for r in caplog.records)
 
 
-def _closed_port() -> int:
-    """A port nothing is listening on."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
+@contextlib.contextmanager
+def _closed_port():
+    """A port nothing is listening on, held so nothing else can start to.
+
+    A port let go of is the next one the system hands out, so another test's
+    server could be answering on it by the time this one is tried.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as held:
+        held.bind(("127.0.0.1", 0))
+        yield held.getsockname()[1]
 
 
 # ── Port-in-use is the one failure worth naming ─────────────────────────────
@@ -329,8 +336,8 @@ def test_port_probe_sees_a_listener_and_an_empty_port():
     """
     with _listening_port() as port:
         assert _port_is_taken(port) is True
-    # Closed again: nothing is serving there now.
-    assert _port_is_taken(port) is False
+    with _closed_port() as port:
+        assert _port_is_taken(port) is False
 
 
 def test_bindable_and_taken_are_different_questions():
