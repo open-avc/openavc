@@ -385,7 +385,7 @@ document.addEventListener('wheel', (event) => {
 
 ### Reaching Your Plugin's Own Routes
 
-A page calls the routes your plugin registered with `api.register_router()`. Declare `"sandbox_permissions": ["allow-same-origin"]` so the page may call the server, and `"ext_auth": True` to be handed the token those routes take on a system with a Programmer password. The page cannot send the IDE's own sign-in.
+A page calls the routes your plugin registered with `api.register_router()`. These are HTTP routes only: in OpenAVC releases after 0.42.1, a plugin that registers a WebSocket route there does not start, and its message names the route. For live values, publish state and read it from `openavc:state`. A WebSocket goes on `api.register_guest_router()`, where your plugin checks who is connecting. Declare `"sandbox_permissions": ["allow-same-origin"]` so the page may call the server, and `"ext_auth": True` to be handed the token those routes take on a system with a Programmer password. The page cannot send the IDE's own sign-in.
 
 ```javascript
 // The plugin's routes sit beside its files: .../files/ui/designer.html -> .../ext

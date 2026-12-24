@@ -5,7 +5,8 @@ Covers:
 2. require_plugin_access composite dependency (open instance, programmer auth,
    valid token, wrong-plugin token, expired token, no auth).
 3. mount_plugin_router / unmount_plugin_router add/remove routes (idempotent).
-4. PluginAPI.register_router capability gating + type check + registry storage.
+4. PluginAPI.register_router capability gating + type check + registry storage,
+   and the refusal of a WebSocket route.
 5. PluginAPI.proxy_to forwarding (method/body/query, host & content-length stripped).
 6. Loader integration: a plugin's router is mounted on start, unmounted on stop.
 7. get_all_extensions passes a panel_elements ext_auth flag through untouched.
@@ -16,8 +17,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, FastAPI, Request, WebSocket
 from fastapi.testclient import TestClient
+from starlette.routing import WebSocketRoute
 
 import openavc.api.auth as auth_mod
 from openavc.api.plugin_ext import (
@@ -27,7 +29,9 @@ from openavc.api.plugin_ext import (
     _redact_query_secrets,
     install_server_log_redaction,
     mint_plugin_token,
+    mount_plugin_guest_router,
     mount_plugin_router,
+    unmount_plugin_guest_router,
     unmount_plugin_router,
     verify_plugin_token,
 )
@@ -326,6 +330,62 @@ class TestRegisterRouter:
         api, _ = _make_api("p", capabilities=["http_endpoints"])
         with pytest.raises(TypeError):
             api.register_router(object())
+
+
+def _live_router(kind: str) -> APIRouter:
+    """A router with one HTTP route and one WebSocket route, written each way one can be."""
+    async def live(websocket: WebSocket):
+        await websocket.accept()
+
+    router = _ping_router()
+    if kind == "decorated":
+        router.websocket("/live")(live)
+    elif kind == "plain":
+        router.routes.append(WebSocketRoute("/live", live))
+    else:
+        inner = APIRouter()
+        inner.websocket("/live")(live)
+        router.include_router(inner)
+    return router
+
+
+class TestRegisterRouterWebSocket:
+    """The signed-in address carries HTTP requests only: a WebSocket route is
+    refused where the author registers it, by a sentence that says what to do."""
+
+    @pytest.mark.parametrize("kind", ["decorated", "plain", "included"])
+    def test_a_websocket_route_is_refused_at_registration(self, kind):
+        api, reg = _make_api("p", capabilities=["http_endpoints"])
+        with pytest.raises(ValueError) as refused:
+            api.register_router(_live_router(kind))
+        said = str(refused.value)
+        assert "'/live'" in said and "register_guest_router" in said
+        assert reg.http_router is None
+
+    def test_one_added_after_registration_is_refused_at_the_mount(self):
+        app = FastAPI()
+        before = len(app.router.routes)
+        with pytest.raises(ValueError, match="register_guest_router"):
+            mount_plugin_router(app, "p", _live_router("decorated"))
+        assert len(app.router.routes) == before
+
+    def test_the_guest_router_still_carries_one(self):
+        app = FastAPI()
+        router = APIRouter()
+
+        @router.websocket("/live")
+        async def live(websocket: WebSocket):
+            await websocket.accept()
+            await websocket.send_text("hello")
+
+        api, reg = _make_api("p", capabilities=["guest_endpoints"])
+        api.register_guest_router(router)
+        mount_plugin_guest_router(app, "p", reg.guest_router)
+        try:
+            with TestClient(app).websocket_connect("/api/plugins/p/guest/live") as socket:
+                assert socket.receive_text() == "hello"
+        finally:
+            unmount_plugin_guest_router(app, "p")
 
 
 # ═══════════════════════════════════════════════════════════

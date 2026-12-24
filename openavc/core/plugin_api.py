@@ -447,20 +447,23 @@ class PluginAPI:
 
         Define routes relative to the mount point — a handler decorated
         ``@router.post("/whep/{stream_id}")`` is served at
-        ``/api/plugins/<id>/ext/whep/{stream_id}``.
+        ``/api/plugins/<id>/ext/whep/{stream_id}``. HTTP routes only: a router
+        with a WebSocket route raises ``ValueError``. A WebSocket goes on
+        :meth:`register_guest_router`, and checks who is connecting itself.
         """
         self._require("register_router")
         from fastapi import APIRouter
 
-        from openavc.api.plugin_ext import parse_panel_paths
+        from openavc.api.plugin_ext import parse_panel_paths, refuse_websocket_routes
 
         if not isinstance(router, APIRouter):
             raise TypeError(
                 "register_router expects a fastapi.APIRouter, "
                 f"got {type(router).__name__}"
             )
-        # Validate eagerly so a malformed pattern fails the plugin's start()
-        # with a clear error instead of surfacing at mount time.
+        # Validate eagerly so a WebSocket route or a malformed pattern fails the
+        # plugin's start() with a clear error instead of surfacing at mount time.
+        refuse_websocket_routes(router)
         if panel_paths is not None:
             parse_panel_paths(panel_paths)
         if media_paths is not None:

@@ -55,6 +55,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBasicCredentials
+from starlette.routing import WebSocketRoute
 
 from openavc.api import auth as _auth
 from openavc.api.host_policy import (
@@ -384,6 +385,25 @@ def parse_panel_paths(panel_paths) -> tuple[tuple[str | None, str], ...]:
     return tuple(parsed)
 
 
+def refuse_websocket_routes(router) -> None:
+    """Raise for a router holding a WebSocket route, naming each one.
+
+    A signed-in (``/ext``) address carries HTTP requests only: a browser cannot
+    put the plugin's token in a WebSocket's headers, so nothing here can tell
+    who is connecting. Said where the author registers it, since a route that
+    was mounted would refuse every connection.
+    """
+    paths = [view.path for route, view in reachable_routes(router.routes) if isinstance(route, WebSocketRoute)]
+    if not paths:
+        return
+    named = ", ".join(repr(path) for path in paths)
+    raise ValueError(
+        f"register_router takes HTTP routes only, and this router has a WebSocket route: {named}. "
+        "Put it on a router of its own and register that with register_guest_router "
+        "(the guest_endpoints capability), where the route checks who is connecting."
+    )
+
+
 def has_panel_paths(plugin_id: str) -> bool:
     """True when a running plugin declared panel-reachable ext paths."""
     return bool(_panel_reachable.get(plugin_id))
@@ -534,7 +554,8 @@ def mount_plugin_router(
     routes.
     """
     prefix = _ext_prefix(plugin_id)
-    # Parse before touching the app so a malformed pattern fails atomically.
+    # Checked before touching the app, so a refusal leaves nothing half mounted.
+    refuse_websocket_routes(router)
     parsed_panel = parse_panel_paths(panel_paths) if panel_paths else ()
     parsed_media = parse_panel_paths(media_paths) if media_paths else ()
     # Drop any previously-mounted routes for this plugin first so a
