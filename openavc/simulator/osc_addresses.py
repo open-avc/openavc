@@ -40,6 +40,7 @@ from typing import Any, NamedTuple
 
 from openavc.core.condition_eval import value_words
 from openavc.drivers.compiled_protocol import map_entry
+from openavc.drivers.pattern_fill import named_address
 from openavc.drivers.reply_rule import OSC, read_reply_rule
 from openavc.drivers.spec import value_type_traits_or_text
 
@@ -152,13 +153,19 @@ class AddressArg(NamedTuple):
 
 
 class OscAddress(NamedTuple):
-    """One response rule's address: its mappings as the driver reads them
-    (what a message with arguments sets) and the arguments of the message it
-    reads, in the order the rule names them."""
+    """One response rule's address, the pattern a message's is matched
+    against: its mappings as the driver reads them (what a message with
+    arguments sets) and the arguments of the message it reads, in the order
+    the rule names them."""
 
     address: str
     mappings: tuple[Any, ...]
     args: tuple[AddressArg, ...]
+
+    @property
+    def sent_address(self) -> str:
+        """The address a change is pushed on (``named_address``)."""
+        return named_address(self.address)
 
     def message(
         self, value_of: Callable[[str], Any], to_wire: Callable[[str, Any], Any]

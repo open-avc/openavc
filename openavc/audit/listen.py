@@ -66,6 +66,7 @@ from openavc.utils.boolean_words import value_text
 from openavc.audit.setting_reading import (
     secret_status_values, shown_child_values, shown_status_records, shown_status_value,
 )
+from openavc.drivers.pattern_fill import named_address
 from openavc.drivers.secret_params import reported_secret_values
 from openavc.utils.log_redaction import REDACTED
 from openavc.utils.logger import get_logger
@@ -136,7 +137,7 @@ def response_sources(driver: Any) -> dict[str, list[str]]:
         for mapping in mappings or []:
             add(mapping.get("state"), f"a reply matching /{pattern.pattern}/")
     for rule in getattr(driver, "_osc_responses", None) or []:
-        address, mappings = rule[0], rule[1]
+        address, mappings = named_address(rule[0]), rule[1]
         for mapping in mappings or []:
             add(mapping.get("state"), f"an OSC message {address}")
     for rule in getattr(driver, "_json_responses", None) or []:

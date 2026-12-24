@@ -1540,7 +1540,7 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
             lambda name: value if name == key else self._state.get(name, 0), self._to_wire,
         )
         if message is not None:
-            self.push_datagram(osc_encode_message(target.address, message))
+            self.push_datagram(osc_encode_message(target.sent_address, message))
 
     def _script_reply(self, key: str) -> str | None:
         """A script handler's ``reply(key)``: the text this device sends to

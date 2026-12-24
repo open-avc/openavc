@@ -11,8 +11,9 @@ copy, and a copy that drifts shows up as a simulator that answers a command
 differently than the real device would — so they live here once instead.
 Placeholder substitution is ``openavc.drivers.pattern_fill``'s, which the
 checker reads too; ``safe_substitute`` and ``derive_config`` are re-exported
-here, and a reply pattern is filled through its ``fill_pattern``, a config
-value going in as literal text.
+here, and a reply pattern is filled through its ``fill_pattern`` and an OSC
+rule's address through its ``fill_address``, a config value going in as literal
+text.
 
 ``compile_driver(model, config, device_id)`` is the per-instance half of a
 driver's model (``openavc.drivers.driver_model``): it turns the model's reply
@@ -63,7 +64,7 @@ from openavc.drivers.child_routes import (
 # reads it too; safe_substitute and derive_config are re-exported for this
 # module's many callers.
 from openavc.drivers.pattern_fill import derive_config as derive_config
-from openavc.drivers.pattern_fill import fill_pattern
+from openavc.drivers.pattern_fill import fill_address, fill_pattern
 from openavc.drivers.pattern_fill import safe_substitute as safe_substitute
 from openavc.drivers.reply_rule import JSON, OSC, ReplyRule
 from openavc.drivers.spec import CONVERSION_KEYS as CONVERSION_KEYS
@@ -706,10 +707,12 @@ class _Instance:
 
 
 def _osc_rule(rule: ReplyRule, instance: _Instance) -> OscRule:
-    """An OSC address rule (``address:`` in place of ``match:``)."""
+    """An OSC address rule (``address:`` in place of ``match:``), its address
+    filled from the instance's config, each value as literal text
+    (``fill_address``)."""
     resp = rule.written
     return (
-        safe_substitute(resp["address"], instance.config),
+        fill_address(resp["address"], instance.config),
         list(rule.mappings),
         compile_osc_child_set(resp, instance.child_types, instance.device_id),
         build_throttle(resp),

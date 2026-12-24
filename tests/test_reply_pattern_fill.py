@@ -14,6 +14,7 @@ every door, as it was.
 
 from __future__ import annotations
 
+import fnmatch
 import re
 from pathlib import Path
 from typing import Any
@@ -28,11 +29,12 @@ from openavc.drivers.compiled_protocol import compile_driver, safe_substitute
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.driver_loader import read_driver_file
 from openavc.drivers.driver_model import read_driver
-from openavc.drivers.pattern_fill import fill_pattern
+from openavc.drivers.pattern_fill import fill_address, fill_pattern, literal_address
 from openavc.simulator.driver_sends import filled_rules
 from openavc.simulator.reply_reading import ReplyRules
 from openavc.simulator.validate import validate_yaml_driver
 from openavc.simulator.yaml_auto import YAMLAutoSimulator
+from openavc.transport.osc_codec import osc_decode_bundle, osc_encode_message
 
 # --- the fill ---------------------------------------------------------------
 
@@ -212,3 +214,104 @@ def test_the_validator_passes_a_driver_whose_default_holds_regex_characters(tmp_
     path.write_text(yaml.safe_dump(_round_trip_widget(), sort_keys=False), encoding="utf-8")
     result = validate_yaml_driver(path)
     assert [issue.message for issue in result.errors] == []
+
+
+# --- an OSC address ----------------------------------------------------------
+#
+# An address is matched as a wildcard pattern (``/ch/*/mix``). The driver's own
+# wildcards are; a config value's ``*``, ``?`` or ``[`` is the device's text.
+
+
+@pytest.mark.parametrize("value, address", [
+    ("A-1.5", "/ws/A-1.5/*/level"),
+    ("A*", "/ws/A[*]/*/level"),
+    ("Q?", "/ws/Q[?]/*/level"),
+    ("[1]", "/ws/[[]1]/*/level"),
+    (7, "/ws/7/*/level"),
+])
+def test_a_config_value_goes_into_an_osc_address_as_literal_text(value: Any, address: str) -> None:
+    assert fill_address("/ws/{unit}/*/level", {"unit": value}) == address
+    assert fnmatch.fnmatchcase(f"/ws/{value}/3/level", address)
+
+
+@pytest.mark.parametrize("pattern, address", [
+    ("/ws/A-1.5/level", "/ws/A-1.5/level"),
+    ("/ws/A[*]/[?]/[[]1]", "/ws/A*/?/[1]"),
+    ("/ws/A[*]/*/level", None),
+    ("/ch/0[12]/level", None),
+    ("/ch/?/level", None),
+])
+def test_the_one_address_a_filled_pattern_matches(pattern: str, address: str | None) -> None:
+    assert literal_address(pattern) == address
+
+
+def _osc_widget(unit: str) -> dict[str, Any]:
+    definition = _widget(
+        [{"address": "/ws/{unit}/level", "mappings": [{"arg": 0, "state": "level"}]}], unit=unit
+    )
+    definition["transport"] = "osc"
+    del definition["delimiter"]
+    definition["commands"] = {
+        "set_level": {
+            "address": "/ws/{unit}/level",
+            "args": [{"type": "i", "value": "{level}"}],
+            "params": {"level": {"type": "integer", "min": 0, "max": 100, "required": True}},
+            "query_for": "level",
+        },
+    }
+    return definition
+
+
+def _osc_driver(unit: str) -> tuple[Any, StateStore]:
+    definition = _osc_widget(unit)
+    state = StateStore()
+    events = EventBus()
+    state.set_event_bus(events)
+    cls = create_configurable_driver_class(definition)
+    return cls("w1", {**definition["default_config"], "host": "127.0.0.1"}, state, events), state
+
+
+@pytest.mark.parametrize("unit, other", [("A*", "AB"), ("A?", "AB"), ("[AB]", "A")])
+async def test_an_osc_driver_reads_only_the_unit_its_setting_names(unit: str, other: str) -> None:
+    driver, state = _osc_driver(unit)
+    await driver._handle_osc_response(osc_encode_message(f"/ws/{other}/level", [("i", 9)]))
+    assert state.get("device.w1.level") is None
+    await driver._handle_osc_response(osc_encode_message(f"/ws/{unit}/level", [("i", 42)]))
+    assert state.get("device.w1.level") == 42
+
+
+async def test_an_osc_driver_asks_the_address_its_setting_names_when_it_connects() -> None:
+    driver, _state = _osc_driver("A*")
+    sent: list[bytes] = []
+
+    class _Wire:
+        connected = True
+
+        async def send(self, data: bytes) -> None:
+            sent.append(data)
+
+    driver.transport = _Wire()
+    await driver._ask_osc_reply_addresses()
+    assert [osc_decode_bundle(data)[0][0] for data in sent] == ["/ws/A*/level"]
+
+
+async def test_the_osc_simulator_answers_and_reports_at_the_address_the_setting_names() -> None:
+    definition = _osc_widget("A*")
+    sim = YAMLAutoSimulator("w1", {}, driver_def=definition)
+    assert sim.handle_message("/ws/AB/level", [("i", 9)]) is None
+    assert sim.handle_message("/ws/A*/level", [("i", 42)]) == [("/ws/A*/level", [("i", 42)])]
+
+    pushed: list[bytes] = []
+    sim.push_datagram = pushed.append  # type: ignore[method-assign]
+    sim._push_osc_state("level", 7)
+    assert osc_decode_bundle(pushed[0]) == [("/ws/A*/level", [("i", 7)])]
+    driver, state = _osc_driver("A*")
+    await driver._handle_osc_response(pushed[0])
+    assert state.get("device.w1.level") == 7
+
+
+def test_the_validator_finds_the_osc_command_answered(tmp_path: Path) -> None:
+    path = tmp_path / "acme_widget.avcdriver"
+    path.write_text(yaml.safe_dump(_osc_widget("A*")), encoding="utf-8")
+    result = validate_yaml_driver(path)
+    assert not [i for i in result.issues if "set_level" in str(i)], result.issues

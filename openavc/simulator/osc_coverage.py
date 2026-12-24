@@ -52,6 +52,10 @@ from openavc.simulator.validation_result import ValidationResult
 # so re.escape leaves it alone, unusual enough not to appear in addresses.
 _PARAM_MARKER = "Q0PARAMQ0"
 
+# A wildcard part of an address pattern; group 1 is the character a bracketed
+# wildcard stands for.
+_WILDCARD_PART = re.compile(r"\[([*?\[])\]|\[[^\]]*\]|[*?]+")
+
 
 class OscAddresses:
     """The addresses the OSC simulator answers, with the driver's config: a
@@ -131,11 +135,8 @@ def _template_regex(template: str, params: dict) -> re.Pattern | None:
 
 def _probe(pattern: str) -> str:
     """A handler pattern as one address it matches: each wildcard part a
-    plain segment token."""
-    if not any(ch in pattern for ch in "*?["):
-        return pattern
-    probe = re.sub(r"\[[^\]]*\]", "x", pattern)
-    return re.sub(r"[*?]+", "x", probe)
+    plain segment token, a bracketed wildcard (``[*]``) its character."""
+    return _WILDCARD_PART.sub(lambda part: part.group(1) or "x", pattern)
 
 
 def check_osc_command_coverage(

@@ -2,11 +2,11 @@
 
 A driver file's templates name a value with the contract's token,
 ``spec.PLACEHOLDER``: ``{name}``, or ``{name:spec}`` with a Python format spec
-(``{preset:02d}``, ``{addr:04X}``). There are two fills, and they differ only
+(``{preset:02d}``, ``{addr:04X}``). There are three fills, and they differ only
 in what a value becomes once it is formatted:
 
 * ``safe_substitute`` fills a template that goes out as it is (a command's
-  send, a query line, an OSC address, a header): the value's text.
+  send, a query line, the OSC address it sends to, a header): the value's text.
 * ``fill_pattern`` fills a reply rule's ``match:`` regex: the value's text as
   literal text (``re.escape``), because a config value is the device's text,
   never regex. A unit called ``A.1`` matches ``A.1`` and not ``AX1``, and one
@@ -14,8 +14,15 @@ in what a value becomes once it is formatted:
   (``compiled_protocol.compile_driver``), the auto-generated simulator
   (``simulator/driver_sends.filled_rules``) and the simulator validator
   (``simulator/reply_reading``) all fill a pattern through it.
+* ``fill_address`` fills an OSC reply rule's ``address:``, which is matched as
+  a wildcard pattern (``fnmatch``): the value's text as literal text, each
+  ``*``, ``?`` and ``[`` in it in brackets (``[*]``), so a unit called ``A*``
+  is that unit's replies and no other's. The driver's own wildcards stay
+  wildcards. ``literal_address`` reads such a pattern back as the one address
+  it matches, and ``named_address`` as that or, for one with a wildcard of
+  its own, as written, for a reader that sends to it or shows it.
 
-Both fills leave a placeholder as it is when it names nothing in the values
+Every fill leaves a placeholder as it is when it names nothing in the values
 or its spec cannot format the value (``FORMAT_REFUSALS``: a wrong kind, or a
 number out of the spec's range), so JSON braces never crash a send and a
 bad spec is visible to the author. A numeric spec retries a whole float as an
@@ -66,6 +73,37 @@ def fill_pattern(template: str, config: Mapping[str, Any]) -> str:
     literal text: formatted as ``safe_substitute`` formats it, then escaped.
     A placeholder left as typed is left byte for byte, not escaped."""
     return _filled(template, config, re.escape)
+
+
+def fill_address(template: str, config: Mapping[str, Any]) -> str:
+    """An OSC reply rule's address with each placeholder ``config`` holds
+    filled in as literal text for ``fnmatch``: formatted as
+    ``safe_substitute`` formats it, each wildcard character in it in brackets."""
+    return _filled(template, config, _as_literal_glob)
+
+
+def literal_address(pattern: str) -> str | None:
+    """The one address an OSC address pattern matches, a bracketed wildcard
+    (``[*]``) read as its character; None when it holds a wildcard of its own."""
+    if _WILDCARD.search(_LITERAL_WILDCARD.sub("", pattern)):
+        return None
+    return _LITERAL_WILDCARD.sub(r"\1", pattern)
+
+
+def named_address(pattern: str) -> str:
+    """The address a filled pattern names: the one it matches
+    (``literal_address``), else, with a wildcard of its own, as written."""
+    return literal_address(pattern) or pattern
+
+
+#: A character ``fnmatch`` reads as a wildcard, and one written to be read as
+#: itself.
+_WILDCARD = re.compile(r"[*?\[]")
+_LITERAL_WILDCARD = re.compile(r"\[([*?\[])\]")
+
+
+def _as_literal_glob(text: str) -> str:
+    return _WILDCARD.sub(r"[\g<0>]", text)
 
 
 def _as_text(text: str) -> str:

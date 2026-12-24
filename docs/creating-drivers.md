@@ -2686,7 +2686,7 @@ responses:
           "1": "false"
 ```
 
-Responses use `address` instead of `match`/`pattern`, and `arg` (argument index) instead of `group` (regex capture group). Address patterns support `*` wildcards (e.g., `/ch/*/mix/fader`). From OpenAVC 0.42.0, a mapping with no `type` takes its state variable's declared type, as on a text rule, so an integer variable stores the number a device sends rather than its text; before, it stored the text.
+Responses use `address` instead of `match`/`pattern`, and `arg` (argument index) instead of `group` (regex capture group). Address patterns support `*` wildcards (e.g., `/ch/*/mix/fader`). A setting named in an address (`/ws/{workspace_id}/level`) is matched exactly as typed from OpenAVC 0.43.0, so a `*` in the setting is not a wildcard. From OpenAVC 0.42.0, a mapping with no `type` takes its state variable's declared type, as on a text rule, so an integer variable stores the number a device sends rather than its text; before, it stored the text.
 
 #### OSC on_connect and Polling
 

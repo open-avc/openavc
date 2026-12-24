@@ -58,6 +58,7 @@ from typing import Any, Callable
 from openavc.core.device_errors import device_error_text
 from openavc.drivers.base import ConnectionFaultError
 from openavc.drivers.driver_model import runs_as_command
+from openavc.drivers.pattern_fill import literal_address
 from openavc.drivers.query_entry import EACH_CHILD, LINE, read_query_entry
 from openavc.drivers.spec import DEFAULT_LINE_GAP_S, LINE_GAP_TRANSPORTS
 from openavc.transport.http_line import HttpLine, read_http_line
@@ -80,9 +81,6 @@ except ImportError:  # pragma: no cover - httpx is a hard dependency in practice
 # A poll line that fails on the transport (HTTP connect errors arrive as the
 # builtin ConnectionError: http_client translates httpx.ConnectError).
 _TRANSPORT_FAILURES = (ConnectionError, TimeoutError, OSError)
-
-# A pattern character that makes an OSC reply address a match, not an address.
-_OSC_WILDCARDS = "*?["
 
 # Seconds between OSC start-up's asks of every reply address when no
 # inter_command_delay spaces them: a desk may declare hundreds, and every ask
@@ -287,15 +285,16 @@ class StartUpAndPoll:
         """Ask every OSC reply address once, with no arguments."""
         polling = self._definition.get("polling") or {}
         for addr_pattern, *_rest in self._osc_responses:
-            if any(c in addr_pattern for c in _OSC_WILDCARDS):
+            address = literal_address(addr_pattern)
+            if address is None:  # a wildcard names no one address to ask
                 continue
             # Held by the poll's gate as the poll is, and said in its log:
             # the asks stop.
             if await self._line_verdict(polling, None, floor=OSC_ASK_GAP_S) == "poll":
                 break
             try:
-                await self.transport.send(_osc_message(self._osc_address(addr_pattern)))
-                self._start_up_lines.add(addr_pattern)
+                await self.transport.send(_osc_message(self._osc_address(address)))
+                self._start_up_lines.add(address)
             except Exception as e:
                 log.warning(f"[{self.device_id}] OSC initial query failed: {device_error_text(e)}")
 

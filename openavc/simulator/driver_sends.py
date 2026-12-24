@@ -52,7 +52,7 @@ from typing import Any
 from openavc.drivers.command_form import command_form
 from openavc.drivers.driver_model import POLL, READ_BACK, START_UP, read_driver, runs_as_command
 from openavc.drivers.pattern_fill import effective_config as effective_config
-from openavc.drivers.pattern_fill import fill_pattern, safe_substitute
+from openavc.drivers.pattern_fill import fill_address, fill_pattern, safe_substitute
 from openavc.drivers.query_entry import fill_child_line
 from openavc.drivers.spec import placeholder_names
 from openavc.drivers.send_framing import framed_send
@@ -82,8 +82,8 @@ def with_config(template: Any, config: dict, params: Any = None) -> Any:
 def filled_rules(responses: Any, config: dict) -> Any:
     """The response rules as the driver compiles them: each rule's
     ``match:`` pattern with the config filled in as literal text
-    (``fill_pattern``) and its OSC ``address:`` with the config's text
-    (``safe_substitute``), as ``compiled_protocol``'s regex and OSC rules
+    (``fill_pattern``) and its OSC ``address:`` the same way
+    (``fill_address``), as ``compiled_protocol``'s regex and OSC rules
     fill them, so the simulator answers with the text the driver's rule reads
     and at the address it listens on. Each filled rule is a copy; a rule that
     is not a mapping, and a section that is not a list, are as written."""
@@ -97,7 +97,7 @@ def _filled_rule(rule: Any, config: dict) -> Any:
         return rule
     filled = {
         key: fill(rule[key], config)
-        for key, fill in (("match", fill_pattern), ("address", safe_substitute))
+        for key, fill in (("match", fill_pattern), ("address", fill_address))
         if isinstance(rule.get(key), str) and "{" in rule[key]
     }
     return {**rule, **filled} if filled else rule
