@@ -15,6 +15,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 PANEL = Path(__file__).resolve().parents[1] / "openavc" / "web" / "panel"
 TABLE = PANEL / "modules" / "icon_aliases.gen.js"
 SPRITE = PANEL / "icons.svg"
@@ -61,10 +63,12 @@ def test_the_page_reviews_know_every_name_the_panel_draws() -> None:
     old names and the AI review's whole list must be exactly what the panel
     draws, or a review warns on an icon that draws, or keeps quiet on one that
     does not."""
-    from openavc.ui.panel_icon_names import PANEL_ICON_NAMES
+    from openavc.ui.panel_icon_names import OLD_ICON_NAMES, PANEL_ICON_NAMES, SPRITE_ICON_NAMES
 
     table = _table()
-    assert PANEL_ICON_NAMES == _sprite_ids() | set(table)
+    assert SPRITE_ICON_NAMES == _sprite_ids()
+    assert OLD_ICON_NAMES == set(table)
+    assert PANEL_ICON_NAMES == SPRITE_ICON_NAMES | OLD_ICON_NAMES
     builder = (PANEL.parent / "programmer" / "src" / "components" / "ui-builder"
                / "spriteIconNames.ts").read_text(encoding="utf-8")
     old = re.search(r"OLD_ICON_NAMES: string\[\] = (\[.*?\]);", builder, re.S)
@@ -84,3 +88,14 @@ def test_what_the_review_counts_as_drawing_nothing() -> None:
     assert not draws_nothing("")
     assert not draws_nothing(None)
     assert not draws_nothing(7)
+
+
+CLOSEST = json.loads((Path(__file__).parent / "fixtures" / "closest_icon_cases.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("name, closest", [case for group in CLOSEST.values() for case in group.items()])
+def test_the_closest_icon_is_one_that_could_be_meant(name, closest) -> None:
+    """The same cases hold the Builder's ``closestIcon`` (``closestIcon.test.ts``)."""
+    from openavc.ui.review_icons import closest_icon
+
+    assert closest_icon(name) == closest

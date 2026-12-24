@@ -1,0 +1,39 @@
+{
+  "one letter off": {
+    "powr": "power",
+    "pwoer": "power",
+    "volume-xx": "volume-x",
+    "speakr": "speaker",
+    "mic-of": "mic-off",
+    "light-bulb": "lightbulb"
+  },
+  "a word of the name": {
+    "power-button": "power",
+    "volume-mute": "volume",
+    "projector-screen": "projector",
+    "tv-off": "tv",
+    "hdmi": "hdmi-port",
+    "refresh": "refresh-cw",
+    "stop-square": "square-stop",
+    "mdi:power": "power"
+  },
+  "the panel's spelling": {
+    "Power": "power",
+    "VolumeX": "volume-x",
+    "volume_x": "volume-x",
+    "Volume 2": "volume-2",
+    "Home": "home"
+  },
+  "nothing close": {
+    "matrix": null,
+    "display": null,
+    "people": null,
+    "temperature": null,
+    "close": null,
+    "warning": null,
+    "unlock-open": null,
+    "on": null,
+    "-": null,
+    "\u97f3\u91cf": null
+  }
+}

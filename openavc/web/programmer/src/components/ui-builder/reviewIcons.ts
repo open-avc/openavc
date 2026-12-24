@@ -13,25 +13,26 @@
  * (reviewLooks.ts), where the type draws each. A value that is not text names
  * no icon.
  *
+ * The warning names the closest icon the panel has (closestIcon.ts) when one is
+ * close enough to be what was meant.
+ *
  * Mirrors openavc/ui/review_icons.py and `icon_findings` in page_review.py.
  */
 
 import type { UIElement } from "../../api/types";
 import { HONORED_PROPERTIES, STATE_ICON_TYPES } from "../../api/uiBindingReach.gen";
 import { isPlainObject, own } from "./authoredValues";
+import { PANEL_ICON_NAMES, closestIcon } from "./closestIcon";
 import { showOf, type ReviewFinding } from "./reviewFinding";
 import { lookCarried } from "./reviewLooks";
-import { OLD_ICON_NAMES, SPRITE_ICON_NAMES } from "./spriteIconNames";
 
 const UPLOADED_ICON = "assets://";
 
-const PANEL_ICON_NAMES = new Set([...SPRITE_ICON_NAMES, ...OLD_ICON_NAMES]);
-
-const REMEDY = "Use one the icon picker offers.";
+const REMEDY = "Use one the icon picker offers (the panel's icons are Lucide's).";
 
 /** Whether the panel draws nothing for an icon written as `icon`: text that
  *  names neither a sprite icon nor an old name for one, nor an uploaded picture. */
-export function drawsNothing(icon: unknown): boolean {
+export function drawsNothing(icon: unknown): icon is string {
   return (
     typeof icon === "string" &&
     icon !== "" &&
@@ -47,32 +48,43 @@ function drawnIcon(el: UIElement): unknown {
   return styleIcon || el.icon;
 }
 
+function stateSays(state: string, icon: string): string {
+  const closest = closestIcon(icon);
+  return closest ? `${state} ('${icon}'; the closest is '${closest}')` : `${state} ('${icon}')`;
+}
+
+/** The control's own icon, where this type draws it. */
+function ownIconFindings(el: UIElement): ReviewFinding[] {
+  const icon = (own(HONORED_PROPERTIES, el.type) ?? []).includes("icon") ? drawnIcon(el) : null;
+  if (!drawsNothing(icon)) return [];
+  const closest = closestIcon(icon);
+  const hint = closest ? ` (the closest is '${closest}')` : "";
+  return [{
+    elementId: el.id,
+    kind: "unknown_icon",
+    message: `${el.id} (${el.type}): the panel has no icon named '${icon}'${hint}, so it draws none. ${REMEDY}`,
+    key: `unknown_icon|${el.id}|icon`,
+  }];
+}
+
+/** A look's per-state icons, where this type draws them. */
+function stateIconFindings(el: UIElement): ReviewFinding[] {
+  const look = STATE_ICON_TYPES.includes(el.type) ? showOf(el)?.look : null;
+  const unknown = (isPlainObject(look) ? lookCarried(look, "icon") : [])
+    .flatMap(([name, icon]) => (drawsNothing(icon) ? [stateSays(name, icon)] : []));
+  if (!unknown.length) return [];
+  return [{
+    elementId: el.id,
+    kind: "unknown_icon",
+    message:
+      `${el.id} (${el.type}): show.look names an icon the panel does not have for ` +
+      `${unknown.join(", ")}, and draws none there. ${REMEDY}`,
+    key: `unknown_icon|${el.id}|look.icon`,
+  }];
+}
+
 /** An icon name the panel draws nothing for, where this type draws it: its own
  *  icon, and a look's per-state icons. */
 export function iconFindings(el: UIElement): ReviewFinding[] {
-  const findings: ReviewFinding[] = [];
-  const ownIcon = (own(HONORED_PROPERTIES, el.type) ?? []).includes("icon") ? drawnIcon(el) : null;
-  if (drawsNothing(ownIcon)) {
-    findings.push({
-      elementId: el.id,
-      kind: "unknown_icon",
-      message: `${el.id} (${el.type}): the panel has no icon named '${ownIcon}', so it draws none. ${REMEDY}`,
-      key: `unknown_icon|${el.id}|icon`,
-    });
-  }
-  const look = STATE_ICON_TYPES.includes(el.type) ? showOf(el)?.look : null;
-  const unknown = (isPlainObject(look) ? lookCarried(look, "icon") : [])
-    .filter(([, icon]) => drawsNothing(icon))
-    .map(([name, icon]) => `${name} ('${icon}')`);
-  if (unknown.length) {
-    findings.push({
-      elementId: el.id,
-      kind: "unknown_icon",
-      message:
-        `${el.id} (${el.type}): show.look names an icon the panel does not have for ` +
-        `${unknown.join(", ")}, and draws none there. ${REMEDY}`,
-      key: `unknown_icon|${el.id}|look.icon`,
-    });
-  }
-  return findings;
+  return [...ownIconFindings(el), ...stateIconFindings(el)];
 }
