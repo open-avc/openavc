@@ -4,7 +4,8 @@ A driver command may declare what it does (``sets:``, ``query_for:``), and the
 auto-generated simulator (``yaml_auto``) honors that first. A command that
 declares nothing is read by its name instead: ``infer_state_var`` finds the
 state variable it targets (``set_volume`` -> ``volume``) and ``name_switch``
-the value a switching name sets (``power_on`` -> True). Only the simulator
+what a switching name switches it to (``power_on`` -> True, which
+``command_read`` writes as the variable's own value). Only the simulator
 guesses (the validator's coverage checks see the guess through the simulator
 they build); the runtime never does.
 

@@ -22,9 +22,11 @@ import re
 from typing import Any, NamedTuple
 
 from openavc.drivers.compiled_protocol import param_conversion
-from openavc.drivers.spec import bare_placeholder
+from openavc.drivers.spec import bare_placeholder, value_type_traits_or_text
+from openavc.drivers.truth_words import read_truth
 from openavc.simulator.command_handler import CommandHandler
 from openavc.simulator.command_names import infer_state_var, name_switch
+from openavc.simulator.enum_choices import choice_options
 from openavc.simulator.send_templates import send_param_groups, send_param_specs, spec_int_base
 
 
@@ -70,9 +72,10 @@ class CommandRead:
         self.group_conversions: dict[int, dict] = {}
         self.group_value_maps: dict[int, dict] = {}
 
-    def read(self, cmd_name: str, cmd_def: dict, state_vars: set[str]) -> None:
+    def read(self, cmd_name: str, cmd_def: dict, state_vars: dict[str, Any]) -> None:
         """Read the command as it declares itself, or by its names when it
-        declares nothing."""
+        declares nothing. ``state_vars`` is the driver's own variables, each
+        with its declaration."""
         if isinstance(cmd_def.get("sets"), dict) or cmd_def.get("query_for"):
             self.read_declared(cmd_def)
         else:
@@ -185,7 +188,7 @@ class CommandRead:
 
     # ── A command that declares nothing: read from its names ──
 
-    def read_from_names(self, cmd_name: str, state_vars: set[str]) -> None:
+    def read_from_names(self, cmd_name: str, state_vars: dict[str, Any]) -> None:
         """A param named after a variable writes it (the addressed child
         type's variables first, flat second), else the command's own name
         says the variable it reports and what it sets. Each param reads the
@@ -204,7 +207,7 @@ class CommandRead:
             # variable its name says.
             self._read_command_name(cmd_name, state_vars, param_groups)
 
-    def _param_by_name(self, param_name: str, group: int, state_vars: set[str]) -> None:
+    def _param_by_name(self, param_name: str, group: int, state_vars: dict[str, Any]) -> None:
         if param_name == self.child_param_name:
             self.child_id_group = group
             return
@@ -223,11 +226,11 @@ class CommandRead:
                 self.response_is_child = True
 
     def _read_command_name(
-        self, cmd_name: str, state_vars: set[str], param_groups: dict[str, int]
+        self, cmd_name: str, state_vars: dict[str, Any], param_groups: dict[str, int]
     ) -> None:
         """What a command's name says it does: the variable it reports, and
-        the value a switching word sets, nothing for a toggle, or the first
-        param that is not the child id."""
+        the value a switching word sets (``_switched_to``), nothing for a
+        toggle, or the first param that is not the child id."""
         target = self._name_target(cmd_name, state_vars)
         if not target:
             return
@@ -235,22 +238,23 @@ class CommandRead:
         self.response_is_child = bool(self.child_type and target in self.child_vars)
         if self.response_is_child:
             self.child_state_keys.add(target)
-        switches, value = name_switch(cmd_name)
-        if value is not None:
-            self.state_changes[target] = value
+        switches, on = name_switch(cmd_name)
+        if on is not None:
+            declared = (self.child_vars if self.response_is_child else state_vars).get(target)
+            self.state_changes.update(_switched_to(target, declared, on))
         elif not switches and self.params:
             # set_X with params: the first param that is not the child id
             self._write_first_value_param(target, param_groups)
         # A toggle reports the current value and sets nothing.
 
-    def _name_target(self, cmd_name: str, state_vars: set[str]) -> str | None:
+    def _name_target(self, cmd_name: str, state_vars: dict[str, Any]) -> str | None:
         """The variable a command's name says, against the addressed child
         type's variables when it targets a child, then the flat ones."""
         if not self.child_type:
-            return infer_state_var(cmd_name, state_vars)
+            return infer_state_var(cmd_name, set(state_vars))
         return (
             infer_state_var(cmd_name, set(self.child_vars))
-            or infer_state_var(cmd_name, state_vars)
+            or infer_state_var(cmd_name, set(state_vars))
         )
 
     def _write_first_value_param(self, target: str, param_groups: dict[str, int]) -> None:
@@ -268,6 +272,25 @@ class CommandRead:
         else:
             self.state_changes.pop(target, None)
             self.child_state_keys.discard(target)
+
+
+def _switched_to(target: str, var_def: Any, on: bool) -> dict[str, Any]:
+    """The state change a switching word makes to a variable, in the
+    variable's own value, so the driver reads the reply that reports it: a
+    boolean as it is, an enum's first member that reads as on or off
+    (``truth_words.read_truth``), a number 1 or 0, text ``on`` or ``off``.
+    None when no member of the enum fits."""
+    declared = var_def if isinstance(var_def, dict) else {}
+    control = value_type_traits_or_text(declared.get("type")).control
+    if control == "toggle":
+        return {target: on}
+    if control == "slider":
+        return {target: ("literal", int(on))}
+    if control == "text":
+        return {target: ("literal", "on" if on else "off")}
+    members, _ = choice_options(declared.get("values"))
+    fits = [member for member in members if read_truth(member) is on]
+    return {target: ("literal", fits[0])} if fits else {}
 
 
 def _value_map(param_def: dict) -> dict | None:

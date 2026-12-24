@@ -248,11 +248,48 @@ def test_a_name_that_switches_sets_its_value():
         "power_toggle": {"send": "PWR T"},
     }))
     assert [(v["name"], v["state_changes"], v["response_var"]) for v in views] == [
-        # the switching word's value is a boolean whatever the variable's type
-        ("power_on", {"power": True}, "power"),
+        # the switching word's value is the variable's own: this enum's member
+        ("power_on", {"power": ("literal", "on")}, "power"),
         ("mute_off", {"mute": False}, "mute"),
         ("power_toggle", {}, "power"),
     ]
+
+
+def _after(var: dict, command: str) -> dict:
+    """What a device whose ``power`` is ``var`` holds after a command that
+    declares nothing."""
+    sim = _sim({command: {"send": "GO"}}, state_variables={"power": var}, responses=[])
+    sim.set_state("power", "before")
+    sim.handle_command(b"GO")
+    return sim.state["power"]
+
+
+def test_a_switching_name_sets_the_word_the_variable_holds():
+    labeled = {"type": "enum", "values": [{"value": 1, "label": "On"}, {"value": 0, "label": "Off"}]}
+    assert (_after(labeled, "power_on"), _after(labeled, "power_off")) == ("1", "0")
+    upper = {"type": "enum", "values": ["STANDBY", "ON", "OFF"]}
+    assert (_after(upper, "enable_power"), _after(upper, "disable_power")) == ("ON", "OFF")
+    assert (_after({"type": "string"}, "power_on"), _after({"type": "string"}, "power_off")) == ("on", "off")
+    assert (_after({"type": "integer"}, "power_on"), _after({"type": "integer"}, "power_off")) == (1, 0)
+    assert (_after({"type": "boolean"}, "power_on"), _after({"type": "boolean"}, "power_off")) == (True, False)
+
+
+def test_a_switching_name_no_member_fits_sets_nothing():
+    """The reply reports the value the device holds, not one it never does."""
+    assert _after({"type": "enum", "values": ["on", "standby"]}, "power_off") == "before"
+    assert _after({"type": "enum"}, "power_on") == "before"
+
+
+def test_a_driver_reads_the_reply_to_a_switching_command_that_declares_nothing():
+    sim = _sim({"power_on": {"send": "PWR ON"}, "power_off": {"send": "PWR OFF"}})
+    assert sim.handle_command(b"PWR ON") == b"PWR on\r"
+    assert sim.handle_command(b"PWR OFF") == b"PWR off\r"
+
+
+def test_a_switching_name_sets_the_word_of_the_child_variable_it_names():
+    sim = _sim({"mute_on": {"send": "M {ch} 1", "params": {"ch": {"type": "child_id", "child_type": "zone"}}}},
+               child_entity_types={"zone": {"state_variables": {"mute": {"type": "enum", "values": ["on", "off"]}}}})
+    assert _views(sim)[0]["state_changes"] == {"mute": ("literal", "on")}
 
 
 def test_a_set_name_with_params_takes_the_first_param_that_is_not_the_child_id():

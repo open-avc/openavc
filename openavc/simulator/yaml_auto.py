@@ -1056,7 +1056,7 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         its send template matches, then what it does, as declared (``sets:``
         / ``query_for:``) or, without a declaration, read from its parameter
         names and its own name."""
-        state_vars = set(self._driver_def.get("state_variables", {}).keys())
+        state_vars = self._driver_def.get("state_variables", {})
         # Matched in the form the driver frames it, with this device's
         # settings (send_framing.framed_send); a trailing terminator goes
         # with the line ending the dispatch strips (send_regex).
