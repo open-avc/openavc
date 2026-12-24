@@ -123,6 +123,13 @@ from openavc.simulator.reply_rules import (
 )
 from openavc.simulator.reply_delay import DEFAULT_REPLY_DELAY, REPLY_DELAY_KEY
 from openavc.simulator.reread_queries import every_query_entry
+from openavc.simulator.section_handlers import (
+    CODE_REFUSALS,
+    compiled_code,
+    is_osc_script,
+    line_pattern,
+    whole_line,
+)
 from openavc.simulator.state_replies import (
     ChildListAnswer,
     ChildStateResponse,
@@ -1397,19 +1404,18 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         )
 
     def _read_section_handlers(self, handler_defs: list) -> None:
-        """The section's hand-written command handlers, in their order: an
-        ``address`` with a ``handler`` is an OSC script; otherwise ``receive``
-        (or ``match``) is the line's pattern, with a ``handler`` an inline
-        Python script, without one a template (``respond:`` / ``set_state:``).
-        One whose pattern or code will not compile is skipped with a
-        warning."""
+        """The section's hand-written command handlers, in their order, each
+        read as ``section_handlers`` says: an OSC script, or a line handler
+        that is an inline Python script or a template (``respond:`` /
+        ``set_state:``). One whose pattern or code will not compile is
+        skipped with a warning."""
         self._explicit_handlers: list[ExplicitHandler] = []
         self._script_handlers: list[ScriptHandler] = []
         for handler_def in handler_defs:
-            if "address" in handler_def and "handler" in handler_def:
+            if is_osc_script(handler_def):
                 self._read_osc_script(handler_def)
                 continue
-            pattern_str = handler_def.get("receive") or handler_def.get("match", "")
+            pattern_str = line_pattern(handler_def)
             if pattern_str:
                 self._read_line_handler(handler_def, pattern_str)
 
@@ -1424,7 +1430,7 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
 
     def _read_line_handler(self, handler_def: dict, pattern_str: str) -> None:
         try:
-            pattern = re.compile(f"^{pattern_str}$")
+            pattern = re.compile(whole_line(pattern_str))
         except re.error:
             logger.warning("Invalid regex in simulator command_handler: %s", pattern_str)
             return
@@ -1441,10 +1447,10 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
 
     def _handler_code(self, source: Any, what: str) -> Any:
         """A handler's Python compiled, or None (with a warning naming
-        ``what``) when it has a syntax error."""
+        ``what``) when it is not Python."""
         try:
-            return compile(source, f"<sim:{self.driver_id}>", "exec")
-        except SyntaxError as e:
+            return compiled_code(source, f"<sim:{self.driver_id}>")
+        except CODE_REFUSALS as e:
             logger.warning(
                 "%s: skipping %s — handler code has a syntax error: %s",
                 self.driver_id, what, e,

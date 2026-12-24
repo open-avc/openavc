@@ -13,16 +13,13 @@ This module checks a declaration against that before the simulator starts. It
 is an error when a machine or a transition is not a mapping, a machine's
 ``states`` are not a list or are empty, it has no ``initial`` state or one it
 does not list, it has no ``transitions`` list, a transition lacks a ``from`` (or
-a ``to``, unless it rejects), names a state the machine does not list, or gives
+a ``to``, unless it only rejects: a delay moves the machine whatever the
+transition says of commands), names a state the machine does not list, or gives
 a delay that is not a number. It is a warning when a transition repeats an
-earlier one's ``from`` and ``trigger`` (said to be unreachable, which is so for
-a command but not for an ``after_seconds`` one, which is still armed), has
-neither a trigger nor a delay and does not reject, or names a trigger no
-command has. It says nothing of a ``reject``
-transition with a delay and no ``to``, which raises in the runtime as soon as
-the machine enters that transition's ``from`` state and arms it. A change
-to how a transition is chosen changes ``StateMachine._match`` and
-``_Transitions`` together.
+earlier one's ``from`` and ``trigger`` (no command ever picks it, though its
+delay, when it has one, still runs), has neither a trigger nor a delay and does
+not reject, or names a trigger no command has. A change to how a transition is
+chosen changes ``StateMachine._match`` and ``_Transitions`` together.
 """
 
 from __future__ import annotations
@@ -106,7 +103,7 @@ class _Transitions:
         rejects = bool(transition.get("reject"))
         self._repeat(label, transition)
         self._listed(label, transition, "from")
-        if not rejects:
+        if not rejects or "after_seconds" in transition:
             self._listed(label, transition, "to")
         self._delay(label, transition)
         self._fires(label, transition, rejects)
@@ -117,11 +114,15 @@ class _Transitions:
             return
         pair = (transition.get("from"), transition.get("trigger"))
         if pair in self.seen:
+            left = (
+                "so only this one's after_seconds delay runs"
+                if "after_seconds" in transition else "so this one is unreachable"
+            )
             self.result.warning(
                 "state_machine",
                 f"{label} duplicates an earlier transition for "
                 f"from '{pair[0]}' trigger '{pair[1]}'. The first "
-                f"listed wins, so this one is unreachable",
+                f"listed wins, {left}",
             )
         self.seen.add(pair)
 

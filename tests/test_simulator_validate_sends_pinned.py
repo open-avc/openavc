@@ -432,12 +432,12 @@ EXPECTED: dict = {'answering_passes_over_an_address_entry': [('warning',
  'command_enum_pair': [],
  'command_handler_regex_that_does_not_compile': [('info',
                                                   'response_parsing',
-                                                  'No driver response rule reads 2 simulator '
-                                                  'reply/replies, none of them the only answer to '
-                                                  'a polled query. That is the shape of a write '
-                                                  "acknowledgement, which carries no state: 'x', "
-                                                  "'y'. A polled query whose answer nothing parses "
-                                                  'warns instead.'),
+                                                  'No driver response rule reads 1 simulator '
+                                                  'reply/replies, none of them the only answer '
+                                                  'to a polled query. That is the shape of a '
+                                                  'write acknowledgement, which carries no '
+                                                  "state: 'x'. A polled query whose answer "
+                                                  'nothing parses warns instead.'),
                                                  ('info',
                                                   'reply_framing',
                                                   '2 simulator replies checked, all terminated '

@@ -42,6 +42,7 @@ from openavc.simulator.driver_sends import (
     query_line,
     with_config,
 )
+from openavc.simulator.section_handlers import is_osc_script, line_pattern, whole_line
 from openavc.simulator.send_templates import is_passthrough_send, send_regex
 from openavc.simulator.validation_result import ValidationResult
 
@@ -109,11 +110,11 @@ def _compile_handler_patterns(handlers: list) -> list[tuple[re.Pattern, dict]]:
     for h in handlers:
         if not isinstance(h, dict):
             continue  # handler_checks.check_handler_code reports the malformed entry
-        pattern_str = h.get("receive") or h.get("match", "")
-        if not pattern_str:
+        pattern_str = line_pattern(h)
+        if is_osc_script(h) or not pattern_str:
             continue
         try:
-            patterns.append((re.compile(f"^{pattern_str}$"), h))
+            patterns.append((re.compile(whole_line(pattern_str)), h))
         except re.error:
             pass
     return patterns

@@ -322,12 +322,9 @@ def test_receive_wins_over_match_and_no_controls_keep_the_generated_ones():
     assert _sim({"controls": []}).SIMULATOR_INFO["controls"] == generated
 
 
-def test_only_a_syntax_error_skips_a_handler_and_an_osc_one_needs_both_keys_present():
-    import pytest
-
-    assert _sim({"command_handlers": [{"match": "Z", "handler": "x = 1\x00"}]})._script_handlers == []
-    with pytest.raises(TypeError):
-        _sim({"command_handlers": [{"match": "Z", "handler": 5}]})
+def test_code_that_is_not_python_skips_a_handler_and_an_osc_one_needs_both_keys_present():
+    for code in ("x = 1\x00", "x = (", 5, None):
+        assert _sim({"command_handlers": [{"match": "Z", "handler": code}]})._script_handlers == []
     sim = _sim({"command_handlers": [
         {"address": "", "handler": "respond('/e', [1])"},
         {"address": "/n", "handler": "", "match": "N", "respond": "n"},

@@ -93,7 +93,7 @@ CASES: dict[str, dict] = {
     "parsing_script_literal_with_both_braces_is_unresolved": _polled(
         {"receive": "STATUS\\?", "handler": "respond('A{B}\\r\\n')\n"},
     ),
-    "parsing_respond_wins_over_handler": _polled(
+    "parsing_handler_wins_over_respond": _polled(
         {"receive": "STATUS\\?", "respond": "PWR 1\r\n", "handler": "respond('XX\\r\\n')\n"},
     ),
     "parsing_handler_named_by_receive_over_match": _polled(
@@ -114,7 +114,7 @@ CASES: dict[str, dict] = {
     "parsing_bytes_constant_is_unreadable": _polled(
         {"receive": "STATUS\\?", "handler": "respond(b'X')\nrespond('NOPE\\r\\n')\n"},
     ),
-    "parsing_indented_handler_body_is_read": _polled(
+    "parsing_indented_handler_body_is_not_read": _polled(
         {"receive": "STATUS\\?", "handler": "  respond('NOPE\\r\\n')\n"},
     ),
     "parsing_bare_return_reads_nothing": _polled(
@@ -345,16 +345,10 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                                   'reply_framing',
                                                   '2 simulator replies checked, all terminated '
                                                   "with '\\\\r\\\\n'.")],
- 'parsing_indented_handler_body_is_read': [('warning',
-                                            'response_parsing',
-                                            'Simulator answers a query this driver polls with a '
-                                            "reply no response rule reads: handler='STATUS\\\\?', "
-                                            "response='NOPE'. Nothing reads that answer, so the "
-                                            'state behind the query never updates.'),
-                                           ('info',
-                                            'reply_framing',
-                                            '1 simulator reply checked, all terminated with '
-                                            "'\\\\r\\\\n'.")],
+ 'parsing_indented_handler_body_is_not_read': [('info',
+                                                'reply_framing',
+                                                '1 simulator reply checked, all terminated '
+                                                "with '\\\\r\\\\n'.")],
  'parsing_keyword_only_respond_is_passed_over': [('warning',
                                                   'response_parsing',
                                                   'Simulator answers a query this driver polls '
@@ -397,7 +391,13 @@ EXPECTED: dict = {'framing_exactly_three_trailing_replies': [('info',
                                                  'reply_framing',
                                                  '2 simulator replies checked, all terminated with '
                                                  "'\\\\r\\\\n'.")],
- 'parsing_respond_wins_over_handler': [('info',
+ 'parsing_handler_wins_over_respond': [('warning',
+                                        'response_parsing',
+                                        'Simulator answers a query this driver polls with a '
+                                        "reply no response rule reads: handler='STATUS\\\\?', "
+                                        "response='XX'. Nothing reads that answer, so the "
+                                        'state behind the query never updates.'),
+                                       ('info',
                                         'reply_framing',
                                         '2 simulator replies checked, all terminated with '
                                         "'\\\\r\\\\n'.")],

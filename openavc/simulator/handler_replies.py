@@ -19,23 +19,17 @@ is evidence neither way, so a handler with one is never said to answer with
 nothing the driver reads; nor is a template whose reply names a key its own
 ``set_state:`` writes, which the simulator fills after that write, or a
 script's literal holding a brace, which the simulator sends as written.
-
-This reads a handler differently from the simulator in one way worth knowing
-before changing either: a script handler's code is dedented before it is
-compiled here; the simulator (``yaml_auto``) and
-``handler_checks.check_handler_code`` compile it as written, so an indented
-body is read here and skipped there.
 """
 
 from __future__ import annotations
 
 import ast
 import dataclasses
-import textwrap
 from collections.abc import Iterator
 
 from openavc.simulator.driver_sends import effective_config
 from openavc.simulator.reply_reading import ReplyRules
+from openavc.simulator.section_handlers import CODE_REFUSALS, compiled_code, is_osc_script, line_pattern
 from openavc.simulator.send_coverage import query_answering_handlers
 from openavc.simulator.template_handler import CAPTURE_TOKEN, STATE_TOKEN, fill, state_ref
 from openavc.simulator.validation_result import ValidationResult, examples
@@ -111,11 +105,13 @@ def check_response_parsing(
 
 
 def _text_handlers(sim_handlers: list) -> Iterator[dict]:
-    """The handlers that answer with text lines: OSC handlers (``address:``)
-    respond with (address, args) tuples, and a malformed entry is
-    ``handler_checks.check_handler_code``'s to report."""
+    """The handlers that answer with text lines: an OSC script responds with
+    (address, args) tuples, an entry with no pattern answers nothing, and a
+    malformed entry is ``handler_checks.check_handler_code``'s to report."""
     for handler_def in sim_handlers:
-        if isinstance(handler_def, dict) and "address" not in handler_def:
+        if not isinstance(handler_def, dict) or is_osc_script(handler_def):
+            continue
+        if line_pattern(handler_def):
             yield handler_def
 
 
@@ -169,16 +165,16 @@ class _HandlerReplies:
 
 def _reply_templates(handler_def: dict) -> tuple[list[str], bool]:
     """The reply templates a text handler sends, and whether one of them
-    could not be read: a ``respond:`` template, else the literals a script
-    ``handler:`` passes to ``respond()``, else none. A template naming a key
-    its own ``set_state:`` writes is one that could not be read: the
-    simulator fills it after the write."""
+    could not be read: the literals a script ``handler:`` passes to
+    ``respond()`` (a ``respond:`` beside it is ignored), else a ``respond:``
+    template, else none. A template naming a key its own ``set_state:``
+    writes is one that could not be read: the simulator fills it after the
+    write."""
+    if "handler" in handler_def:
+        return _extract_respond_calls(handler_def["handler"])
     respond_template = handler_def.get("respond")
-    handler_code = handler_def.get("handler")
     if respond_template:
         return [respond_template], _reads_its_own_write(handler_def, respond_template)
-    if handler_code:
-        return _extract_respond_calls(handler_code)
     return [], False
 
 
@@ -201,9 +197,9 @@ def _read_handler_replies(
     unresolvable rather than read."""
     templates, unresolvable = _reply_templates(handler_def)
     replies = _HandlerReplies(any_unresolvable=unresolvable)
-    if unresolvable and handler_def.get("respond"):
+    scripted = "handler" in handler_def
+    if unresolvable and not scripted:
         return replies
-    scripted = bool(handler_def.get("handler"))
     for template in templates:
         response_text = template if scripted else template_reply(template, simulated)
         if _left_unresolved(response_text, scripted):
@@ -223,7 +219,7 @@ def template_reply(template: str, simulated: Simulated) -> str:
 def _warn_unread_answer(result: ValidationResult, handler_def: dict, reply: str) -> None:
     """The finding: a handler answering a query the driver asks with nothing
     a response rule reads."""
-    pattern_key = handler_def.get("receive") or handler_def.get("match", "?")
+    pattern_key = line_pattern(handler_def)
     result.warning(
         "response_parsing",
         f"Simulator answers a query this driver polls with a reply no "
@@ -247,7 +243,7 @@ def _report_acknowledgements(result: ValidationResult, acknowledgements: list[st
     )
 
 
-def _extract_respond_calls(handler_code: str) -> tuple[list[str], bool]:
+def _extract_respond_calls(handler_code: object) -> tuple[list[str], bool]:
     """The literal strings an inline handler responds with.
 
     Returns ``(literals, unreadable)`` — ``unreadable`` is True when the
@@ -276,19 +272,18 @@ def _extract_respond_calls(handler_code: str) -> tuple[list[str], bool]:
     return literals, unreadable
 
 
-def _compiled_tree(handler_code: str) -> ast.Module | None:
-    """The handler's syntax tree, dedented, or None when it does not compile.
+def _compiled_tree(handler_code: object) -> ast.Module | None:
+    """The handler's syntax tree, or None when it does not compile as written.
 
     compile(), not ast.parse(): a bare `return` parses but does not compile,
     and the simulator skips the whole handler when it does not compile.
     handler_checks.check_handler_code is what reports that; here it just means
     nothing can be read, which is not the same as nothing being answered.
     """
-    code = textwrap.dedent(handler_code)
     try:
-        compile(code, "<handler>", "exec")
-        return ast.parse(code)
-    except SyntaxError:
+        compiled_code(handler_code, "<handler>")
+        return ast.parse(handler_code)
+    except CODE_REFUSALS:
         return None
 
 

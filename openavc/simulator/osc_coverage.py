@@ -1,8 +1,8 @@
 """Whether the OSC simulator answers each address an OSC driver sends, for the validator.
 
 An OSC driver sends an address (and arguments), not a text line. The
-simulator answers an address with a hand-written handler whose ``address:``
-pattern (fnmatch) matches it, with a response rule's address (it answers
+simulator answers an address with a hand-written script (an entry with an
+``address:`` and a ``handler:``) whose pattern (fnmatch) matches it, with a response rule's address (it answers
 those with the current state), or with one of the console's own addresses
 (``osc_addresses``). ``OscAddresses`` is that surface, read once with the
 config filled in, and three checks ask it:
@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 from openavc.drivers.command_form import command_form
@@ -44,6 +44,7 @@ from openavc.simulator.driver_sends import (
 )
 from openavc.simulator.osc_addresses import SYSTEM_ADDRESSES, SYSTEM_PREFIXES
 from openavc.simulator.reread_queries import read_back_query_lines
+from openavc.simulator.section_handlers import is_osc_script
 from openavc.simulator.validation_result import ValidationResult
 
 
@@ -62,7 +63,8 @@ class OscAddresses:
         self._driver_def = driver_def
         self._config = effective_config(driver_def)
         self._patterns = [
-            *_addresses(sim_handlers), *_addresses(filled_rules(responses, self._config)),
+            *_addresses(filter(_answers_osc, sim_handlers)),
+            *_addresses(filled_rules(responses, self._config)),
         ]
 
     def filled(self, template: str, params: Any = None) -> str:
@@ -100,7 +102,11 @@ class OscAddresses:
         return any(rx.match(_probe(pattern)) for pattern in self._patterns)
 
 
-def _addresses(entries: list) -> Iterator[str]:
+def _answers_osc(entry: Any) -> bool:
+    return isinstance(entry, dict) and is_osc_script(entry)
+
+
+def _addresses(entries: Iterable) -> Iterator[str]:
     """The ``address:`` of each entry that has one: a handler's pattern, or a
     response rule's address (the simulator answers those with current state)."""
     for entry in entries:

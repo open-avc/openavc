@@ -8,10 +8,9 @@ placeholders name (``command_handlers``, ``set_state``), and a ``{state.X}``
 reference to a boolean in a ``respond:`` template (``type_consistency``). Each
 case is an invented Acme driver; the expected lines are what the validator
 says today, severity, check, message and order exact, or what it raises, so a
-restructure that changes any of them fails here. Some pin what looks wrong
-(an entry with an ``address`` and no ``handler`` is passed over, where the
-simulator reads it as a line handler); they record today's behaviour, they
-do not endorse it. A ``{state.X}`` reference is judged as the simulator fills
+restructure that changes any of them fails here. That an entry is read as the
+simulator reads it is ``test_simulator_validate_section_handlers.py``'s to
+prove. A ``{state.X}`` reference is judged as the simulator fills
 one (``template_handler``'s token, against the keys the simulated device
 holds), dotted and hyphenated keys included.
 """
@@ -308,6 +307,11 @@ CASES: dict[str, dict] = {
         {"from": "on", "trigger": "power_on", "reject": False},
         {"from": "on", "trigger": "power_off", "reject": "yes"},
     ),
+    "transition_rejecting_delay_needs_a_to": _machine(
+        {"from": "on", "after_seconds": 1, "reject": True},
+        {"from": "on", "to": "warm", "after_seconds": 1, "reject": True},
+        {"from": "on", "to": "off", "after_seconds": 1, "reject": True},
+    ),
     "transition_after_seconds": _machine(
         {"from": "off", "to": "on", "after_seconds": "5"},
         {"from": "off", "to": "on", "after_seconds": None},
@@ -344,6 +348,10 @@ CASES: dict[str, dict] = {
         {"from": "off", "to": "on", "after_seconds": 1},
         {"from": "off", "to": "on", "after_seconds": 2},
     ),
+    "transition_duplicate_with_a_delay": _machine(
+        {"from": "off", "to": "on", "trigger": "power_on"},
+        {"from": "off", "to": "on", "trigger": "power_on", "after_seconds": 5},
+    ),
     "transition_duplicates_per_machine": _machines({
         "pwr": {"states": ["off", "on"], "initial": "off", "transitions": [
             {"from": "off", "to": "on", "trigger": "power_on"},
@@ -379,10 +387,20 @@ CASES: dict[str, dict] = {
     ),
     "handler_code_compiles": _handlers(
         {"receive": "PWR\\?", "handler": "respond('PWR 1')"},
-        {"address": "/lvl", "handler": 5},
-        {"receive": "SRC", "handler": None},
+        {"address": "/lvl", "handler": "respond('/lvl', [1.0])"},
         {"receive": "MUT", "handler": ""},
     ),
+    "handler_code_not_text": _handlers(
+        {"address": "/lvl", "handler": 5},
+        {"receive": "SRC", "handler": None},
+        {"receive": "MUT", "handler": ["respond('MUT')"]},
+    ),
+    "handler_code_indented": _handlers({"receive": "PWR\\?", "handler": "  respond('PWR 1')"}),
+    "script_without_a_pattern": _handlers(
+        {"handler": "respond('PWR 1')"},
+        {"receive": "", "match": "", "handler": "respond('PWR 1')", "respond": "PWR 1"},
+    ),
+    "script_pattern_invalid": _handlers({"receive": "(PWR", "handler": "respond('PWR 1')"}),
     "handler_code_a_bare_return": _handlers({"receive": "PWR\\?", "handler": "return 1"}),
     # ── handlers: a template's surface ──
     "handler_beside_respond_and_set_state": _handlers(
@@ -412,6 +430,10 @@ CASES: dict[str, dict] = {
         {"receive": "PWR (", "respond": "OK"},
         {"match": "[", "set_state": {"nope": "1"}},
         {"receive": "*", "respond": "{9}"},
+    ),
+    "template_flag_not_first_in_the_whole_line": _handlers(
+        {"receive": "(?i)PWR (\\d)", "respond": "P{1}"},
+        {"receive": "(?i:PWR) (\\d)", "respond": "P{1}"},
     ),
     "template_receive_a_number": _handlers({"receive": 5, "respond": "OK"}),
     "template_receive_a_list": _handlers({"receive": ["PWR"], "respond": "OK"}),
@@ -459,7 +481,10 @@ CASES: dict[str, dict] = {
             {"receive": "LAMP", "set_state": {"lamp": "a"}, "respond": "L{state.lamp}"},
         ],
     }),
-    "template_osc_entries_skipped": _handlers(
+    "script_with_an_address_has_no_line_surface": _handlers(
+        {"address": "/ch/1", "receive": "(", "handler": "pass", "respond": "{9}"},
+    ),
+    "template_address_without_a_handler": _handlers(
         {"address": "/ch/1", "respond": "{9}", "set_state": {"nope": "1"}},
         {"address": "/ch/2", "receive": "(", "respond": "{state.nope}"},
         {"address": None, "receive": "PWR", "respond": "{2}"},
@@ -729,32 +754,51 @@ EXPECTED: dict = {'control_key_not_a_string': [],
                                 'controls',
                                 "controls[1] (group): 'controls' must be a list")],
  'group_children_null': [],
- 'handler_beside_respond_and_set_state': [('warning',
+ 'handler_beside_respond_and_set_state': [('error',
+                                           'handler_syntax',
+                                           "handler for 'LVL' is not Python code (None). The "
+                                           'simulator will skip this handler'),
+                                          ('warning',
                                            'command_handlers',
-                                           "handler 'PWR (\\\\d)': set_state:/respond: are ignored "
+                                           "handler 'PWR (\\\\d)': set_state:/respond: are "
+                                           'ignored when handler: is present. Move that logic '
+                                           'into the handler code'),
+                                          ('warning',
+                                           'command_handlers',
+                                           "handler 'PWR (\\\\d)': set_state:/respond: are "
+                                           'ignored when handler: is present. Move that logic '
+                                           'into the handler code'),
+                                          ('warning',
+                                           'command_handlers',
+                                           'script handler has no receive:, match: or '
+                                           'address:, so it can never fire'),
+                                          ('warning',
+                                           'command_handlers',
+                                           "handler 'LVL': set_state:/respond: are ignored "
                                            'when handler: is present. Move that logic into the '
-                                           'handler code'),
-                                          ('warning',
-                                           'command_handlers',
-                                           "handler 'PWR (\\\\d)': set_state:/respond: are ignored "
-                                           'when handler: is present. Move that logic into the '
-                                           'handler code'),
-                                          ('warning',
-                                           'command_handlers',
-                                           "handler '': set_state:/respond: are ignored when "
-                                           'handler: is present. Move that logic into the handler '
-                                           'code'),
-                                          ('warning',
-                                           'command_handlers',
-                                           "handler 'LVL': set_state:/respond: are ignored when "
-                                           'handler: is present. Move that logic into the handler '
-                                           'code')],
+                                           'handler code')],
  'handler_code_a_bare_return': [('error',
                                  'handler_syntax',
                                  "handler for 'PWR\\\\?' has a Python syntax error (line 1): "
                                  "'return' outside function. The simulator will skip this "
                                  'handler')],
  'handler_code_compiles': [],
+ 'handler_code_indented': [('error',
+                            'handler_syntax',
+                            "handler for 'PWR\\\\?' has a Python syntax error (line 1): "
+                            'unexpected indent. The simulator will skip this handler')],
+ 'handler_code_not_text': [('error',
+                            'handler_syntax',
+                            "handler for '/lvl' is not Python code (5). The simulator will "
+                            'skip this handler'),
+                           ('error',
+                            'handler_syntax',
+                            "handler for 'SRC' is not Python code (None). The simulator will "
+                            'skip this handler'),
+                           ('error',
+                            'handler_syntax',
+                            'handler for \'MUT\' is not Python code (["respond(\'MUT\')"]). '
+                            'The simulator will skip this handler')],
  'handler_entries_not_mappings': [('error',
                                    'command_handlers',
                                    "command_handlers entries must be mappings, got: 'PWR?'"),
@@ -769,28 +813,38 @@ EXPECTED: dict = {'control_key_not_a_string': [],
                                    "command_handlers entries must be mappings, got: ['x']")],
  'handler_syntax_errors_labelled': [('error',
                                      'handler_syntax',
-                                     "handler for '/ch/1' has a Python syntax error (line 1): '(' "
-                                     'was never closed. The simulator will skip this handler'),
+                                     "handler for '/ch/1' has a Python syntax error (line 1): "
+                                     "'(' was never closed. The simulator will skip this "
+                                     'handler'),
                                     ('error',
                                      'handler_syntax',
-                                     "handler for 'PWR\\\\?' has a Python syntax error (line 1): "
-                                     'invalid syntax. The simulator will skip this handler'),
+                                     "handler for 'PWR\\\\?' has a Python syntax error (line "
+                                     '1): invalid syntax. The simulator will skip this '
+                                     'handler'),
                                     ('error',
                                      'handler_syntax',
                                      "handler for 'LVL' has a Python syntax error (line 1): "
                                      "expected ':'. The simulator will skip this handler"),
                                     ('error',
                                      'handler_syntax',
-                                     "handler for '?' has a Python syntax error (line 1): '(' was "
-                                     'never closed. The simulator will skip this handler'),
+                                     "handler for '?' has a Python syntax error (line 1): '(' "
+                                     'was never closed. The simulator will skip this handler'),
                                     ('error',
                                      'handler_syntax',
-                                     "handler for '?' has a Python syntax error (line 1): invalid "
-                                     'syntax. The simulator will skip this handler'),
+                                     "handler for '?' has a Python syntax error (line 1): "
+                                     'invalid syntax. The simulator will skip this handler'),
                                     ('error',
                                      'handler_syntax',
                                      "handler for 'SRC' has a Python syntax error (line 1): "
-                                     'invalid syntax. The simulator will skip this handler')],
+                                     'invalid syntax. The simulator will skip this handler'),
+                                    ('warning',
+                                     'command_handlers',
+                                     'script handler has no receive:, match: or address:, so '
+                                     'it can never fire'),
+                                    ('warning',
+                                     'command_handlers',
+                                     'script handler has no receive:, match: or address:, so '
+                                     'it can never fire')],
  'handlers_both_passes_in_order': [('error',
                                     'handler_syntax',
                                     "handler for 'A' has a Python syntax error (line 1): '(' was "
@@ -1020,6 +1074,19 @@ EXPECTED: dict = {'control_key_not_a_string': [],
                                      "is boolean. Python's str(True) produces 'True' not 'true'. "
                                      'Use a script handler with str(state["power"]).lower() '
                                      'instead.')],
+ 'script_pattern_invalid': [('error',
+                             'command_handlers',
+                             "invalid regex in handler pattern '(PWR': missing ), unterminated "
+                             'subpattern at position 0. The simulator will skip this handler')],
+ 'script_with_an_address_has_no_line_surface': [],
+ 'script_without_a_pattern': [('warning',
+                               'command_handlers',
+                               'script handler has no receive:, match: or address:, so it can '
+                               'never fire'),
+                              ('warning',
+                               'command_handlers',
+                               'script handler has no receive:, match: or address:, so it can '
+                               'never fire')],
  'select_options_empty': [('warning', 'controls', "controls[0] (select): 'options' is empty")],
  'select_options_not_a_list': [('error',
                                 'controls',
@@ -1038,6 +1105,22 @@ EXPECTED: dict = {'control_key_not_a_string': [],
                                 'controls',
                                 "controls[1] (slider): 'max' must be a number, got: 'high'")],
  'slider_bounds_odd_numbers': [],
+ 'template_address_without_a_handler': [('warning',
+                                         'command_handlers',
+                                         "handler for '/ch/1' has no handler: code. An "
+                                         'address: is answered by a script, and '
+                                         'respond:/set_state: need a receive: or match: '
+                                         'pattern, so it can never fire'),
+                                        ('error',
+                                         'command_handlers',
+                                         "invalid regex in handler pattern '(': missing ), "
+                                         'unterminated subpattern at position 0. The simulator '
+                                         'will skip this handler'),
+                                        ('error',
+                                         'set_state',
+                                         "handler 'PWR': template '{2}' references capture "
+                                         'group {2} but the pattern has only 0 group(s), so '
+                                         'the placeholder stays literal at runtime')],
  'template_capture_refs': [('error',
                             'set_state',
                             "handler 'PWR (\\\\d) (\\\\d)': template 'P{0}{1}{2}{3}{10}' "
@@ -1063,6 +1146,12 @@ EXPECTED: dict = {'control_key_not_a_string': [],
                             "handler '(?:SRC) (\\\\w+)': template '{1}{2}' references capture "
                             'group {2} but the pattern has only 1 group(s), so the placeholder stays '
                             'literal at runtime')],
+ 'template_flag_not_first_in_the_whole_line': [('error',
+                                                'command_handlers',
+                                                "invalid regex in handler pattern '(?i)PWR "
+                                                "(\\\\d)': global flags not at the start of "
+                                                'the expression at position 1. The simulator '
+                                                'will skip this handler')],
  'template_invalid_regex': [('error',
                              'command_handlers',
                              "invalid regex in handler pattern 'PWR (': missing ), unterminated "
@@ -1086,11 +1175,8 @@ EXPECTED: dict = {'control_key_not_a_string': [],
                                              'references capture group {3} but the pattern has '
                                              'only 2 group(s), so the placeholder stays literal at '
                                              'runtime')],
- 'template_osc_entries_skipped': [],
- 'template_receive_a_list': ('raises', 'TypeError', "unhashable type: 'list'"),
- 'template_receive_a_number': ('raises',
-                               'TypeError',
-                               'first argument must be string or compiled pattern'),
+ 'template_receive_a_list': [],
+ 'template_receive_a_number': [],
  'template_refs_name_a_machine': [],
  'template_refs_with_nothing_known': [('error',
                                        'set_state',
@@ -1174,12 +1260,14 @@ EXPECTED: dict = {'control_key_not_a_string': [],
                                  'pattern, so it can never fire')],
  'template_without_a_pattern_carrying_refs': [('warning',
                                                'command_handlers',
-                                               'handler with respond:/set_state: has no receive: '
-                                               'or match: pattern, so it can never fire'),
+                                               'handler with respond:/set_state: has no '
+                                               'receive: or match: pattern, so it can never '
+                                               'fire'),
                                               ('warning',
                                                'command_handlers',
-                                               'handler with respond:/set_state: has no receive: '
-                                               'or match: pattern, so it can never fire')],
+                                               'handler with respond:/set_state: has no '
+                                               'receive: or match: pattern, so it can never '
+                                               'fire')],
  'transition_after_seconds': [('error',
                                'state_machine',
                                "state_machine 'pwr' transition 0 'after_seconds' must be a number"),
@@ -1192,6 +1280,12 @@ EXPECTED: dict = {'control_key_not_a_string': [],
                                 "state_machine 'pwr' transition 0 has neither 'trigger' nor "
                                 "'after_seconds', so it can never fire")],
  'transition_complete': [],
+ 'transition_duplicate_with_a_delay': [('warning',
+                                        'state_machine',
+                                        "state_machine 'pwr' transition 1 duplicates an "
+                                        "earlier transition for from 'off' trigger 'power_on'. "
+                                        "The first listed wins, so only this one's "
+                                        'after_seconds delay runs')],
  'transition_duplicates': [('warning',
                             'state_machine',
                             "state_machine 'pwr' transition 1 duplicates an earlier transition for "
@@ -1230,12 +1324,12 @@ EXPECTED: dict = {'control_key_not_a_string': [],
                                         'listed wins, so this one is unreachable')],
  'transition_everything_wrong': [('error',
                                   'state_machine',
-                                  "state_machine 'pwr' transition 0 'from' state 'warm' is not one "
-                                  "of ['off', 'on']"),
+                                  "state_machine 'pwr' transition 0 'from' state 'warm' is not "
+                                  "one of ['off', 'on']"),
                                  ('error',
                                   'state_machine',
-                                  "state_machine 'pwr' transition 0 'to' state 'cold' is not one "
-                                  "of ['off', 'on']"),
+                                  "state_machine 'pwr' transition 0 'to' state 'cold' is not "
+                                  "one of ['off', 'on']"),
                                  ('error',
                                   'state_machine',
                                   "state_machine 'pwr' transition 0 'after_seconds' must be a "
@@ -1248,15 +1342,15 @@ EXPECTED: dict = {'control_key_not_a_string': [],
                                   'state_machine',
                                   "state_machine 'pwr' transition 1 duplicates an earlier "
                                   "transition for from 'warm' trigger 'nope'. The first listed "
-                                  'wins, so this one is unreachable'),
+                                  "wins, so only this one's after_seconds delay runs"),
                                  ('error',
                                   'state_machine',
-                                  "state_machine 'pwr' transition 1 'from' state 'warm' is not one "
-                                  "of ['off', 'on']"),
+                                  "state_machine 'pwr' transition 1 'from' state 'warm' is not "
+                                  "one of ['off', 'on']"),
                                  ('error',
                                   'state_machine',
-                                  "state_machine 'pwr' transition 1 'to' state 'cold' is not one "
-                                  "of ['off', 'on']"),
+                                  "state_machine 'pwr' transition 1 'to' state 'cold' is not "
+                                  "one of ['off', 'on']"),
                                  ('error',
                                   'state_machine',
                                   "state_machine 'pwr' transition 1 'after_seconds' must be a "
@@ -1306,6 +1400,13 @@ EXPECTED: dict = {'control_key_not_a_string': [],
  'transition_reject_without_to': [('error',
                                    'state_machine',
                                    "state_machine 'pwr' transition 3 is missing 'to'")],
+ 'transition_rejecting_delay_needs_a_to': [('error',
+                                            'state_machine',
+                                            "state_machine 'pwr' transition 0 is missing 'to'"),
+                                           ('error',
+                                            'state_machine',
+                                            "state_machine 'pwr' transition 1 'to' state "
+                                            "'warm' is not one of ['off', 'on']")],
  'transition_to_missing_and_off_list': [('error',
                                          'state_machine',
                                          "state_machine 'pwr' transition 0 is missing 'to'"),

@@ -93,7 +93,7 @@ from openavc.simulator.reply_framing import check_reply_framing
 from openavc.simulator.handler_checks import (
     check_boolean_refs,
     check_handler_code,
-    check_templates,
+    check_line_handlers,
 )
 from openavc.simulator.settings_checks import check_declared_settings, check_initial_state_types
 from openavc.simulator.python_parity import validate_python_driver
@@ -201,8 +201,8 @@ def validate_yaml_driver(path: Path) -> ValidationResult:
     # ── Check 7: Handler code syntax ──
     check_handler_code(result, sim_handlers)
 
-    # ── Check 8: Explicit handler set_state / capture references ──
-    check_templates(result, sim_handlers, known_keys)
+    # ── Check 8: Line handler patterns, set_state / capture references ──
+    check_line_handlers(result, sim_handlers, known_keys)
 
     # ── Check 9: Notification templates ──
     check_notifications(result, simulated, driver_def, known_keys)
