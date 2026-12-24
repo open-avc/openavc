@@ -52,7 +52,7 @@ def _definition(push: dict, **extra) -> dict:
 
 def _free_udp_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.bind(("0.0.0.0", 0))
+        probe.bind(("127.0.0.1", 0))
         return probe.getsockname()[1]
 
 
