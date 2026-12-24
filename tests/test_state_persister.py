@@ -469,7 +469,8 @@ async def test_a_save_the_disk_refused_is_tried_again_after_a_project_change(
     persister.update_keys({"var.level", "var.source"})
     monkeypatch.undo()
 
-    await asyncio.sleep(1.2)
+    # The retry itself, not a fixed wait: a slow disk holds it past any.
+    await persister._flush_task
 
     assert json.loads(tmp_state_file.read_text())["var.level"] == 7
     persister.stop()
