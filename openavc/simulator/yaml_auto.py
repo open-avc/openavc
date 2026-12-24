@@ -75,6 +75,7 @@ from openavc.drivers.compiled_protocol import (
     value_to_wire,
 )
 from openavc.simulator.child_roster import (
+    SeededChild,
     declared_ids,
     project_ids,
     roster_id,
@@ -378,6 +379,7 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
             self._rules, self._child_types(), self._child_vars
         )
         self._child_query_handlers: list[ChildQueryHandler | ListQueryHandler] = []
+        self._hold_padded_seeds()
         self._seed_declared_children()
         self._adopt_dotted_state_children()
         self._build_child_query_handlers()
@@ -1265,10 +1267,22 @@ class YAMLAutoSimulator(PushChannels, HTTPServerMixin, OSCDispatchMixin, TCPSimu
         """A simulator: section that seeds dotted child keys
         ("output.2.input: 5") implies those children exist — adopt them into
         the roster so their queries answer even with default config counts."""
-        for ctype, cid in seeded_children(
-            list(self._state), self._child_types(), self._child_vars
-        ):
-            self._register_sim_children(ctype, [cid])
+        for seed in self._seeded_children():
+            self._register_sim_children(seed.child_type, [seed.child_id])
+
+    def _seeded_children(self) -> list[SeededChild]:
+        return list(seeded_children(self._state, self._child_types(), self._child_vars))
+
+    def _hold_padded_seeds(self) -> None:
+        """A seed whose id is written padded ("output.002.input") is held under
+        the roster's id for that child, where its queries and commands look.
+        One the section also writes unpadded keeps that value."""
+        padded = {seed.key: seed.held_key for seed in self._seeded_children() if seed.held_key != seed.key}
+        written = dict(self._state)
+        self._state.clear()
+        for key, value in written.items():
+            if padded.get(key) not in written:
+                self._state[padded.get(key, key)] = value
 
     def set_child_entities(self, child_entities: dict[str, dict[str, dict]]) -> None:
         """Project children extend the roster (labels ride along for the UI).

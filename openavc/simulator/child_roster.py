@@ -22,15 +22,16 @@ knowing before changing anything here:
 * **Ids are the wire's text.** The roster holds each id as unpadded text,
   the form a regex capture or an expanded ``{child_id}`` query carries; a
   project child's padded id is read back through the type's ``id_format``,
-  and one it cannot read is kept as it is. ``roster_id`` is that reading, the
+  and one it cannot read is kept as it is. A declared id and a dotted seed's
+  are read the same way, so a padded one is not a second child. ``roster_id`` is that reading, the
   runtime's own rule (``child_ids.coerce_child_local_id``), and an id looked
   up in the roster is read by it first.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from typing import Any
+from collections.abc import Callable, Iterable, Iterator
+from typing import Any, NamedTuple
 
 from openavc.drivers.child_ids import coerce_child_local_id
 from openavc.drivers.roster_source import roster_source
@@ -84,11 +85,28 @@ def _ids_from_field(raw: Any) -> list[str]:
     return [part.strip() for part in str(raw or "").split(",") if part.strip()]
 
 
+class SeededChild(NamedTuple):
+    """A dotted state key and the child it names."""
+
+    #: The key as the section writes it.
+    key: str
+    child_type: str
+    #: The id as the roster holds it (``roster_id``).
+    child_id: str
+    variable: str
+
+    @property
+    def held_key(self) -> str:
+        """The key the child's value is held under: ``key`` unless its id is
+        padded."""
+        return f"{self.child_type}.{self.child_id}.{self.variable}"
+
+
 def seeded_children(
-    state_keys: list, child_types: dict, child_vars: Callable[[str], dict],
-) -> Iterator[tuple[str, str]]:
-    """(type, id) for each dotted state key ``<type>.<id>.<variable>`` that
-    names a declared variable of a declared type, in key order. With no
+    state_keys: Iterable[str], child_types: dict, child_vars: Callable[[str], dict],
+) -> Iterator[SeededChild]:
+    """The child each dotted state key ``<type>.<id>.<variable>`` names, where
+    the variable is one its declared type declares, in key order. With no
     child types nothing is read."""
     if not child_types:
         return
@@ -98,7 +116,7 @@ def seeded_children(
             continue
         ctype, cid, prop = parts
         if ctype in child_types and prop in child_vars(ctype):
-            yield ctype, cid
+            yield SeededChild(key, ctype, roster_id(child_types[ctype], cid), prop)
 
 
 def project_ids(type_def: Any, entries: dict) -> list:

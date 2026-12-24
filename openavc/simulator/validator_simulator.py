@@ -157,10 +157,15 @@ def state_keys(declared: Iterable[str], simulator: Any | None) -> StateKeys:
         return StateKeys(frozenset(declared))
     types = simulator._child_types()
 
-    def child_key(key: str) -> bool:
-        return any(seeded_children([key], types, simulator._child_vars))
+    def held(key: str) -> bool:
+        """Not a child's key with its id written padded: the device holds that
+        child's value under the unpadded one."""
+        return all(seed.held_key == key for seed in seeded_children([key], types, simulator._child_vars))
 
-    return StateKeys(frozenset(declared) | frozenset(simulator.state), child_key)
+    def child_key(key: str) -> bool:
+        return held(key) and any(seeded_children([key], types, simulator._child_vars))
+
+    return StateKeys(frozenset(filter(held, declared)) | frozenset(simulator.state), child_key)
 
 
 def built_simulator(result: ValidationResult, driver_def: dict) -> Any | None:

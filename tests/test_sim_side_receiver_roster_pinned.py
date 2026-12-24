@@ -27,6 +27,7 @@ import itertools
 import logging
 
 import pytest
+import yaml
 
 from openavc.simulator import side_receiver
 from openavc.simulator.yaml_auto import YAMLAutoSimulator
@@ -552,6 +553,59 @@ def test_seeded_children_join_after_the_declared_ones_in_seed_order():
                                      "output.5.route": 1}},
     )
     assert sim._child_roster["output"] == ["9", "5", "2"]
+
+
+def test_a_padded_seed_is_the_child_its_id_format_reads():
+    """``output.002`` and the project's ``002`` are one child, 2, so what a
+    command writes to it is what its query answers."""
+    sim = _roster_sim(
+        _output({"ids": ["1", "2"]}, id_format={"type": "integer", "pad": 3}),
+        simulator={"initial_state": {"output.002.route": 7, "output.x9.route": 4}},
+    )
+    sim.set_child_entities({"output": {"002": {"label": "Two"}}})
+    assert sim._child_roster["output"] == ["1", "2", "x9"]
+    assert sim._state["output.2.route"] == 7
+    assert sim._state["output.x9.route"] == 4
+    assert not [key for key in sim._state if key.startswith("output.002")]
+
+
+def test_a_seed_written_as_the_roster_has_it_wins_over_its_padded_twin():
+    sim = _roster_sim(
+        _output(None, id_format={"type": "integer", "pad": 3}),
+        simulator={"initial_state": {"output.2.route": 5, "output.002.route": 7}},
+    )
+    assert sim._child_roster["output"] == ["2"]
+    assert sim._state["output.2.route"] == 5
+    assert "output.002.route" not in sim._state
+
+
+def test_a_control_on_a_padded_childs_key_is_named(tmp_path):
+    """The device holds that child under its unpadded id, so the control would
+    show nothing."""
+    from openavc.simulator.validate import validate_yaml_driver
+
+    definition = _definition(child_entity_types=_output(None, id_format={"type": "integer", "pad": 3}))
+
+    def named(key: str) -> bool:
+        definition["simulator"] = {
+            "initial_state": {"output.002.route": 7},
+            "controls": [{"type": "indicator", "key": key, "label": "Route"}],
+        }
+        path = tmp_path / "acme_widget.avcdriver"
+        path.write_text(yaml.safe_dump(definition), encoding="utf-8")
+        return any(f"'{key}'" in str(issue) for issue in validate_yaml_driver(path).issues)
+
+    assert named("output.002.route")
+    assert not named("output.2.route")
+
+
+def test_a_text_types_padded_seed_stays_as_written():
+    sim = _roster_sim(
+        _output(None, id_format={"type": "string"}),
+        simulator={"initial_state": {"output.002.route": 7}},
+    )
+    assert sim._child_roster["output"] == ["002"]
+    assert sim._state["output.002.route"] == 7
 
 
 def test_seeds_with_no_child_types_name_no_children():
