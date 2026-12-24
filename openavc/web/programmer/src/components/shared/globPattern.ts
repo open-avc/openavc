@@ -22,22 +22,24 @@ export function globMatch(pattern: string, key: string): boolean {
  *  (or a run of them) is written as: a caller that wants what it stood for
  *  passes a capture group. */
 export function globRegExp(pattern: string, star = ".*"): RegExp {
-  let source = "";
-  let i = 0;
-  while (i < pattern.length) {
-    const c = pattern[i];
-    const end = c === "[" ? closingBracket(pattern, i) : -1;
-    if (end > 0) {
-      source += oneOf(pattern.slice(i + 1, end));
-      i = end;
-    } else if (c === "*") {
-      if (pattern[i + 1] !== "*") source += star;
-    } else {
-      source += c === "?" ? "." : literal(c);
-    }
-    i += 1;
+  const source = pieces(pattern.replace(/\*+/g, "*")).map((piece) => pieceSource(piece, star));
+  return new RegExp(`^${source.join("")}$`, "su");
+}
+
+/** The pattern cut into its closed brackets and its single characters. */
+function pieces(pattern: string): string[] {
+  const found: string[] = [];
+  for (let at = 0; at < pattern.length; at += found[found.length - 1].length) {
+    const end = pattern[at] === "[" ? closingBracket(pattern, at) : at;
+    found.push(pattern.slice(at, Math.max(end, at) + 1));
   }
-  return new RegExp(`^${source}$`, "su");
+  return found;
+}
+
+function pieceSource(piece: string, star: string): string {
+  if (piece === "*") return star;
+  if (piece === "?") return ".";
+  return piece.length > 1 ? oneOf(piece.slice(1, -1)) : literal(piece);
 }
 
 const literal = (c: string) => c.replace(/[\^$\\.*+?()[\]{}|/]/, "\\$&");
