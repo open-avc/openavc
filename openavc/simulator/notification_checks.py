@@ -14,13 +14,13 @@ pushed data (``reply_reading.ReplyRules.reads_pushed``). A template the
 renderer leaves a placeholder in is passed over: its message cannot be known
 here.
 
-Whether a message can reach the driver at all is read from the declarations:
-the push types listed here, or a transport whose simulator pushes on its control
-link. The simulator keeps no list of type names (each push type has its own
-set-up in ``push_channels``, which sends only when the block's target
-resolves), so a new push type is added there by hand, to
-``_PUSH_ON_ANY_TRANSPORT``, and to the "has no effect" warning in
-``check_notifications``, which names the types in words.
+Whether a message can reach the driver at all is the simulator's own rule: a
+transport whose simulator pushes on its control link, or a ``push:`` block of a
+type the simulator sends on (``push_channels.declared_push``) whose target
+comes to something with the driver's default settings filled in
+(``push_channels.push_target``, which the simulator opens its channel from).
+The "has no effect" warning names the types in words, so a new one is added to
+its sentence.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from openavc.drivers.declared_names import declared_enum_values
 from openavc.drivers.spec import is_value_type, transport_has
 from openavc.drivers.transport_choice import declared_transport
 from openavc.simulator.driver_sends import effective_config
+from openavc.simulator.push_channels import declared_push, push_target
 from openavc.simulator.reply_reading import ReplyRules
 from openavc.simulator.template_handler import STATE_TOKEN, InWire, unheld_refs
 from openavc.simulator.validation_result import ValidationResult
@@ -76,48 +77,53 @@ def check_notifications(
     if not notifications:
         return
 
-    transport = declared_transport(driver_def)
-    if not _notifications_reach_driver(driver_def, transport):
-        result.warning(
-            "notifications",
-            f"notifications: has no effect for transport '{transport}'. Only "
-            f"TCP, serial and UDP simulators push notification messages on "
-            f"the control link (unless the driver declares a multicast, SSE, "
-            f"TCP dial-back, or HTTP-listener push: block)"
-        )
+    config = effective_config(driver_def)
+    unsent = _why_unsent(driver_def, declared_transport(driver_def), config)
+    if unsent:
+        result.warning("notifications", unsent)
 
     check = _NotificationCheck(
         result=result,
         state_vars=driver_def.get("state_variables", {}),
         simulated=simulated,
         known_keys=known_keys,
-        rules=ReplyRules.of(driver_def, effective_config(driver_def), simulated.starting_state),
+        rules=ReplyRules.of(driver_def, config, simulated.starting_state),
     )
     for key, value_map in notifications.items():
         check.entry(key, value_map)
 
 
-# The push channels the simulator sends a notification on whatever the control
-# transport (push_channels._PUSH_CHANNELS); sse is not among them, because its
-# stream rides the control session and so needs HTTP.
-_PUSH_ON_ANY_TRANSPORT = ("multicast", "tcp_listener", "http_listener", "udp_listener")
-
-def _push_carries_notifications(driver_def: dict, transport: Any) -> bool:
-    """Whether the driver declares a push channel the simulator emits its
-    notifications on instead of the control connection."""
-    push_def = driver_def.get("push")
-    if not isinstance(push_def, dict):
-        return False
-    kind = push_def.get("type")
-    return kind in _PUSH_ON_ANY_TRANSPORT or (kind == "sse" and transport == "http")
-
-
-def _notifications_reach_driver(driver_def: dict, transport: Any) -> bool:
-    """Whether a ``notifications:`` message can reach the driver at all: on a
-    declared push channel, or on a transport that pushes on its control link."""
-    return _push_carries_notifications(driver_def, transport) or transport_has(
-        transport, "control_link_push"
+def _why_unsent(driver_def: dict, transport: Any, config: dict) -> str | None:
+    """Why the simulator sends no ``notifications:`` message, or None when it
+    does: on its control link, or on the channel the ``push:`` block opens. An
+    event stream rides the control session, so it needs HTTP."""
+    if transport_has(transport, "control_link_push"):
+        return None
+    push = declared_push(driver_def)
+    if push is None or (push["type"] == "sse" and transport != "http"):
+        return (
+            f"notifications: has no effect for transport '{transport}'. Only "
+            f"TCP, serial and UDP simulators push notification messages on "
+            f"the control link (unless the driver declares a multicast, SSE, "
+            f"TCP dial-back, HTTP-listener or UDP-listener push: block)"
+        )
+    unusable = [field for field, value in push_target(push, config).items() if not value]
+    if not unusable:
+        return None
+    named = " and ".join(f"{field} {push.get(field)!r}" for field in unusable)
+    return (
+        f"notifications: has no effect with the driver's default settings: the "
+        f"push: block's {named} {_NOT_A_TARGET[push['type']]}, so a simulated "
+        f"device sends no notification until its own settings give it one"
     )
+
+
+# What a push: block's field did not come to, for the warning above.
+_NOT_A_TARGET = {
+    "multicast": "does not come to a multicast group and port",
+    "sse": "does not come to a path starting with '/'",
+    "udp_listener": "does not come to a port from 1 to 65535",
+}
 
 
 def _is_boolean_word(value: Any) -> bool:

@@ -14,7 +14,9 @@ channel that resolved to a target, in the order ``_PUSH_CHANNELS`` lists them,
 each row naming the attribute that holds its target and the method that sends.
 ``_sends_notifications`` (whether the device counts as pushing) and
 ``_deliver_notification`` (where a notification goes) both ask it, so the two
-cannot disagree. The targets are read when a notification goes out, never
+cannot disagree. What a block's target comes to, with a device's settings
+filled in, is ``push_target``: the simulator asks it for its channel and the
+simulator validator (``notification_checks``) for whether there is one. The targets are read when a notification goes out, never
 cached, so a target set after construction takes effect. The one socket held
 for a channel by number is a stream device's listener sender, on its own
 number (start_listener_sender), which yaml_auto starts beside the stream
@@ -30,16 +32,16 @@ while it builds a simulator to probe.
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import logging
 import re
 import socket
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from openavc.drivers.command_form import command_form
 from openavc.drivers.http_commands import request_target
 from openavc.drivers.compiled_protocol import apply_send_frame, map_entry, safe_substitute
+from openavc.drivers.spec import is_multicast_group
 from openavc.simulator.http_request_line import sent_line
 from openavc.simulator.send_templates import placeholder_pattern
 from openavc.simulator.template_handler import InWire, as_held, fill_state, formatted
@@ -65,16 +67,19 @@ def framed_as_read(frame_parser: Any, payload: bytes, what: str) -> bytes:
 # template_handler's token, filled after these.
 _NOTIFICATION_SLOT = re.compile(r"\{(value|key)(?::([^{}]*))?\}")
 
-#: Each declared channel: the attribute holding its resolved target and the
-#: method that sends on it, in the order a notification picks them; the first
-#: whose target is set carries it.
-_PUSH_CHANNELS: tuple[tuple[str, str], ...] = (
-    ("_push_multicast", "_send_multicast"),          # multicast
-    ("sse_paths", "_send_sse"),                       # sse
-    ("_push_tcp", "_send_dial_back"),                 # tcp_listener
-    ("_push_http", "_send_callbacks"),                # http_listener
-    ("_push_udp_listener", "_send_to_listener_port"),  # udp_listener
+#: Each declared channel: its ``push:`` type, the attribute holding its
+#: resolved target and the method that sends on it, in the order a notification
+#: picks them; the first whose target is set carries it.
+_PUSH_CHANNELS: tuple[tuple[str, str, str], ...] = (
+    ("multicast", "_push_multicast", "_send_multicast"),
+    ("sse", "sse_paths", "_send_sse"),
+    ("tcp_listener", "_push_tcp", "_send_dial_back"),
+    ("http_listener", "_push_http", "_send_callbacks"),
+    ("udp_listener", "_push_udp_listener", "_send_to_listener_port"),
 )
+
+#: The ``push:`` types the simulator sends a notification on.
+PUSH_KINDS: tuple[str, ...] = tuple(kind for kind, _target, _sender in _PUSH_CHANNELS)
 
 
 def _resolved(value: Any, fields: dict) -> Any:
@@ -90,6 +95,59 @@ def _push_block(driver_def: dict, kind: str) -> dict | None:
     if not isinstance(push, dict) or push.get("type") != kind:
         return None
     return push
+
+
+def _port_number(value: Any, fields: dict) -> int:
+    """The port a push block's ``port`` comes to, 0 when it is none."""
+    try:
+        port = int(str(_resolved(value, fields)).strip())
+    except (TypeError, ValueError):
+        return 0
+    return port if 0 < port < 65536 else 0
+
+
+def _multicast_target(push: dict, fields: dict) -> dict[str, Any]:
+    group = str(_resolved(push.get("group", ""), fields) or "").strip()
+    return {
+        "group": group if is_multicast_group(group) else None,
+        "port": _port_number(push.get("port"), fields),
+    }
+
+
+def _sse_target(push: dict, fields: dict) -> dict[str, Any]:
+    raw = push.get("path")
+    paths = [raw] if isinstance(raw, str) else list(raw or [])
+    resolved = [str(_resolved(p, fields)).strip() for p in paths]
+    return {"path": [p for p in resolved if p.startswith("/")]}
+
+
+def _udp_listener_target(push: dict, fields: dict) -> dict[str, Any]:
+    return {"port": _port_number(push.get("port"), fields)}
+
+
+#: The push types whose block names where the message goes. The other two send
+#: to whoever registered, so their blocks name nothing to resolve.
+_TARGETS: dict[str, Callable[[dict, dict], dict[str, Any]]] = {
+    "multicast": _multicast_target,
+    "sse": _sse_target,
+    "udp_listener": _udp_listener_target,
+}
+
+
+def push_target(push: dict, fields: dict) -> dict[str, Any]:
+    """What each field of a ``push:`` block that says where a message goes
+    comes to, its ``{config_field}`` templates filled from ``fields`` as the
+    real driver fills them: falsy for one that comes to nothing usable, which
+    leaves the device with no channel. Empty for a type that sends to whoever
+    registered."""
+    resolve = _TARGETS.get(push["type"])
+    return resolve(push, fields) if resolve else {}
+
+
+def declared_push(driver_def: dict) -> dict | None:
+    """The driver's ``push:`` block when the simulator sends on its type."""
+    blocks = (_push_block(driver_def, kind) for kind in PUSH_KINDS)
+    return next((block for block in blocks if block is not None), None)
 
 
 class PushChannels:
@@ -164,68 +222,55 @@ class PushChannels:
 
     # ── Resolving the push block ──
 
+    def _resolved_push(self, kind: str) -> tuple[dict, dict[str, Any]] | None:
+        """The driver's ``kind`` block and where it sends (``push_target``,
+        with this device's settings), or None when it has none."""
+        push = _push_block(self._driver_def, kind)
+        return None if push is None else (push, push_target(push, self._instance_config()))
+
     def _resolve_push_multicast(self) -> tuple[str, int] | None:
-        """The (group, port) a ``multicast`` block resolves to, or None.
-        ``{config_field}`` templates resolve against the same fields the real
-        driver resolves them from."""
-        push = _push_block(self._driver_def, "multicast")
-        if push is None:
+        """The (group, port) a ``multicast`` block resolves to, or None."""
+        resolved = self._resolved_push("multicast")
+        if resolved is None:
             return None
-        fields = self._instance_config()
-        group = str(_resolved(push.get("group", ""), fields) or "").strip()
-        try:
-            port = int(str(_resolved(push.get("port"), fields)).strip())
-        except (TypeError, ValueError):
-            port = 0
-        try:
-            is_mcast = ipaddress.IPv4Address(group).is_multicast
-        except (ipaddress.AddressValueError, ValueError):
-            is_mcast = False
-        if not is_mcast or not (0 < port < 65536):
-            logger.warning(
-                "push block did not resolve to a multicast group/port "
-                "(group=%r port=%r) — simulator will not emit notifications",
-                group, push.get("port"),
-            )
-            return None
-        return (group, port)
+        push, target = resolved
+        if all(target.values()):
+            return (target["group"], target["port"])
+        logger.warning(
+            "push block did not resolve to a multicast group/port "
+            "(group=%r port=%r) — simulator will not emit notifications",
+            push.get("group", ""), push.get("port"),
+        )
+        return None
 
     def _resolve_push_sse(self) -> list[str]:
         """The event-stream paths an ``sse`` block resolves to."""
-        push = _push_block(self._driver_def, "sse")
-        if push is None:
+        resolved = self._resolved_push("sse")
+        if resolved is None:
             return []
-        fields = self._instance_config()
-        raw = push.get("path")
-        raw_paths = [raw] if isinstance(raw, str) else list(raw or [])
-        paths = [str(_resolved(p, fields)).strip() for p in raw_paths]
-        good = [p for p in paths if p.startswith("/")]
-        if not good:
+        push, target = resolved
+        if not target["path"]:
             logger.warning(
                 "push block did not resolve to event-stream path(s) "
                 "(path=%r) — simulator will not emit notifications",
                 push.get("path"),
             )
-        return good
+        return target["path"]
 
     def _resolve_push_udp_listener(self) -> int | None:
         """The port a ``udp_listener`` block sends its packets to, or None."""
-        push = _push_block(self._driver_def, "udp_listener")
-        if push is None:
+        resolved = self._resolved_push("udp_listener")
+        if resolved is None:
             return None
-        raw = _resolved(push.get("port"), self._instance_config())
-        try:
-            port = int(str(raw).strip())
-        except (TypeError, ValueError):
-            port = 0
-        if not (0 < port < 65536):
+        push, target = resolved
+        if not target["port"]:
             logger.warning(
                 "push block did not resolve to a UDP listener port "
                 "(port=%r) — simulator will not send notifications",
                 push.get("port"),
             )
             return None
-        return port
+        return target["port"]
 
     def _resolve_push_tcp_listener(self) -> dict | None:
         """A ``tcp_listener`` block for dial-out emission.
@@ -464,7 +509,7 @@ class PushChannels:
         """The sender of the declared channel a notification goes out on: the
         first in ``_PUSH_CHANNELS`` holding a target, else None (the control
         link)."""
-        for target, sender in _PUSH_CHANNELS:
+        for _kind, target, sender in _PUSH_CHANNELS:
             if getattr(self, target):
                 return sender
         return None

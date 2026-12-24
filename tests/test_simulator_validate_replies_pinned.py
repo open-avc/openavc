@@ -867,21 +867,21 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
                                "notifications: has no effect for transport 'http'. Only TCP, "
                                'serial and UDP simulators push notification messages on the '
                                'control link (unless the driver declares a multicast, SSE, TCP '
-                               'dial-back, or HTTP-listener push: block)')],
+                               'dial-back, HTTP-listener or UDP-listener push: block)')],
  'push_gate_http_multicast': [],
  'push_gate_http_none': [('warning',
                           'notifications',
-                          "notifications: has no effect for transport 'http'. Only TCP, "
-                          'serial and UDP simulators push notification messages on the control '
-                          'link (unless the driver declares a multicast, SSE, TCP dial-back, '
-                          'or HTTP-listener push: block)')],
+                          "notifications: has no effect for transport 'http'. Only TCP, serial "
+                          'and UDP simulators push notification messages on the control link '
+                          '(unless the driver declares a multicast, SSE, TCP dial-back, '
+                          'HTTP-listener or UDP-listener push: block)')],
  'push_gate_http_push_not_mapping': [('warning',
                                       'notifications',
-                                      "notifications: has no effect for transport 'http'. "
-                                      'Only TCP, serial and UDP simulators push notification '
+                                      "notifications: has no effect for transport 'http'. Only "
+                                      'TCP, serial and UDP simulators push notification '
                                       'messages on the control link (unless the driver '
-                                      'declares a multicast, SSE, TCP dial-back, or '
-                                      'HTTP-listener push: block)')],
+                                      'declares a multicast, SSE, TCP dial-back, HTTP-listener '
+                                      'or UDP-listener push: block)')],
  'push_gate_http_sse': [],
  'push_gate_http_tcp_listener': [],
  'push_gate_http_udp_listener': [],
@@ -890,14 +890,14 @@ EXPECTED: dict = {'framing_all_terminated': [('info',
                                   "notifications: has no effect for transport 'http'. Only "
                                   'TCP, serial and UDP simulators push notification messages '
                                   'on the control link (unless the driver declares a '
-                                  'multicast, SSE, TCP dial-back, or HTTP-listener push: '
-                                  'block)')],
+                                  'multicast, SSE, TCP dial-back, HTTP-listener or '
+                                  'UDP-listener push: block)')],
  'push_gate_osc_sse': [('warning',
                         'notifications',
                         "notifications: has no effect for transport 'osc'. Only TCP, serial "
                         'and UDP simulators push notification messages on the control link '
-                        '(unless the driver declares a multicast, SSE, TCP dial-back, or '
-                        'HTTP-listener push: block)')],
+                        '(unless the driver declares a multicast, SSE, TCP dial-back, '
+                        'HTTP-listener or UDP-listener push: block)')],
  'push_gate_serial': [('info',
                        'reply_framing',
                        "2 simulator replies checked, all terminated with '\\\\r\\\\n'.")],
