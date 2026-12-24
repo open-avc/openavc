@@ -13,7 +13,9 @@ Keys follow a namespace convention:
     isc.<instance_id>.<key>          — remote instance state
 
 All values are Python primitives: str, int, float, bool, None.
-No nested objects — flat key-value only.
+No nested objects — flat key-value only. A value no browser can be sent (a
+level reported as -inf, text cut through the middle of an emoji) is held as
+text that can be (``held_value``).
 
 Subscriptions are found through ``core/pattern_index.py``, so a changed key
 is not matched against every pattern in turn.
@@ -43,6 +45,7 @@ from fnmatch import fnmatch
 from time import time
 from typing import TYPE_CHECKING, Any, Callable
 
+from openavc.core.finite_numbers import is_non_finite
 from openavc.core.pattern_index import GLOB_CHARS as GLOB_CHARS, PatternIndex
 from openavc.utils.log_redaction import REDACTED
 from openavc.utils.secret_audience import Exit
@@ -110,6 +113,38 @@ def is_flat_primitive(value: Any) -> bool:
     scalars. ``bool`` is intentionally accepted (it's an ``int`` subclass).
     """
     return value is None or isinstance(value, (str, int, float, bool))
+
+
+def held_value(value: Any) -> Any:
+    """``value`` as the store holds it: itself, unless a browser cannot be
+    sent it. One such value makes the whole message it is in unreadable or
+    unsendable, so a panel that connected while the store held one never
+    loaded, whatever device it came from.
+
+    * A number that is not finite has no JSON form: held as its text ("-inf",
+      "inf", "nan"), which still says what the device reported. A control that
+      wants a number shows no reading. (A NaN never equals itself either, so
+      held as a number each poll of one would count as a change.)
+    * Text with half of a character in it (a title a device cut through the
+      middle of an emoji) cannot be written as UTF-8: the half reads as the
+      replacement character, and two halves side by side as their character.
+    """
+    if is_non_finite(value):
+        return str(value)
+    if isinstance(value, str) and not _is_whole_text(value):
+        return value.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+    return value
+
+
+def _is_whole_text(text: str) -> bool:
+    """``text`` has no half of a character (a lone surrogate) in it."""
+    if text.isascii():
+        return True
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def coerce_flat_primitive(value: Any) -> tuple[Any, bool]:
@@ -313,6 +348,8 @@ class StateStore:
         # Every task the store has set off and not yet seen end: each
         # transaction's events and each async listener's run.
         self._pending_tasks: set[asyncio.Task] = set()
+        # The keys a value no browser can be sent was said for (``_as_held``).
+        self._said_unsendable: set[str] = set()
 
     def set_event_bus(self, event_bus: EventBus) -> None:
         """Wire up the EventBus after construction (avoids circular dependency)."""
@@ -416,6 +453,9 @@ class StateStore:
         A write of the value the key already holds is taken: it changes
         nothing, and a caller counting what a device reported (the Device
         Audit's store) still counts it.
+
+        A value no browser can be sent is taken as text that can be
+        (``held_value``).
         """
         if not is_flat_primitive(value):
             log.warning(
@@ -428,6 +468,7 @@ class StateStore:
         if not key.startswith(VALID_KEY_PREFIXES):
             log.debug("State key '%s' has unknown namespace prefix (source=%s)", key, source)
 
+        value = self._as_held(key, value, source)
         old_value = self._store.get(key)
         if key in self._store and old_value == value and type(old_value) is type(value):
             return True  # No change, skip notifications
@@ -467,6 +508,7 @@ class StateStore:
                 )
                 refused += (key,)
                 continue
+            value = self._as_held(key, value, source)
             old_value = store.get(key)
             if key in store and old_value == value and type(old_value) is type(value):
                 continue
@@ -488,6 +530,20 @@ class StateStore:
         # Phase 3: emit events.
         self._emit_events(changes)
         return refused
+
+    def _as_held(self, key: str, value: Any, source: str) -> Any:
+        """``held_value``, said once a key: a level that rests at -inf reports
+        it on every poll. Text is not quoted, since it may be a secret."""
+        held = held_value(value)
+        if held is not value and key not in self._said_unsendable:
+            self._said_unsendable.add(key)
+            what = "text with a broken character in it" if isinstance(value, str) else held
+            log.warning(
+                "'%s' was set to %s (source=%s), which panels cannot be sent as it is, "
+                "so it is kept as text they can. This is said once for each key.",
+                key, what, source,
+            )
+        return held
 
     def delete(self, key: str, source: str = "system") -> None:
         """Remove a key from the store entirely (not just set to None).

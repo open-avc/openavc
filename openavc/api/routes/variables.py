@@ -8,7 +8,7 @@ from fastapi import APIRouter
 from openavc.api._engine import _get_engine
 from openavc.api.errors import api_error as _api_error
 from openavc.api.models import StateSetRequest
-from openavc.core.state_store import check_state_write
+from openavc.core.state_store import check_state_write, held_value
 from openavc.ui.overrides import with_override_warning
 
 router = APIRouter(route_class=ProgrammerRoute)
@@ -46,4 +46,4 @@ async def set_state_value(key: str, body: StateSetRequest) -> dict[str, Any]:
     engine = _get_engine()
     engine.state.set(key, body.value, source="api")
     # Stored either way; a ui. key that changes nothing on a panel says why.
-    return with_override_warning({"key": key, "value": body.value}, key, engine.project)
+    return with_override_warning({"key": key, "value": held_value(body.value)}, key, engine.project)

@@ -1,7 +1,9 @@
 """Tests for StateStore."""
 
 import asyncio
+import json
 import logging
+import math
 
 import pytest
 
@@ -523,3 +525,76 @@ def test_get_history_narrowed_to_one_prefix(state):
     state.set("device.amp.mute", True)
     mine = state.get_history(2, prefix="device.amp.")
     assert [e["key"] for e in mine] == ["device.amp.level", "device.amp.mute"]
+
+
+# --- A value no browser can be sent ---
+#
+# A level reported as -inf, or a NaN, has no JSON form, and text cut through
+# the middle of an emoji has no UTF-8 one. Either makes the whole message it is
+# in unreadable or unsendable, every other key with it.
+
+
+UNSENDABLE = [
+    (-math.inf, "-inf"), (math.inf, "inf"), (math.nan, "nan"),
+    ("Song \ud83d", "Song \ufffd"), ("\ude00 Song", "\ufffd Song"),
+    ("\ud83d\ude00", "\U0001f600"),
+]
+
+
+@pytest.mark.parametrize("value, held", UNSENDABLE)
+def test_a_value_no_browser_can_be_sent_is_held_as_text_that_can_be(state, value, held):
+    assert state.set("device.dsp.level", value, source="device") is True
+    assert state.set_batch({"device.dsp.meter": value, "device.dsp.mute": True}) == ()
+    assert state.get("device.dsp.level") == held
+    assert state.get("device.dsp.meter") == held
+    assert state.get("device.dsp.mute") is True
+
+
+@pytest.mark.parametrize("value, held", UNSENDABLE)
+def test_everything_the_store_holds_can_be_sent_to_a_browser(state, value, held):
+    state.set("device.projector.power", "on")
+    state.set("device.dsp.level", value)
+    sent = json.dumps(state.snapshot(), allow_nan=False, ensure_ascii=False).encode("utf-8")
+    assert json.loads(sent) == {"device.projector.power": "on", "device.dsp.level": held}
+
+
+@pytest.mark.parametrize("value, held", UNSENDABLE)
+def test_listeners_and_history_hear_the_text(state, value, held):
+    heard = []
+    state.subscribe("device.dsp.*", lambda key, old, new, source: heard.append((key, new)))
+    state.set("device.dsp.level", value)
+    state.set_batch({"device.dsp.meter": value})
+    assert heard == [("device.dsp.level", held), ("device.dsp.meter", held)]
+    assert state.get_history(2)[-1]["new_value"] == held
+
+
+@pytest.mark.parametrize("value, held", UNSENDABLE)
+def test_the_same_reading_again_changes_nothing(state, value, held):
+    """A NaN never equals itself, so held as a number each poll was a change."""
+    state.set("device.dsp.level", value)
+    heard = []
+    state.subscribe("device.dsp.*", lambda *change: heard.append(change))
+    state.set("device.dsp.level", value)
+    state.set_batch({"device.dsp.level": value})
+    assert heard == []
+
+
+def test_a_value_no_browser_can_be_sent_is_said_once_a_key(state, caplog):
+    with caplog.at_level(logging.WARNING):
+        for value in (-math.inf, -20.0, -math.inf):
+            state.set("device.dsp.level", value, source="device")
+        state.set_batch({"device.dsp.level": math.nan, "device.dsp.meter": -math.inf})
+        state.set("device.player.title", "Song \ud83d")
+    said = [record.getMessage() for record in caplog.records]
+    assert len(said) == 3
+    assert "device.dsp.level" in said[0] and "-inf" in said[0]
+    assert "device.dsp.meter" in said[1]
+    assert "device.player.title" in said[2] and "Song" not in said[2]
+
+
+@pytest.mark.parametrize("value", ["Ready", "Café", "日本語", "\U0001f600", "", -20.5, 0.0, 10**400])
+def test_an_ordinary_value_is_held_as_it_is(state, caplog, value):
+    with caplog.at_level(logging.WARNING):
+        state.set("device.player.title", value)
+    assert state.get("device.player.title") is value
+    assert caplog.records == []
