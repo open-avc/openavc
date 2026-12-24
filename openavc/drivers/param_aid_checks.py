@@ -4,7 +4,8 @@ A command's ``params:`` (and an action's, which fill a command's) may carry
 aids for the form that collects each value: ``pattern``, the shape typed text
 must match; ``min`` / ``max``; ``decimals``, the rounding of a number;
 ``trim: false``, which keeps the whitespace around a string; a wire-value
-``map``; and three pickers, ``options_state`` (a state key that lists the
+``map``, a YAML driver's only (``conversion_checks.python_param_map_errors``
+refuses a Python driver's); and three pickers, ``options_state`` (a state key that lists the
 choices), ``options_from`` (choices that follow a sibling parameter) and
 ``type_from`` (the input type taken from a sibling cascade's chosen control).
 

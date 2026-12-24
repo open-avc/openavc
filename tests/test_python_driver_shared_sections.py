@@ -84,6 +84,39 @@ def test_bounds_the_wrong_way_round_are_named() -> None:
     assert found == ["Command 'set' param 'level': min (9) must be <= max (1)"]
 
 
+_NO_MAP = (
+    "Command 'set' param 'input': remove map; the platform maps a parameter's value only "
+    "for YAML drivers, and a Python driver maps it in its own code"
+)
+
+
+@pytest.mark.parametrize("value_map", [
+    {"hdmi1": "1", "hdmi2": "2"},
+    # Whatever it holds: a map that is wrong in shape is still one to remove.
+    {},
+    None,
+    ["1"],
+    UNEVALUATED,
+    {"hdmi1": UNEVALUATED},
+])
+def test_a_parameter_s_map_is_refused_as_nothing_applies_it(value_map: Any) -> None:
+    pdef = {"type": "string", "map": value_map}
+    assert issues(commands={"set": {"params": {"input": pdef}}}) == [_NO_MAP]
+
+
+def test_a_mapped_parameter_s_other_aids_are_still_judged() -> None:
+    pdef = {"type": "integer", "min": 9, "max": 1, "map": UNEVALUATED}
+    assert issues(commands={"set": {"params": {"input": pdef}}}) == [
+        "Command 'set' param 'input': min (9) must be <= max (1)", _NO_MAP,
+    ]
+
+
+def test_an_installed_driver_with_a_mapped_parameter_still_loads() -> None:
+    params = {"input": {"type": "string", "map": {"hdmi1": "1"}}}
+    verdict = check_python_driver_info(info(commands={"set": {"params": params}}))
+    assert (verdict.errors, verdict.notices) == ([], [_NO_MAP])
+
+
 # --- child types ----------------------------------------------------------------
 
 

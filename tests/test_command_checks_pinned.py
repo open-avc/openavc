@@ -1114,7 +1114,8 @@ PYTHON_EXPECTED: dict[str, list[str]] = {'confirm': ["Command 'b': 'confirm' mus
                 'GiB)',
                 "Command 'a' param 'l': max_bytes applies only to a file param (type: file)",
                 "Command 'c': 'returns_file' must be true or false",
-                "Command 'a' param 'g': map must be a non-empty mapping of value -> wire value"]}
+                "Command 'a' param 'g': remove map; the platform maps a parameter's value only for YAML "
+                "drivers, and a Python driver maps it in its own code"]}
 
 
 PYTHON_EXPECTED.update({'file_accept_endings': ['Command \'a\' param \'f\': accept must list file-name endings, e.g. [".bin"]',

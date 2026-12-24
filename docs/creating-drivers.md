@@ -1227,7 +1227,7 @@ route_decoder:
     encoder_id: { type: child_id, child_type: encoder, required: true }
 ```
 
-**Wire value maps.** Any parameter may declare a `map:` translating the validated value to what the protocol wants on the wire — most useful when a `child_id`'s local ID differs from the protocol's channel number (0-based channels, letter codes). The map is applied after validation, so `min`/`max`/`enum` checks see the value the operator picked; values the map doesn't cover pass through unchanged. A value picks its entry the way a reply picks one (see [Value maps](#value-maps)). A `boolean` parameter maps with the keys `"true"` and `"false"`, for a device that wants `ON` / `OFF` or `1` / `0` rather than `True` (platform 0.37.0+; earlier platforms match only `"True"` and `"False"`):
+**Wire value maps (YAML drivers).** Any command parameter may declare a `map:` translating the validated value to what the protocol wants on the wire — most useful when a `child_id`'s local ID differs from the protocol's channel number (0-based channels, letter codes). The map is applied after validation, so `min`/`max`/`enum` checks see the value the operator picked; values the map doesn't cover pass through unchanged. A value picks its entry the way a reply picks one (see [Value maps](#value-maps)). A `boolean` parameter maps with the keys `"true"` and `"false"`, for a device that wants `ON` / `OFF` or `1` / `0` rather than `True` (platform 0.37.0+; earlier platforms match only `"True"` and `"False"`). A Python driver is handed the value as picked and maps it in its own code, so a `map` in its `DRIVER_INFO` is refused when the driver is saved or checked:
 
 ```yaml
 set_input_level:
@@ -4523,7 +4523,7 @@ names the line.
 
 A Python driver's `DRIVER_INFO` is held to the same rules as a `.avcdriver`
 for the sections both kinds of driver declare: each state variable, each child
-type, each command's parameter aids (`pattern`, `min`/`max`, `map`, the pickers)
+type, each command's parameter aids (`pattern`, `min`/`max`, the pickers)
 and what its `sets:` and `query_for:` name, the `push:` block and the
 `routing:` block. The message names what to write instead where there is one:
 
@@ -4534,7 +4534,8 @@ my_driver.py: error: push: missing or unknown 'type' (supported: multicast, sse,
 
 How a YAML command sends (`send`, `path`, `address`), a device setting's
 `write` block and the transport list are YAML rules, and a Python driver is
-never held to them. The checker, the community catalog and the Code view's
+never held to them. A `map` on a command's parameter is applied only for a YAML
+driver, so a Python driver is told to remove it. The checker, the community catalog and the Code view's
 Save & Reload refuse these mistakes. A Python driver already installed that
 has one keeps loading, and its entry on the Installed list says what to fix.
 A product with OpenAVC built in that describes itself with one still connects,

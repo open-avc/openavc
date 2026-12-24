@@ -2409,7 +2409,7 @@ DEFS = {
             'map': {
                 'type': 'object',
                 'min_props': 1,
-                'doc': "Wire-value translation applied after validation, before substitution: the validated value is replaced by the wire value of the key it names (the key it spells exactly, else one that differs only in case, else one it equals as a true/false or a number). Values the map does not name pass through unchanged. A boolean param matches the keys \"true\" and \"false\" in any case. Most useful on child_id params whose local ids differ from the protocol's channel numbers, and on a boolean the device spells as a word (ON / OFF) or a digit.",
+                'doc': "YAML drivers only (a Python driver maps a value in its own code). Wire-value translation applied after validation, before substitution: the validated value is replaced by the wire value of the key it names (the key it spells exactly, else one that differs only in case, else one it equals as a true/false or a number). Values the map does not name pass through unchanged. A boolean param matches the keys \"true\" and \"false\" in any case. Most useful on child_id params whose local ids differ from the protocol's channel numbers, and on a boolean the device spells as a word (ON / OFF) or a digit.",
                 'extra': {
                     # any_of, not one_of: an integer wire value is also a
                     # number, and one_of refused every integer map value.

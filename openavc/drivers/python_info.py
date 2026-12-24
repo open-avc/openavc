@@ -54,6 +54,7 @@ from openavc.drivers.child_type_checks import (
     followed_count_errors,
 )
 from openavc.drivers.command_checks import SharedCommandChecks, state_name_errors
+from openavc.drivers.conversion_checks import python_param_map_errors
 from openavc.drivers.declared_names import DeclaredSections
 from openavc.drivers.discovery_block import discovery_refusals
 from openavc.drivers.enum_options import repeated_option_errors
@@ -239,7 +240,7 @@ def check_python_driver_info(
     has always been held to here (``_PythonWalk``). The checks of the sections
     both kinds of driver declare alike (``_SHARED_SECTIONS``: the state
     variables, the child types, each command's parameter aids and its
-    ``sets:`` and ``query_for:``, a secret parameter's type, the push block, the shape of ``bridge`` and ``default_config``, the serial line settings in
+    ``sets:`` and ``query_for:``, a command parameter's ``map``, a secret parameter's type, the push block, the shape of ``bridge`` and ``default_config``, the serial line settings in
     ``default_config``, the ``discovery:`` block, the ``transport``, a ``values:`` list naming one option twice, a command's ``restarts_device_for`` outside 1 to 600 (``restart_window``), the routing block's own ``params``; the rest of the routing block is of the first kind) refuse only in ``strict`` mode, where a driver is written
     (``drivers.check``, catalog CI, the Code view's save). Where a driver is
     loaded or a device connects they are the ``notices``, so a driver that
@@ -528,17 +529,26 @@ def _names_state(cmd_def: dict[str, Any]) -> bool:
 def _param_errors(name: Any, params: Any, coverage: _Coverage) -> list[str]:
     """Each parameter's form aids, a parameter at a time: one the reader
     could not see is left out, and so is one whose picker follows a sibling
-    it could not see (or one that may be among the parameters merged in)."""
+    it could not see (or one that may be among the parameters merged in).
+    A ``map`` is refused whatever it holds (``python_param_map_errors``), so
+    its shape is never judged."""
     if _unread_value(params):
         coverage.judged(f"commands.{name}.params", params)
     if not isinstance(params, dict):
         return []
     errors: list[str] = []
-    for pname, pdef in coverage.named(params):
+    for pname, declared in coverage.named(params):
+        pdef = _without_map(declared)
         siblings = [params.get(ref, UNEVALUATED if _merged(params) else None) for ref in sibling_refs(pdef)]
         if coverage.judged(f"commands.{name}.params.{pname}", [pdef, *siblings]):
             errors.extend(one_param_aid_errors(f"Command '{name}'", pname, pdef, params))
     return errors
+
+
+def _without_map(pdef: Any) -> Any:
+    if not isinstance(pdef, dict):
+        return pdef
+    return {key: value for key, value in pdef.items() if key != "map"}
 
 
 def _state_naming(cmd_def: dict[str, Any]) -> dict[str, Any]:
@@ -600,6 +610,7 @@ _SHARED_SECTIONS: tuple[tuple[str, Callable[[dict[str, Any], _Coverage], list[st
     ("state_variables", _state_variable_section),
     ("child_entity_types", _child_type_section),
     ("commands", _command_section),
+    ("commands", lambda info, _coverage: python_param_map_errors(info)),
     ("commands", lambda info, coverage: secret_type_errors(info, coverage.judged)),
     ("push", _whole_block("push", push_block_errors, lambda block: _push_reads(block))),
     ("", lambda info, cov: [m for f in ("default_config", "bridge") if cov.section_seen(f) for m in section_shape(f, info[f], cov.judged, "python")]),
