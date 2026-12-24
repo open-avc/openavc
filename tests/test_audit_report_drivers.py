@@ -41,6 +41,7 @@ from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.registry import _DRIVER_REGISTRY
 from openavc.utils.log_redaction import get_secret_registry
 from tests.listen_helpers import use_bind
+from tests.helpers import wait_for_condition as _until
 
 PASSWORD = "hunter22"
 USERNAME = "operator7"
@@ -144,15 +145,6 @@ def _session() -> AuditSession:
     session.device_entered = {"manufacturer": "Acme", "model": "W-100", "firmware": "2.04"}
     session.runs.append(DriverRun(index=0, choice=_choice()))
     return session
-
-
-async def _until(predicate, timeout: float = 8.0) -> None:
-    loop = asyncio.get_running_loop()
-    end = loop.time() + timeout
-    while not predicate():
-        if loop.time() > end:
-            raise AssertionError("condition not met in time")
-        await asyncio.sleep(0.02)
 
 
 def _zip_texts(data: bytes) -> dict[str, str]:

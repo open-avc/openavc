@@ -40,7 +40,7 @@ from openavc.drivers.python_info import python_driver_info_issues
 from openavc.drivers.spec import platform_requirements
 from openavc.ui.page_references import reference_findings
 
-from tests.helpers import SYSTEM_URL
+from tests.helpers import SYSTEM_URL, wait_for_condition as _until
 from tests.test_audit_api import wired  # noqa: F401  (the fixture)
 
 TAKES = "'Load Firmware' takes a file, so it runs from Send Command on the device's page."
@@ -581,15 +581,6 @@ async def test_a_macro_step_and_a_panel_press_are_refused_with_the_sentence():
 
 
 # --- the Device Audit ----------------------------------------------------------------
-
-
-async def _until(predicate, timeout: float = 8.0) -> None:
-    loop = asyncio.get_running_loop()
-    end = loop.time() + timeout
-    while not predicate():
-        if loop.time() > end:
-            raise AssertionError("condition not met in time")
-        await asyncio.sleep(0.02)
 
 
 async def test_an_audit_sends_a_file_and_its_report_names_it_by_size(wired, tmp_path):  # noqa: F811

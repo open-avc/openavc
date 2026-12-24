@@ -21,6 +21,7 @@ from openavc.core.device_manager import DeviceManager
 from openavc.core.event_bus import EventBus
 from openavc.core.script_engine import COULD_NOT_FINISH, ScriptCallError, ScriptEngine
 from openavc.core.state_store import StateStore
+from tests.helpers import wait_for_condition as _wait_for
 
 LOOP_THREAD = threading.main_thread
 
@@ -76,14 +77,6 @@ async def _ticks_until(task, period=0.01):
         ticks += 1
     await task
     return ticks
-
-
-async def _wait_for(predicate, timeout=3.0):
-    deadline = time.monotonic() + timeout
-    while not predicate():
-        if time.monotonic() > deadline:
-            raise AssertionError("condition not met in time")
-        await asyncio.sleep(0.01)
 
 
 # --- the loop stays free -----------------------------------------------------

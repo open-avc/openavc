@@ -31,6 +31,7 @@ from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.base import BaseDriver
 from openavc.drivers.registry import register_driver, unregister_driver
+from tests.helpers import wait_for_condition as _until
 
 
 def _fake_port(
@@ -345,14 +346,6 @@ def _widget_a(port: str = "/dev/ttyUSB0") -> dict[str, Any]:
         "id": "widget_a", "driver": USB_DRIVER, "name": "Widget A",
         "config": {"transport": "serial", "usb_serial": "AB12CD", "port": port},
     }
-
-
-async def _until(check, timeout: float = 2.0) -> None:
-    deadline = asyncio.get_running_loop().time() + timeout
-    while not check():
-        if asyncio.get_running_loop().time() > deadline:
-            raise AssertionError("condition not met in time")
-        await asyncio.sleep(0.01)
 
 
 async def test_an_unplugged_adapter_is_not_dialled_at_the_name_another_adapter_took(

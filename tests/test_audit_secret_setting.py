@@ -31,6 +31,7 @@ from openavc.core.device_traffic import get_traffic_recorder
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.registry import _DRIVER_REGISTRY
 from openavc.utils.log_redaction import REDACTED, get_secret_registry
+from tests.helpers import wait_for_condition as _until
 
 CODE = "Vault-4821-q"
 NEW_CODE = "Vault-7730-z"
@@ -95,15 +96,6 @@ async def _fake_door(code: str = CODE):
 
     server = await asyncio.start_server(handle, "127.0.0.1", 0)
     return server, server.sockets[0].getsockname()[1]
-
-
-async def _until(predicate, timeout: float = 10.0) -> None:
-    loop = asyncio.get_running_loop()
-    end = loop.time() + timeout
-    while not predicate():
-        if loop.time() > end:
-            raise AssertionError("condition not met in time")
-        await asyncio.sleep(0.02)
 
 
 async def _connected(port: int, heard: list | None = None):

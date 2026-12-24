@@ -51,6 +51,7 @@ from openavc.discovery.ssdp_scanner import SSDPScanner
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.registry import _DRIVER_REGISTRY
 from openavc.utils.log_redaction import get_secret_registry
+from tests.helpers import wait_for_condition as _until
 from tests.test_audit_api import wired  # noqa: F401  (the fixture)
 
 DRIVER = {
@@ -160,15 +161,6 @@ class Unit:
 
     async def close(self) -> None:
         await self.power_off()
-
-
-async def _until(predicate, timeout: float = 15.0) -> None:
-    loop = asyncio.get_running_loop()
-    end = loop.time() + timeout
-    while not predicate():
-        if loop.time() > end:
-            raise AssertionError("condition not met in time")
-        await asyncio.sleep(0.02)
 
 
 async def _connected(unit: Unit, heard: list | None = None, driver_id: str = "acme_outage"):

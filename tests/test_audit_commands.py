@@ -42,6 +42,7 @@ from openavc.core.device_traffic import RX, get_traffic_recorder
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.registry import _DRIVER_REGISTRY
 from openavc.utils.log_redaction import get_secret_registry
+from tests.helpers import wait_for_condition as _until
 from tests.test_audit_api import wired  # noqa: F401  (the fixture)
 
 DRIVER = {
@@ -104,6 +105,8 @@ DRIVER = {
 
 FAST = {"min_seconds": 0.3, "min_cycles": 1, "max_seconds": 5.0, "flush_seconds": 0.05}
 WINDOW = {"window_seconds": 0.3, "query_window_seconds": 0.2, "flush_seconds": 0.05}
+# A window no stalled computer can outlast, which the test ends itself.
+HELD_OPEN = {"window_seconds": 3600.0, "flush_seconds": 0.05}
 
 # The same driver with three more status queries, each of which a single Send
 # warns about first: one restarts the device, one asks for a confirmation of
@@ -202,15 +205,6 @@ async def _fake_device(reset_next_connection: bool = False):
     return server, server.sockets[0].getsockname()[1]
 
 
-async def _until(predicate, timeout: float = 8.0) -> None:
-    loop = asyncio.get_running_loop()
-    end = loop.time() + timeout
-    while not predicate():
-        if loop.time() > end:
-            raise AssertionError("condition not met in time")
-        await asyncio.sleep(0.02)
-
-
 def _moved(*keys: str) -> dict:
     """A window's folded changes, each key moved once."""
     moves: dict = {}
@@ -234,6 +228,12 @@ async def _connected(port: int):
     # slow runner cannot count it in the first command's window.
     await _until(lambda: listen.sandbox.device_state().get("volume") is not None)
     return session, run, heard
+
+
+def _reconnects_at_once(run: DriverRun) -> None:
+    """The driver dials again as soon as it drops. The wait before a retry is
+    the device manager's, and its own tests cover it."""
+    run.listen.sandbox.manager._reconnect_delay = lambda device_id, attempt: 0.0
 
 
 def test_the_command_list_is_the_drivers_own(driver):
@@ -731,9 +731,10 @@ async def test_a_drop_inside_the_window_is_said_as_a_drop(driver):
     server, port = await _fake_device()
     session, run, _ = await _connected(port)
     try:
-        commands = commands_for(session, run, window_seconds=8.0, flush_seconds=0.05)
+        _reconnects_at_once(run)
+        commands = commands_for(session, run, **HELD_OPEN)
         trial = await commands.send("blip")
-        await _until(lambda: trial.back_at is not None, timeout=8.0)
+        await _until(lambda: trial.back_at is not None)
         commands.end_now()
         await _until(lambda: trial.status == DONE)
         assert trial.restart is None
@@ -755,11 +756,11 @@ async def test_every_drop_in_the_window_is_said(driver):
     server, port = await _fake_device(reset_next_connection=True)
     session, run, _ = await _connected(port)
     try:
-        commands = commands_for(session, run, window_seconds=15.0, flush_seconds=0.05)
+        _reconnects_at_once(run)
+        commands = commands_for(session, run, **HELD_OPEN)
         trial = await commands.send("blip")
         await _until(
             lambda: len(trial.gone_and_back) == 2 and trial.gone_and_back[1][1] is not None,
-            timeout=15.0,
         )
         commands.end_now()
         await _until(lambda: trial.status == DONE)

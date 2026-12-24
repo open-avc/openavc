@@ -30,10 +30,10 @@ async def wait_for_state(
 ) -> Any:
     """Wait until a state key has the expected value, or any value if expected is None.
 
-    Returns the value when matched. Raises TimeoutError if not matched within timeout.
+    Returns the value when matched. Raises TimeoutError if not matched within
+    timeout, counted in looks as ``wait_for_condition`` counts it.
     """
-    deadline = asyncio.get_event_loop().time() + timeout
-    while asyncio.get_event_loop().time() < deadline:
+    for _ in range(max(1, round(timeout / interval))):
         value = state.get(key)
         if expected is None and value is not None:
             return value
@@ -44,18 +44,24 @@ async def wait_for_state(
 
 
 async def wait_for_condition(
-    condition: Callable[[], bool],
-    timeout: float = 5.0,
-    interval: float = 0.05,
+    condition: Callable[[], Any],
+    timeout: float = 20.0,
+    interval: float = 0.02,
     message: str = "Condition not met",
 ) -> None:
-    """Wait until a callable returns True. Raises TimeoutError otherwise."""
-    deadline = asyncio.get_event_loop().time() + timeout
-    while asyncio.get_event_loop().time() < deadline:
+    """Wait until a callable returns something true. Raises TimeoutError
+    otherwise.
+
+    The time allowed is counted in looks, never read off a clock: a computer
+    that stalls for minutes (asleep, or busy with other work) stalls the code
+    under test as well, and spends one look here rather than the whole wait.
+    """
+    for _ in range(max(1, round(timeout / interval))):
         if condition():
             return
         await asyncio.sleep(interval)
-    raise TimeoutError(f"{message} within {timeout}s")
+    if not condition():
+        raise TimeoutError(f"{message} within {timeout}s")
 
 
 def folder_link_kinds() -> list:

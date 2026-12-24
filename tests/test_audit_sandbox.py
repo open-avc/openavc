@@ -32,7 +32,7 @@ from openavc.core.state_store import StateStore
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.registry import _DRIVER_REGISTRY
 from openavc.utils.log_redaction import get_secret_registry
-from tests.helpers import refusing_tcp_port
+from tests.helpers import refusing_tcp_port, wait_for_condition as _wait
 
 DRIVER_ID = "acme_sandbox_tcp"
 
@@ -87,15 +87,6 @@ async def _fake_device(reply: bytes = b"PWR=on\r"):
 
     server = await asyncio.start_server(handle, "127.0.0.1", 0)
     return server, server.sockets[0].getsockname()[1]
-
-
-async def _wait(predicate, timeout: float = 5.0) -> None:
-    loop = asyncio.get_running_loop()
-    end = loop.time() + timeout
-    while not predicate():
-        if loop.time() > end:
-            raise AssertionError("condition not met in time")
-        await asyncio.sleep(0.02)
 
 
 async def test_the_driver_runs_as_a_project_device_would(driver_class):

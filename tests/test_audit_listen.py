@@ -42,7 +42,7 @@ from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.registry import _DRIVER_REGISTRY
 from openavc.utils.log_redaction import get_secret_registry
 from tests.test_audit_api import wired  # noqa: F401  (the fixture)
-from tests.helpers import refusing_tcp_port
+from tests.helpers import refusing_tcp_port, wait_for_condition as _until
 from tests.listen_helpers import use_bind
 
 DRIVER = {
@@ -125,15 +125,6 @@ def _session_and_run(port: int) -> tuple[AuditSession, DriverRun, list[dict]]:
     run.config = {"host": "127.0.0.1", "port": port}
     session.runs.append(run)
     return session, run, heard
-
-
-async def _until(predicate, timeout: float = 8.0) -> None:
-    loop = asyncio.get_running_loop()
-    end = loop.time() + timeout
-    while not predicate():
-        if loop.time() > end:
-            raise AssertionError("condition not met in time")
-        await asyncio.sleep(0.02)
 
 
 async def test_connect_and_listen_records_the_whole_story(driver):

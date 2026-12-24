@@ -29,6 +29,7 @@ from openavc.audit.session import AuditError, AuditOptions, AuditSession, AuditT
 from openavc.core.device_traffic import RX, TX, TrafficEntry
 from openavc.core.event_bus import EventBus
 from openavc.utils.log_redaction import get_secret_registry
+from tests.helpers import wait_for_condition as _until
 
 INFO = {
     "name": "Acme Window",
@@ -151,15 +152,6 @@ def _pass(conn, **timings):
     run.listens = [conn]
     session.runs.append(run)
     return commands_for(session, run, **{"window_seconds": 0.3, "flush_seconds": 0.02, **timings})
-
-
-async def _until(predicate, timeout: float = 5.0) -> None:
-    loop = asyncio.get_running_loop()
-    end = loop.time() + timeout
-    while not predicate():
-        if loop.time() > end:
-            raise AssertionError("condition not met in time")
-        await asyncio.sleep(0.01)
 
 
 async def _done(trial, timeout: float = 5.0):
