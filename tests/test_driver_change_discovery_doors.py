@@ -29,6 +29,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import yaml
+from fastapi import HTTPException
 
 import openavc.system_config as system_config
 from openavc.api import discovery as discovery_api
@@ -288,6 +289,30 @@ async def test_a_project_imported_with_its_driver_matches_the_found_device(world
     )
 
     assert answer["installed_drivers"] == [DRIVER_ID]
+    assert world.on_the_page() == DRIVER_ID
+    assert await world.after_the_next_scan() == DRIVER_ID
+    assert world.events == [
+        ("simulation told", (DRIVER_ID,)),
+        ("devices built", DRIVER_ID),
+        ("announced", DRIVER_ID),
+    ]
+
+
+async def test_an_import_that_fails_after_its_drivers_went_in_still_follows_them(world, monkeypatch):
+    """The drivers an import installed are this server's whatever came of the
+    rest of the import, so the waiting device comes up and the found device is
+    matched, though the import itself is answered as failed."""
+    world.devices.on = {"waiting": DRIVER_ID}
+
+    def _disk_full(_project_id):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(project_library, "_move_copy_logins", _disk_full)
+    with pytest.raises(HTTPException) as refused:
+        await PROJECT.import_library_project(multipart_upload("acme_room.zip", _project_bundle()))
+
+    assert refused.value.status_code == 500
+    assert (world.repo / f"{DRIVER_ID}.avcdriver").exists()
     assert world.on_the_page() == DRIVER_ID
     assert await world.after_the_next_scan() == DRIVER_ID
     assert world.events == [

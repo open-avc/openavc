@@ -1366,8 +1366,10 @@ def _check_bundled_driver_identity(zf: zipfile.ZipFile) -> None:
 
 @dataclass
 class BundleInstalls:
-    """What a library copy's saved bundle installed as it opened, for the
-    open's answer."""
+    """What a project's bundle installed as it came in (a library copy
+    opened, a whole backup restored, an import), each noted as it goes in:
+    for the door's answer, and so ``follow_bundle`` follows what is in
+    whatever came of the steps after."""
 
     installed_drivers: list[str] = field(default_factory=list)
     installed_plugins: list[str] = field(default_factory=list)
@@ -1585,15 +1587,18 @@ def _import_zip(source: Path | bytes, override_id: str | None) -> dict[str, Any]
 
 async def import_into_library(
     source: Path | bytes, filename: str, override_id: str | None = None,
+    installs: BundleInstalls | None = None,
 ) -> dict[str, Any]:
     """``import_project`` for a door on the event loop: a bundle's library
     copy (its project file, scripts and file trees, which can be gigabytes)
     is written in a worker thread, and its drivers installed on the loop,
-    where every other driver change runs (``drivers/driver_change``)."""
+    where every other driver change runs (``drivers/driver_change``). The
+    drivers are noted in ``installs`` as they go in, for the door to follow
+    (``follow_bundle``) even when a later step raises."""
     if not filename.endswith(".zip"):
         return import_project(source, filename, override_id)
     copy = await asyncio.to_thread(_write_zip_copy, source, override_id)
-    return _finish_zip_import(source, copy)
+    return _finish_zip_import(source, copy, installs)
 
 
 def incoming_folder() -> Path:
@@ -1740,9 +1745,12 @@ def _settle_replaced(aside: Path) -> None:
         log.warning("Could not put back the saved copy of '%s' a replace left aside: %s", home.name, error)
 
 
-def _finish_zip_import(source: Path | bytes, copy: _WrittenCopy) -> dict[str, Any]:
-    """What follows a bundle's copy into the library: its drivers installed,
-    its sealed logins held, and the answer naming what is still missing."""
+def _finish_zip_import(
+    source: Path | bytes, copy: _WrittenCopy, installs: BundleInstalls | None = None,
+) -> dict[str, Any]:
+    """What follows a bundle's copy into the library: its drivers installed
+    (and noted in ``installs``), its sealed logins held, and the answer naming
+    what is still missing."""
     pid, data, member = copy.pid, copy.data, copy.member
     with zipfile.ZipFile(_readable(source), "r") as zf:
         # Project committed — now install bundled drivers (shared,
@@ -1751,6 +1759,8 @@ def _finish_zip_import(source: Path | bytes, copy: _WrittenCopy) -> dict[str, An
         # bundle's plugins come in after, through the install transaction,
         # which waits on pip (``bring_imported_plugins``).
         drivers = _install_bundled_drivers(zf)
+        if installs is not None:
+            installs.installed_drivers += drivers.installed
         carried = bundled_plugins.carried(zf)
 
         sealed_logins, sealed_problem = _held_sealed_logins(zf, pid)

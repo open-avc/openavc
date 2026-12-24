@@ -36,7 +36,7 @@ from openavc.core.engine import ProjectRevisionConflictError
 from openavc.core.project_loader import ProjectConfig
 from openavc.drivers.child_ids import child_display_name
 from openavc.drivers import plugin_drivers
-from openavc.drivers.driver_change import announce, changed, holding
+from openavc.drivers.driver_change import announce, holding
 from openavc.ui.matrix_inference import propose_matrices
 from openavc.ui.matrix_model import resolve_matrix_config
 from openavc.utils.log_buffer import get_log_buffer
@@ -804,8 +804,13 @@ async def import_library_project(request: Request) -> dict[str, Any]:
     announcement, and what follows any driver change follows the ones it
     installed (``driver_change.changed``: the simulation, the running
     project's devices waiting for them, Discovery), as at every other door
-    that brings a driver in."""
-    from openavc.core.project_library import bring_imported_plugins, bundled_driver_ids
+    that brings a driver in, whatever came of the rest of the import."""
+    from openavc.core.project_library import (
+        BundleInstalls,
+        bring_imported_plugins,
+        bundled_driver_ids,
+        follow_bundle,
+    )
 
     staged = await _received_import(request)
     try:
@@ -814,10 +819,12 @@ async def import_library_project(request: Request) -> dict[str, Any]:
             raise HTTPException(status_code=422, detail="File must be .avc or .zip")
         override_id = staged.fields.get("id")
 
+        installs = BundleInstalls()
         async with holding(*bundled_driver_ids(staged.path)):
-            result = await _import_into_library(staged.path, filename, override_id)
-            if result.get("installed_drivers"):
-                await changed(*result["installed_drivers"])
+            try:
+                result = await _import_into_library(staged.path, filename, override_id, installs)
+            finally:
+                await follow_bundle(installs)
             # Its plugins once the project is in the library: each through the
             # install transaction, which waits on pip.
             plugins = await bring_imported_plugins(staged.path, filename)
@@ -861,13 +868,15 @@ async def _received_import(request: Request) -> Any:
         raise HTTPException(status_code=refused.status, detail=str(refused)) from None
 
 
-async def _import_into_library(source: Path, filename: str, override_id: Any) -> dict[str, Any]:
+async def _import_into_library(
+    source: Path, filename: str, override_id: Any, installs: Any,
+) -> dict[str, Any]:
     """``project_library.import_into_library``, its refusals as this API answers them."""
     from openavc.core.project_library import import_into_library
 
     try:
         with failed_write_answered("The project was not imported."):
-            return await import_into_library(source, filename, override_id)
+            return await import_into_library(source, filename, override_id, installs)
     except ValueError as e:
         raise _import_refusal(filename, e)
 
