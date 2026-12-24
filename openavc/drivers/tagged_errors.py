@@ -2,7 +2,8 @@
 where in the definition each one belongs (``TaggedErrors``): the definition
 walk (``avcdriver_semantic``) and a Python driver's (``python_info``) gather
 into it, and ``validate_driver_issues`` reads its tags to anchor each issue
-in the Driver Builder.
+in the Driver Builder. ``unchecked_message`` is what a part of either says when
+it raises rather than answers.
 
 Purity contract: standard library only, like every module the definition
 walk imports; vendored into openavc-drivers and openavc-sdk with it.
@@ -72,3 +73,19 @@ class TaggedErrors(list):
         """Add each ``(place, message)`` a check hands back, in its order."""
         for place, message in placed:
             self.at(place, message)
+
+
+def unchecked_message(where: str, exc: Exception, checked: str) -> str:
+    """What a part that raised says: the place, the exception's own words, and
+    what to do about it."""
+    opening = f"{where}: {checked}" if where else f"This driver {checked}"
+    if isinstance(exc, RecursionError):
+        return (
+            f"{opening}: it nests lists and mappings deeper than the check reads. "
+            "Take out some levels and check again"
+        )
+    detail = str(exc) or type(exc).__name__
+    return (
+        f"{opening} ({detail}). One of its values is not the kind it should be, "
+        "such as a number or true/false where a name goes; correct it and check again"
+    )

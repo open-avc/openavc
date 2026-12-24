@@ -185,7 +185,8 @@ def test_the_simulator_ui_draws_every_declared_type() -> None:
 def test_a_group_nested_past_what_the_check_reads_never_stops_a_load() -> None:
     """Each level of a group costs the shape walk several calls, so a group
     nested far past anything a device page holds (anchors reach hundreds) is
-    more than it reads: the author's doors say it could not be checked, and a
+    more than it reads: the author's doors say it nests too deep, never that a
+    value is of the wrong kind, and a
     door that loads the driver still loads it."""
     control: dict[str, Any] = {"type": "power", "key": "power"}
     for _ in range(300):
@@ -193,7 +194,10 @@ def test_a_group_nested_past_what_the_check_reads_never_stops_a_load() -> None:
     definition = _with_controls(control)
     assert check_driver_definition(definition).errors == []
     [refusal] = _strict(definition)
-    assert "could not be checked" in refusal
+    assert refusal == (
+        "This driver could not be checked: it nests lists and mappings deeper than the "
+        "check reads. Take out some levels and check again"
+    )
 
 
 def test_a_select_over_true_and_false_passes_and_a_label_that_is_not_text_is_refused() -> None:

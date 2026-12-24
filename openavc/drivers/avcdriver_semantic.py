@@ -139,6 +139,7 @@ from openavc.drivers.substitution_checks import (
     validate_substitutions as validate_substitutions,
 )
 from openavc.drivers.tagged_errors import TaggedErrors as _TaggedErrors
+from openavc.drivers.tagged_errors import unchecked_message
 from openavc.drivers.unknown_keys import unknown_key_errors as unknown_key_errors
 
 
@@ -285,18 +286,7 @@ def _guarded(
     try:
         part()
     except Exception as exc:  # a value of a kind the part does not read
-        errors.append(_unchecked_message(errors.ctx, exc, checked))
-
-
-def _unchecked_message(where: str, exc: Exception, checked: str) -> str:
-    """What a part that raised says: the place, the exception's own words, and
-    what to do about it."""
-    opening = f"{where}: {checked}" if where else f"This driver {checked}"
-    detail = str(exc) or type(exc).__name__
-    return (
-        f"{opening} ({detail}). One of its values is not the kind it should be, "
-        "such as a number or true/false where a name goes; correct it and check again"
-    )
+        errors.append(unchecked_message(errors.ctx, exc, checked))
 
 
 class _DefinitionWalk:
