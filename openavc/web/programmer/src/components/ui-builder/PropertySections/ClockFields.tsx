@@ -9,7 +9,8 @@
  * The Format box's placeholder is the format the panel draws while it is
  * empty: the project schema's, by the clock's mode (`blank_from` in
  * projectValues.gen.ts). The three durations read no format, so they have no
- * Format box.
+ * Format box, and the elapsed and meeting timers read no time zone, so they
+ * have no Timezone box.
  */
 import { blankDrawn } from "../../../api/projectValues";
 import { PROJECT_VALUES } from "../../../api/projectValues.gen";
@@ -33,6 +34,16 @@ export function ClockFields({ element, onChange }: FieldProps) {
       </FieldRow>
       <FormatFields element={element} onChange={onChange} />
       <ModeFields element={element} onChange={onChange} />
+      <TimezoneField element={element} onChange={onChange} />
+    </>
+  );
+}
+
+/** The time zone the time or a countdown's target is read in; nothing for a timer that counts from a moment. */
+function TimezoneField({ element, onChange }: FieldProps) {
+  if (element.clock_mode === "elapsed" || element.clock_mode === "meeting") return null;
+  return (
+    <>
       <FieldRow label="Timezone">
         <input
           value={element.timezone || ""}
@@ -42,6 +53,7 @@ export function ClockFields({ element, onChange }: FieldProps) {
         />
       </FieldRow>
       <FieldHint>
+        {element.clock_mode === "countdown" && "The Target Time is in this timezone. "}
         Leave blank for local time. Uses IANA timezone names.
       </FieldHint>
     </>

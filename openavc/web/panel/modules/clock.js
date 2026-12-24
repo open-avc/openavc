@@ -14,7 +14,8 @@
  * mode (`blank_from` in the generated table, read through
  * modules/project_values.js), the same table the Builder's Format placeholder
  * reads. The three durations read none: a duration is always hours, minutes
- * and seconds.
+ * and seconds. The timezone is read for the time and the date, and for the
+ * moment a countdown's target is (`targetOf`).
  *
  * The page review's renderer scan (tests/test_ui_page_review_mirrors.py)
  * credits the clock, the one renderer that hands this module a definition,
@@ -43,10 +44,14 @@ function formatDuration(ms) {
     return `${two(m)}:${two(s)}`;
 }
 
-/** The date's parts in a named time zone; throws for a zone Intl does not know. */
+/**
+ * The date's parts in a named time zone; throws for a zone Intl does not know.
+ * The hour cycle is named because `hour12: false` reads midnight as 24 in an
+ * older browser.
+ */
 function zonedParts(date, timezone) {
     const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone: timezone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit',
+        timeZone: timezone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
         hour: '2-digit', minute: '2-digit', second: '2-digit', weekday: 'short',
     }).formatToParts(date);
     const get = (type) => parts.find(p => p.type === type)?.value || '';
@@ -116,6 +121,46 @@ function dateOf(value) {
     return date && !isNaN(date.getTime()) ? date : null;
 }
 
+/** A date and time that name no zone of their own, or a date alone. */
+const WALL_TIME = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(?:\.\d+)?)?)?$/;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** How far a named zone's clocks are ahead of UTC at a moment, in milliseconds. */
+function zoneOffset(at, timezone) {
+    const p = zonedParts(new Date(at), timezone);
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - at;
+}
+
+/**
+ * The moment a named zone's clocks read `wall`, a reading written as if it
+ * were UTC. Where the clocks change, an hour they repeat is its first, and one
+ * they skip is read as if they had not changed yet, as a browser reads its own.
+ */
+function momentInZone(wall, timezone) {
+    const before = wall - zoneOffset(wall - DAY_MS, timezone);
+    const after = wall - zoneOffset(wall + DAY_MS, timezone);
+    const reads = (at) => at + zoneOffset(at, timezone) === wall;
+    return new Date(reads(before) || !reads(after) ? before : after);
+}
+
+/**
+ * The moment a countdown's target is: on the clocks of `timezone` when one is
+ * set that Intl knows and the target names no zone of its own, else as the
+ * browser reads it. Null for one that is no time.
+ */
+function targetOf(value, timezone) {
+    const read = dateOf(value);
+    const wall = read && timezone ? WALL_TIME.exec(value) : null;
+    if (!wall) return read;
+    const [year, month, day, hour, minute, second] = wall.slice(1).map((part) => Number(part || 0));
+    try {
+        return momentInZone(Date.UTC(year, month - 1, day, hour, minute, second), timezone);
+    } catch (e) {
+        return read;
+    }
+}
+
 export class ClockControl {
     /**
      * `read(key)` is the panel's state now; `ticker` remembers when each
@@ -153,11 +198,11 @@ export class ClockControl {
         }
     }
 
-    /** To a live state key, or the written target time when the key holds nothing. */
+    /** To a live state key, or the written target time when the key holds nothing, on the clocks of the clock's timezone. */
     _countdown(now) {
         const key = this.element.bindings?.show?.value?.key || this.element.start_key;
         const stateVal = key ? this.read(key) : null;
-        const target = dateOf(isSet(stateVal) ? stateVal : this.element.target_time);
+        const target = targetOf(isSet(stateVal) ? stateVal : this.element.target_time, this.timezone);
         return target ? formatDuration(Math.max(0, target - now)) : '--:--:--';
     }
 

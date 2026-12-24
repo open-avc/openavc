@@ -60,20 +60,45 @@ console.log(JSON.stringify(elements.map((e) => {
 """
 
 
-def test_the_panel_clock_draws_each_case_as_the_schema_says() -> None:
-    """Run under Node: the format the panel's clock takes for every case, the
-    drafts the loader would refuse among them. A duration's is null: it is
-    never read."""
+def _each_case_in_the_panel(script: str) -> dict:
+    """What ``script`` answers for each case's clock, run under Node against the panel's own module, by case."""
     if shutil.which("node") is None:
         gates.skip_or_fail(gates.NODE, "node not installed")
     proc = subprocess.run(
-        ["node", "--input-type=module", "-e", _PANEL_SCRIPT,
+        ["node", "--input-type=module", "-e", script,
          (PANEL_MODULES / "clock.js").as_uri(), json.dumps([_element(c) for c in CASES])],
         capture_output=True, text=True, timeout=60,
     )
     assert proc.returncode == 0, proc.stderr
-    drawn = json.loads(proc.stdout)
-    assert {c["name"]: d for c, d in zip(CASES, drawn)} == {c["name"]: c["expected"] for c in CASES}
+    return {c["name"]: answer for c, answer in zip(CASES, json.loads(proc.stdout), strict=True)}
+
+
+def test_the_panel_clock_draws_each_case_as_the_schema_says() -> None:
+    """Run under Node: the format the panel's clock takes for every case, the
+    drafts the loader would refuse among them. A duration's is null: it is
+    never read."""
+    assert _each_case_in_the_panel(_PANEL_SCRIPT) == {c["name"]: c["expected"] for c in CASES}
+
+
+_ZONE_SCRIPT = """
+const { ClockControl } = await import(process.argv[1]);
+const now = new Date('2026-12-24T03:00:00Z');
+const held = { 'var.start': '2026-12-24T01:00:00' };
+const ticker = { meetingStart: () => now - 60000 };
+const text = (element, timezone) => new ClockControl(
+    { ...element, timezone, target_time: '2026-12-30T09:00', start_key: element.clock_mode === 'elapsed' ? 'var.start' : undefined },
+    (key) => held[key], ticker,
+).text(now);
+console.log(JSON.stringify(JSON.parse(process.argv[2]).map((e) =>
+    text(e, 'America/New_York') !== text(e, 'Asia/Tokyo'))));
+"""
+
+
+def test_the_panel_clock_reads_its_timezone_in_the_modes_the_table_says() -> None:
+    """Run under Node: whether each case's clock shows something else in
+    another zone. The Builder offers the Timezone box in those modes only
+    (``ClockFields.clock.test.tsx``)."""
+    assert _each_case_in_the_panel(_ZONE_SCRIPT) == {c["name"]: c["timezone"] for c in CASES}
 
 
 def test_the_table_carries_the_rule() -> None:

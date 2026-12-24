@@ -705,7 +705,7 @@ class UIElement(_ForwardCompatModel):
     clock_mode: str | None = None  # clock: time/date/datetime/countdown/elapsed/meeting
     # clock: format string; blank is kept as written, what it draws is BLANK_FROM's
     format: str | None = None
-    timezone: str | None = None  # clock: IANA timezone
+    timezone: str | None = None  # clock: IANA timezone of the time, the date and a countdown's target
     target_time: str | None = None  # clock: countdown target
     start_key: str | None = None  # clock: elapsed timer start state key
     duration_minutes: int | None = None  # clock: meeting timer duration

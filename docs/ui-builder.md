@@ -142,7 +142,7 @@ A save that puts a control in the wrong container, or gives a master element one
 | **Fader** | Mixing console style fader with handle | Audio volume, lighting level |
 | **Container** | A labelled frame that really holds things: whatever you put inside moves, resizes and hides with it. Its color or background picture can change with a state | "Audio Controls", "Display Settings" section, a divisible space shown combined |
 | **Sub-page Container** | Shows one sub-page inside its box. A **Show Sub-page** action switches which one | A page with a fixed header and one area that changes between "Sources", "Camera" and "Lighting" |
-| **Clock** | Time, date, countdown, elapsed, meeting timer | Current time display, meeting countdown |
+| **Clock** | Time, date, countdown, elapsed, meeting timer. A Timezone sets whose time it shows, and whose time a countdown's Target Time is in | Current time display, meeting countdown |
 | **Keypad** | Numeric 0-9 pad with display. Mask Display shows a dot for each digit typed | TV channel entry, PIN entry |
 | **List** | Scrollable list (static, selectable, multi-select, action) | Source list, room schedule, preset recall |
 | **Matrix** | Routing: a wall of destination tiles, a list of dropdowns, or a crosspoint grid | Video/audio switcher routing |
