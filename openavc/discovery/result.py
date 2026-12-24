@@ -283,7 +283,6 @@ class PortClaimant:
 
     driver_id: str
     name: str
-    manufacturer: str = ""
 
 
 # The drivers that declare each port, by port, each list in driver id order
@@ -291,8 +290,8 @@ class PortClaimant:
 # one table to every device it reads. A plain dict, so a device still copies.
 PortClaims = Mapping[int, tuple[PortClaimant, ...]]
 
-# What usually listens on a port, named beside it when no driver of the
-# device's names it.
+# What usually listens on a port, named beside it when the driver the device
+# was identified as does not name it.
 GENERIC_PORT_LABELS: Mapping[int, str] = MappingProxyType({
     22: "SSH",
     23: "Telnet",
@@ -370,11 +369,10 @@ def _ports_of(device: "DiscoveredDevice") -> tuple[PortLabel, ...]:
     """The device's open ports and the ones a project device holds (which
     the scan never connects to, so it never finds them open), in order.
 
-    A device identified as a driver names a port by that driver when the
-    driver declares it, else by what usually listens there, else not at all:
-    never by another driver, which would read as a second identity. A device
-    nobody identified names a port by the drivers that declare it, a hint of
-    what it may be, else by what usually listens there.
+    A port is named by the driver the device was identified as, when that
+    driver declares it, else by what usually listens there, else not at all.
+    Never by another driver, which would read as a claim about what the
+    device is: on a device nobody identified, no driver names a port.
     """
     held = {
         port: record["in_use_by"]
@@ -391,27 +389,9 @@ def _ports_of(device: "DiscoveredDevice") -> tuple[PortLabel, ...]:
 
 def _port_label(port: int, claimants: tuple[PortClaimant, ...], own: str | None) -> str | None:
     """The name beside ``port``, ``own`` being the driver the device was
-    identified as (None when it was not identified)."""
-    if own is not None:
-        named = next((c.name for c in claimants if c.driver_id == own), None)
-        return named or GENERIC_PORT_LABELS.get(port)
-    return _shared_label(claimants) or GENERIC_PORT_LABELS.get(port)
-
-
-def _shared_label(claimants: tuple[PortClaimant, ...]) -> str | None:
-    """The drivers that declare a port, named together: one driver by its
-    name, several by their shared maker, two by both names, more by how many.
-    None when no driver declares it."""
-    if not claimants:
-        return None
-    if len(claimants) == 1:
-        return claimants[0].name
-    makers = {c.manufacturer for c in claimants}
-    if len(makers) == 1 and "" not in makers:
-        return makers.pop()
-    if len(claimants) == 2:
-        return f"{claimants[0].name} or {claimants[1].name}"
-    return f"{len(claimants)} drivers"
+    identified as (None when it was not identified, so no driver names it)."""
+    named = next((c.name for c in claimants if c.driver_id == own), None)
+    return named or GENERIC_PORT_LABELS.get(port)
 
 
 def _model_of(device: "DiscoveredDevice") -> str | None:

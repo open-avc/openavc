@@ -189,8 +189,8 @@ class DriverNames:
 
 
 def port_claims(hints: list[DiscoveryHint], catalog: list[Any]) -> PortClaims:
-    """The drivers that declare each port, which a found device's ports are
-    named from (``result.identity_of``).
+    """The drivers that declare each port, which an identified device's ports
+    are named from (``result.identity_of``).
 
     A driver declares a port with its ``tcp_probe:`` or a ``port_open:``
     hint, and a catalog driver with its listed ``ports``; every catalog
@@ -214,7 +214,7 @@ def _hint_claims(hints: list[DiscoveryHint]) -> Iterator[tuple[object, PortClaim
     """Each port a driver's hints declare: its ``tcp_probe:`` and ``port_open:``
     (a hint's ``driver_name`` is its driver's id when it has no name)."""
     for hint in hints:
-        claimant = PortClaimant(hint.driver_id, hint.driver_name, hint.manufacturer)
+        claimant = PortClaimant(hint.driver_id, hint.driver_name)
         probe = [hint.tcp_probe.port] if hint.tcp_probe is not None else []
         for port in [*probe, *hint.port_open]:
             yield port, claimant
@@ -231,9 +231,7 @@ def _catalog_claims(catalog: list[Any]) -> Iterator[tuple[object, PortClaimant]]
 def _listed_driver(entry: dict[str, Any]) -> PortClaimant:
     """The driver a catalog entry lists, as a port's claimant."""
     driver_id = str(entry["id"])
-    return PortClaimant(
-        driver_id, str(entry.get("name") or driver_id), str(entry.get("manufacturer") or ""),
-    )
+    return PortClaimant(driver_id, str(entry.get("name") or driver_id))
 
 
 def signal_index_from(

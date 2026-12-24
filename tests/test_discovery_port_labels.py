@@ -7,11 +7,11 @@ export and the assistant all read one answer.
 A device identified as a driver names a port by that driver when the driver
 declares it, else by what usually listens there (SSH, HTTP, VNC), else not at
 all: a port another driver declares never carries that driver's name, which
-read as a second identity. A device nobody identified keeps the name of the
-drivers that declare the port, a hint of what it may be: a port only one
-declares carries that driver's name, one several declare their shared maker,
-both names, or how many. A port a project device holds is listed though the
-scan never connects to it, marked in use by that device.
+read as a second identity. A device nobody identified, one with candidate
+drivers included, has no driver to name its ports by, so each takes its
+generic name or none: a printer's port named after an audio processor read as
+a claim about what the printer is. A port a project device holds is listed
+though the scan never connects to it, marked in use by that device.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from __future__ import annotations
 import pytest
 
 from openavc.discovery.engine import DiscoveryEngine
-from openavc.discovery.tier_matcher import evidence_mdns
+from openavc.discovery.tier_matcher import evidence_mdns, evidence_open_port
 
 
 def _driver(driver_id, name, manufacturer, *, mdns=None, probe_port=None, port_open=()):
@@ -111,50 +111,28 @@ def test_its_drivers_port_listed_only_in_the_catalog_still_names_it():
 # --- A device nobody identified ----------------------------------------------
 
 
-def test_an_unidentified_device_keeps_the_declaring_drivers_name():
+def test_a_possible_devices_ports_are_not_named_after_its_candidates():
+    """The candidates are listed on the card already; the open port that made
+    one a candidate is no evidence that the device is that product."""
     engine = _engine([ACME_WIDGET, ZENITH])
-    device = _found(engine, ports=[4352, 5900, 17300, 8000])
+    device = _found(engine, ports=[23, 4352, 5900, 17300, 8000])
+    device.evidence_log += [evidence_open_port(4352), evidence_open_port(17300)]
     engine.identify(device)
-    assert device.identification.state.value != "identified"
-    assert _labels(device.to_dict()) == {
-        4352: "Zenith Projector",
-        5900: "Zenith Projector",
-        8000: None,
-        17300: "Acme Widget",
-    }
+    record = device.to_dict()
+    assert record["identification"]["state"] == "possible"
+    assert set(record["identification"]["candidates"]) == {"acme_widget", "zenith_projector"}
+    assert _labels(record) == {23: "Telnet", 4352: None, 5900: "VNC", 8000: None, 17300: None}
 
 
-def test_a_port_two_models_share_is_named_by_their_maker():
-    pro = _driver("acme_widget_pro", "Acme Widget Pro", "Acme", port_open=[17300])
-    engine = _engine([ACME_WIDGET, pro])
-    assert _labels(_found(engine, ports=[17300]).to_dict()) == {17300: "Acme"}
-
-
-def test_a_port_two_makers_share_names_both():
-    other = _driver("zenith_box", "Zenith Box", "Zenith", port_open=[17300])
-    engine = _engine([ACME_WIDGET, other])
-    assert _labels(_found(engine, ports=[17300]).to_dict()) == {
-        17300: "Acme Widget or Zenith Box",
-    }
-
-
-def test_a_port_many_makers_share_says_how_many():
-    makers = [_driver(f"maker{n}_box", f"Maker{n} Box", f"Maker{n}", port_open=[4100])
-              for n in range(4)]
-    engine = _engine(makers)
-    assert _labels(_found(engine, ports=[4100]).to_dict()) == {4100: "4 drivers"}
-
-
-def test_a_catalog_driver_counts_once_beside_its_installed_copy():
-    catalog = [
-        {**ACME_WIDGET, "ports": [17300]},
-        {**_driver("acme_dsp", "Acme DSP", "Acme"), "ports": [1702]},
-    ]
-    engine = _engine([ACME_WIDGET], catalog=catalog)
-    assert _labels(_found(engine, ports=[17300, 1702]).to_dict()) == {
-        1702: "Acme DSP",
-        17300: "Acme Widget",
-    }
+def test_an_unknown_devices_ports_are_not_named_after_a_driver_that_lists_them():
+    """A catalog driver's listed ``ports`` point at no candidate, so nothing
+    on the card would say where the name came from."""
+    listed = {**_driver("acme_dsp", "Acme DSP", "Acme"), "ports": [1702]}
+    engine = _engine(catalog=[listed])
+    device = _found(engine, ports=[1702])
+    engine.identify(device)
+    assert device.identification.state.value == "unknown"
+    assert _labels(device.to_dict()) == {1702: None}
 
 
 @pytest.mark.parametrize("port,name", [(22, "SSH"), (23, "Telnet"), (80, "HTTP"),
@@ -185,26 +163,26 @@ def test_a_device_whose_only_port_is_held_lists_it():
     engine = _engine([ACME_WIDGET])
     record = _found(engine, held={17300: "Lobby Widget"}).to_dict()
     assert record["ports"] == [
-        {"port": 17300, "label": "Acme Widget", "in_use_by": "Lobby Widget"},
+        {"port": 17300, "label": None, "in_use_by": "Lobby Widget"},
     ]
 
 
 # --- When the names are read --------------------------------------------------
 
 
-def test_a_record_sent_before_the_match_carries_the_names():
+def test_a_record_sent_before_the_match_carries_the_generic_names():
     engine = _engine([ZENITH])
-    assert _labels(_found(engine, ports=[4352]).to_dict()) == {4352: "Zenith Projector"}
+    assert _labels(_found(engine, ports=[23, 4352]).to_dict()) == {23: "Telnet", 4352: None}
 
 
 def test_a_rematch_after_a_driver_is_installed_names_its_port():
-    engine = _engine([ACME_WIDGET])
-    device = _found(engine, ports=[4352])
+    engine = _engine([ZENITH])
+    device = _found(engine, ports=[17300], mdns="_acme-widget._tcp")
     engine.identify(device)
-    assert _labels(device.to_dict()) == {4352: None}
+    assert _labels(device.to_dict()) == {17300: None}
     engine.load_driver_hints_from_registry([dict(ACME_WIDGET), dict(ZENITH)])
     [record] = engine.rematch()
-    assert _labels(record) == {4352: "Zenith Projector"}
+    assert _labels(record) == {17300: "Acme Widget"}
 
 
 # --- The export lists them as the card does -----------------------------------
@@ -244,7 +222,7 @@ async def test_the_results_carry_no_table_of_port_names_beside_the_devices(resto
 
     assert "port_labels" not in results and "port_drivers" not in results
     assert results["devices"][0]["ports"] == [
-        {"port": 4352, "label": "Zenith Projector", "in_use_by": None},
+        {"port": 4352, "label": None, "in_use_by": None},
     ]
 
 
