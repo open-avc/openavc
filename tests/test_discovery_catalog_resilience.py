@@ -169,7 +169,22 @@ async def test_devices_cache_adds_up_every_row_for_a_model(monkeypatch):
     monkeypatch.setattr(ci, "_fetch_raw_with_retry", _raw_fetch_returning(payload))
     cache = ci.CommunityDevicesCache()
     assert await cache.find_drivers("acme", "x1 SERIES") == [{"id": "acme_widget"}, {"id": "acme_generic"}]
-    assert (await cache.get_lookup())[("acme", "x1 series")] == [{"id": "acme_widget"}, {"id": "acme_generic"}]
+    assert (await cache.get_lookup())[("acme", "x1series")] == [{"id": "acme_widget"}, {"id": "acme_generic"}]
+
+
+async def test_devices_cache_finds_a_model_however_it_is_spelled(monkeypatch):
+    """A person asks for the model as they write it; a plus names another
+    product, and a longer number another model."""
+    payload = {"devices": [
+        {"manufacturer": "Acme", "model": "DLP-100", "drivers": [{"id": "acme_widget"}]},
+        {"manufacturer": "Acme", "model": "DLP-100+", "drivers": [{"id": "acme_plus"}]},
+    ]}
+    monkeypatch.setattr(ci, "_fetch_raw_with_retry", _raw_fetch_returning(payload))
+    cache = ci.CommunityDevicesCache()
+    for typed in ("DLP 100", "dlp100", "DLP-100"):
+        assert await cache.find_drivers("Acme", typed) == [{"id": "acme_widget"}]
+    assert await cache.find_drivers("Acme", "DLP 100+") == [{"id": "acme_plus"}]
+    assert await cache.find_drivers("Acme", "DLP-1000") == []
 
 
 async def test_devices_cache_skips_rows_it_cannot_read(monkeypatch):

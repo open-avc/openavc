@@ -131,6 +131,17 @@ def test_the_model_typed_is_checked_against_the_drivers_list(repo):
     assert model_listing("acme_choice", "Acme", "W-200", None)["listed"] is True
 
 
+def test_the_model_typed_is_listed_however_it_is_spelled(repo):
+    catalog = _catalog("x")
+    for typed in ("W 100", "w100", " W-100 "):
+        assert model_listing("acme_choice", "Acme", typed, catalog) == {
+            "listed": True, "confidence": "partial",
+        }
+    # Another product, and another model.
+    for typed in ("W-100+", "W-1000", "W-100 v2"):
+        assert model_listing("acme_choice", "Acme", typed, catalog)["listed"] is False
+
+
 def test_the_choice_is_compared_with_the_verdict():
     verdict = {"identification": {"driver_id": "acme_a", "candidates": ["acme_b"]}}
     assert verdict_agreement(verdict, "acme_a") == "agrees"

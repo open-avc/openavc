@@ -301,6 +301,7 @@ from openavc.audit.signal_text import signal_text
 from openavc.support.report_contract import report_version
 from openavc.utils.backup_zip import new_zip
 from openavc.utils.boolean_words import value_text
+from openavc.utils.model_key import same_model
 
 if TYPE_CHECKING:
     from openavc.audit.session import AuditSession
@@ -1191,6 +1192,13 @@ def _same_name(a: Any, b: Any) -> bool:
     return bool(x and y) and (in_order(x, y) or in_order(y, x))
 
 
+def _entered_and_read_agree(key: str, typed: Any, read: str) -> bool:
+    """Whether what was typed for a field is what the driver read: one name
+    (``_same_name``), or, for the model, one model however it is spelled
+    (``utils/model_key``), as the driver's own list is checked."""
+    return _same_name(typed, read) or (key == "model" and same_model(typed, read))
+
+
 def _attempt_sentence(attempt: dict[str, Any]) -> str:
     status = attempt.get("status")
     offline = attempt.get("offline") or {}
@@ -1306,7 +1314,7 @@ def _entered_rows(section: dict[str, Any]) -> list[str]:
         )))
     for key, what, read in _driver_read_identity(section):
         typed = entered.get(key)
-        differs = typed and not _same_name(typed, read)
+        differs = typed and not _entered_and_read_agree(key, typed, read)
         rows.append(_row(f"{what}, as the driver read it", _e(
             read + (f" (not the {what.lower()} entered, {typed})" if differs else "")
         )))

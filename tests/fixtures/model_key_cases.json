@@ -1,0 +1,20 @@
+{
+  "cases": [
+    {"name": "the same spelling", "a": "DLP-100", "b": "DLP-100", "key": "dlp100", "same": true},
+    {"name": "a space for the hyphen", "a": "DLP 100", "b": "DLP-100", "key": "dlp100", "same": true},
+    {"name": "nothing for the hyphen", "a": "DLP100", "b": "DLP-100", "key": "dlp100", "same": true},
+    {"name": "another case", "a": "dlp-100", "b": "DLP-100", "key": "dlp100", "same": true},
+    {"name": "spaces around it", "a": "  DLP-100 ", "b": "DLP-100", "key": "dlp100", "same": true},
+    {"name": "slashes, dots and underscores", "a": "W_100/2.4", "b": "W-100 24", "key": "w10024", "same": true},
+    {"name": "an accent", "a": "WidgetFORTÉ X 400", "b": "widgetforte x400", "key": "widgetfortex400", "same": true},
+    {"name": "an accent written as two characters", "a": "Forte\u0301 1", "b": "Fort\u00e9 1", "key": "forte1", "same": true},
+    {"name": "a plus is another product", "a": "SQ5+", "b": "SQ-5", "key": "sq5+", "same": false},
+    {"name": "a plus is the same product", "a": "sq 5+", "b": "SQ5+", "key": "sq5+", "same": true},
+    {"name": "a longer number is another model", "a": "W-100", "b": "W-1000", "key": "w100", "same": false},
+    {"name": "a model with more after it is not the model", "a": "W-100 v2.1", "b": "W-100", "key": "w100v21", "same": false},
+    {"name": "letters outside the Latin alphabet", "a": "Проектор 5", "b": "проектор-5", "key": "проектор5", "same": true},
+    {"name": "nothing", "a": "", "b": "", "key": "", "same": false},
+    {"name": "only punctuation", "a": "--", "b": "--", "key": "", "same": false},
+    {"name": "only a plus", "a": "+", "b": "+", "key": "", "same": false}
+  ]
+}

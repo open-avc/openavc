@@ -26,6 +26,7 @@ from openavc.audit.driver_reading import installed
 from openavc.drivers.driver_model import PYTHON
 from openavc.drivers.transport_choice import declared_transport
 from openavc.utils.logger import get_logger
+from openavc.utils.model_key import model_key, same_model
 
 log = get_logger(__name__)
 
@@ -188,17 +189,17 @@ def model_listing(
     model: str,
     catalog: list[dict[str, Any]] | None,
 ) -> dict[str, Any]:
-    """Whether the driver lists this model for this manufacturer, and at what
-    confidence. ``listed`` is None when no model was entered."""
-    model_key = model.strip().lower()
+    """Whether the driver lists this model for this manufacturer, however it
+    is spelled (``utils/model_key``), and at what confidence. ``listed`` is
+    None when no model was entered."""
     maker_key = manufacturer.strip().lower()
-    if not model_key:
+    if not model_key(model):
         return {"listed": None, "confidence": None}
     for group in compatible_models(driver_id, catalog):
         if maker_key and str(group.get("manufacturer", "")).strip().lower() != maker_key:
             continue
         for listed in group.get("models") or []:
-            if str(listed).strip().lower() == model_key:
+            if same_model(str(listed), model):
                 return {"listed": True, "confidence": group.get("confidence")}
     return {"listed": False, "confidence": None}
 

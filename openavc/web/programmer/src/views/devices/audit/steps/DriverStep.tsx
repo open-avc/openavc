@@ -14,6 +14,7 @@ import {
   confidenceText,
   driversFor,
   installState,
+  listedModel,
   manufacturers,
   modelsFor,
   optionConfidence,
@@ -273,23 +274,12 @@ export function DriverStep() {
             </div>
           </div>
           {brand && notListed && (
-            <div style={{ marginTop: "var(--space-md)" }}>
-              <label htmlFor="audit-typed-model" style={labelStyle}>
-                Exact model
-              </label>
-              <input
-                id="audit-typed-model"
-                value={typedModel}
-                onChange={(e) => setTypedModel(e.target.value)}
-                placeholder="As printed on the device"
-                autoComplete="off"
-                style={inputStyle}
-              />
-              <div style={hintStyle}>
-                Choose the {brand} driver closest to your model below. The report notes that the
-                driver does not list this model.
-              </div>
-            </div>
+            <ExactModel
+              brand={brand}
+              typed={typedModel}
+              listedAs={listedModel(options, brand, typedModel)}
+              onType={setTypedModel}
+            />
           )}
 
           {brand && (notListed || model || driverId) && (
@@ -372,6 +362,36 @@ export function DriverStep() {
           Install the driver to continue.
         </p>
       )}
+    </div>
+  );
+}
+
+/** The model as typed when it was not found in the list, and what to do next:
+ *  choose it from the list when the list has it under another spelling. */
+function ExactModel({ brand, typed, listedAs, onType }: {
+  brand: string;
+  typed: string;
+  listedAs: string | null;
+  onType: (model: string) => void;
+}) {
+  return (
+    <div style={{ marginTop: "var(--space-md)" }}>
+      <label htmlFor="audit-typed-model" style={labelStyle}>
+        Exact model
+      </label>
+      <input
+        id="audit-typed-model"
+        value={typed}
+        onChange={(e) => onType(e.target.value)}
+        placeholder="As printed on the device"
+        autoComplete="off"
+        style={inputStyle}
+      />
+      <div style={hintStyle}>
+        {listedAs
+          ? `This model is in the Model list as ${listedAs}. Choose it there to see the drivers that list it.`
+          : `Choose the ${brand} driver closest to your model below. The report notes that the driver does not list this model.`}
+      </div>
     </div>
   );
 }

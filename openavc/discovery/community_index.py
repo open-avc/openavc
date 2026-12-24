@@ -20,6 +20,7 @@ import json
 import logging
 import time
 from typing import Any
+from openavc.utils.model_key import model_key
 from openavc.utils.outbound import internet_client, internet_failure, is_internet_failure_sentence
 
 log = logging.getLogger("discovery.community")
@@ -179,15 +180,17 @@ class CommunityDevicesCache:
     ) -> list[dict[str, Any]]:
         """Return driver entries (id, confidence, optional notes) controlling this device.
 
-        Empty list when no exact match. Lookup is case-insensitive.
+        Empty list when no row names it. The manufacturer is matched in any
+        case, and the model however it is spelled (``utils/model_key``).
         """
         if not manufacturer or not model:
             return []
         await self._refresh_if_stale()
-        return self._lookup.get((manufacturer.lower(), model.lower()), [])
+        return self._lookup.get((manufacturer.lower(), model_key(model)), [])
 
     async def get_lookup(self) -> dict[tuple[str, str], list[dict[str, Any]]]:
-        """Return the full case-insensitive lookup table.
+        """Return the full lookup table, by (manufacturer lowercased,
+        ``model_key``).
 
         Useful for matchers that need a snapshot to score many devices.
         """
@@ -242,19 +245,19 @@ class CommunityDevicesCache:
 
 
 def _device_key(row: dict[str, Any]) -> tuple[str, str] | None:
-    """A row's (manufacturer, model), lowercased; None when either is not
-    text or is empty."""
-    names = (row.get("manufacturer"), row.get("model"))
+    """A row's manufacturer, lowercased, and its model's ``model_key``; None
+    when either is not text or is empty."""
+    names = (row.get("manufacturer"), model_key(row.get("model")))
     if all(isinstance(name, str) and name for name in names):
-        return names[0].lower(), names[1].lower()
+        return names[0].lower(), names[1]
     return None
 
 
 def _devices_lookup(devices: list[dict[str, Any]]) -> dict[tuple[str, str], list[dict[str, Any]]]:
-    """(manufacturer, model), lowercased, to the driver entries of every row
-    naming them. A row whose manufacturer or model is not text, or whose
-    drivers are not a list, is skipped, as is a driver entry that is not an
-    object."""
+    """(manufacturer, model), as ``_device_key`` reads them, to the driver
+    entries of every row naming them. A row whose manufacturer or model is
+    not text, or whose drivers are not a list, is skipped, as is a driver
+    entry that is not an object."""
     lookup: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for row in devices:
         key, drivers = _device_key(row), row.get("drivers")

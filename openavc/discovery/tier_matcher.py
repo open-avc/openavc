@@ -56,6 +56,7 @@ from openavc.discovery.result import (
     SignalTier,
     device_info_from_evidence,
 )
+from openavc.utils.model_key import model_key
 
 log = logging.getLogger("discovery.tier_matcher")
 
@@ -686,16 +687,11 @@ def _txt_match_satisfied(
 # ---------------------------------------------------------------------------
 
 
-def _model_key(model: str) -> str:
-    """A model name compared without case, spaces or punctuation."""
-    return re.sub(r"[^a-z0-9]", "", model.lower())
-
-
 @dataclass(frozen=True)
 class DriverProfile:
     """What a driver says about the equipment it controls: its category and
-    the model names it lists. Asked only to break a tie between drivers one
-    kind of signal identified equally well."""
+    the models it lists (each by its ``model_key``). Asked only to break a tie
+    between drivers one kind of signal identified equally well."""
 
     category: str = ""
     models: frozenset[str] = frozenset()
@@ -708,8 +704,8 @@ class DriverProfile:
         for entry in driver.get("compatible_models") or ():
             if isinstance(entry, dict):
                 for name in entry.get("models") or ():
-                    if isinstance(name, str) and _model_key(name):
-                        models.add(_model_key(name))
+                    if key := model_key(name):
+                        models.add(key)
         category = driver.get("category")
         return cls(
             category=category.strip().lower() if isinstance(category, str) else "",
@@ -728,9 +724,8 @@ def _reported_by_device(evidence_log: list[Evidence]) -> tuple[set[str], set[str
         category = info.get("category")
         if isinstance(category, str) and category.strip():
             categories.add(category.strip().lower())
-        model = info.get("model")
-        if isinstance(model, str) and _model_key(model):
-            models.add(_model_key(model))
+        if key := model_key(info.get("model")):
+            models.add(key)
     return categories, models
 
 

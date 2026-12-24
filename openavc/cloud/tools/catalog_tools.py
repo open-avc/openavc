@@ -270,12 +270,13 @@ class CatalogToolsMixin:
         return {"error": f"Driver '{driver_id}' not found in community catalog"}
 
     async def _find_driver_for_device(self, input: dict) -> Any:
-        """Look up community drivers that control a specific device by exact
-        manufacturer + model match using the curated devices.json catalog.
+        """Look up community drivers that control a specific device by its
+        manufacturer and whole model name, in any case, spacing or
+        punctuation, using the curated devices.json catalog.
 
         Use this when the user names specific hardware (e.g. "Sharp NEC
         NP-PA853UL"). Returns matching driver entries with confidence
-        ('verified', 'tested', 'untested'). Empty list when no exact match —
+        ('verified', 'tested', 'untested'). Empty list when no model matches —
         fall back to search_community_drivers in that case.
         """
         manufacturer = (input.get("manufacturer") or "").strip()

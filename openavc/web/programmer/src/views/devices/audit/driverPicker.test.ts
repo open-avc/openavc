@@ -5,6 +5,7 @@ import {
   driversFor,
   installState,
   manufacturers,
+  listedModel,
   matchModel,
   modelNamedIn,
   modelsFor,
@@ -180,6 +181,46 @@ describe("coming back to the step", () => {
     expect(returningPick(options, undefined, null, false)).toBeNull();
     expect(returningPick(options, { manufacturer: "Acme", model: "W-100" }, null, false)).toBeNull();
     expect(returningPick(options, { manufacturer: "Nobody", model: "" }, "acme_display", false)).toBeNull();
+  });
+});
+
+describe("a model spelled another way", () => {
+  const spelled = buildDriverOptions(
+    [
+      catalogDriver({
+        id: "acme_a", name: "Acme A",
+        compatible_models: [{ manufacturer: "Acme", models: ["DLP-100", "SQ-5"], confidence: "full" }],
+      }),
+      catalogDriver({
+        id: "acme_b", name: "Acme B",
+        compatible_models: [{ manufacturer: "Acme", models: ["DLP 100", "SQ5+"], confidence: "untested" }],
+      }),
+    ],
+    [], [], "1.0.0",
+  );
+
+  it("is the listed model, and a plus is another product", () => {
+    expect(listedModel(spelled, "Acme", "dlp100")).toBe("DLP-100");
+    expect(listedModel(spelled, "Acme", "sq 5")).toBe("SQ-5");
+    expect(listedModel(spelled, "Acme", "sq 5+")).toBe("SQ5+");
+    expect(listedModel(spelled, "Acme", "DLP-1000")).toBeNull();
+    expect(listedModel(spelled, "Acme", "")).toBeNull();
+  });
+
+  it("is listed once, with every driver that lists it and each one's confidence", () => {
+    expect(modelsFor(spelled, "Acme")).toEqual(["DLP-100", "SQ-5", "SQ5+"]);
+    const drivers = driversFor(spelled, "Acme", "DLP-100");
+    expect(drivers.map((d) => [d.id, optionConfidence(d, "DLP-100")])).toEqual([
+      ["acme_a", "full"],
+      ["acme_b", "untested"],
+    ]);
+  });
+
+  it("is selected when the device reports it, and on coming back to the step", () => {
+    expect(matchModel(["DLP-100"], "DLP 100")).toBe("DLP-100");
+    expect(
+      returningPick(spelled, { manufacturer: "Acme", model: "dlp 100" }, "acme_a", false),
+    ).toEqual({ brand: "Acme", model: "DLP-100", typedModel: "", driverId: "acme_a" });
   });
 });
 

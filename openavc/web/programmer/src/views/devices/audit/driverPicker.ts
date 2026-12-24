@@ -13,6 +13,7 @@ import { blockedByPlatform } from "../../../components/shared/catalogUpdates";
 import { hasUpdate } from "../../../api/types";
 import type { CommunityDriver, ConfidenceLevel, DriverInfo, InstalledDriver } from "../../../api/types";
 import { CONFIDENCE_WORDS, confidenceRank } from "../../../components/shared/confidenceLevels";
+import { modelKey, sameModel } from "../../../components/shared/modelKey";
 
 export type DriverSource = "catalog" | "imported" | "built_in";
 export type ModelConfidence = ConfidenceLevel;
@@ -26,7 +27,7 @@ export interface DriverOption {
   models: string[];
   /** The strongest confidence the driver gives any model of this manufacturer. */
   confidence: ModelConfidence | null;
-  /** The confidence the driver gives each listed model, by lower-cased model. */
+  /** The confidence the driver gives each listed model, by its `modelKey`. */
   modelConfidence: Record<string, ModelConfidence>;
   /** A driver named for another manufacturer (a generic protocol driver). */
   isVia: boolean;
@@ -60,7 +61,7 @@ function confidenceByModel(
     if (!single && !same(group.manufacturer, brand)) continue;
     const confidence = group.confidence as ModelConfidence;
     for (const model of group.models ?? []) {
-      const key = model.trim().toLowerCase();
+      const key = modelKey(model);
       const held = out[key];
       if (!held || confidenceRank(confidence) > confidenceRank(held)) {
         out[key] = confidence;
@@ -75,7 +76,7 @@ function confidenceByModel(
  *  catalog gives confidence per model. */
 export function optionConfidence(o: DriverOption, model: string | null): ModelConfidence | null {
   if (!model) return null;
-  return o.modelConfidence[model.trim().toLowerCase()] ?? null;
+  return o.modelConfidence[modelKey(model)] ?? null;
 }
 
 /** Every entry the picker can offer: catalog drivers per brand, then the
@@ -160,17 +161,24 @@ export function manufacturers(options: DriverOption[]): string[] {
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
 }
 
-/** The models the drivers list for one manufacturer, once each. */
+/** The models the drivers list for one manufacturer, once each however the
+ *  drivers spell it (`modelKey`). */
 export function modelsFor(options: DriverOption[], brand: string): string[] {
   const seen = new Map<string, string>();
   for (const o of options) {
     if (!same(o.brand, brand)) continue;
     for (const m of o.models) {
-      const key = m.trim().toLowerCase();
+      const key = modelKey(m);
       if (key && !seen.has(key)) seen.set(key, m.trim());
     }
   }
   return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+/** The listed model a typed one is, however it is spelled, or null when no
+ *  driver lists it. The report asks the same rule of the driver chosen. */
+export function listedModel(options: DriverOption[], brand: string, typed: string): string | null {
+  return modelsFor(options, brand).find((m) => sameModel(m, typed)) ?? null;
 }
 
 /**
@@ -187,7 +195,7 @@ export function driversFor(
   const picked = options.filter(
     (o) =>
       same(o.brand, brand) &&
-      (model === null || o.models.some((m) => same(m, model))),
+      (model === null || o.models.some((m) => sameModel(m, model))),
   );
   const seen = new Set<string>();
   return picked
@@ -289,7 +297,7 @@ export function returningPick(
   const brand = manufacturers(options).find((b) => same(b, maker));
   if (!brand) return null;
   const typed = entered?.model?.trim() ?? "";
-  const listed = modelsFor(options, brand).find((m) => same(m, typed)) ?? null;
+  const listed = listedModel(options, brand, typed);
   return {
     brand,
     model: listed ?? (typed ? null : ""),
@@ -304,7 +312,7 @@ export function returningPick(
 export function matchModel(models: string[], reported: string): string | null {
   const text = reported.trim().toLowerCase();
   if (!text) return null;
-  const exact = models.find((m) => m.trim().toLowerCase() === text);
+  const exact = models.find((m) => sameModel(m, reported));
   if (exact) return exact;
   const prefixed = models
     .filter((m) => text.startsWith(`${m.trim().toLowerCase()} `))
