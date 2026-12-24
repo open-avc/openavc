@@ -64,7 +64,6 @@ const SCANNED = {
   open_ports: [17300],
   ports: [{ port: 17300, label: "Acme Widget Pro", in_use_by: null }],
   banners: {},
-  protocols: [],
   category: "audio",
   alive: true,
   identification: {

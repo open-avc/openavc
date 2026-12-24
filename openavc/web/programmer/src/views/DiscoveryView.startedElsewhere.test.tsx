@@ -63,7 +63,6 @@ function host(ip: string) {
     open_ports: [80],
     ports: [{ port: 80, label: null, in_use_by: null }],
     banners: {},
-    protocols: [],
     category: null,
     alive: true,
     identification: null,

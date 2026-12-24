@@ -72,7 +72,6 @@ function ghost(ip: string) {
     open_ports: [],
     ports: [],
     banners: {},
-    protocols: [],
     category: null,
     alive: true,
     identification: null,

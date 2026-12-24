@@ -474,10 +474,6 @@ class DiscoveredDevice:
     open_ports: list[int] = field(default_factory=list)
     banners: dict[int, str] = field(default_factory=dict)  # port -> banner text
 
-    # Protocol identification (legacy display field — populated by probes,
-    # consumed by the UI as a comma-separated tag list).
-    protocols: list[str] = field(default_factory=list)
-
     # mDNS / SSDP info
     mdns_services: list[str] = field(default_factory=list)
     ssdp_info: dict[str, Any] | None = None
@@ -530,7 +526,6 @@ class DiscoveredDevice:
             "open_ports": self.open_ports,
             "ports": [port.to_dict() for port in identity.ports],
             "banners": {str(k): v for k, v in self.banners.items()},
-            "protocols": self.protocols,
             "mdns_services": self.mdns_services,
             "ssdp_info": self.ssdp_info,
             "snmp_info": self.snmp_info,
@@ -599,7 +594,7 @@ def merge_device_info(
     whichever string is longer. Each field records its source
     (``DiscoveredDevice.field_sources``). An empty value is never taken.
 
-    Open ports, protocols and mDNS service types are added to; a banner, the
+    Open ports and mDNS service types are added to; a banner, the
     SNMP and the SSDP details are kept as first read.
     """
     trust: int | None = None
@@ -617,7 +612,7 @@ def merge_device_info(
         existing.field_sources[key] = source
 
     # Merge list fields (deduplicate)
-    for key in ("open_ports", "protocols", "mdns_services"):
+    for key in ("open_ports", "mdns_services"):
         new_items = new_info.get(key, [])
         existing_list = getattr(existing, key)
         for item in new_items:

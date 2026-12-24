@@ -91,7 +91,6 @@ const SCANNED = {
   open_ports: [8443],
   ports: [{ port: 8443, label: null, in_use_by: null }],
   banners: {},
-  protocols: [],
   category: "utility",
   alive: true,
   identification: {

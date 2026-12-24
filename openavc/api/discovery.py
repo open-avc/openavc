@@ -667,8 +667,6 @@ async def export_results() -> str:
             details.append(f"Firmware: {d['firmware']}")
         if d.get("serial_number"):
             details.append(f"Serial: {d['serial_number']}")
-        if d.get("protocols"):
-            details.append(f"Protocols: {', '.join(d['protocols'])}")
         if d.get("ports"):
             details.append(f"Ports: {', '.join(_port_text(p) for p in d['ports'])}")
         if ident.get("driver_id"):

@@ -77,7 +77,6 @@ const SCANNED = {
   open_ports: [9443],
   ports: [{ port: 9443, label: null, in_use_by: null }],
   banners: {},
-  protocols: [],
   category: "audio",
   alive: true,
   identification: {

@@ -50,7 +50,6 @@ export interface DiscoveredDevice {
    *  device holds, each with the name beside it, decided by the server. */
   ports: DiscoveredPort[];
   banners: Record<number, string>;
-  protocols: string[];
   category: string | null;
   alive: boolean;
   identification: IdentificationMatch | null;
