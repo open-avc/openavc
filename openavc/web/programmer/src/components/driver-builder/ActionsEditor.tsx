@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Trash2, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import type {
   DriverActionDef,
   DriverDefinition,
@@ -12,6 +12,7 @@ import {
 } from "../../api/types";
 import { readsNoValue, writtenOperator } from "../../api/conditionEval";
 import { OperatorSelect } from "../macros/OperatorSelect";
+import { EntryRowHeader } from "./EntryRowHeader";
 import { ParamEditor } from "./ParamEditor";
 import {
   buttonConfirm,
@@ -345,41 +346,14 @@ function ActionCard({
         background: "var(--bg-surface)",
       }}
     >
-      <button
-        onClick={onToggle}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          width: "100%",
-          padding: "var(--space-sm) var(--space-md)",
-          gap: "var(--space-sm)",
-          textAlign: "left",
-        }}
-      >
-        {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        <span
-          style={{
-            flex: 1,
-            fontFamily: "var(--font-mono)",
-            fontSize: "var(--font-size-sm)",
-          }}
-        >
-          {action.id || "(no id)"}
-        </span>
-        <span style={{ color: "var(--text-muted)", fontSize: "11px" }}>
-          {isLink ? "link" : action.label || labelFallback}
-        </span>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onRemove();
-          }}
-          style={{ padding: "2px", color: "var(--text-muted)" }}
-          title="Remove action"
-        >
-          <Trash2 size={14} />
-        </button>
-      </button>
+      <EntryRowHeader
+        id={action.id || "(no id)"}
+        summary={isLink ? "link" : action.label || labelFallback}
+        isOpen={isOpen}
+        onToggle={onToggle}
+        removeLabel="Remove action"
+        onRemove={onRemove}
+      />
 
       {isOpen && (
         <div

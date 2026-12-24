@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Plus, Trash2, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import type { DriverDefinition } from "../../api/types";
 import { CONNECTION_FIELDS } from "../../api/types.gen";
+import { EntryRowHeader } from "./EntryRowHeader";
 import { IdRenameInput, type RenameResult } from "./IdRenameInput";
 import {
   type ConfigFieldDef as ConfigField,
@@ -135,40 +136,14 @@ export function ConfigSchemaEditor({ draft, onUpdate }: ConfigSchemaEditorProps)
               background: "var(--bg-surface)",
             }}
           >
-            <button
-              onClick={() => setExpanded(isOpen ? null : name)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                width: "100%",
-                padding: "var(--space-sm) var(--space-md)",
-                gap: "var(--space-sm)",
-                textAlign: "left",
-              }}
-            >
-              {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              <span
-                style={{
-                  flex: 1,
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "var(--font-size-sm)",
-                }}
-              >
-                {name}
-              </span>
-              <span style={{ color: "var(--text-muted)", fontSize: "11px" }}>
-                {field.label}
-              </span>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  removeField(name);
-                }}
-                style={{ padding: "2px", color: "var(--text-muted)" }}
-              >
-                <Trash2 size={14} />
-              </button>
-            </button>
+            <EntryRowHeader
+              id={name}
+              summary={field.label}
+              isOpen={isOpen}
+              onToggle={() => setExpanded(isOpen ? null : name)}
+              removeLabel="Remove config field"
+              onRemove={() => removeField(name)}
+            />
 
             {isOpen && (
               <div

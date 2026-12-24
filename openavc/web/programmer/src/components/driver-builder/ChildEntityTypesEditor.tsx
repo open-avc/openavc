@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Trash2, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import type {
   DriverChildEntityType,
   DriverChildStateVarDef,
@@ -15,6 +15,7 @@ import {
   sanitizeTypeId,
 } from "./childEntityTypesHelpers";
 import { instancesForSource, type RosterSource } from "./rosterSourceWrites";
+import { EntryRowHeader } from "./EntryRowHeader";
 import { IdRenameInput, type RenameResult } from "./IdRenameInput";
 import { BUILTIN_CONFIG_KEYS } from "./configSchemaHelpers";
 import { ValueConversionFields } from "./ValueConversionFields";
@@ -165,52 +166,15 @@ export function ChildEntityTypesEditor({
               background: "var(--bg-surface)",
             }}
           >
-            <button
-              data-testid={`child-type-header-${name}`}
-              onClick={() => setExpanded(isOpen ? null : name)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                width: "100%",
-                padding: "var(--space-sm) var(--space-md)",
-                gap: "var(--space-sm)",
-                textAlign: "left",
-              }}
-            >
-              {isOpen ? (
-                <ChevronDown size={14} />
-              ) : (
-                <ChevronRight size={14} />
-              )}
-              <span
-                style={{
-                  flex: 1,
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "var(--font-size-sm)",
-                }}
-              >
-                {name}
-              </span>
-              <span
-                style={{
-                  color: "var(--text-muted)",
-                  fontSize: "11px",
-                }}
-              >
-                {t.label || "—"} · {varCount}{" "}
-                {varCount === 1 ? "field" : "fields"}
-              </span>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  removeType(name);
-                }}
-                title="Remove this child type"
-                style={{ padding: "2px", color: "var(--text-muted)" }}
-              >
-                <Trash2 size={14} />
-              </button>
-            </button>
+            <EntryRowHeader
+              id={name}
+              summary={`${t.label || "—"} · ${varCount} ${varCount === 1 ? "field" : "fields"}`}
+              isOpen={isOpen}
+              onToggle={() => setExpanded(isOpen ? null : name)}
+              removeLabel="Remove this child type"
+              onRemove={() => removeType(name)}
+              testId={`child-type-header-${name}`}
+            />
 
             {isOpen && (
               <div

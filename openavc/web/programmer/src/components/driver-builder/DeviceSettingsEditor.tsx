@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Plus, Trash2, ChevronDown, ChevronRight, AlertTriangle } from "lucide-react";
+import { Plus, Trash2, AlertTriangle } from "lucide-react";
 import type { DriverDefinition, DriverDeviceSettingDef } from "../../api/types";
+import { EntryRowHeader } from "./EntryRowHeader";
 import { IdRenameInput, type RenameResult } from "./IdRenameInput";
 import { EnumValuesEditor } from "../shared/EnumValuesEditor";
 import { normalizeOptionList } from "../shared/paramOptions";
@@ -132,41 +133,15 @@ export function DeviceSettingsEditor({ draft, onUpdate }: DeviceSettingsEditorPr
               background: "var(--bg-surface)",
             }}
           >
-            <button
-              onClick={() => setExpanded(isOpen ? null : key)}
-              data-testid={`device-setting-${key}`}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                width: "100%",
-                padding: "var(--space-sm) var(--space-md)",
-                gap: "var(--space-sm)",
-                textAlign: "left",
-              }}
-            >
-              {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              <span
-                style={{
-                  flex: 1,
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "var(--font-size-sm)",
-                }}
-              >
-                {key}
-              </span>
-              <span style={{ color: "var(--text-muted)", fontSize: "11px" }}>
-                {setting.label}
-              </span>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  removeSetting(key);
-                }}
-                style={{ padding: "2px", color: "var(--text-muted)" }}
-              >
-                <Trash2 size={14} />
-              </button>
-            </button>
+            <EntryRowHeader
+              id={key}
+              summary={setting.label}
+              isOpen={isOpen}
+              onToggle={() => setExpanded(isOpen ? null : key)}
+              removeLabel="Remove device setting"
+              onRemove={() => removeSetting(key)}
+              testId={`device-setting-${key}`}
+            />
 
             {isOpen && (
               <div

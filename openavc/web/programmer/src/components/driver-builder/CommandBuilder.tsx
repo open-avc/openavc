@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Plus, Trash2, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { DriverCommandDef, DriverDefinition } from "../../api/types";
+import { EntryRowHeader } from "./EntryRowHeader";
 import { IdRenameInput, type RenameResult } from "./IdRenameInput";
 import {
   draftCommandRemoved,
@@ -22,65 +23,6 @@ import type { DriverDraft } from "../../store/driverBuilderStore.helpers";
 interface CommandBuilderProps {
   draft: DriverDraft;
   onUpdate: (partial: Partial<DriverDefinition>) => void;
-}
-
-/** A command's row in the list: its id and label, opening or closing its
- *  card, and removing it (without opening it). */
-function CommandHeader({
-  name,
-  label,
-  isOpen,
-  onToggle,
-  onRemove,
-}: {
-  name: string;
-  label: string;
-  isOpen: boolean;
-  onToggle: () => void;
-  onRemove: () => void;
-}) {
-  return (
-    <button
-      onClick={onToggle}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        width: "100%",
-        padding: "var(--space-sm) var(--space-md)",
-        gap: "var(--space-sm)",
-        textAlign: "left",
-      }}
-    >
-      {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-      <span
-        style={{
-          flex: 1,
-          fontFamily: "var(--font-mono)",
-          fontSize: "var(--font-size-sm)",
-        }}
-      >
-        {name}
-      </span>
-      <span
-        style={{
-          color: "var(--text-muted)",
-          fontSize: "11px",
-        }}
-      >
-        {label}
-      </span>
-      <button
-        aria-label="Remove command"
-        onClick={(e) => {
-          e.stopPropagation();
-          onRemove();
-        }}
-        style={{ padding: "2px", color: "var(--text-muted)" }}
-      >
-        <Trash2 size={14} />
-      </button>
-    </button>
-  );
 }
 
 /** What a command is called: its id (renamed through the list, which carries
@@ -317,11 +259,12 @@ export function CommandBuilder({ draft, onUpdate }: CommandBuilderProps) {
               background: "var(--bg-surface)",
             }}
           >
-            <CommandHeader
-              name={name}
-              label={commands[name].label ?? ""}
+            <EntryRowHeader
+              id={name}
+              summary={commands[name].label ?? ""}
               isOpen={isOpen}
               onToggle={() => setExpanded(isOpen ? null : name)}
+              removeLabel="Remove command"
               onRemove={() => removeCommand(name)}
             />
             {isOpen && (
