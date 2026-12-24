@@ -326,7 +326,7 @@ docker compose run --rm openavc --put-back-logins
 docker compose up -d
 ```
 
-`--put-back-logins` says how many logins it wrote back. It refuses while OpenAVC is still running, because a running server would move them out again.
+`--put-back-logins` says how many logins it wrote back, counting the stream keys and passwords saved in macro steps and controls. It refuses while OpenAVC is still running, because a running server would move them out again.
 
 ### Rolling back to a version older than v0.29.0
 

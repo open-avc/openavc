@@ -29,9 +29,11 @@ import os
 import socket
 import threading
 from pathlib import Path
+from typing import Any
 
 from openavc.config import HTTP_PORT, PROJECT_PATH
-from openavc.core.device_logins import SAVED_LOGIN, put_back_for_rollback
+from openavc.core.device_logins import put_back_for_rollback
+from openavc.core.saved_markers import ANY, is_marker
 from openavc.system_config import get_data_dir
 
 
@@ -48,9 +50,19 @@ def _server_answers(port: int) -> bool:
         return False
 
 
+def _markers(node: Any) -> int:
+    """How many values under ``node`` say saved on this system: a login's, and
+    a stream key's or password's saved in a macro step or a control."""
+    if isinstance(node, dict):
+        node = list(node.values())
+    if isinstance(node, list):
+        return sum(_markers(child) for child in node)
+    return int(is_marker(node, ANY))
+
+
 def _markers_in(path: Path) -> int:
     try:
-        return json.dumps(json.loads(path.read_text(encoding="utf-8"))).count(json.dumps(SAVED_LOGIN))
+        return _markers(json.loads(path.read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return 0
 

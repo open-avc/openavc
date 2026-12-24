@@ -18,7 +18,8 @@ import threading
 from pathlib import Path
 
 from openavc import cli_put_back
-from openavc.core.device_logins import SAVED_LOGIN, DeviceLogins
+from openavc.core import saved_params
+from openavc.core.device_logins import PARAM, SAVED_LOGIN, DeviceLogins, FoundLogin
 
 REPO = Path(__file__).resolve().parents[1]
 DRIVER = "acme_widget"
@@ -152,3 +153,25 @@ def test_the_helper_is_never_held_up(monkeypatch, capsys):
 
     assert ended.is_set()
     assert "not put back within" in capsys.readouterr().out
+
+
+def test_a_stream_key_saved_in_a_macro_step_is_counted(tmp_path):
+    """It is put back like a device's login. Alone in the project, it was
+    written back and the command said there was nothing to put back."""
+    data = tmp_path / "data"
+    data.mkdir()
+    name = saved_params.new_name()
+    DeviceLogins(data).store([FoundLogin(name, "", {saved_params.FIELD: "live-key"}, PARAM)], typed=True)
+    step = {"action": "device.command", "device": "proj1", "command": "stream",
+            "params": {"key": saved_params.marker(name)}}
+    project = data / "projects" / "default" / "project.avc"
+    project.parent.mkdir(parents=True)
+    document = _document("Typed-Pass")
+    document["macros"] = [{"id": "live", "name": "Live", "steps": [step]}]
+    project.write_text(json.dumps(document), encoding="utf-8")
+
+    done = _run(data, project, _free_port())
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Put back 1 login into the project files." in done.stdout
+    assert json.loads(project.read_text())["macros"][0]["steps"][0]["params"] == {"key": "live-key"}
