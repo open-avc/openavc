@@ -55,6 +55,7 @@ from openavc.discovery.result import (
     IdentificationMatch,
     SignalTier,
     device_info_from_evidence,
+    names_a_maker,
 )
 from openavc.utils.model_key import model_key
 
@@ -398,8 +399,9 @@ class SignalIndex:
         self._rules: dict[tuple[str, str], list[SignalRule]] = {}
         # Compiled hostname regex cache.
         self._hostname_rules: list[tuple[re.Pattern, SignalRule]] = []
-        # Every driver that declares a fingerprint (a strong-signal rule).
-        self._fingerprinted: set[str] = set()
+        # Every driver that declares a fingerprint (a strong-signal rule), and
+        # whether each it declares is a cross-vendor one (``SignalRule.generic``).
+        self._fingerprints: dict[str, set[bool]] = {}
 
     def add_rule(self, rule: SignalRule) -> None:
         """Register a rule. Raises ValueError on disallowed collisions.
@@ -468,7 +470,7 @@ class SignalIndex:
                 )
 
         bucket.append(rule)
-        self._fingerprinted.add(rule.driver_id)
+        self._fingerprints.setdefault(rule.driver_id, set()).add(rule.generic)
 
     def add_rules(self, rules: Iterable[SignalRule]) -> None:
         for rule in rules:
@@ -477,7 +479,12 @@ class SignalIndex:
     def has_fingerprint(self, driver_id: str) -> bool:
         """Whether ``driver_id`` declares a fingerprint of its own (any
         strong-signal rule, cross-vendor or not), answered or not."""
-        return driver_id in self._fingerprinted
+        return driver_id in self._fingerprints
+
+    def shares_every_fingerprint(self, driver_id: str) -> bool:
+        """Whether every fingerprint ``driver_id`` declares is a cross-vendor
+        one. False when it declares none."""
+        return self._fingerprints.get(driver_id) == {True}
 
     def find_strong(
         self,
@@ -690,26 +697,30 @@ def _txt_match_satisfied(
 @dataclass(frozen=True)
 class DriverProfile:
     """What a driver says about the equipment it controls: its category and
-    the models it lists (each by its ``model_key``). Asked only to break a tie
-    between drivers one kind of signal identified equally well."""
+    the models it lists (each by its ``model_key``), asked only to break a tie
+    between drivers one kind of signal identified equally well, and its maker,
+    asked when a project device's connection identified the device
+    (``TierMatcher._names_no_product``)."""
 
     category: str = ""
     models: frozenset[str] = frozenset()
+    manufacturer: str = ""
 
     @classmethod
     def of(cls, driver: dict[str, Any]) -> DriverProfile:
         """From a driver's catalog or registry entry (``category``,
-        ``compatible_models: [{models: [...]}]``)."""
+        ``compatible_models: [{models: [...]}]``, ``manufacturer``)."""
         models: set[str] = set()
         for entry in driver.get("compatible_models") or ():
             if isinstance(entry, dict):
                 for name in entry.get("models") or ():
                     if key := model_key(name):
                         models.add(key)
-        category = driver.get("category")
+        category, manufacturer = driver.get("category"), driver.get("manufacturer")
         return cls(
             category=category.strip().lower() if isinstance(category, str) else "",
             models=frozenset(models),
+            manufacturer=manufacturer if isinstance(manufacturer, str) else "",
         )
 
 
@@ -756,6 +767,13 @@ STRONG_TIERS = (
 )
 
 
+def _connected_driver(record: Evidence) -> str:
+    """The driver a ``connected`` record says a project device holds this
+    device with; "" for any other record."""
+    driver_id = record.data.get("driver_id") if record.data.get("kind") == KIND_CONNECTED else None
+    return driver_id if isinstance(driver_id, str) else ""
+
+
 @dataclass
 class TierMatcher:
     """Deterministic identification dispatcher.
@@ -774,8 +792,9 @@ class TierMatcher:
     # Optional override: candidates ranked by (driver_id, oui_prefix_observed)
     # for tie-breaking in possible state. None = first-encountered order.
     candidate_ranker: object | None = field(default=None, repr=False)
-    # Each driver's category and listed models, by driver id, for the tie
-    # between strong matches (_strong_hits). Empty: the tie goes by driver id.
+    # Each driver's category, listed models and maker, by driver id: the first
+    # two for the tie between strong matches (_strong_hits), the maker for
+    # _names_no_product. Empty: the tie goes by driver id.
     profiles: dict[str, DriverProfile] = field(default_factory=dict, repr=False)
 
     def match(self, evidence_log: list[Evidence]) -> IdentificationMatch:
@@ -784,24 +803,9 @@ class TierMatcher:
         if hits:
             return self._finalize_strong_match(hits, evidence_log)
 
-        # No fingerprint answered, and a project device's driver is connected
-        # to this device: the scan left that port alone (``port_guard``), so
-        # the probe that would have identified it never ran. The driver the
-        # project connects with is the identification. Only here, after every
-        # fingerprint: a device that still answers one is identified exactly
-        # as it would be outside the project.
-        connected = next(
-            (ev for ev in evidence_log
-             if ev.data.get("kind") == KIND_CONNECTED
-             and isinstance(ev.data.get("driver_id"), str) and ev.data["driver_id"]),
-            None,
-        )
+        connected = self._connected_match(evidence_log)
         if connected is not None:
-            return IdentificationMatch.identified(
-                driver_id=connected.data["driver_id"],
-                source=connected.source,
-                evidence=[connected],
-            ).said_by(connected)
+            return connected
 
         # enrichment soft signals -> possible state if any narrows the candidate set
         candidates, source = self._gather_soft_candidates(evidence_log)
@@ -820,6 +824,33 @@ class TierMatcher:
             reason="no_signal_matched",
             evidence=list(evidence_log),
         )
+
+    def _connected_match(self, evidence_log: list[Evidence]) -> IdentificationMatch | None:
+        """The identification by the project device whose driver is connected
+        to this device, or None. The scan left that port alone
+        (``port_guard``), so the probe that would have identified it never
+        ran, and the driver the project connects with says what it is. Asked
+        only after every fingerprint: a device that still answers one is
+        identified exactly as it would be outside the project."""
+        connected = next((ev for ev in evidence_log if _connected_driver(ev)), None)
+        if connected is None:
+            return None
+        driver_id = _connected_driver(connected)
+        match = IdentificationMatch.identified(
+            driver_id=driver_id, source=connected.source, evidence=[connected],
+        ).said_by(connected)
+        return match.through_a_shared_protocol() if self._names_no_product(driver_id) else match
+
+    def _names_no_product(self, driver_id: str) -> bool:
+        """Whether a driver a project device connects with says only what
+        protocol the device speaks, never what it is: every fingerprint it
+        declares is a cross-vendor one, or it declares none and names no maker
+        ("Generic"). The device then keeps the maker and model it reported, as
+        one the same driver's cross-vendor fingerprint identified does."""
+        if self.index.has_fingerprint(driver_id):
+            return self.index.shares_every_fingerprint(driver_id)
+        profile = self.profiles.get(driver_id)
+        return profile is not None and not names_a_maker(profile.manufacturer)
 
     def strong_ranking(self, evidence_log: list[Evidence]) -> list[str]:
         """Every driver a strong signal identifies, best first, once each.

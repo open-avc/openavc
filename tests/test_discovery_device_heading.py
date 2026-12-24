@@ -13,6 +13,10 @@ results, the live feed, the assistant's results):
   maker and model it reported, since the driver's name says what protocol
   it speaks, not what it is; the driver's name is used only when the scan
   read no model, and its maker is never shown as the device's.
+* A device a project device is connected to is identified as that device's
+  driver, the same way: a driver for a product names it, and one for a
+  protocol (every fingerprint shared, or none and no maker) leaves it the
+  maker and model it reported. "Generic" is never shown as a maker.
 * A device nobody identified is called by its maker and model, else the
   name it gave itself, else its maker.
 """
@@ -26,7 +30,7 @@ from openavc.core.engine import Engine
 from openavc.core.project_loader import ProjectConfig, ProjectMeta
 from openavc.discovery.engine import DiscoveryEngine
 from openavc.discovery.result import DiscoveredDevice
-from openavc.discovery.tier_matcher import evidence_mdns
+from openavc.discovery.tier_matcher import evidence_connected, evidence_mdns
 from openavc.drivers.base import BaseDriver
 from openavc.drivers.registry import register_driver, unregister_driver
 
@@ -160,6 +164,66 @@ def test_a_makers_driver_a_hint_puts_ahead_of_a_shared_protocol_keeps_the_model_
 
     assert record["identification"]["driver_id"] == "acme_projector_heading"
     assert record["name"] == "PX-500"
+
+
+# --- identified by the project device connected to it ---
+
+
+def _driver(driver_id: str, name: str, manufacturer: str, discovery: dict | None = None) -> dict:
+    return {
+        "id": driver_id, "name": name, "manufacturer": manufacturer,
+        "category": "utility", "transport": "tcp", "discovery": discovery or {},
+    }
+
+
+def _connected(driver: dict, **info) -> dict:
+    """The record of a device a project device is connected to with ``driver``."""
+    device = DiscoveredDevice(ip="192.0.2.82", **info)
+    device.evidence_log.append(evidence_connected(driver["id"], "Lobby Box", 502))
+    record = _record(_engine([driver]), device)
+    assert record["identification"]["driver_id"] == driver["id"]
+    return record
+
+
+# The drivers a project connects with that say only what protocol the device
+# speaks: one that declares no way to find it and names no maker, and ones
+# whose only fingerprint many makers' equipment answers.
+_PROTOCOL_DRIVERS = [
+    _driver("acme_registers", "Register Protocol Device", "Generic"),
+    _driver("acme_registers", "Register Protocol Device", "generic "),
+    _SHARED,
+    {**_SHARED, "manufacturer": "Protocol Alliance"},
+]
+
+
+@pytest.mark.parametrize("driver", _PROTOCOL_DRIVERS)
+def test_a_device_connected_through_a_protocols_driver_keeps_what_it_reported(driver):
+    record = _connected(driver, manufacturer="Acme", model="PX-500")
+
+    assert record["name"] == "Acme PX-500"
+    assert (record["manufacturer"], record["model"]) == ("Acme", "PX-500")
+
+
+@pytest.mark.parametrize("driver", _PROTOCOL_DRIVERS)
+def test_a_protocol_drivers_maker_is_not_shown_for_the_device_it_connects_to(driver):
+    record = _connected(driver)
+
+    assert record["name"] == driver["name"]
+    assert record["manufacturer"] is None
+
+
+@pytest.mark.parametrize("driver", [
+    _PLAYER,
+    _driver("acme_amp", "Acme Amplifier", "Acme"),
+    # A driver somebody wrote for one product and gave no maker: its own
+    # fingerprint says what the device is.
+    _driver("lobby_box", "Lobby Box Controller", "Generic", {"mdns": ["_lobby-box._tcp"]}),
+])
+def test_a_device_connected_through_a_products_driver_is_called_by_it(driver):
+    record = _connected(driver, model="ACX200BRD")
+
+    assert record["name"] == driver["name"]
+    assert record["manufacturer"] == (None if driver["manufacturer"] == "Generic" else "Acme")
 
 
 # --- a device nobody identified ---

@@ -154,7 +154,9 @@ class IdentificationMatch:
     ``cross_vendor`` (``identified`` only) is True when the fingerprint
     that said what the device is was a ``cross_vendor`` one, a protocol
     many makers' equipment speaks, whichever driver leads (one an
-    enrichment signal put ahead of it included). It names the device
+    enrichment signal put ahead of it included), or when a project device
+    connects to it with a driver for a protocol rather than a product
+    (``TierMatcher._names_no_product``). It names the device
     (``identity_of``) and is not sent itself.
 
     ``record`` (``identified`` only) is the record that said what the
@@ -206,8 +208,8 @@ class IdentificationMatch:
         return replace(self, record=record)
 
     def through_a_shared_protocol(self) -> "IdentificationMatch":
-        """This identification, marked as said by a ``cross_vendor``
-        fingerprint (``cross_vendor``)."""
+        """This identification, marked as saying what protocol the device
+        speaks, not what it is (``cross_vendor``)."""
         return replace(self, cross_vendor=True)
 
     @classmethod
@@ -248,12 +250,20 @@ class IdentificationMatch:
         }
 
 
+def names_a_maker(manufacturer: str) -> bool:
+    """Whether a driver's ``manufacturer`` is somebody's name: "Generic" (what
+    a protocol's driver declares, and a definition that gives none reads as)
+    is nobody's, so it is never a device's maker."""
+    return manufacturer.strip().lower() not in ("", "generic")
+
+
 @dataclass(frozen=True)
 class IdentifyingDriver:
     """The driver a device was identified as, as the scan names the device
-    by it: the driver's name and maker, and whether the fingerprint that
-    identified it is one many makers' equipment shares (``cross_vendor``),
-    which says what protocol the device speaks rather than what it is."""
+    by it: the driver's name and maker, and whether what identified it is
+    shared by many makers' equipment (``cross_vendor``: a shared fingerprint,
+    or a project connection through a driver for a protocol), which says what
+    protocol the device speaks rather than what it is."""
 
     name: str
     manufacturer: str = ""
@@ -261,11 +271,11 @@ class IdentifyingDriver:
 
     def maker(self) -> str | None:
         """The device's maker as this driver says it, or None: a driver
-        identified through a shared fingerprint names a protocol's maker
-        ("Generic" and the like), not the device's."""
-        if self.cross_vendor:
+        identified through a shared protocol names the protocol's maker, not
+        the device's, and "Generic" is no maker (``names_a_maker``)."""
+        if self.cross_vendor or not names_a_maker(self.manufacturer):
             return None
-        return self.manufacturer or None
+        return self.manufacturer
 
 
 def _maker_and_model(manufacturer: str | None, model: str) -> str:
@@ -337,19 +347,20 @@ def identity_of(device: "DiscoveredDevice", adding_with: str | None = None) -> D
 
     The name: a device identified as a driver is called by the driver's name,
     which stays put while the model string a scan reads can change from one
-    scan to the next. One identified only through a fingerprint many makers
-    share keeps the maker and model it reported, the driver's name taking
-    over only when it reported no model. A device nobody identified is called
-    by its maker and model, else ``adding_with`` (the name of the driver it
-    is being added with), else the name it gave itself (a factory default is
-    common there, so it comes late), else its maker.
+    scan to the next. One identified only through a protocol many makers
+    share (a ``cross_vendor`` fingerprint, or a project connection through a
+    driver for a protocol) keeps the maker and model it reported, the driver's
+    name taking over only when it reported no model. A device nobody
+    identified is called by its maker and model, else ``adding_with`` (the
+    name of the driver it is being added with), else the name it gave itself
+    (a factory default is common there, so it comes late), else its maker.
 
     The maker is the one the scan read, else the identifying driver's, unless
-    that driver was identified through a fingerprint many makers share (its
-    maker is a protocol's, "Generic" and the like). The model is the one the
-    mDNS service that identified the device gave (``_model_of``), else the
-    scan's; the category is the scan's, where the identifying driver's ranks
-    over a probe's and the MAC lookup's (``SOURCE_TRUST``).
+    that driver was identified through a shared protocol or names no maker
+    ("Generic"). The model is the one the mDNS service that identified the
+    device gave (``_model_of``), else the scan's; the category is the scan's,
+    where the identifying driver's ranks over a probe's and the MAC lookup's
+    (``SOURCE_TRUST``).
 
     The ports are the ones the scan found open and the ones a project device
     holds, each named as ``_ports_of`` says.
