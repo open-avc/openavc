@@ -73,8 +73,8 @@ def test_multicast_that_resolves_to_nothing_warns(caplog, block, shown):
     sim = _sim(push=block)
     assert sim._push_multicast is None
     assert _warnings(caplog) == [(LOGGER, "WARNING",
-        f"push block did not resolve to a multicast group/port ({shown}) "
-        "— simulator will not emit notifications")]
+        f"push block did not resolve to a multicast group/port ({shown}), "
+        "so the simulator will not send notifications")]
 
 
 def test_sse_paths_resolve_and_bad_ones_drop(caplog):
@@ -85,8 +85,8 @@ def test_sse_paths_resolve_and_bad_ones_drop(caplog):
     sim = _sim(push={"type": "sse", "path": "bad"})
     assert sim.sse_paths == []
     assert _warnings(caplog) == [(LOGGER, "WARNING",
-        "push block did not resolve to event-stream path(s) (path='bad') "
-        "— simulator will not emit notifications")]
+        "push block did not resolve to event-stream path(s) (path='bad'), "
+        "so the simulator will not send notifications")]
 
 
 def test_sse_session_is_copied_only_for_an_sse_block():
@@ -106,8 +106,8 @@ def test_udp_listener_port_resolves(caplog):
     assert _warnings(caplog) == []
     assert _sim(push={"type": "udp_listener", "port": 0})._push_udp_listener is None
     assert _warnings(caplog) == [(LOGGER, "WARNING",
-        "push block did not resolve to a UDP listener port (port=0) "
-        "— simulator will not send notifications")]
+        "push block did not resolve to a UDP listener port (port=0), "
+        "so the simulator will not send notifications")]
 
 
 def test_tcp_listener_matchers_come_from_the_named_commands():
@@ -207,7 +207,7 @@ async def test_a_subscriber_unreachable_three_times_is_dropped(caplog):
     finally:
         asyncio.open_connection = real
     infos = [r.getMessage() for r in caplog.records if r.name == LOGGER and r.levelno == logging.INFO]
-    assert infos[-1] == "Acme Widget Simulator: push subscriber 127.0.0.1:1 unreachable 3 times — removed"
+    assert infos[-1] == "Acme Widget Simulator: push subscriber 127.0.0.1:1 unreachable 3 times, removed"
 
 
 @pytest.mark.asyncio

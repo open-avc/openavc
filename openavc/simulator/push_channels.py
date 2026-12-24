@@ -238,7 +238,7 @@ class PushChannels:
             return (target["group"], target["port"])
         logger.warning(
             "push block did not resolve to a multicast group/port "
-            "(group=%r port=%r) — simulator will not emit notifications",
+            "(group=%r port=%r), so the simulator will not send notifications",
             push.get("group", ""), push.get("port"),
         )
         return None
@@ -252,7 +252,7 @@ class PushChannels:
         if not target["path"]:
             logger.warning(
                 "push block did not resolve to event-stream path(s) "
-                "(path=%r) — simulator will not emit notifications",
+                "(path=%r), so the simulator will not send notifications",
                 push.get("path"),
             )
         return target["path"]
@@ -266,7 +266,7 @@ class PushChannels:
         if not target["port"]:
             logger.warning(
                 "push block did not resolve to a UDP listener port "
-                "(port=%r) — simulator will not send notifications",
+                "(port=%r), so the simulator will not send notifications",
                 push.get("port"),
             )
             return None
@@ -368,7 +368,7 @@ class PushChannels:
             if failures + 1 >= 3:
                 del self._push_tcp_subscribers[target]
                 logger.info(
-                    "%s: push subscriber %s:%d unreachable 3 times — removed",
+                    "%s: push subscriber %s:%d unreachable 3 times, removed",
                     self.name, target[0], target[1],
                 )
             else:

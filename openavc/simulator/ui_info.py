@@ -200,7 +200,7 @@ def _fader_step(shape: dict) -> Any:
     gets it (``slider_step``); the declared one, if any, for a property the UI
     draws no fader for (not a number, or without both bounds)."""
     traits = value_type_traits_or_text(shape["type"])
-    v_min, v_max = shape["min"], shape["max"]
-    if traits.control != "slider" or number_value(v_min) is None or number_value(v_max) is None:
+    bounds = [number_value(shape[bound]) for bound in ("min", "max")]
+    if traits.control != "slider" or None in bounds:
         return shape["step"]
-    return slider_step(v_min, v_max, shape["step"], integral=not traits.real)
+    return slider_step(shape["min"], shape["max"], shape["step"], integral=not traits.real)

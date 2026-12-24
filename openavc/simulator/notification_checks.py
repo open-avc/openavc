@@ -93,25 +93,30 @@ def check_notifications(
         check.entry(key, value_map)
 
 
+def _off_its_session(push: dict, transport: Any) -> bool:
+    """An event stream rides the control session, so it needs HTTP."""
+    return push["type"] == "sse" and transport != "http"
+
+
 def _why_unsent(driver_def: dict, transport: Any, config: dict) -> str | None:
-    """Why the simulator sends no ``notifications:`` message, or None when it
-    does: on its control link, or on the channel the ``push:`` block opens. An
-    event stream rides the control session, so it needs HTTP."""
+    """Why the simulator sends no ``notifications:`` message, or nothing when
+    it does: on its control link, or on the channel the ``push:`` block
+    opens."""
     if transport_has(transport, "control_link_push"):
         return None
     push = declared_push(driver_def)
-    if push is None or (push["type"] == "sse" and transport != "http"):
+    if push is None or _off_its_session(push, transport):
         return (
             f"notifications: has no effect for transport '{transport}'. Only "
             f"TCP, serial and UDP simulators push notification messages on "
             f"the control link (unless the driver declares a multicast, SSE, "
             f"TCP dial-back, HTTP-listener or UDP-listener push: block)"
         )
-    unusable = [field for field, value in push_target(push, config).items() if not value]
-    if not unusable:
-        return None
-    named = " and ".join(f"{field} {push.get(field)!r}" for field in unusable)
-    return (
+    named = " and ".join(
+        f"{field} {push.get(field)!r}"
+        for field, value in push_target(push, config).items() if not value
+    )
+    return named and (
         f"notifications: has no effect with the driver's default settings: the "
         f"push: block's {named} {_NOT_A_TARGET[push['type']]}, so a simulated "
         f"device sends no notification until its own settings give it one"
