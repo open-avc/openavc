@@ -157,20 +157,46 @@ def _connect_error(exc: BaseException) -> str:
     return str(exc) or type(exc).__name__
 
 
+async def _read_response(
+    reader: asyncio.StreamReader, timeout: float, max_bytes: int, until: bytes,
+) -> tuple[bytes, str]:
+    """(what the server sent, why it broke off or ""), read as ``http_get``
+    says. The first bytes get ``timeout``, and so does everything after them:
+    a reply still coming then is kept as far as it got, and is no error."""
+    response = b""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while len(response) < max_bytes and not (until and until in response):
+        try:
+            chunk = await asyncio.wait_for(
+                reader.read(max_bytes - len(response)), timeout=max(0.05, deadline - loop.time()),
+            )
+        except (asyncio.TimeoutError, TimeoutError) as exc:
+            return response, "" if response else _connect_error(exc)
+        except OSError as exc:
+            return response, _connect_error(exc)
+        if not chunk:
+            break
+        if not response:
+            deadline = loop.time() + timeout
+        response += chunk
+    return response, ""
+
+
 async def http_get(
     url: str,
     *,
     timeout: float = 3.0,
     source_ip: str = "",
-    max_bytes: int = 16384,
-    read_to_end: bool = False,
+    max_bytes: int,
+    until: bytes = b"",
 ) -> HttpExchange | None:
     """GET ``url`` once. None only when the URL is not ``http(s)://host...``.
 
-    A scan takes the first read of up to ``max_bytes``. ``read_to_end`` keeps
-    reading until the server closes, the cap, or the timeout, for a caller
-    that wants the whole document. ``source_ip`` binds the connection to that
-    local address (the control interface); empty lets the OS pick.
+    Reads until the server closes, ``until`` has arrived (what the document
+    ends with, for a server that holds the connection open), ``max_bytes``, or
+    the timeout. ``source_ip`` binds the connection to that local address (the
+    control interface); empty lets the OS pick.
     """
     match = _URL_RE.match(url)
     if not match:
@@ -209,25 +235,8 @@ async def http_get(
         writer.write(request.encode("utf-8"))
         await writer.drain()
 
-        response = await asyncio.wait_for(reader.read(max_bytes), timeout=timeout)
-        if read_to_end:
-            loop = asyncio.get_running_loop()
-            deadline = loop.time() + timeout
-            chunks = [response]
-            size = len(response)
-            chunk = response
-            while chunk and size < max_bytes and loop.time() < deadline:
-                try:
-                    chunk = await asyncio.wait_for(
-                        reader.read(max_bytes - size),
-                        timeout=max(0.05, deadline - loop.time()),
-                    )
-                except asyncio.TimeoutError:
-                    break
-                chunks.append(chunk)
-                size += len(chunk)
-            response = b"".join(chunks)
-            exchange.truncated = size >= max_bytes
+        response, exchange.error = await _read_response(reader, timeout, max_bytes, until)
+        exchange.truncated = len(response) >= max_bytes
     except (asyncio.TimeoutError, TimeoutError, OSError) as exc:
         exchange.error = _connect_error(exc)
     finally:

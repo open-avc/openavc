@@ -212,9 +212,9 @@ def test_a_redirect_is_followed_only_on_the_same_address_and_port():
 
 async def test_http_get_reports_why_nothing_came_back():
     with refusing_tcp_port() as port:
-        exchange = await http_get(f"http://127.0.0.1:{port}/", timeout=5.0)
+        exchange = await http_get(f"http://127.0.0.1:{port}/", timeout=5.0, max_bytes=16384)
     assert exchange is not None and exchange.error == "refused"
-    assert await http_get("ftp://127.0.0.1/") is None
+    assert await http_get("ftp://127.0.0.1/", max_bytes=16384) is None
 
 
 async def test_read_greeting_sends_nothing_and_keeps_every_byte():

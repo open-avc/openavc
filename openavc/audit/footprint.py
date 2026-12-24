@@ -858,7 +858,7 @@ class NetworkCheck:
                 url = f"{scheme}://{fp.ip}:{port}/"
                 exchange = await http_get(
                     url, timeout=WEB_TIMEOUT, source_ip=self._source_ip,
-                    max_bytes=WEB_BODY_BYTES, read_to_end=True,
+                    max_bytes=WEB_BODY_BYTES,
                 )
                 if exchange is not None and exchange.status is None and _worth_asking_again(exchange):
                     # A device busy with the check's other connections can miss
@@ -867,7 +867,7 @@ class NetworkCheck:
                     fp.web_tries[port] = 2
                     exchange = await http_get(
                         url, timeout=WEB_TIMEOUT * 2, source_ip=self._source_ip,
-                        max_bytes=WEB_BODY_BYTES, read_to_end=True,
+                        max_bytes=WEB_BODY_BYTES,
                     )
                 if exchange is None:
                     return
@@ -886,7 +886,7 @@ class NetworkCheck:
                 if target is not None:
                     followed = await http_get(
                         target, timeout=WEB_TIMEOUT, source_ip=self._source_ip,
-                        max_bytes=WEB_BODY_BYTES, read_to_end=True,
+                        max_bytes=WEB_BODY_BYTES,
                     )
                     if followed is not None:
                         fp.web_followed[port] = followed

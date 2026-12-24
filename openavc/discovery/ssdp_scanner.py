@@ -88,11 +88,12 @@ MAX_DESCRIPTIONS_PER_IP = 8
 # a connection-flood / internal-port-scan amplifier.
 MAX_DESCRIPTION_FETCHES = 10
 
-# Capture mode bounds: header sets kept per device (one per response or
-# NOTIFY; an ssdp:all responder sends one per type), and the description
-# document's size.
+# The most of one description that is read.
+MAX_DESCRIPTION_BYTES = 256 * 1024
+
+# Capture mode bound: header sets kept per device (one per response or
+# NOTIFY; an ssdp:all responder sends one per type).
 MAX_CAPTURED_HEADER_SETS = 64
-CAPTURE_DESCRIPTION_BYTES = 256 * 1024
 
 
 def _named(**values: str | None) -> dict[str, Any]:
@@ -354,7 +355,7 @@ class SSDPScanner:
 
         ``capture``: keep every header set each device sent and its whole
         description document (status line and headers included, up to
-        ``CAPTURE_DESCRIPTION_BYTES``), for a single-device check. Off in
+        ``MAX_DESCRIPTION_BYTES``), for a single-device check. Off in
         normal scans, which keep only what they parse.
 
         ``on_message``: called with the sender's address and what one
@@ -684,7 +685,6 @@ class SSDPScanner:
             return parse_description(location, xml_text) if xml_text else None
         fetched = await _http_fetch(
             location, timeout=3.0, source_ip=self._control_ip,
-            max_bytes=CAPTURE_DESCRIPTION_BYTES, read_to_end=True,
         )
         if not fetched:
             return None
@@ -784,28 +784,18 @@ def _location_host_is_sender(location: str, sender_ip: str) -> bool:
 async def _http_get(
     url: str, timeout: float = 3.0, source_ip: str = "",
 ) -> str | None:
-    """Minimal HTTP GET using raw sockets. No external dependencies.
-
-    Only supports http:// (not https) — UPnP descriptions are always HTTP.
-    ``source_ip`` binds the connection to that local address (the control
-    interface); empty lets the OS pick. Returns the body of the first read.
-    """
+    """The description at ``url``, or None when nothing answered."""
     fetched = await _http_fetch(url, timeout=timeout, source_ip=source_ip)
     return fetched[1] if fetched else None
 
 
 async def _http_fetch(
-    url: str,
-    timeout: float = 3.0,
-    source_ip: str = "",
-    max_bytes: int = 16384,
-    read_to_end: bool = False,
+    url: str, timeout: float = 3.0, source_ip: str = "",
 ) -> tuple[str, str] | None:
-    """``_http_get`` returning (status line and headers, body).
+    """(status line and headers, body) of the description at ``url``.
 
-    A scan takes the first read of up to 16 KB. ``read_to_end`` keeps
-    reading until the server closes, ``max_bytes``, or the timeout, for a
-    capture that wants the whole document. The GET itself is discovery's one
+    ``source_ip`` binds the connection to that local address (the control
+    interface); empty lets the OS pick. The GET itself is discovery's one
     (``http_fetch.http_get``); UPnP descriptions are plain HTTP, so an
     ``https://`` location is not fetched.
     """
@@ -813,7 +803,7 @@ async def _http_fetch(
         return None
     exchange = await http_get(
         url, timeout=timeout, source_ip=source_ip,
-        max_bytes=max_bytes, read_to_end=read_to_end,
+        max_bytes=MAX_DESCRIPTION_BYTES, until=b"</root>",
     )
     if exchange is None or exchange.error:
         return None

@@ -15,6 +15,7 @@ import asyncio
 import hashlib
 import ssl
 import struct
+from contextlib import asynccontextmanager
 from unittest.mock import patch
 
 from openavc.discovery import port_scanner
@@ -29,7 +30,7 @@ from openavc.discovery.snmp_scanner import (
     SNMPInfo,
     SNMPScanner,
 )
-from openavc.discovery.ssdp_scanner import SSDPResult, SSDPScanner, _http_fetch
+from openavc.discovery.ssdp_scanner import SSDPResult, SSDPScanner, _http_fetch, _http_get
 from openavc.transport.snmp_codec import build_snmp_response, oid_sort_key, parse_snmp_request
 
 
@@ -215,6 +216,35 @@ NOTIFY = (
 ).encode()
 
 
+@asynccontextmanager
+async def _description_in_two_pieces(*, then_closes: bool = True):
+    """The address of a device whose description arrives in two packets, and
+    which then closes the connection, or holds it open until the test ends."""
+    body = (
+        '<root xmlns="urn:schemas-upnp-org:device-1-0"><device>'
+        "<modelName>Widget 3000</modelName>" + "<!-- icon -->" * 2000 + "</device></root>\n"
+    )
+    done = asyncio.Event()
+
+    async def handle(reader, writer):
+        await reader.read(1024)
+        writer.write(b"HTTP/1.1 200 OK\r\nServer: Acme/1.0\r\n\r\n" + body[:1200].encode())
+        await writer.drain()
+        await asyncio.sleep(0.05)
+        writer.write(body[1200:].encode())
+        await writer.drain()
+        if not then_closes:
+            await done.wait()
+        writer.close()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    async with server:
+        try:
+            yield f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/desc.xml"
+        finally:
+            done.set()
+
+
 class TestSsdpCapture:
     def test_header_sets_kept_only_in_capture(self):
         normal, capture = SSDPScanner(), SSDPScanner(capture=True)
@@ -241,9 +271,7 @@ class TestSsdpCapture:
         server = await asyncio.start_server(handle, "127.0.0.1", 0)
         port = server.sockets[0].getsockname()[1]
         async with server:
-            head, got = await _http_fetch(
-                f"http://127.0.0.1:{port}/desc.xml", max_bytes=256 * 1024, read_to_end=True,
-            )
+            head, got = await _http_fetch(f"http://127.0.0.1:{port}/desc.xml")
             scanner = SSDPScanner(capture=True)
             result = SSDPResult(ip="127.0.0.1", location=f"http://127.0.0.1:{port}/desc.xml")
             await scanner._fetch_single_description(result, result.location)
@@ -251,3 +279,19 @@ class TestSsdpCapture:
         assert head.startswith("HTTP/1.0 200 OK") and "Server: Acme/1.0" in head
         assert result.description_xml == body
         assert "Server: Acme/1.0" in result.description_head
+
+    async def test_a_scan_reads_a_description_that_arrives_in_pieces(self):
+        """Half a description is no description: the device would lose its
+        maker and model on whichever scan its reply came in two packets."""
+        async with _description_in_two_pieces() as url:
+            result = SSDPResult(ip="127.0.0.1", location=url)
+            await SSDPScanner()._fetch_single_description(result, url)
+        assert result.model_name == "Widget 3000"
+
+    async def test_a_description_is_whole_at_its_closing_tag(self):
+        """A device that holds the connection open is not waited out: the
+        fetch's own timeout is far past the one this test allows."""
+        async with _description_in_two_pieces(then_closes=False) as url:
+            async with asyncio.timeout(30):
+                body = await _http_get(url, timeout=600.0)
+        assert body.rstrip().endswith("</root>")
