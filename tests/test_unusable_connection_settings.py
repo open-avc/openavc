@@ -31,7 +31,7 @@ from openavc.core.event_bus import EventBus
 from openavc.core.state_store import StateStore
 from openavc.drivers.base import BaseDriver, ConnectionFaultError
 from openavc.drivers.registry import _DRIVER_REGISTRY
-from openavc.drivers.transport_ladder import in_the_authors_words
+from openavc.drivers.setting_refusals import in_the_authors_words
 from openavc.transport.frame_parsers import build_frame_parser
 
 DRIVER_ID = "acme_widget_unusable"

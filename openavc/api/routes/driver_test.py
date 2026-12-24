@@ -61,7 +61,7 @@ from openavc.core.device_config import (
 )
 from openavc.drivers.spec import transport_has, transport_traits
 from openavc.drivers.transport_choice import effective_transport
-from openavc.drivers.transport_ladder import in_the_authors_words
+from openavc.drivers.setting_refusals import in_the_authors_words
 from openavc.transport.binary_helpers import encode_escape_sequences, has_incomplete_byte_escape
 from openavc.transport.endpoint import (
     HttpEndpoint,
