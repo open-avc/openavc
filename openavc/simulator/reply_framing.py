@@ -12,7 +12,8 @@ probed_lines``) and judges the bytes that come back. A probe the simulator
 raises on is the other checks' finding, not this one's; its log is muted while
 it runs.
 
-Each reply falls one of three ways: it ends with the delimiter (counted); it
+Each reply falls one of three ways: it ends with the delimiter, or with only
+whitespace after it, which the driver strips from the next message (counted); it
 carries no delimiter at all (the error: a frame that never completes); or its
 lines end with the delimiter and text trails the last one, which is a prompt
 the device prints after each reply when every reply also opens with the
@@ -107,7 +108,7 @@ class _Heard:
     def take(self, probe: str, reply: bytes, terminator: bytes) -> None:
         """One probe's non-empty reply."""
         self.replies += 1
-        if reply.endswith(terminator):
+        if _ends_where_split(reply, terminator):
             return
         example = f"{probe.strip()!r} -> {reply[:40]!r}"
         if terminator in reply:
@@ -120,6 +121,14 @@ class _Heard:
 
 def _ask_the_simulator(sim: Any, probes: list[str], terminator: bytes) -> _Heard:
     """Each probe's reply from ``sim``.
+def _ends_where_split(reply: bytes, terminator: bytes) -> bool:
+    """Whether the driver has read the whole reply once its last delimiter is
+    in: nothing follows it but whitespace, which the driver strips from the
+    message it arrives in front of."""
+    _lines, found, after = reply.rpartition(terminator)
+    return bool(found) and not after.strip()
+
+
 
     The simulator's log is muted while it runs. A handler that raises logs a
     traceback, and a driver whose sample values do not suit every command has

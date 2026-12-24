@@ -177,3 +177,13 @@ def test_a_last_line_that_lost_its_delimiter_is_a_warning():
     (issue,) = result.warnings
     assert issue.check == "reply_framing"
     assert "joined to its first line" in issue.message
+
+
+def test_whitespace_after_the_last_delimiter_is_read_as_nothing():
+    """The driver strips each message, so a stray LF after the CR it splits on
+    is read as nothing in front of the next reply, not as a late line."""
+    driver = _driver('respond("PWR 1\\r\\n")', delimiter="\r")
+    result = _run(driver)
+    assert not result.errors and not result.warnings
+    (note,) = [i for i in result.infos if i.check == "reply_framing"]
+    assert "terminated with" in note.message
