@@ -587,7 +587,7 @@ def test_a_value_no_browser_can_be_sent_is_said_once_a_key(state, caplog):
         state.set("device.player.title", "Song \ud83d")
     said = [record.getMessage() for record in caplog.records]
     assert len(said) == 3
-    assert "device.dsp.level" in said[0] and "-inf" in said[0]
+    assert "'device.dsp.level' was set to a number that is not finite" in said[0]
     assert "device.dsp.meter" in said[1]
     assert "device.player.title" in said[2] and "Song" not in said[2]
 

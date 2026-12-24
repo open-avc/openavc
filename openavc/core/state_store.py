@@ -533,11 +533,11 @@ class StateStore:
 
     def _as_held(self, key: str, value: Any, source: str) -> Any:
         """``held_value``, said once a key: a level that rests at -inf reports
-        it on every poll. Text is not quoted, since it may be a secret."""
+        it on every poll. The value is not quoted, since it may be a secret."""
         held = held_value(value)
         if held is not value and key not in self._said_unsendable:
             self._said_unsendable.add(key)
-            what = "text with a broken character in it" if isinstance(value, str) else held
+            what = "text with a broken character in it" if isinstance(value, str) else "a number that is not finite"
             log.warning(
                 "'%s' was set to %s (source=%s), which panels cannot be sent as it is, "
                 "so it is kept as text they can. This is said once for each key.",
