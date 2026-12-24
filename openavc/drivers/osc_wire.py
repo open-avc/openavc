@@ -133,6 +133,7 @@ class OscWire:
     _observe: Callable[..., None]
     _rule_guard: Callable[..., Any]
     _place_child: Callable[..., Any]
+    _child_scope: Callable[[dict[str, Any], Any], str]
     _convert_declared: Callable[[Any, str], Any]
     _mapped_reading: Callable[..., Any]
     _convert_osc_value: Callable[[Any, str], Any]
@@ -227,10 +228,8 @@ class OscWire:
             self._resolve_osc_child_mappings(address, args, child_mappings)
             if child_mappings else ChildReads()
         )
-        # An OSC child_set rule matches a wildcard address pattern
-        # (/ch/*/mix/fader), so the concrete address IS the per-child scope.
         if self._throttle_hold(
-            tstate, address if child_mappings else "", flat, reads.writes,
+            tstate, self._osc_scope(address, child_mappings), flat, reads.writes,
         ):
             log.debug(
                 f"[{self.device_id}] OSC response throttled: {addr_pattern}"
@@ -239,6 +238,15 @@ class OscWire:
             self._apply_writes(flat, reads.writes)
             log.debug(f"[{self.device_id}] OSC matched: {addr_pattern}")
         return reply_read(reads.placements, bool(flat))
+
+    def _osc_scope(self, address: str, child_mappings: list[dict[str, Any]]) -> str:
+        """What a rule's throttle window is kept for: the children the
+        address names, as a text rule's is (``TextReplies._text_scope``)."""
+        segments = address.strip("/").split("/")
+        ids = [(cm, _child_wire_id(segments, cm["id"])) for cm in child_mappings or ()]
+        return "|".join(
+            self._child_scope(cm, None if raw_id is _NO_ARG else raw_id) for cm, raw_id in ids
+        )
 
     def _osc_flat_reads(
         self, mappings: list[dict[str, Any]], args: list[tuple[str, Any]]

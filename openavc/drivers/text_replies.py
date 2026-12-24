@@ -11,7 +11,8 @@ The rules worth knowing before changing anything here:
 * First match wins. A rule whose ``only_when:`` does not hold has not
   consumed the line, so a later rule may still take it; one whose throttle
   window is open has consumed it, and its writes are held for the window's
-  end. The window is per routed child, so one rule can serve N children.
+  end. The window is per routed child (``_text_scope``), so one rule can
+  serve N children.
 * A ``child_set:`` entry names its child by a capture or a literal; a
   ``child_list:`` entry spreads one reply's list across children, each item
   by its own id capture or by its place counted from ``start``. Either way
@@ -71,39 +72,18 @@ def _group(match: re.Match[str], group: Any) -> Any:
         return None
 
 
-def list_page(spec: dict[str, Any], match: re.Match[str]) -> str:
-    """Where a list reply's page begins: the start capture, else the first
-    item's id, else the fixed start."""
-    kind, value = spec["start"]
-    try:
-        if spec["id_group"] is not None:
-            text = match.group(spec["group"]) or ""
-            first = spec["element"].search(text)
-            return str(first.group(spec["id_group"])) if first else ""
-        if kind == "group":
-            return str(match.group(value))
-    except (IndexError, re.error):
-        return ""
-    return str(value)
-
-
-def _scope_part(cm: dict[str, Any], match: re.Match[str]) -> str:
-    if "list" in cm:
-        # One reply writes a whole list, so a list is one scope; a device
-        # that answers a page at a time gets one per page.
-        return f"{cm['type']}:list:{list_page(cm['list'], match)}"
+def _named_id(cm: dict[str, Any], match: re.Match[str]) -> Any:
+    """The wire id a ``child_set`` entry names: its literal, or its capture
+    (None for an optional one that did not take part)."""
     id_kind, id_val = cm["id"]
-    raw: Any = _group(match, id_val) if id_kind == "group" else id_val
-    return f"{cm['type']}:{raw}"
+    return _group(match, id_val) if id_kind == "group" else id_val
 
 
-def throttle_scope(child_mappings: list[dict[str, Any]], match: re.Match[str]) -> str:
-    """Throttle bucket for a regex rule: the child ids it routes to, so a
-    rule serving N children throttles each independently. Flat rules (no
-    child_set) return "" — one shared bucket."""
-    if not child_mappings:
-        return ""
-    return "|".join(_scope_part(cm, match) for cm in child_mappings)
+def _first_item_id(spec: dict[str, Any], match: re.Match[str]) -> Any:
+    """The wire id the first item of a list that names its children by id
+    carries, or None."""
+    first = spec["element"].search(_group(match, spec["group"]) or "")
+    return _group(first, spec["id_group"]) if first else None
 
 
 def _list_items(spec: dict[str, Any], text: str) -> list[re.Match[str] | None]:
@@ -192,13 +172,11 @@ class TextReplies:
     _apply_json_responses: Callable[[str], bool]
     _rule_guard: Callable[..., Any]
     _place_child: Callable[..., Any]
+    _child_scope: Callable[[dict[str, Any], Any], str]
     _told: Callable[..., Any]
     _convert_declared: Callable[[Any, str], Any]
     _mapped_reading: Callable[..., Any]
     _convert_value: Callable[[Any, str], Any]
-
-    _throttle_scope = staticmethod(throttle_scope)
-    _list_page = staticmethod(list_page)
 
     def _read_text_reply(self, text: str) -> None:
         """Offer one framed, non-empty line to the json rules, then the
@@ -256,7 +234,7 @@ class TextReplies:
             if child_mappings else ChildReads()
         )
         children = reads.writes
-        scope = throttle_scope(child_mappings, match)
+        scope = self._text_scope(child_mappings, match)
         if self._throttle_hold(tstate, scope, flat, children):
             log.debug(f"[{self.device_id}] Response throttled: {pattern.pattern}")
         else:
@@ -265,6 +243,24 @@ class TextReplies:
             if follow_ups:
                 self._follow_up(rule, follow_ups, scope, children)
         return reply_read(reads.placements, bool(flat))
+
+    def _text_scope(self, child_mappings: list[dict[str, Any]], match: re.Match[str]) -> str:
+        """What a rule's throttle window and follow-up round are kept for:
+        the children the line names, so a rule serving N children has one of
+        each per child. ``""``, one for the rule, when it names none."""
+        return "|".join(self._entry_scope(cm, match) for cm in child_mappings or ())
+
+    def _entry_scope(self, cm: dict[str, Any], match: re.Match[str]) -> str:
+        """One entry's part of it: its child, or its list's page. One reply
+        writes a whole list, so a list is one scope; a device that answers a
+        page at a time gets one per page, by where the page begins."""
+        if "list" not in cm:
+            return self._child_scope(cm, _named_id(cm, match))
+        spec = cm["list"]
+        if spec["id_group"] is not None:
+            return f"list:{self._child_scope(cm, _first_item_id(spec, match))}"
+        start, written = _list_start(spec["start"], match)
+        return f"list:{cm['type']}:{written if start is _UNREAD else start}"
 
     def _text_flat_reads(
         self, match: re.Match[str], mappings: list[dict[str, Any]]
@@ -310,8 +306,7 @@ class TextReplies:
             if "list" in cm:
                 reads.extend(self._resolve_child_list(match, cm))
                 continue
-            id_kind, id_val = cm["id"]
-            raw_id = _group(match, id_val) if id_kind == "group" else id_val
+            raw_id = _named_id(cm, match)
             # An optional id capture that did not take part: this reply does
             # not speak of that entry's child (child_placement).
             if raw_id is not None:

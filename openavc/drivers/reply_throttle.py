@@ -11,7 +11,8 @@ here:
 * **The window is per scope.** A per-channel meter is one ``child_set:``
   rule matching every channel, so a rule-wide window would let whichever
   channel arrived first consume it and starve the rest. The reply rules
-  pass the routed child as the scope; flat rules share the single ``""``
+  pass the routed child as the scope, by its own id however the reply wrote
+  it (``ReplyValues._child_scope``); flat rules share the single ``""``
   scope.
 * **A newer write wins.** A hold remembers how many times the driver had
   written each key when it was taken (``writes_made``), and the flush writes

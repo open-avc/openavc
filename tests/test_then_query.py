@@ -209,6 +209,30 @@ async def test_child_id_is_the_child_the_rule_wrote(matrix) -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_child_reported_two_ways_is_read_once(matrix) -> None:
+    """AVAIL 2 and AVAIL 02 are the same output: the second report arrives
+    while the first one's query is settling, so nothing more is asked."""
+    port, dev = matrix
+    definition = _acme()
+    definition["responses"][2]["match"] = r"^AVAIL (\d+) YES$"
+    drv = _build(definition, port)
+    await drv.connect()
+    try:
+        assert await _until(lambda: dev["writers"], 3.0)
+        await dev["push"]("AVAIL 2 YES")
+        await dev["push"]("AVAIL 02 YES")
+        await dev["push"]("AVAIL 3 YES")
+        assert await _until(
+            lambda: drv.get_child_state("output", 3).get("name") == "Ceiling", 3.0
+        )
+        # Long enough for a second round of output 2's query to have gone out.
+        await asyncio.sleep(0.4)
+        assert dev["lines"] == ["NAME? 2", "NAME? 3"]
+    finally:
+        await drv.disconnect()
+
+
+@pytest.mark.asyncio
 async def test_a_rule_its_own_replies_match_reads_once(matrix, monkeypatch) -> None:
     """VOL 30 is both the notice and the reply to VOL?. The reply arrives
     inside the settle window and sends nothing; a notice after the window

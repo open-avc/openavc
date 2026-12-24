@@ -221,6 +221,31 @@ async def test_a_throttled_list_keeps_one_window_per_page():
     driver._drop_all_held()
 
 
+async def test_a_throttled_page_whose_start_is_written_two_ways_has_one_window():
+    rule = {**copy.deepcopy(_PAGED), "throttle": 60}
+    driver = _driver(_matrix([rule]), outputs=20)
+    await driver.on_data_received(b"Vgp00*Out01 01 02 Vid")
+    await driver.on_data_received(b"Vgp00*Out1 09 09 Vid")
+    assert _inputs(driver, 2) == [1, 2]
+    driver._drop_all_held()
+
+
+async def test_a_throttled_list_of_ids_written_two_ways_has_one_window():
+    rule = {
+        "match": r"^Sig (.+)$",
+        "throttle": 60,
+        "child_list": {
+            "type": "output", "separator": ",", "element": r"(\d+)=(\d+)", "id": "$1",
+            "state": {"input": "$2"},
+        },
+    }
+    driver = _driver(_matrix([rule]))
+    await driver.on_data_received(b"Sig 01=5,02=6")
+    await driver.on_data_received(b"Sig 1=7,2=8")
+    assert _inputs(driver, 2) == [5, 6]
+    driver._drop_all_held()
+
+
 async def test_the_value_conversion_applies_to_each_item():
     definition = _matrix([_BY_PLACE])
     definition["child_entity_types"]["output"]["state_variables"]["input"]["offset"] = 1

@@ -442,6 +442,56 @@ async def test_throttled_child_rule_still_caps_one_child():
     assert driver.state.get("device.dev1.zone.1.meter") == 11
 
 
+async def test_a_child_written_two_ways_has_one_window():
+    # A device that pads the number in one reply and not in the next names
+    # the same zone, so the second reply is inside the first one's window.
+    driver = _throttled_meter_driver(window=0.05)
+    driver._register_declared_children()
+    await driver.on_data_received(b"Meter1 11")
+    await driver.on_data_received(b"Meter01 19")
+    assert driver.state.get("device.dev1.zone.1.meter") == 11
+    await asyncio.sleep(0.12)
+    assert driver.state.get("device.dev1.zone.1.meter") == 19
+
+
+def _lettered_meter_driver(ids, window=0.05):
+    """The throttled meter, its zone read through an id ``map:``."""
+    import copy
+
+    d = copy.deepcopy(ACME_MATRIX)
+    d["child_entity_types"]["zone"]["state_variables"]["meter"] = {
+        "type": "integer", "label": "Meter",
+    }
+    d["responses"].insert(0, {
+        "match": r"Meter(\w+) (\d+)",
+        "throttle": window,
+        "child_set": [{"type": "zone", "id": {"group": 1, "map": ids}, "state": {"meter": "$2"}}],
+    })
+    driver = _make_driver(d)
+    driver._register_declared_children()
+    return driver
+
+
+async def test_two_wire_ids_that_map_to_one_child_have_one_window():
+    driver = _lettered_meter_driver({"A": 1, "a": 1})
+    await driver.on_data_received(b"MeterA 11")
+    await driver.on_data_received(b"Metera 19")
+    assert driver.state.get("device.dev1.zone.1.meter") == 11
+    await asyncio.sleep(0.12)
+    assert driver.state.get("device.dev1.zone.1.meter") == 19
+
+
+async def test_an_id_the_map_does_not_list_never_takes_a_child_s_window():
+    # Wire 0 is zone 2; wire 2 is no zone of this device's. A reply for it
+    # inside zone 2's window leaves the value zone 2 holds alone.
+    driver = _lettered_meter_driver({"0": 2})
+    await driver.on_data_received(b"Meter0 11")
+    await driver.on_data_received(b"Meter0 19")
+    await driver.on_data_received(b"Meter2 77")
+    await asyncio.sleep(0.12)
+    assert driver.state.get("device.dev1.zone.2.meter") == 19
+
+
 async def test_throttled_child_rule_reopens_after_window():
     driver = _throttled_meter_driver(window=0.02)
     driver._register_declared_children()
@@ -914,6 +964,22 @@ async def test_osc_child_set_routes_by_address_segment():
     await driver.on_data_received(_osc("/ch/02/mix/fader", ("f", 0.5)))
     assert driver.state.get("device.dev1.channel.02.fader") == 0.5
     assert driver.state.get("device.dev1.channel.01.fader") is None
+
+
+async def test_a_throttled_osc_child_written_two_ways_has_one_window():
+    import copy
+
+    definition = copy.deepcopy(ACME_OSC_MIXER)
+    definition["responses"][0]["throttle"] = 0.05
+    driver = _make_osc_driver(definition)
+    await driver.on_data_received(_osc("/ch/01/mix/fader", ("f", 0.25)))
+    await driver.on_data_received(_osc("/ch/02/mix/fader", ("f", 0.5)))
+    await driver.on_data_received(_osc("/ch/1/mix/fader", ("f", 0.75)))
+    # Channel 2 has a window of its own; channel 1's second reply is held.
+    assert driver.state.get("device.dev1.channel.02.fader") == 0.5
+    assert driver.state.get("device.dev1.channel.01.fader") == 0.25
+    await asyncio.sleep(0.12)
+    assert driver.state.get("device.dev1.channel.01.fader") == 0.75
 
 
 async def test_osc_flat_mapping_coexists_with_child_set():

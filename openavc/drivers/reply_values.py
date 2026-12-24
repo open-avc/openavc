@@ -75,6 +75,13 @@ def _as_reported(value: Any) -> Any:
     return value if is_flat_primitive(value) else repr(value)
 
 
+def _listed_id(cm: dict[str, Any], raw_id: Any) -> Any:
+    """The id an entry's ``id_map`` gives a wire id (the wire id itself when
+    it has no map); None for one the map does not list."""
+    id_map = cm.get("id_map")
+    return raw_id if id_map is None else id_map.get(str(raw_id).strip())
+
+
 class ReplyValues:
     """What a reply's values become, for ``ConfigurableDriver``."""
 
@@ -186,16 +193,14 @@ class ReplyValues:
         covers rather than a child the device named."""
         ctype = cm["type"]
         form = "child_list" if "list" in cm else "child_set"
-        id_map = cm.get("id_map")
-        if id_map is not None:
-            mapped_id = id_map.get(str(raw_id).strip())
-            if mapped_id is None:
-                log.debug(
-                    f"[{self.device_id}] {form}: {ctype} wire id "
-                    f"{raw_id!r} not in the id map — skipping"
-                )
-                return unregistered(ctype, None, UNMAPPED)
-            raw_id = mapped_id
+        listed_id = _listed_id(cm, raw_id)
+        if listed_id is None:
+            log.debug(
+                f"[{self.device_id}] {form}: {ctype} wire id "
+                f"{raw_id!r} not in the id map — skipping"
+            )
+            return unregistered(ctype, None, UNMAPPED)
+        raw_id = listed_id
         local_id = self._coerce_child_local_id(ctype, raw_id)
         if local_id is None:
             return self._told(unplaceable(ctype, BAD_ID, _as_reported(raw_id)))
@@ -203,6 +208,21 @@ class ReplyValues:
             by_place = form == "child_list" and cm["list"].get("id_group") is None
             return self._told(unregistered(ctype, local_id, GAP if by_place else NAMED))
         return placed(ctype, local_id)
+
+    def _child_scope(self, cm: dict[str, Any], raw_id: Any) -> str:
+        """The child a wire id names under an entry, as a rule's throttle
+        window and follow-up round are kept for it: by the id it places as,
+        not as the reply wrote it, so a child a device writes two ways
+        (``CH01``, then ``CH1``) has one of each. An id that names no child
+        (one the entry's ``id_map`` does not list, one in no form the type
+        reads, none at all) is marked, so it never takes a child's."""
+        ctype = cm["type"]
+        listed_id = None if raw_id is None else _listed_id(cm, raw_id)
+        local_id = None if listed_id is None else self._coerce_child_local_id(ctype, listed_id)
+        if local_id is not None:
+            return f"{ctype}:{local_id}"
+        written = None if raw_id is None else self._coerce_child_local_id(ctype, raw_id)
+        return f"{ctype}:no child:{raw_id if written is None else written}"
 
     def _told(self, placement: Placement) -> Placement:
         """A placement that wrote nothing, in the debug log and, when
