@@ -200,7 +200,9 @@ export interface Placement {
  */
 export interface Layout {
   id: string;
-  orientation: 'landscape' | 'portrait';
+  /** `landscape` or `portrait`. A word a later version saved is kept as
+   *  written, and no screen is matched to it. */
+  orientation: string;
   primary: boolean;
   inherits?: string | null;
   placements: Record<string, Placement>;

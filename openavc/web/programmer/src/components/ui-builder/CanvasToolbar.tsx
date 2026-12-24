@@ -31,8 +31,6 @@ import {
   Scaling,
   Home,
   Pencil,
-  RectangleHorizontal,
-  RectangleVertical,
   Code2,
   PictureInPicture2,
 } from "lucide-react";
@@ -41,6 +39,7 @@ import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import { useProjectStore } from "../../store/projectStore";
 import { saveNow } from "../../store/saveState";
 import { SaveStatusWord } from "./SaveStatusWord";
+import { LayoutTab, OrientationIcon } from "./LayoutTab";
 import { isCustomPage } from "./customPage";
 import { removePageFromGroups, settingsWithoutPage } from "./projectRewrites";
 import { sayWhatAPageDeleteLeft } from "./stillNamed";
@@ -784,35 +783,14 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
                 the shape of the glass at runtime; this picks which one you are
                 authoring. */}
             <div style={{ display: "flex", alignItems: "center", gap: 2, flexShrink: 0 }}>
-              {layouts.map((layout) => {
-                const isActive = layout.id === (activeLayout?.id ?? null);
-                const Icon = layout.orientation === "portrait" ? RectangleVertical : RectangleHorizontal;
-                const label = layout.orientation === "portrait" ? "Portrait" : "Landscape";
-                return (
-                  <button
-                    key={layout.id}
-                    onClick={() => selectLayout(layout.primary ? null : layout.id)}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      padding: "3px 5px",
-                      borderRadius: 3,
-                      border: "1px solid",
-                      borderColor: isActive ? "var(--accent)" : "var(--border-color)",
-                      background: isActive ? "var(--accent-dim)" : "transparent",
-                      color: isActive ? "var(--accent)" : "var(--text-muted)",
-                      cursor: "pointer",
-                    }}
-                    title={
-                      layout.primary
-                        ? `${label} is the primary arrangement. Every screen that has no layout of its own falls back to it.`
-                        : `${label} arrangement. It stores only what you move here; everything else follows the primary.`
-                    }
-                  >
-                    <Icon size={13} />
-                  </button>
-                );
-              })}
+              {layouts.map((layout) => (
+                <LayoutTab
+                  key={layout.id}
+                  layout={layout}
+                  active={layout.id === (activeLayout?.id ?? null)}
+                  onSelect={() => selectLayout(layout.primary ? null : layout.id)}
+                />
+              ))}
               {addable.map((orientation) => (
                 <button
                   key={`add-${orientation}`}
@@ -831,7 +809,7 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
                   title={`Add a ${orientation} arrangement of these same controls. It starts identical to the primary and stores only what you move.`}
                 >
                   <Plus size={9} />
-                  {orientation === "portrait" ? <RectangleVertical size={13} /> : <RectangleHorizontal size={13} />}
+                  <OrientationIcon orientation={orientation} />
                 </button>
               ))}
               {activeLayout && !activeLayout.primary && (

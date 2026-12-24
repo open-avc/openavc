@@ -261,11 +261,16 @@ export type Orientation = "landscape" | "portrait";
 
 const ORIENTATIONS: Orientation[] = ["landscape", "portrait"];
 
-/** The shape being authored: the active layout's orientation, or the primary's. */
+/** The orientation a layout is written with, or null for a word this version does not know. */
+export function knownOrientation(orientation: string): Orientation | null {
+  return ORIENTATIONS.find((known) => known === orientation) ?? null;
+}
+
+/** The shape being authored: the active layout's orientation as written, or the primary's. */
 export function layoutOrientation(
   page: UIPage | undefined,
   layoutId?: string | null,
-): Orientation {
+): string {
   if (!page) return "landscape";
   return layoutById(page, layoutId)?.orientation ?? "landscape";
 }
@@ -403,7 +408,7 @@ export function masterPlacement(
  */
 export function withMasterPlacement(
   master: MasterElement,
-  orientation: Orientation,
+  orientation: string,
   placement: Placement,
 ): MasterElement {
   return {
@@ -451,7 +456,7 @@ export function masterPlacementsFromPage(page: UIPage, elementId: string): Recor
  */
 export function presetForOrientation(
   preset: { width: number; height: number } | undefined,
-  orientation: Orientation,
+  orientation: string,
 ): { width: number; height: number } {
   const width = preset?.width ?? 1024;
   const height = preset?.height ?? 600;

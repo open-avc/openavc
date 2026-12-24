@@ -44,6 +44,33 @@ describe("a page tab", () => {
   });
 });
 
+describe("an arrangement's tab", () => {
+  const arranged = (orientation: string, primary = false) => {
+    const base = useProjectStore.getState().project!.ui.pages[0];
+    const pages = [{ ...base, layouts: base.layouts.map((l) => (l.primary === primary ? { ...l, orientation } : l)) }];
+    render(<CanvasToolbar pages={pages} selectedPageId="main" />);
+  };
+  const drawn = (title: RegExp) => screen.getByTitle(title).querySelector("svg")?.getAttribute("class") ?? "";
+
+  it("says which way round it is, with that shape", () => {
+    arranged("portrait");
+    expect(drawn(/^Landscape is the primary arrangement\./)).toContain("lucide-rectangle-horizontal");
+    expect(drawn(/^Portrait arrangement\. It stores only what you move here/)).toContain("lucide-rectangle-vertical");
+  });
+
+  it("says an orientation this version does not know as it is written, with neither shape", () => {
+    arranged("square");
+    expect(drawn(/^"square" arrangement\. .*no screen shows it\.$/)).toContain("lucide-square-dashed");
+    expect(screen.getAllByTitle(/^Landscape/)).toHaveLength(1);
+  });
+
+  it("says a primary one it does not know is still what every screen falls back to", () => {
+    arranged("square", true);
+    expect(drawn(/^"square" is the primary arrangement\. Every screen/)).toContain("lucide-square-dashed");
+    expect(screen.queryByTitle(/^Landscape/)).toBeNull();
+  });
+});
+
 describe("the screen preset list", () => {
   it("says the size the canvas draws: the preset, turned for a portrait arrangement", () => {
     const { rerender } = render(<CanvasToolbar pages={useProjectStore.getState().project!.ui.pages} selectedPageId="main" />);
