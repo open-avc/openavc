@@ -2705,6 +2705,22 @@
               "type": "string",
               "description": "The state key the control shows and sets."
             },
+            "on_value": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "What the state key holds when it is on, as the device keeps it (1, \"ON\"); true when left out. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
+            },
+            "off_value": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "What the state key holds when it is off, as the device keeps it (0, \"OFF\"); false when left out. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
+            },
             "label": {
               "type": "string",
               "description": "The name shown on the control."

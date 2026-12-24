@@ -168,6 +168,14 @@ RUNTIME_OPT_OUT = {
         "Simulator presentation: a matrix's input names. Read by the "
         "Simulator UI (MatrixControl); the simulator passes the controls "
         "list through.",
+    "simulatorControl.off_value":
+        "Simulator presentation: what a toggle's key holds when it is off. "
+        "Read by the Simulator UI (ToggleControl); the simulator passes the "
+        "controls list through.",
+    "simulatorControl.on_value":
+        "Simulator presentation: what a toggle's key holds when it is on. "
+        "Read by the Simulator UI (ToggleControl); the simulator passes the "
+        "controls list through.",
     "simulatorControl.output_labels":
         "Simulator presentation: a matrix's output names. Read by the "
         "Simulator UI (MatrixControl); the simulator passes the controls "
@@ -284,6 +292,12 @@ FRONTEND_OPT_OUT = {
         "Deliberate: simulator controls have no form UI. The editor "
         "shows them read-only; they are authored in YAML.",
     "simulatorControl.mute_pattern":
+        "Deliberate: simulator controls have no form UI. The editor "
+        "shows them read-only; they are authored in YAML.",
+    "simulatorControl.off_value":
+        "Deliberate: simulator controls have no form UI. The editor "
+        "shows them read-only; they are authored in YAML.",
+    "simulatorControl.on_value":
         "Deliberate: simulator controls have no form UI. The editor "
         "shows them read-only; they are authored in YAML.",
     "simulatorControl.output_labels":

@@ -54,6 +54,16 @@ export interface ToggleControlDef {
   type: "toggle";
   /** The state key the control shows and sets. */
   key: string;
+  /**
+   * What the state key holds when it is on, as the device keeps it (1, "ON");
+   * true when left out.
+   */
+  on_value?: string | number | boolean;
+  /**
+   * What the state key holds when it is off, as the device keeps it (0,
+   * "OFF"); false when left out.
+   */
+  off_value?: string | number | boolean;
   /** The name shown on the control. */
   label?: string;
 }

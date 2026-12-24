@@ -1206,6 +1206,14 @@ def _control_names(what: str) -> dict:
     return {'type': 'array', 'items': {'type': 'string'}, 'doc': f'The name of each {what}, in order.'}
 
 
+def _toggle_value(word: str, examples: str, default: str) -> dict:
+    return {
+        'type': ('string', 'number', 'boolean'),
+        'doc': f'What the state key holds when it is {word}, as the device keeps it ({examples}); {default} when left out.',
+        'enhancement_since': '0.43.0',
+    }
+
+
 SIMULATOR_CONTROLS: dict[str, dict] = {
     'power': {
         'doc': 'A power button with a light, for an on/off state key.',
@@ -1244,7 +1252,12 @@ SIMULATOR_CONTROLS: dict[str, dict] = {
     },
     'toggle': {
         'doc': 'An on/off button that shows its label with ON or OFF.',
-        'fields': {'key': _CONTROL_KEY, 'label': _CONTROL_LABEL},
+        'fields': {
+            'key': _CONTROL_KEY,
+            'on_value': _toggle_value('on', '1, "ON"', 'true'),
+            'off_value': _toggle_value('off', '0, "OFF"', 'false'),
+            'label': _CONTROL_LABEL,
+        },
         'required': ('key',),
         'label_shown': True,
     },

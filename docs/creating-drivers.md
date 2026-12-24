@@ -4781,7 +4781,7 @@ simulator:
 | `power` | A power button with a light | **`key`**, `label` |
 | `select` | A row of buttons, one per option | **`key`**, **`options`** (the values the buttons set, each as the state key holds it: text, a number or true/false), `labels` (the text on an option's button, keyed by the option), `label` |
 | `slider` | A slider with its value beside it | **`key`**, **`min`**, **`max`**, `step`, `unit`, `label` |
-| `toggle` | An on/off button that shows its label with ON or OFF | **`key`**, `label` |
+| `toggle` | An on/off button that shows its label with ON or OFF | **`key`**, `on_value` and `off_value` (what the state key holds when it is on and off, such as `1` and `0` or `"ON"` and `"OFF"`; true and false when left out), `label` |
 | `matrix` | An input by output routing grid | **`inputs`**, **`outputs`**, **`state_pattern`** (the state key holding an output's input, with `{output}` for its number), `input_labels`, `output_labels`, `label` |
 | `meters` | Level bars, one per channel | **`channels`**, **`key_pattern`** (with `{ch}` for the channel's number), `mute_pattern`, `label` |
 | `presets` | Preset buttons | **`key`**, `count` (numbered buttons) or `names` (named ones), `label` |

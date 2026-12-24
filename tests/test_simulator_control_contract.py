@@ -97,8 +97,26 @@ def test_a_control_of_each_declared_type_passes(ctype: str) -> None:
 
 
 def test_a_key_the_simulator_ui_does_not_read_is_left_alone() -> None:
-    control = {**DRAWABLE["toggle"], "on_value": 1, "off_value": 0}
+    control = {**DRAWABLE["toggle"], "color_map": {"true": "#22c55e"}}
     assert _strict(_with_controls(control)) == []
+
+
+@pytest.mark.parametrize("on, off", [(1, 0), ("ON", "OFF"), (True, False), (1.5, 0)])
+def test_a_toggle_declares_the_values_its_key_holds(on: Any, off: Any) -> None:
+    control = {**DRAWABLE["toggle"], "on_value": on, "off_value": off}
+    assert _strict(_with_controls(control)) == []
+
+
+def test_a_toggle_value_no_state_key_can_hold_is_refused() -> None:
+    errors = _strict(_with_controls({**DRAWABLE["toggle"], "on_value": [1]}))
+    assert any(e.startswith("simulator.controls[0].on_value: must be") for e in errors), errors
+
+
+def test_the_values_a_toggle_declares_raise_no_platform_version() -> None:
+    """An older Simulator UI ignores the pair and still draws the toggle."""
+    control = {**DRAWABLE["toggle"], "on_value": 1, "off_value": 0}
+    plain, declared = (_with_controls(c) for c in (DRAWABLE["toggle"], control))
+    assert spec.platform_requirements(declared) == spec.platform_requirements(plain)
 
 
 def test_a_control_missing_a_field_it_cannot_be_drawn_without_is_refused() -> None:
