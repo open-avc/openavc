@@ -499,6 +499,9 @@
  "device_setting_unknown_type": [
   "Device setting 'knob': unknown type 'knob'"
  ],
+ "device_setting_write_fills_no_form": [
+  "device_settings.knob.write: must have 'send' (TCP/serial), 'path'/'method' (HTTP) or 'address' (OSC); without one, changing the setting sends nothing"
+ ],
  "device_settings_not_mapping": [
   "device_settings: must be a mapping"
  ],

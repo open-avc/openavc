@@ -746,6 +746,8 @@ write:
   send: 'SET HOSTNAME {value}\r'
 ```
 
+A `write` needs `send`, `path` / `method`, or `address` (an OSC driver). One with none of them, or with all of them empty, would send nothing when the setting is changed, so a driver that has one can't be saved or added to the catalog. One already installed still loads, and the log names the setting.
+
 The `{value}` placeholder is replaced with the new setting value at runtime. Config values like `{host}` are also available, and so are the push tokens a command can use (`{push_callback_url}`, `{push_session}`). A placeholder that names none of these is sent as written, and the log names it, as it does for a command.
 
 A `boolean` setting arrives as a real true/false, and `integer` / `number` as a real number, so use a Python format spec to shape the wire form:

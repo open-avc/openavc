@@ -776,6 +776,7 @@ CASES: dict[str, Any] = {
     "device_setting_state_key_undeclared": _setting(state_key="ghost"),
     "device_setting_min_greater_than_max": _setting(min=10, max=1),
     "device_setting_missing_write": _d(device_settings={"knob": {"type": "integer", "state_key": "power"}}),
+    "device_setting_write_fills_no_form": _setting(write={"send": "", "body": "{value}"}),
     "device_setting_osc_write_bad_args": _d(
         transport="osc",
         device_settings={"knob": {

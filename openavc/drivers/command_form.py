@@ -28,6 +28,9 @@ The rules worth knowing before changing anything here:
   author's doors refuse it and a door loading the driver names it
   (``left_empty_forms``, a driver model problem), where every other command
   with no form is refused at every door.
+* **A setting's write that fills no form** (``formless_writes``) could never
+  write, and passed every door until it was named the same way: a driver
+  model problem, refused where a driver is written.
 * The Driver Builder's ``commandForm`` (``validateDriver.ts``) reads the same
   table from ``types.gen.ts``; ``tests/fixtures/command_form_cases.json`` is
   the one case file both are held to.
@@ -45,14 +48,18 @@ from typing import Any
 from openavc.drivers.spec import SEND_FORM_ORIGINS, SEND_FORMS
 
 __all__ = [
-    "FORM_LEFT_EMPTY", "SEND_FORMS", "command_form", "declared_forms", "fills", "left_empty",
-    "left_empty_forms",
+    "FORM_LEFT_EMPTY", "SEND_FORMS", "command_form", "declared_forms", "fills", "formless_writes",
+    "left_empty", "left_empty_forms",
 ]
 
 # The code of a command whose only form field is an address or IR code left
-# empty, and what is said at that field.
+# empty, or of a setting's write that fills none, and what is said there.
 FORM_LEFT_EMPTY = "form_left_empty"
 _LEFT_EMPTY_WORDS = "is empty, so the command sends nothing; fill it in or remove the command"
+_FORMLESS_WRITE_WORDS = (
+    "must have 'send' (TCP/serial), 'path'/'method' (HTTP) or 'address' (OSC); "
+    "without one, changing the setting sends nothing"
+)
 
 # The fields that were a form whatever they held, in SEND_FORMS order.
 _ONCE_A_FORM = ("ir", "address")
@@ -103,3 +110,19 @@ def left_empty_forms(commands: Any) -> list[tuple[str, str]]:
         return []
     found = ((name, left_empty(block)) for name, block in commands.items())
     return [(f"commands.{name}.{field}", _LEFT_EMPTY_WORDS) for name, field in found if field]
+
+
+def formless_writes(settings: Any) -> list[tuple[str, str]]:
+    """Each device setting of ``settings`` whose ``write`` is a mapping that
+    fills no form: its place and the words said there. A ``write`` missing or
+    of another kind is the checker's to name (``setting_checks``)."""
+    if not isinstance(settings, Mapping):
+        return []
+    writes = (
+        (name, setting.get("write")) for name, setting in settings.items() if isinstance(setting, Mapping)
+    )
+    return [
+        (f"device_settings.{name}.write", _FORMLESS_WRITE_WORDS)
+        for name, write in writes
+        if isinstance(write, Mapping) and not declared_forms(write, "setting_write")
+    ]

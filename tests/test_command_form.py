@@ -181,6 +181,30 @@ def test_a_command_with_no_form_written_is_refused_at_every_door(block: dict) ->
     assert check_driver_definition(definition).errors
 
 
+@pytest.mark.parametrize("block", [c["block"] for c in WRITES] + [{"send": None}, {"body": "x"}])
+def test_a_settings_write_that_fills_no_form_is_refused_only_at_the_authors_doors(
+    block: dict, tmp_path: Path,
+) -> None:
+    # Until this was named, the driver passed every check and the setting
+    # failed when someone changed it on a device.
+    definition = copy.deepcopy(UNIT)
+    definition["device_settings"] = {
+        "level": {"type": "integer", "state_key": "level", "write": block},
+    }
+    place = "device_settings.level.write: must have 'send'"
+    said = [e for e in validate_driver_definition(definition, strict=True) if e.startswith(place)]
+    assert bool(said) == (cf.command_form(block, "setting_write") is None), said
+    if not said:
+        return
+    assert not [e for e in check_driver_definition(definition).errors if "level" in e]
+
+    path = tmp_path / "acme_form_unit.avcdriver"
+    path.write_text(yaml.safe_dump(definition), encoding="utf-8")
+    read = read_driver_file(path)
+    assert read.definition is not None, read.reasons
+    assert any(place in n for n in read.notices), read.notices
+
+
 def test_the_checker_still_names_a_udp_block_that_is_not_a_mapping() -> None:
     definition = copy.deepcopy(UNIT)
     definition["commands"] = {"go": {"udp": "x"}}

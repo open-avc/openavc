@@ -4706,6 +4706,32 @@
   },
   "transport": "tcp"
  },
+ "device_setting_write_fills_no_form": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "device_settings": {
+   "knob": {
+    "state_key": "power",
+    "type": "integer",
+    "write": {
+     "body": "{value}",
+     "send": ""
+    }
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "device_settings_not_mapping": {
   "commands": {
    "noop": {
