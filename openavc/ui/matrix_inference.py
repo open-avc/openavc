@@ -41,6 +41,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from openavc.drivers.child_entities import child_id_text
 from openavc.drivers.child_ids import coerce_child_local_id, declared_child_ids
 from openavc.drivers.spec import ROUTING_INHERITED
 
@@ -338,15 +339,10 @@ class _Children:
                 ))
             return out
         id_format = _as_mapping(type_schema.get("id_format"))
-        pad = id_format.get("pad_width")
-        width = int(pad) if isinstance(pad, int) and pad > 0 else 0
         ids = self.declared(type_schema)
         if ids is None:
             ids = _generated_ids(id_format)
-        return [
-            (i, str(i).zfill(width) if width and isinstance(i, int) else str(i), "", None)
-            for i in ids
-        ]
+        return [(i, child_id_text(id_format, i), "", None) for i in ids]
 
 
 def _entry_label(

@@ -16,6 +16,11 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
+from openavc.core.event_bus import EventBus
+from openavc.core.state_store import StateStore
+from openavc.drivers.base import BaseDriver
 from openavc.ui.matrix_inference import propose_matrices
 
 # --- Invented drivers, one per shape the corpus forced ----------------------
@@ -615,6 +620,42 @@ def test_padded_child_ids_reach_the_route_key_and_the_plain_id_reaches_the_value
     destination = found["output.input"]["destinations"][0]
     assert destination["value"] == 3
     assert destination["route_key"] == "device.mx.output.003.input"
+
+
+@pytest.mark.parametrize("width", [None, 0, 1, 2, 3, "2", 2.0, "wide"])
+def test_a_port_drawn_before_it_connects_has_the_key_the_driver_will_write(width):
+    """The proposal for a device that has never connected and the state the
+    driver writes once it has are one key, however the width is declared."""
+    id_format = {"type": "integer", "min": 1, "max": 12}
+    if width is not None:
+        id_format["pad_width"] = width
+    info = {
+        "id": "acme_frame", "name": "Acme Frame", "transport": "tcp",
+        "child_entity_types": {
+            "output": {"id_format": id_format, "state_variables": {"input": {"type": "integer"}}},
+        },
+        "commands": {"route": {"params": {
+            "output": {"type": "child_id", "child_type": "output"},
+            "input": {"type": "integer"},
+        }}},
+    }
+
+    class _Frame(BaseDriver):
+        DRIVER_INFO = info
+
+        async def send_command(self, command, params=None):
+            return None
+
+    driver = _Frame("mx", {}, StateStore(), EventBus())
+    drawn = [d["route_key"] for d in propose_matrices("mx", info)[0]["destinations"]]
+    for output in range(1, 13):
+        driver.register_child("output", output)
+        driver.set_child_state("output", output, "input", 1)
+    written = {key for key in driver.state.get_namespace("device.mx") if key.endswith("input")}
+    assert len(drawn) == 12
+    assert {key.removeprefix("device.mx.") for key in drawn} == {
+        key.removeprefix("device.mx.") for key in written
+    }
 
 
 def test_the_most_confident_proposal_comes_first():

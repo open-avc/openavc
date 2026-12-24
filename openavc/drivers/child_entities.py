@@ -49,7 +49,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Awaitable, Callable, Iterable, Iterator
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from typing import Any
 
 from openavc.core.connection_fault import (
@@ -144,8 +144,23 @@ def _integer_child_id(child_type: str, local_id: Any, id_format: dict[str, Any])
             f"{type(local_id).__name__}: {local_id!r}"
         )
     _check_integer_range(child_type, local_id, id_format)
-    pad = id_format.get("pad_width", 0)
-    return f"{local_id:0{pad}d}" if pad else str(local_id)
+    return child_id_text(id_format, local_id)
+
+
+def child_id_text(id_format: Mapping[str, Any], local_id: int | str) -> str:
+    """THE text a child's id has in its state keys: a whole number padded with
+    zeros to ``id_format.pad_width``, a text id as it is. Every key the
+    runtime writes goes through it, and so does one named before the child
+    exists (``ui/matrix_inference.py``). Checks nothing: whether the id is one
+    the type takes is ``_format_child_id``'s. A width that is not a number, or
+    is below one, pads nothing."""
+    if not isinstance(local_id, int):
+        return str(local_id)
+    try:
+        width = int(id_format.get("pad_width") or 0)
+    except (TypeError, ValueError, OverflowError):
+        width = 0
+    return str(local_id).zfill(width)
 
 
 def _check_integer_range(child_type: str, local_id: int, id_format: dict[str, Any]) -> None:
