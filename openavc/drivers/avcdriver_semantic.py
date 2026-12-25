@@ -84,6 +84,7 @@ from openavc.drivers.driver_warnings import (
     needed_param_warnings,
     poll_length_warnings,
     port_open_warnings,
+    undeclared_color_warnings,
     unlabeled_param_warnings,
     unsendable_query_warnings,
     unwatched_silence_warnings,
@@ -774,7 +775,7 @@ def validate_driver_warnings(driver_def: dict[str, Any]) -> list[str]:
 
 
 class _WarningWalk:
-    """``validate_driver_warnings``' walk: a method per rule that only warns,
+    """``validate_driver_warnings``' walk: a part per rule that only warns,
     asked in the order they report."""
 
     def __init__(self, driver_def: dict[str, Any]) -> None:
@@ -784,28 +785,28 @@ class _WarningWalk:
     def parts(self) -> list[tuple[Callable[[], None], str]]:
         return [
             (self.masked_defaults, "config_schema"),
-            (self.port_open, "discovery"),
-            (self.ir_code_set, "ir_codes"),
+            (self.each_of(port_open_warnings), "discovery"),
+            (self.each_of(ir_code_set_warnings), "ir_codes"),
             (self.unlabeled_params, "commands"),
             (self.needed_params, "commands"),
-            (self.credential_names, "commands"),
+            (self.each_of(credential_name_warnings), "commands"),
+            (self.each_of(undeclared_color_warnings), "commands"),
             (self.unsendable_queries, "polling.queries"),
-            (self.poll_length, "polling.queries"),
-            (self.silence, "liveness"),
+            (self.each_of(poll_length_warnings), "polling.queries"),
+            (self.each_of(unwatched_silence_warnings), "liveness"),
             (self.high_bytes, "delimiter"),
         ]
+
+    def each_of(self, rule: Callable[[dict[str, Any]], list[str]]) -> Callable[[], None]:
+        """The part for a rule that says where its own warnings belong, or
+        whose warnings are about its whole section."""
+        return lambda: self.warnings.extend(rule(self.driver_def))
 
     def masked_defaults(self) -> None:
         warnings = self.warnings
         for field_name, found in masked_default_warnings(self.driver_def):
             warnings.ctx = f"config_schema.{field_name}"
             warnings.extend(found)
-
-    def port_open(self) -> None:
-        self.warnings.extend(port_open_warnings(self.driver_def))
-
-    def ir_code_set(self) -> None:
-        self.warnings.extend(ir_code_set_warnings(self.driver_def))
 
     def unlabeled_params(self) -> None:
         warnings = self.warnings
@@ -819,21 +820,11 @@ class _WarningWalk:
             warnings.ctx = f"commands.{cmd_name}.params.{param_name}"
             warnings.extend(found)
 
-    def credential_names(self) -> None:
-        warnings = self.warnings
-        warnings.extend(credential_name_warnings(self.driver_def))
-
     def unsendable_queries(self) -> None:
         warnings = self.warnings
         for place, found in unsendable_query_warnings(self.driver_def):
             warnings.ctx = place
             warnings.extend(found)
-
-    def poll_length(self) -> None:
-        self.warnings.extend(poll_length_warnings(self.driver_def))
-
-    def silence(self) -> None:
-        self.warnings.extend(unwatched_silence_warnings(self.driver_def))
 
     def high_bytes(self) -> None:
         for place, message in high_byte_warnings(self.driver_def):

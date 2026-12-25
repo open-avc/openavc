@@ -597,10 +597,26 @@ def named_like_a_credential(name: object) -> bool:
     """Whether ``name`` ends in one of :data:`CREDENTIAL_NAME_ENDINGS`, read
     without case or separators, so ``streamKey`` and ``stream-key`` end in
     ``stream_key``."""
+    return _ends_in_one_of(name, CREDENTIAL_NAME_ENDINGS)
+
+
+#: THE words a color's name ends in, for the checker's warning on a parameter
+#: that takes text and declares no ``color_form``. A warning only: nothing
+#: reads a name to decide what a parameter is.
+COLOR_NAME_ENDINGS: tuple[str, ...] = ("color", "colour", "rgb")
+
+
+def named_like_a_color(name: object) -> bool:
+    """Whether ``name`` ends in one of :data:`COLOR_NAME_ENDINGS`, read as
+    :func:`named_like_a_credential` reads one."""
+    return _ends_in_one_of(name, COLOR_NAME_ENDINGS)
+
+
+def _ends_in_one_of(name: object, words: tuple[str, ...]) -> bool:
     if not isinstance(name, str):
         return False
     folded = _folded_name(name)
-    return any(folded.endswith(_folded_name(word)) for word in CREDENTIAL_NAME_ENDINGS)
+    return any(folded.endswith(_folded_name(word)) for word in words)
 
 
 def _folded_name(name: str) -> str:

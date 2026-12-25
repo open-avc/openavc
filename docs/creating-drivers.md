@@ -1323,7 +1323,7 @@ These rules apply to every driver format — a Python driver's declared `min`/`m
 | `hue`, `saturation`, `brightness` | `integer` or `number` | The same, a level from `min` to `max`: `30` for a hue from 0 to 360, `100` for a saturation from 0 to 100 |
 | `cie_x`, `cie_y` | `number` | `0.543`, `0.407` |
 
-A command that takes a color in parts declares one on each part, and all of them are given the same code. A level needs both `min` and `max`. A `pattern` on the parameter must accept the form you declare. A value that is not a color code goes through as it was given, so a level can still be sent as a number. Where a command takes two colors, such as text and its background, put the main one first: the picker fills in the first.
+A command that takes a color in parts declares one on each part, and all of them are given the same code. A level needs both `min` and `max`. A `pattern` on the parameter must accept the form you declare. A value that is not a color code goes through as it was given, so a level can still be sent as a number, or a color by a name the device knows. Where a command takes two colors, such as text and its background, put the main one first: the picker fills in the first.
 
 ```yaml
 show_color:
@@ -1343,6 +1343,8 @@ set_zone_color:
 ```
 
 Declare the color the device reports too, on its [state variable](#state_variables-entry), so the picker shows the color the light has. `color_form` takes effect on OpenAVC 0.43.0. Earlier versions ignore it and run the driver as before, so it does not raise the driver's minimum version.
+
+The Driver Builder and `python -m openavc.drivers.check` warn about a text parameter whose name ends in `color`, `colour` or `rgb`, and about a command that requires `red`, `green` and `blue` numbers, when they declare no `color_form`. The driver still works. If the device takes only names such as `red`, list them as an `enum`. If it takes a form that is not in the table, give the parameter a `pattern` for that form. Neither draws the warning.
 
 **A unit and a secret.** Neither changes the value the device receives:
 

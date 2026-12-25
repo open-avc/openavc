@@ -143,6 +143,7 @@ WARNING_PARTS = [
     ("masked_default_warnings", "config_schema"),
     ("port_open_warnings", "discovery"),
     ("unlabeled_param_warnings", "commands"),
+    ("undeclared_color_warnings", "commands"),
     ("poll_length_warnings", "polling.queries"),
     ("unwatched_silence_warnings", "liveness"),
 ]

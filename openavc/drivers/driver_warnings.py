@@ -22,6 +22,9 @@ warnings beside the errors. One function per rule, in the order they report:
 * ``credential_name_warnings``: a parameter or config field named like a
   credential (``spec.CREDENTIAL_NAME_ENDINGS``) that is not marked secret;
   ``drivers.check`` asks it of a Python driver too
+* ``undeclared_color_warnings``: a command parameter named like a color
+  (``spec.COLOR_NAME_ENDINGS``), or a command's red, green and blue together,
+  with no ``color_form``; ``drivers.check`` asks it of a Python driver too
 * ``poll_length_warnings``: a poll cycle longer than the poll interval
 * ``unwatched_silence_warnings``: a device whose silence nothing notices
 * ``high_byte_warnings``: a framing byte above 7F written so that it is sent
@@ -48,16 +51,20 @@ from typing import Any, Callable, Iterator, NamedTuple
 from openavc.drivers.child_ids import page_starts
 from openavc.drivers.declared_names import DeclaredSections
 from openavc.drivers.needed_params import needed_unmarked, unsendable_query_lines
-from openavc.drivers.param_aid_checks import judge_every, param_sites
+from openavc.drivers.param_aid_checks import (
+    ParamSite, judge_every, param_sites, pattern_takes_a_color,
+)
 from openavc.drivers.roster_source import config_child_ids
 from openavc.drivers.transport_choice import declared_transport, effective_transport
 from openavc.drivers.spec import (
     DEFAULT_LINE_GAP_S,
     LINE_GAP_TRANSPORTS,
     LIVENESS_TRANSPORTS,
+    NUMERIC_TYPES,
     PORT_OPEN_TRANSPORTS,
     SILENCE_CHECK_TRANSPORTS,
     is_secret_setting,
+    named_like_a_color,
     named_like_a_credential,
     takes_text,
     transport_has,
@@ -274,6 +281,74 @@ def _unmarked_credential(name: Any, definition: Any) -> bool:
         and takes_text(definition)
         and not is_secret_setting(name, definition)
     )
+
+
+def undeclared_color_warnings(
+    driver_def: dict[str, Any], judged: Callable[[str, Any], bool] = judge_every,
+) -> TaggedErrors:
+    """Each command parameter that looks like a color and does not say how the
+    device takes one (``color_form``), then each command whose red, green and
+    blue do not, as the warning, tagged with its place.
+
+    A nudge, never a refusal: only the author knows whether the device takes a
+    code or a word such as ``red``, and the command works either way. A choice
+    draws nothing, nor does a parameter whose ``pattern`` refuses every text
+    form, since the device takes one of its own. A reading draws nothing
+    either: most that are named for a color hold its name. ``judged(place,
+    definition)`` skips one a Python driver's checker could not read whole."""
+    warnings = TaggedErrors()
+    commands = DeclaredSections(driver_def).commands
+    warnings.at_each(
+        (site.place, _undeclared_color_words(site.where))
+        for site in param_sites({"commands": commands})
+        if _undeclared_color(site) and judged(site.place, site.definition)
+    )
+    warnings.at_each(
+        (f"commands.{command}", _undeclared_levels_words(command))
+        for command, cmd_def in commands.items()
+        if _undeclared_levels(cmd_def) and judged(f"commands.{command}", cmd_def)
+    )
+    return warnings
+
+
+def _undeclared_color_words(where: str) -> str:
+    return (
+        f"{where} is named like a color but does not say how the device takes "
+        "one, so a Color Picker cannot fill it in. If it takes a code such as "
+        "FF8000, or 255,128,0, say which under Color (color_form in the file)."
+    )
+
+
+def _undeclared_levels_words(command: Any) -> str:
+    return (
+        f"Command '{command}' takes red, green and blue but does not say they are "
+        "one color, so a Color Picker cannot fill them in. If they are, say which part "
+        "each is under Color (color_form in the file), with its min and max."
+    )
+
+
+def _undeclared_color(site: ParamSite) -> bool:
+    if not named_like_a_color(site.name) or not takes_text(site.definition):
+        return False
+    said = any(site.definition.get(key) for key in ("color_form", *_CHOICES))
+    return not said and pattern_takes_a_color(site.definition.get("pattern"))
+
+
+#: What makes a text parameter a choice from the device's own list.
+_CHOICES = ("values", "options_state", "options_from")
+
+
+def _undeclared_levels(cmd_def: Any) -> bool:
+    """Whether a command needs a red, a green and a blue number and none says
+    it is part of a color. Each is required: a color is all three, where an
+    adjustment, such as a white balance, changes the ones it is given."""
+    params = _mapping(cmd_def.get("params")) if isinstance(cmd_def, dict) else {}
+    levels = [_mapping(params.get(part)) for part in ("red", "green", "blue")]
+    return all(map(_needed_number, levels)) and not any(level.get("color_form") for level in levels)
+
+
+def _needed_number(pdef: dict[str, Any]) -> bool:
+    return pdef.get("type") in NUMERIC_TYPES and pdef.get("required") is True
 
 
 class _AtDefaults:

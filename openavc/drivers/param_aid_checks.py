@@ -183,6 +183,12 @@ def _takes_text(pattern: Any, text: str) -> bool:
     return re.fullmatch(pattern, text) is not None
 
 
+def pattern_takes_a_color(pattern: Any) -> bool:
+    """Whether a declared pattern takes a color in any of the text forms. One
+    that takes none is for a form of the device's own."""
+    return any(_takes_text(pattern, orange) for orange in COLOR_TEXT_FORMS.values())
+
+
 def _color_level_errors(at: str, form: str, ptype: Any, pdef: dict[str, Any]) -> list[str]:
     if ptype not in NUMERIC_TYPES:
         return [f"{at}: color_form '{form}' needs type: integer or number, not {ptype}"]
