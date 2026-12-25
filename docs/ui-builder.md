@@ -180,20 +180,40 @@ The same section appears on a plugin panel element and works the same way. A plu
 
 ## Color Picker
 
-A **Color Picker** lets a person choose a color for a light: an LED strip, a pixel controller, an RGB fixture. They drag on the color wheel or tap a swatch, and the light follows.
+A **Color Picker** lets a person choose a color for a light, and how bright it is: an LED strip, a pixel controller, an RGB fixture. They drag on the color wheel, tap a swatch or move the brightness bar, and the light follows.
 
 ![Three Color Pickers on a panel: a color wheel with swatches, a color rectangle with a brightness bar and swatches, and four swatches on their own](images/color-picker.png)
 
-The small box at the top right is the color showing now. The swatch that matches it has a ring around it.
+The small box at the top right is the color showing now, and with a brightness bar, the number beside it is how bright the light is. The swatch that matches the color has a ring around it.
 
 ### Connecting it to a light
 
 1. Drag **Color Picker** onto the page.
-2. Under **Does > On change**, choose **Device Command**, the light, and the command that sets its color. Commands that take a color are at the top of the list, and the picked color is filled in for you. Fill in anything else the command needs, such as which light.
-3. Press **Test**. The light turns orange.
-4. Under **Shows > Value**, choose the light and its color reading. The picker then shows the color the light has, including one set from another panel or by a macro.
+2. In its settings, open **Light** and choose the light.
 
-Some lights report no color. Leave Value empty for those, and each panel shows the last color picked on it. To have every panel show the same color, set **Value** to a variable and check **Two-way**.
+That connects everything the light can do. Its color goes to the light when someone picks one, and the picker shows the color the light has, including one set from another panel or by a macro. If the light has a dimmer, a brightness bar appears and runs it. The lines under **Light** name the commands it uses, and an orange line says if one of them needs something only you know, such as a DMX channel.
+
+The list holds every light in the project whose driver says how it takes a color. The lights behind a bridge or a gateway are under its name, once it has connected and listed them. A picker runs one light: choosing another replaces the first. To run several together, choose a group or a zone, or have the picker run a macro.
+
+### Brightness
+
+| The light | What the brightness bar does |
+|-----------|------------------------------|
+| **Has a dimmer** | Runs the dimmer. The color area dims with it, and both follow the light when it is dimmed somewhere else. Picking a color leaves the brightness as it was |
+| **Has no dimmer** | Makes the color itself darker or brighter before it is sent |
+
+Choosing a light turns the bar on when the light has a dimmer. Uncheck **Brightness** under **Show** to take it off and leave the dimmer alone. **Min** and **Max** are the two ends of the bar, filled in with the dimmer's own range. Lower **Max** to limit how bright the panel can make the light. The panel then shows 100% at that limit.
+
+### A light that is not in the list
+
+Its driver does not say how it takes a color. Connect it under **Bindings** instead, which is also where to add a second command or a macro to a light that is in the list.
+
+1. Under **Does > On color change**, choose **Device Command**, the light, and the command that sets its color. Fill in the color as [the next section](#the-color-an-action-gets) describes, and anything else the command needs.
+2. Press **Test**. The light turns orange.
+3. Under **Shows > Color**, choose the light and the reading that holds its color.
+4. For a light with a dimmer, check **Brightness** under **Show**. Then under **Does > On brightness change**, choose the command that dims the light and put `$value` in its level, and under **Shows > Brightness** choose the light's level.
+
+Some lights report no color. Leave **Color** empty for those, and each panel shows the last color picked on it. To have every panel show the same color, set **Color** to a variable and check **Two-way**.
 
 ### The color an action gets
 
@@ -217,14 +237,15 @@ These also suit a light with a separate command for each level, and a script or 
 | Setting | What it does |
 |---------|--------------|
 | **Show: Color area** | The wheel or rectangle that holds every color |
-| **Show: Brightness** | A bar that makes the color darker or brighter. The color area dims with it. Off to start |
+| **Show: Brightness** | A bar for the [brightness](#brightness). On once you choose a light that has a dimmer |
 | **Show: Swatches** | Colors a person picks with one tap |
 | **Shape** | **Wheel**, or **Rectangle** |
 | **Swatches** | The colors offered, up to 16. Click one to change it, use the arrows to reorder them, and **Add Swatch** for another |
+| **Min**, **Max** | The ends of the brightness bar when it runs a dimmer. 0 and 100 when left blank |
 | **Send** | **While dragging** sends the color as the finger moves. **On release only** sends it once, when the finger lifts |
 | **Rate (ms)** | The shortest time between commands while dragging. 100 when left blank |
 
-With **Brightness** off, the color area always picks a color at full brightness, which suits a light whose dimmer is a separate control. A swatch always sends its own color exactly.
+With **Brightness** off, the color area always picks a color at full brightness. A swatch always sends its own color exactly.
 
 For a small space on the page, turn off **Color area** and keep the swatches. In a box much wider than it is tall, the swatches sit beside the color area instead of under it. The Builder warns when the box is too small for the parts shown.
 
@@ -411,7 +432,7 @@ A Value binding is **read-only by default**: the control mirrors the state, but 
 
 This is the one rule to remember: **to drive a device, add a command -- never write `device.*` state.** Because the editor will not let you mark a device value two-way, the old footgun (a slider that *looks* wired to a device but silently does nothing) is now impossible to author.
 
-**Example -- a color for LED lighting:** set a Color Picker's **Value** to the light's color reading, then under **Does > On change** add the Device Command that sets the color, and the picked color is filled in. See [Color Picker](#color-picker).
+**Example -- a color for LED lighting:** choose the light in a Color Picker's **Light** list, and its color, its dimmer and the readings of both are connected. See [Color Picker](#color-picker).
 
 **Example -- a two-way volume slider:** set the slider's **Value** to `device.dsp_1.output_level`, then under **Does > On change** add a Device Command `dsp_1.set_level(level=$value)`. The slider reflects the level the DSP reports and commands the DSP when you drag it.
 
@@ -627,13 +648,14 @@ Which interactions a control offers depends on its type:
 |---------|---------------------|
 | **Button** | Press / Hold / Release (via the behavior block, see below) |
 | **Camera Preset** | On press |
-| **Slider, Fader, Color Picker, Text Input** | On change |
+| **Slider, Fader, Text Input** | On change |
+| **Color Picker** | On color change, and On brightness change while it has a brightness bar |
 | **Select** | On change (a different action per option) |
 | **Keypad** | On submit |
 | **List** | On row tap |
 | **Matrix** | Video route / Audio route / Mute / Audio mute |
 
-The interaction also decides which "This control" value the action can read (see the `$` picker below): **On change**, **On submit**, and **On row tap** deliver `$value` (the value the user just set or chose); a matrix **route** delivers `$input` and `$output`; a matrix **mute** delivers `$output` and `$mute`. A Color Picker's **On change** delivers the color in [several forms](#the-color-an-action-gets).
+The interaction also decides which "This control" value the action can read (see the `$` picker below): **On change**, **On submit**, and **On row tap** deliver `$value` (the value the user just set or chose); a matrix **route** delivers `$input` and `$output`; a matrix **mute** delivers `$output` and `$mute`. A Color Picker's **On color change** delivers the color in [several forms](#the-color-an-action-gets), and its **On brightness change** delivers the level as `$value`.
 
 A keypad's **On submit** runs when Enter is pressed. With **Send without Enter** ticked, it also runs as soon as **Digits** keys are pressed, or after the **Send Delay** with no key press, which is how a shorter code is sent. The Phone layout has no Enter key, so it sends only that way.
 

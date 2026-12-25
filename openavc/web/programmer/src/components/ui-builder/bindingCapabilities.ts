@@ -35,6 +35,10 @@ export interface ValueCapability {
   link?: boolean;
 }
 
+/** The `show` slots a value card fills: the control's own value, or the dimmer
+ *  a Color Picker's brightness bar runs. */
+export type ShownSlot = "value" | "brightness";
+
 export interface DoesCapability {
   /** The `do.<interaction>` key this action list is stored under. */
   interaction: string;
@@ -43,9 +47,16 @@ export interface DoesCapability {
   editor: InteractionEditorKind;
 }
 
+/** What the control does when the value it shows in `slot` is moved. */
+export function sentFrom(cap: BindingCapability, slot: ShownSlot): DoesCapability[] {
+  return (cap.does ?? []).filter((does) => (does.interaction === "brightness") === (slot === "brightness"));
+}
+
 export interface BindingCapability {
   /** SHOWS → Value card. */
   value?: ValueCapability;
+  /** SHOWS → the card for the light's dimmer, drawn while the control has a brightness bar. */
+  brightness?: ValueCapability;
   /** SHOWS → Items card (list row population). */
   items?: boolean;
   /** SHOWS → Appearance card (state-driven look). */
@@ -95,8 +106,12 @@ export const BINDING_CAPABILITIES: Record<string, BindingCapability> = {
     does: [{ interaction: "change", label: "On change", editor: "actions" }],
   },
   color_picker: {
-    value: { editor: "slider", link: true },
-    does: [{ interaction: "change", label: "On change", editor: "actions" }],
+    value: { editor: "slider", label: "Color", link: true },
+    brightness: { editor: "slider", label: "Brightness", link: true },
+    does: [
+      { interaction: "change", label: "On color change", editor: "actions" },
+      { interaction: "brightness", label: "On brightness change", editor: "actions" },
+    ],
   },
   select: {
     value: { editor: "slider", link: true },

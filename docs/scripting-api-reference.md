@@ -327,6 +327,7 @@ Events fired by the system that scripts can listen for with `@on_event`.
 | `ui.hold.<element_id>` | `element_id` | Button held past threshold |
 | `ui.toggle_off.<element_id>` | `element_id` | Toggle button turned off |
 | `ui.change.<element_id>` | `element_id`, `value` | Slider or select value changed |
+| `ui.brightness.<element_id>` | `element_id`, `value` | A Color Picker's brightness bar was moved, when it is connected to the light's dimmer |
 | `ui.select.<element_id>` | `element_id`, `value` | List row selected |
 | `ui.route.<element_id>` | `element_id`, `input`, `output` | Video route changed |
 | `ui.audio_route.<element_id>` | `element_id`, `input`, `output` | Audio-breakaway route changed |

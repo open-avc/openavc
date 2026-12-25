@@ -123,6 +123,7 @@ EVENTS: tuple[EventFamily, ...] = (
     EventFamily("ui.hold.<element_id>", "A button was held past its hold time"),
     EventFamily("ui.toggle_off.<element_id>", "A toggle button was turned off"),
     EventFamily("ui.change.<element_id>", "A slider or select changed value"),
+    EventFamily("ui.brightness.<element_id>", "A Color Picker's brightness bar was moved"),
     EventFamily("ui.select.<element_id>", "A list row was selected"),
     EventFamily("ui.route.<element_id>", "A matrix route was made"),
     EventFamily("ui.audio_route.<element_id>", "An audio-breakaway route was made"),

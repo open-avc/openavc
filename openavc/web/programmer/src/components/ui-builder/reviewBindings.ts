@@ -327,6 +327,7 @@ const STATE_TEXT_REMEDY: Record<string, string> = {
  */
 const UNBOUND_CONSEQUENCE: Record<string, string> = {
   value: "The control shows what an unset value looks like: blank text, or the low end of a range.",
+  brightness: "The brightness bar has no level to show until it is moved.",
   look: "Its appearance stays on whatever an unmatched state gives it.",
   items: "The list comes up empty.",
 };

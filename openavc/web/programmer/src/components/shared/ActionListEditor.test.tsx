@@ -61,7 +61,7 @@ describe("the Test button on an action", () => {
     vi.mocked(api.sendCommand).mockResolvedValue({ success: true } as never);
     const picked = { ...action, command: "set_color", params: { red: "$red", green: "$green", blue: "$blue" } };
 
-    render(<ActionTestButton action={picked} eventTokens={eventTokensFor("color_picker", "change")} />);
+    render(<ActionTestButton action={picked} eventTokens={eventTokensFor({ type: "color_picker" }, "change")} />);
     await userEvent.click(screen.getByRole("button", { name: /Test/ }));
 
     expect(api.sendCommand).toHaveBeenCalledWith("dsp1", "set_color", { red: 255, green: 128, blue: 0 }, []);
@@ -72,7 +72,7 @@ describe("the Test button on an action", () => {
   it("sends no made-up value for a control that is not a Color Picker", async () => {
     vi.mocked(api.getDevice).mockResolvedValue({ commands: {} } as never);
 
-    render(<ActionTestButton action={{ ...action, params: { level: "$value" } }} eventTokens={eventTokensFor("slider", "change")} />);
+    render(<ActionTestButton action={{ ...action, params: { level: "$value" } }} eventTokens={eventTokensFor({ type: "slider" }, "change")} />);
     await userEvent.click(screen.getByRole("button", { name: /Test/ }));
 
     expect(api.sendCommand).not.toHaveBeenCalled();

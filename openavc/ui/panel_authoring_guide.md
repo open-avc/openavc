@@ -229,7 +229,7 @@ you asked for never happens. Check this table before binding.
 | button | `show.look` |
 | camera_preset | `show.look` |
 | clock | `show.value` |
-| color_picker | `show.value` |
+| color_picker | `show.value`, `show.brightness` |
 | custom | nothing |
 | fader | `show.value` |
 | gauge | `show.value` |
@@ -352,7 +352,7 @@ element second.
 | button | `button_image`, `display_mode`, `frameless`, `image_blend_mode`, `image_fit`, `image_opacity`, `label` (+ the shared icon set) |
 | camera_preset | `button_image`, `display_mode`, `frameless`, `image_blend_mode`, `image_fit`, `image_opacity`, `label`, `preset_number` (+ the shared icon set) |
 | clock | `clock_mode`, `duration_minutes`, `format`, `start_key`, `target_time`, `timezone` |
-| color_picker | `label`, `picker_shape`, `send_on_release`, `send_throttle_ms`, `show_brightness`, `show_color_area`, `show_swatches`, `swatches` |
+| color_picker | `label`, `max`, `min`, `picker_shape`, `send_on_release`, `send_throttle_ms`, `show_brightness`, `show_color_area`, `show_swatches`, `swatches` |
 | custom | `custom_config`, `custom_file`, `grant` |
 | fader | `display_decimals`, `label`, `max`, `min`, `orientation`, `output_max`, `output_min`, `response`, `response_db_range`, `scale_to_full`, `send_on_release`, `send_throttle_ms`, `step`, `unit` |
 | gauge | `arc_angle`, `display_decimals`, `label`, `max`, `min`, `unit`, `zones` |
@@ -615,11 +615,17 @@ answers: *tab_camera (button) do.press[0] shows page 'main', which is not a sub-
 
 ## A color a person picks
 
-A `color_picker` sets the color of a light: an LED strip, a pixel controller,
-an RGB fixture. It needs two bindings, as a slider does. `do.change` sends the
-color to the device, and `show.value` reads the color the device reports, so
-the picker shows the light's real color.
+A `color_picker` sets the color of a light, and how bright it is: an LED strip,
+a pixel controller, an RGB fixture. It needs two bindings, as a slider does.
+`do.change` sends the color to the device, and `show.value` reads the color the
+device reports, so the picker shows the light's real color.
 
+- **The light's dimmer** is the picker's brightness bar, never a slider beside
+  it. When the device has a command that sets its brightness, set
+  `show_brightness` to true, put that command in `do.brightness` with the level
+  as `$value`, read the level in `show.brightness`, and give the picker the
+  command's `min` and `max` (0 and 100 left out). With neither binding, the bar
+  makes the color itself darker, for a light with no dimmer.
 - **The action** reads the color as `$value`, a code like `#FF8000`. For a
   command that takes it another way, the same color is also `$hex`
   (`FF8000`), `$red`, `$green` and `$blue` (0 to 255), `$red_fraction`,
@@ -629,8 +635,7 @@ the picker shows the light's real color.
   each color takes three actions, one for each. In a macro the picker runs, they
   are `$trigger.value`, `$trigger.red` and so on.
 - **What it draws** is `show_color_area` and `show_swatches`, on unless false,
-  and `show_brightness`, off unless true. `picker_shape` is `wheel` or `rectangle`. Turn
-  `show_brightness` on only for a light with no dimmer control of its own.
+  and `show_brightness`, off unless true. `picker_shape` is `wheel` or `rectangle`.
 - **`swatches`** is a list of up to 16 color codes, each one tap. Left out,
   it draws 8 usual ones. For a brand or an event, write its colors.
 - **Its size follows its parts and its shape.** At least 224 x 322 px, or 387 x 258 px in a

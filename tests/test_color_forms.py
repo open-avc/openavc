@@ -136,11 +136,23 @@ def test_a_format_that_takes_the_declared_form_is_fine(written):
 @pytest.mark.parametrize(("variable", "says"), [
     ({"type": "string", "color_form": "red"}, "color_form must be one of"),
     ({"type": "integer", "color_form": "code"}, "needs type: string"),
+    ({"type": "string", "color_form": "brightness"}, "needs type: integer or number"),
+    ({"type": "integer", "color_form": "brightness", "max": 100}, "needs min and max"),
+    ({"type": "number", "color_form": "brightness", "min": 100, "max": 0}, "needs min and max"),
 ])
-def test_a_reading_declares_a_whole_color_as_text(variable, says):
+def test_a_reading_declares_a_whole_color_as_text_or_a_brightness_between_two(variable, says):
     lamp = _lamp(p={"type": "string"})
     lamp["state_variables"]["tone"] = {"label": "Tone", **variable}
     lamp["child_entity_types"] = {"spot": {"label": "Spot", "state_variables": {"tone": variable}}}
     errors = [error for error in validate_driver_definition(lamp) if says in error]
     assert any("State variable 'tone'" in error for error in errors), errors
     assert any("child_entity_types.spot" in error for error in errors), errors
+
+
+@pytest.mark.parametrize("kind", ["integer", "number"])
+def test_a_reading_may_be_how_bright_the_light_is(kind):
+    lamp = _lamp(p={"type": "string"})
+    level = {"label": "Level", "type": kind, "min": 1, "max": 254, "color_form": "brightness"}
+    lamp["state_variables"]["level"] = level
+    lamp["child_entity_types"] = {"spot": {"label": "Spot", "state_variables": {"level": level}}}
+    assert validate_driver_definition(lamp) == []

@@ -259,6 +259,16 @@ function RangeFields({
   );
 }
 
+/** The range of the dimmer a Color Picker's brightness bar runs. */
+export function DimmerRangeRows({ element, onChange }: FieldProps) {
+  return (
+    <>
+      <RangeFields element={element} onChange={onChange} placeholders={["0", "100"]} />
+      <MatchDriverRangeRow element={element} onElementPatch={onChange} />
+    </>
+  );
+}
+
 function StepField({ element, onChange }: FieldProps) {
   return (
     <FieldRow label="Step">

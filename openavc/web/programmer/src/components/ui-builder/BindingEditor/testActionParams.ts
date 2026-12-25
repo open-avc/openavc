@@ -20,7 +20,8 @@ import { COLOR_FIELDS, type EventToken } from "./eventTokens";
 const EVENT_TOKENS = new Set(["value", "input", "output", "mute", ...COLOR_FIELDS].map((name) => `$${name}`));
 
 export type TestParamsResult =
-  | { ok: true; params: Record<string, unknown>; usedExample: boolean }
+  /** `example` says what was sent in place of the control's own value, when something was. */
+  | { ok: true; params: Record<string, unknown>; example?: string }
   | { ok: false; param: string; token: string; reason: "event" | "no_value" };
 
 export function resolveTestParams(
@@ -30,7 +31,8 @@ export function resolveTestParams(
 ): TestParamsResult {
   const resolved: Record<string, unknown> = {};
   const examples = new Map(eventTokens.map((token) => [`$${token.key}`, token.example]));
-  let usedExample = false;
+  const exampleWords = eventTokens.find((token) => token.exampleWords)?.exampleWords;
+  let said: string | undefined;
   for (const [name, value] of Object.entries(params)) {
     if (typeof value !== "string" || !value.startsWith("$")) {
       resolved[name] = value;
@@ -39,7 +41,7 @@ export function resolveTestParams(
     const example = examples.get(value);
     if (example !== undefined) {
       resolved[name] = example;
-      usedExample = true;
+      said = exampleWords;
       continue;
     }
     if (EVENT_TOKENS.has(value)) {
@@ -51,7 +53,7 @@ export function resolveTestParams(
     }
     resolved[name] = liveState[key];
   }
-  return { ok: true, params: resolved, usedExample };
+  return { ok: true, params: resolved, ...(said ? { example: said } : {}) };
 }
 
 /** Human message for a refused test, naming the param and the fix. `name` is

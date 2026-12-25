@@ -850,7 +850,7 @@ Any variable can also declare:
 
 - `control: true` — marks a variable an integrator would bind a panel control to (a fader level, a mute, a source selection), as opposed to a read-out or metadata. The UI Builder's value picker lists flagged variables first. Ordering only — unflagged variables always remain pickable.
 
-- `color_form` — on a `string` variable that holds a color, how the color is written: `code` (`#FF8000`), `hex` (`FF8000`) or `rgb` (`255,128,0`). The UI Builder lists it under Colors when someone chooses what a Color Picker shows. A device that reports a color in parts, or as a place on the CIE chart, needs one more variable for the whole color, which a Python driver can work out from them.
+- `color_form` — on a `string` variable that holds a color, how the color is written: `code` (`#FF8000`), `hex` (`FF8000`) or `rgb` (`255,128,0`). On an `integer` or `number` variable that holds how bright the light is, `brightness`, with its `min` and `max`. The UI Builder connects both to a Color Picker when someone chooses the light. A device that reports a color in parts, or as a place on the CIE chart, needs one more variable for the whole color, which a Python driver can work out from them.
 
 **A declared variable has no value until your driver reports one.** The platform creates the state key as soon as the device is added, so the UI Builder's value picker offers it, the State tab lists it and a `$device.<id>.<variable>` reference resolves — but it holds nothing until you call `set_state`. That is deliberate: a panel showing "0 h" for a lamp with 450 hours on it, or "off" for a projector nobody has reached, is worse than a panel showing "--". Downstream, "nothing reported" is understood everywhere — a Dashboard tile draws `--`, a monitor with limits stays quiet instead of alerting, a fader draws no handle, and a macro condition on the variable makes no decision. So report early: read your device's values in `_initial_sync` or on the first poll rather than leaving a variable blank until something happens to change it. Note that `min` is range metadata for the UI, not a starting value.
 
@@ -1312,7 +1312,7 @@ toggle_component_control:
 
 These rules apply to every driver format — a Python driver's declared `min`/`max`/`pattern` are enforced at command time exactly like a YAML driver's.
 
-**A color.** A light takes a color its own way: a code, red, green and blue levels, hue and saturation, or a place on the CIE color chart. Say which with `color_form` on the parameter, and OpenAVC converts the color before the command goes to your driver. Whoever runs the command gives the color as a code, `#FF8000`, whether that is a [Color Picker](ui-builder.md#color-picker) on a panel, a macro, a script or the REST API. In the UI Builder the command is listed first for a Color Picker, with the color already filled in.
+**A color.** A light takes a color its own way: a code, red, green and blue levels, hue and saturation, or a place on the CIE color chart. Say which with `color_form` on the parameter, and OpenAVC converts the color before the command goes to your driver. Whoever runs the command gives the color as a code, `#FF8000`, whether that is a [Color Picker](ui-builder.md#color-picker) on a panel, a macro, a script or the REST API. In the UI Builder, the light appears in a Color Picker's **Light** list, and choosing it connects the command with the color filled in.
 
 | `color_form` | Parameter type | What your driver gets for `#FF8000` |
 |--------------|----------------|--------------------------------------|
@@ -1341,6 +1341,23 @@ set_zone_color:
     green: { type: integer, required: true, min: 0, max: 100, color_form: green }
     blue:  { type: integer, required: true, min: 0, max: 100, color_form: blue }
 ```
+
+**The light's dimmer.** A command whose only color part is `brightness` is the light's dimmer, and a Color Picker's brightness bar runs it. Declare it on the level of the command that dims the light, and on the reading that holds the level:
+
+```yaml
+state_variables:
+  zone_color: { type: string, label: Color, color_form: hex }
+  zone_level: { type: integer, label: Level, min: 0, max: 100, color_form: brightness }
+
+commands:
+  set_level:
+    label: Set Level
+    send: "LEVEL {level}\r"
+    params:
+      level: { type: integer, required: true, min: 0, max: 100, label: Level, color_form: brightness }
+```
+
+Declare the reading that follows the command: the level the light was set to, not one that moves by itself while a scene plays. A device whose lights are child entities declares both the same way on the child type, and the command takes a required `child_id`. The picker then lists each light by its name.
 
 Declare the color the device reports too, on its [state variable](#state_variables-entry), so the picker shows the color the light has. `color_form` takes effect on OpenAVC 0.43.0. Earlier versions ignore it and run the driver as before, so it does not raise the driver's minimum version.
 

@@ -29,11 +29,18 @@ function visibilityKeys(show: ShowBindings): string[] {
   return [...new Set(keys)];
 }
 
+/** The slots that show one key, and what the Used By list calls each. */
+const SHOWN_AS = [
+  ["value", "Value source"],
+  ["brightness", "Brightness source"],
+  ["look", "Appearance binding"],
+] as const;
+
 /** The state keys a control shows from, each with where it is said: its
- *  value source, its appearance, then every key its visibility reads. */
+ *  values, its appearance, then every key its visibility reads. */
 export function shownKeys(show: ShowBindings): [string, string][] {
   const found: [string, string][] = [];
-  for (const [slot, detail] of [["value", "Value source"], ["look", "Appearance binding"]] as const) {
+  for (const [slot, detail] of SHOWN_AS) {
     const key = show[slot]?.key;
     if (typeof key === "string" && key) found.push([key, detail]);
   }

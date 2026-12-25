@@ -272,6 +272,8 @@ ASSERT_JS = r"""
                r.right <= room.right + TOL && r.bottom <= room.bottom + TOL;
       };
       if (!within(chip)) return bad('the chip is outside the box');
+      const percent = q('.color-percent');
+      if (percent && !within(percent)) return bad('the percentage is outside the box');
       const parts = [area, bar, ...qa('.color-swatch')].filter(Boolean);
       for (const s of qa('.color-swatch')) {
         if (short(s, 44, 44)) return bad(`a swatch shrank to ${size(s)}`);

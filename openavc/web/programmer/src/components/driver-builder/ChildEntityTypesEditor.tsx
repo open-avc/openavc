@@ -956,13 +956,11 @@ function StateVarsSection({
               />
             )}
 
-            {(v.type ?? "string") === "string" && (
-              <VariableColorField
-                name={name}
-                value={v.color_form}
-                onChange={(form) => updateVar(name, "color_form", form)}
-              />
-            )}
+            <VariableColorField
+              name={name}
+              variable={v}
+              onChange={(form) => updateVar(name, "color_form", form)}
+            />
 
             <div
               style={{

@@ -5,6 +5,7 @@
 import {
   COLOR_CHART_FORMS,
   COLOR_LEVEL_FORMS,
+  COLOR_READING_FORMS,
   COLOR_TEXT_FORMS,
   type DriverParamDef,
 } from "../../api/types";
@@ -34,8 +35,8 @@ const LABELS: Record<ColorForm, string> = {
 const choices = (forms: readonly ColorForm[]): ColorChoice[] =>
   forms.map((value) => ({ value, label: LABELS[value] }));
 
-/** A whole color as text: every form a state variable may declare. */
-export const WHOLE_COLORS = choices(Object.keys(COLOR_TEXT_FORMS) as ColorForm[]);
+/** A whole color as text. */
+const WHOLE_COLORS = choices(Object.keys(COLOR_TEXT_FORMS) as ColorForm[]);
 const LEVELS = choices(COLOR_LEVEL_FORMS);
 const LEVELS_AND_CHART = choices([...COLOR_LEVEL_FORMS, ...COLOR_CHART_FORMS]);
 
@@ -47,15 +48,27 @@ export function paramColorChoices(type: string): ColorChoice[] {
   return isNumericType(type) ? LEVELS : [];
 }
 
+/** The forms a state variable of this type may declare: a whole color on text,
+ *  the light's brightness on a number. */
+export function readingColorChoices(type: string): ColorChoice[] {
+  return paramColorChoices(type).filter(({ value }) => (COLOR_READING_FORMS as readonly string[]).includes(value));
+}
+
+const kept = (form: ColorForm | undefined, offered: ColorChoice[]) =>
+  offered.some((choice) => choice.value === form) ? form : undefined;
+
 /** The parameter's form, kept only when a parameter of `type` may declare it. */
-export function colorFormFor(form: ColorForm | undefined, type: string): ColorForm | undefined {
-  return paramColorChoices(type).some((choice) => choice.value === form) ? form : undefined;
+export const colorFormFor = (form: ColorForm | undefined, type: string) => kept(form, paramColorChoices(type));
+
+/** `def` as a state variable of `type`: its form goes when that type may not declare it. */
+export function dropColorFormNotFor(def: { color_form?: ColorForm }, type: string): void {
+  if (!kept(def.color_form, readingColorChoices(type))) delete def.color_form;
 }
 
 /** What a level's own range must say, or undefined when it says it. */
-export function colorRangeNeeded(def: Partial<DriverParamDef>): string | undefined {
+export function colorRangeNeeded(def: Pick<DriverParamDef, "color_form" | "min" | "max">): string | undefined {
   const isLevel = (COLOR_LEVEL_FORMS as readonly string[]).includes(def.color_form ?? "");
   const hasRange = [def.min, def.max].every((bound) => bound !== undefined);
   if (!isLevel || hasRange) return undefined;
-  return "Set Min and Max to the lowest and highest level the device takes.";
+  return "Set Min and Max to the device's lowest and highest level.";
 }

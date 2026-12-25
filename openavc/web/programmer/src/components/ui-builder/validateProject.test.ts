@@ -430,6 +430,25 @@ describe("validateProject: a control that shows a device value", () => {
     expect(checked(project({ elements: [gauge, onVariable] }))).toEqual([]);
   });
 
+  it("is asked of a Color Picker's color and its brightness bar each on its own", () => {
+    const command = [{ action: "device.command", device: "amp", command: "x" }];
+    const picker = (doMap: Record<string, unknown>) => ({
+      id: "s1", type: "color_picker", show_brightness: true,
+      bindings: { show: { value: { source: "state", key: "device.amp.tone" }, brightness: { source: "state", key: "device.amp.level" } }, do: doMap },
+    });
+    const said = (doMap: Record<string, unknown>) =>
+      checked(project({ elements: [picker(doMap)] })).map((i) => [i.message, i.location]);
+    expect(said({ change: command, brightness: command })).toEqual([]);
+    expect(said({ change: command })).toEqual([
+      ["This control's brightness bar shows a device value but has no command to change it. Add the command that dims the light",
+        at("s1", " > brightness").location],
+    ]);
+    expect(said({ brightness: command })).toEqual([
+      [noCommand.message, noCommand.location],
+      ["Picking a color has no action", at("s1").location],
+    ]);
+  });
+
   it("comes before the visibility check and the no-action check", () => {
     const el = {
       id: "s1", type: "slider",

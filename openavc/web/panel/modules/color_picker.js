@@ -11,12 +11,18 @@
  * A color is kept here as hue (degrees), saturation and brightness (0 to 1),
  * because a code forgets them: black has no hue, and a marker dragged there
  * would jump. A reading that is the color already drawn changes nothing, for
- * the same reason. With no brightness bar a pick is always sent at full
- * brightness: the light's own dimmer is somewhere else.
+ * the same reason.
  *
- * The brightness bar darkens the color area as well, and never all the way:
- * the colors have to stay readable to choose from. The marker, the bar's
- * handle and the chip beside the label show the color itself.
+ * The brightness bar does one of two things. Connected to the light's own
+ * dimmer (`do.brightness`, `show.brightness`: `Dimmer`), it sends that a level
+ * and the color it is left alone. With neither, it darkens the color sent.
+ * Without a bar, or with the dimmer connected, a pick is always sent at full
+ * brightness: how bright the light is, is the dimmer's to say.
+ *
+ * Either way the whole control shows how bright the light is: the color area
+ * darkens, and never all the way, because the colors have to stay readable to
+ * choose from, and the marker, the bar's handle and the chip beside the label
+ * show the color as bright as the light has it.
  *
  * Which parts are drawn, how the swatches are laid out and the smallest box
  * that holds them are one rule in three languages (ui/color_picker.py, here and
@@ -26,11 +32,11 @@
  */
 
 import { rgbChannels } from './lit.js';
-import { liveSender } from './level.js';
+import { displayRange, liveSender, snapToStep } from './level.js';
 import { dragPointer, endDragAtTheWindow } from './press.js';
 import { chosenWord } from './project_values.js';
 import { COLOR_PICKER } from './project_values.gen.js';
-import { nothingToShow } from './readings.js';
+import { nothingToShow, numberToShow } from './readings.js';
 
 const RATE_MS = 100;
 /** How dark the color area gets with the brightness bar at its lowest. */
@@ -40,6 +46,8 @@ const MIDDLE = 0.03;
 /** What an arrow key moves: degrees of hue, and a share of saturation or brightness. */
 const HUE_STEP = 5;
 const LEVEL_STEP = 0.05;
+/** A dimmer that counts further than this is sent whole numbers, any other a hundredth of its range. */
+const WHOLE_STEPS_FROM = 10;
 /** A swatch is lit within this many steps of 255 on each channel: a light that keeps percentages rounds. */
 const NEAR = 2;
 /** The color a picker shows on the design canvas, where nothing is read. */
@@ -134,6 +142,15 @@ function part(className, tag = 'div') {
     return node;
 }
 
+/** Say where a marker is to a screen reader: `[now, words]` out of `most`, or null for nowhere. */
+function speak(marker, at, most) {
+    marker.setAttribute('aria-valuemin', '0');
+    marker.setAttribute('aria-valuemax', String(most));
+    for (const [i, name] of ['aria-valuenow', 'aria-valuetext'].entries()) {
+        if (at) marker.setAttribute(name, String(at[i])); else marker.removeAttribute(name);
+    }
+}
+
 /** Follow one finger or the mouse that pressed `node` to its end (press.js), `at(x, y)` in shares of `travel`. */
 class Drag {
     constructor(node, travel, { at, end }) {
@@ -184,8 +201,60 @@ class Drag {
     }
 }
 
+/** Whether a picker's brightness bar runs the light's own dimmer. */
+export function runsDimmer(element) {
+    const { show, do: does } = element.bindings || {};
+    return element.show_brightness === true && !!(show?.brightness || does?.brightness?.length);
+}
+
+/** `value` out of `full` in whole percent, and 0 only for nothing at all. */
+const percentOf = (value, full) => (value > 0 ? Math.max(1, Math.round((value / full) * 100)) : 0);
+
+/**
+ * The light's own dimmer, which the brightness bar runs: its level as a share
+ * of its range (`min` to `max`, 0 to 100 with neither), or null while nobody
+ * has said.
+ */
+class Dimmer {
+    constructor(element, host, rate) {
+        this.host = host;
+        [this.low, this.high] = displayRange(element);
+        this.key = element.bindings?.show?.brightness?.key;
+        this.sender = liveSender(host.sendValue, rate, element.send_on_release !== true, host.keepTimer);
+        this.level = null;
+    }
+
+    /** The level in the dimmer's own units. */
+    value() {
+        const span = this.high - this.low;
+        return this.low + snapToStep((this.level ?? 1) * span, span > WHOLE_STEPS_FROM ? 1 : span / 100);
+    }
+
+    /** Take the level from a reading. The Builder's canvas has one to show either way. */
+    read(raw, offline) {
+        const value = numberToShow(raw, offline) ?? (this.host.design() ? this.high : null);
+        const span = this.high - this.low;
+        this.level = value === null ? null : clamp01(span ? (value - this.low) / span : 1);
+    }
+
+    /** The level as a person reads it: percent of `max`, so 40 on a light that
+     *  takes 1 to 100 is 40%, and one barely lit is not 0%. */
+    percent() {
+        if (this.level === null) return null;
+        const [value, full] = this.low < 0 ? [this.level, 1] : [this.value(), this.high];
+        return percentOf(value, full);
+    }
+
+    release() {
+        this.sender.release(this.value());
+        // A level a light that is away never got is not its level.
+        if (this.host.offline()) this.level = null;
+    }
+}
+
 export class ColorPicker {
-    constructor(element, host) {
+    /** `host` is what it borrows from the panel for its color, `levelHost` for the light's dimmer. */
+    constructor(element, host, levelHost) {
         this.host = host;
         this.parts = pickerParts(element);
         this.wheel = chosenWord('UIElement', 'picker_shape', element.picker_shape) === 'wheel';
@@ -193,6 +262,7 @@ export class ColorPicker {
         this.sendOnRelease = element.send_on_release === true;
         this.valueKey = element.bindings?.show?.value?.key;
         const rate = element.send_throttle_ms ?? RATE_MS;
+        this.dimmer = runsDimmer(element) ? new Dimmer(element, levelHost, rate) : null;
         this.sender = liveSender(host.sendValue, rate, !this.sendOnRelease, host.keepTimer);
         this.color = { h: 0, s: 0, v: 1 };
         /** Whether there is a color to show: read, or picked here. */
@@ -224,11 +294,16 @@ export class ColorPicker {
         el.appendChild(box);
         this.host.onEnd(() => this.drags.forEach((drag) => drag.finish()));
         this.show(this.valueKey ? this.host.read(this.valueKey) : undefined, false);
+        if (this.dimmer) this.showLevel(this.dimmer.key ? this.host.read(this.dimmer.key) : undefined, false);
     }
 
     drawHeader(caption) {
         const header = part('color-picker-header');
         if (caption) header.appendChild(caption);
+        if (this.parts.brightness) {
+            this.percent = part('color-percent');
+            header.appendChild(this.percent);
+        }
         this.chip = part('color-chip');
         header.appendChild(this.chip);
         return header;
@@ -238,7 +313,7 @@ export class ColorPicker {
         const field = part('color-area-field');
         this.area = part(`color-area ${this.wheel ? 'wheel' : 'rectangle'}`);
         this.shade = part('color-area-shade');
-        this.marker = this.drawMarker(`${this.label}, color`, (dx, dy) => ({
+        this.marker = this.drawMarker(`${this.label}, color`, (dx, dy) => this.pick({
             h: (this.color.h + dx * HUE_STEP + 360) % 360,
             s: clamp01(this.color.s + dy * LEVEL_STEP),
         }));
@@ -251,16 +326,16 @@ export class ColorPicker {
     drawBar() {
         this.bar = part('color-brightness');
         this.track = part('color-brightness-track');
-        this.handle = this.drawMarker(`${this.label}, brightness`, (dx, dy) => ({
-            v: clamp01(this.color.v + (dx + dy) * LEVEL_STEP),
-        }));
+        this.handle = this.drawMarker(`${this.label}, brightness`, (dx, dy) => (
+            this.dimTo(clamp01((this.brightness() ?? 1) + (dx + dy) * LEVEL_STEP))
+        ));
         this.track.appendChild(this.handle);
         this.bar.appendChild(this.track);
-        this.follow(this.bar, this.track, (x) => this.pick({ v: clamp01(x) }));
+        this.follow(this.bar, this.track, (x) => this.dimTo(clamp01(x)), this.dimmer && (() => this.letGoOfDimmer()));
         return this.bar;
     }
 
-    /** A round handle, moved with the arrow keys too: `step(dx, dy)` is what one key press changes. */
+    /** A round handle, moved with the arrow keys too: `step(dx, dy)` is one key press. */
     drawMarker(name, step) {
         const marker = part('color-marker');
         marker.tabIndex = 0;
@@ -270,7 +345,7 @@ export class ColorPicker {
             const [dx, dy] = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key] || [0, 0];
             if (!dx && !dy) return;
             e.preventDefault();
-            this.pick(step(dx, dy));
+            step(dx, dy);
         });
         return marker;
     }
@@ -299,19 +374,45 @@ export class ColorPicker {
         return grid;
     }
 
-    follow(node, travel, at) {
-        this.drags.push(new Drag(node, travel, { at, end: () => this.letGo() }));
+    follow(node, travel, at, letGo = null) {
+        this.drags.push(new Drag(node, travel, { at, end: letGo || (() => this.letGo()) }));
+    }
+
+    /** Whether the brightness bar is part of the color sent, and not the light's own dimmer. */
+    get darkens() {
+        return this.parts.brightness && !this.dimmer;
+    }
+
+    /** How bright the light is, 0 to 1, or null while nobody has said. */
+    brightness() {
+        if (this.dimmer) return this.dimmer.level;
+        return this.known ? this.color.v : null;
+    }
+
+    /** Move the brightness bar: the light's dimmer, or the color itself. */
+    dimTo(share) {
+        if (!this.dimmer) {
+            this.pick({ v: share });
+            return;
+        }
+        this.dimmer.level = share;
+        this.draw();
+        if (!this.sendOnRelease || !this.held) this.dimmer.sender.live(this.dimmer.value());
+    }
+
+    letGoOfDimmer() {
+        this.dimmer.release();
+        this.draw();
     }
 
     /**
-     * Change part of the color, and send it. With no brightness bar the pick
-     * is at full brightness, and so is a color chosen while the bar is at its
-     * lowest: a color asked for and nothing seen reads as a control that did
-     * not work.
+     * Change part of the color, and send it. A bar that darkens the color
+     * keeps its place, except at its lowest: a color asked for and nothing
+     * seen reads as a control that did not work.
      */
     pick(change) {
         const chosen = { ...this.color, ...change };
-        const dark = !this.parts.brightness || chosen.v === 0;
+        const dark = !this.darkens || chosen.v === 0;
         if (change.v === undefined && dark) chosen.v = 1;
         this.color = chosen;
         this.known = true;
@@ -360,21 +461,31 @@ export class ColorPicker {
         this.draw();
     }
 
+    /** Show the dimmer's reading, or that there is none. */
+    showLevel(raw, offline) {
+        this.dimmer.read(raw, offline);
+        this.draw();
+    }
+
     /** No color to show: no marker, no lit swatch, and `--` in the chip's place when `marked`. */
     showUnknown(marked) {
         this.known = false;
+        this.marked = marked;
         this.draw();
-        this.chip.textContent = marked ? '--' : '';
+    }
+
+    /** The color as bright as the light has it. */
+    seen() {
+        return codeOf(toRgb({ ...this.color, v: this.color.v * (this.dimmer?.level ?? 1) }));
     }
 
     draw() {
-        const color = this.code();
         const rgb = toRgb(this.color);
         this.el.classList.toggle('no-color', !this.known);
-        this.chip.textContent = '';
-        this.chip.style.backgroundColor = this.known ? color : '';
-        if (this.marker) this.drawAreaAt(color);
-        if (this.handle) this.drawBarAt(color);
+        this.chip.textContent = this.known || !this.marked ? '' : '--';
+        this.chip.style.backgroundColor = this.known ? this.seen() : '';
+        if (this.marker) this.drawMarkerAndShade();
+        if (this.handle) this.drawBarAt(this.brightness());
         for (const { swatch, rgb: own } of this.swatches || []) {
             const lit = this.known && own.every((c, i) => Math.abs(c - rgb[i]) <= NEAR);
             swatch.classList.toggle('lit', lit);
@@ -382,33 +493,30 @@ export class ColorPicker {
         }
     }
 
-    drawAreaAt(color) {
+    drawMarkerAndShade() {
         const [x, y] = placeOf(this.color, this.wheel);
         this.marker.style.left = `${x * 100}%`;
         this.marker.style.top = `${y * 100}%`;
-        this.speak(this.marker, color, Math.round(this.color.h), 360);
-        const dim = this.parts.brightness && this.known ? (1 - this.color.v) * DARKEST : 0;
-        this.shade.style.opacity = String(dim);
+        this.marker.style.backgroundColor = this.seen();
+        speak(this.marker, this.known ? [Math.round(this.color.h), this.code()] : null, 360);
+        const share = this.parts.brightness ? this.brightness() ?? 1 : 1;
+        this.shade.style.opacity = String((1 - share) * DARKEST);
     }
 
-    drawBarAt(color) {
-        const percent = Math.round(this.color.v * 100);
-        this.handle.style.left = `${this.color.v * 100}%`;
+    /** The brightness in whole percent, or null while nobody has said. */
+    percentLit() {
+        if (this.dimmer) return this.dimmer.percent();
+        return this.known ? percentOf(this.color.v, 1) : null;
+    }
+
+    drawBarAt(share) {
+        const percent = this.percentLit();
+        const words = percent === null ? '' : `${percent}%`;
+        this.percent.textContent = words;
+        this.bar.classList.toggle('no-level', share === null);
+        this.handle.style.left = `${share * 100}%`;
+        this.handle.style.backgroundColor = this.seen();
         this.track.style.setProperty('--full-color', codeOf(toRgb({ ...this.color, v: 1 })));
-        this.speak(this.handle, color, percent, 100);
-        this.handle.setAttribute('aria-valuetext', `${percent}%`);
-    }
-
-    speak(marker, color, now, most) {
-        marker.style.backgroundColor = color;
-        marker.setAttribute('aria-valuemin', '0');
-        marker.setAttribute('aria-valuemax', String(most));
-        if (this.known) {
-            marker.setAttribute('aria-valuenow', String(now));
-            marker.setAttribute('aria-valuetext', color);
-        } else {
-            marker.removeAttribute('aria-valuenow');
-            marker.removeAttribute('aria-valuetext');
-        }
+        speak(this.handle, percent === null ? null : [percent, words], 100);
     }
 }

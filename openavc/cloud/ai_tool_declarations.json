@@ -2984,6 +2984,7 @@
               "release",
               "hold",
               "change",
+              "brightness",
               "submit",
               "navigate"
             ],

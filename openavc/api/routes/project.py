@@ -234,7 +234,7 @@ async def get_matrix_proposals(device_id: str) -> dict[str, Any]:
                 {
                     "local_id": local_id,
                     "local_id_padded": driver.format_child_id(child_type, local_id),
-                    "label": _child_label(
+                    "label": child_label(
                         engine,
                         device_id,
                         child_type,
@@ -277,7 +277,7 @@ async def get_matrix_proposals(device_id: str) -> dict[str, Any]:
     }
 
 
-def _child_label(
+def child_label(
     engine: Any,
     device_id: str,
     child_type: str,

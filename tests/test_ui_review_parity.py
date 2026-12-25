@@ -571,6 +571,39 @@ CASES["binding_reach"] = _project([
     ),
 ])
 
+# A Color Picker's brightness bar runs the light's dimmer through bindings of its
+# own, which do nothing while the bar is off: either half of them, both, one
+# bound to nothing, and the two pickers with nothing wrong.
+_DIMMER_SHOWN = {"brightness": {"source": "state", "key": "device.acme_light.level"}}
+_DIMMER_SENT = {"brightness": [{"action": "device.command", "device": "acme_light", "command": "dim",
+                                "params": {"level": "$value"}}]}
+CASES["color_picker_dimmers"] = _project([
+    _page(
+        "main",
+        [
+            {"id": "cp_bar_off", "type": "color_picker", "label": "Wall",
+             "bindings": {"show": _DIMMER_SHOWN, "do": _DIMMER_SENT}},
+            {"id": "cp_bar_off_shown", "type": "color_picker", "show_brightness": False,
+             "bindings": {"show": _DIMMER_SHOWN}},
+            {"id": "cp_bar_off_sent", "type": "color_picker", "bindings": {"do": _DIMMER_SENT}},
+            {"id": "cp_keyless", "type": "color_picker", "show_brightness": True,
+             "bindings": {"show": {"brightness": {"source": "state"}}}},
+            {"id": "cp_dimmed", "type": "color_picker", "show_brightness": True, "min": 0, "max": 255,
+             "bindings": {"show": _DIMMER_SHOWN, "do": _DIMMER_SENT}},
+            {"id": "cp_plain", "type": "color_picker",
+             "bindings": {"do": {"brightness": []}}},
+        ],
+        [_landscape({
+            "cp_bar_off": _pct_box(0, 0, 32, 48),
+            "cp_bar_off_shown": _pct_box(34, 0, 32, 48),
+            "cp_bar_off_sent": _pct_box(68, 0, 32, 48),
+            "cp_keyless": _pct_box(0, 50, 32, 50),
+            "cp_dimmed": _pct_box(34, 50, 32, 50),
+            "cp_plain": _pct_box(68, 50, 32, 50),
+        })],
+    ),
+])
+
 # An icon the panel has no picture for: its own, the style's over its own, and
 # a state's in each of the look's two forms. The rest come back clean: a sprite
 # name, an old Lucide name the panel draws as its new one, an uploaded picture,
@@ -2300,6 +2333,7 @@ def test_the_corpus_actually_exercises_every_check(verdicts) -> None:
         "custom_page_without_a_file",
         "covers_master",
         "unknown_icon",
+        "brightness_bar_off",
     }
 
 
@@ -2372,6 +2406,7 @@ def test_the_corpus_also_produces_silence(verdicts) -> None:
         "la_btn", "lb_btn",                    # two sub-pages that only show each other
         "dlg_btn_ok", "side_btn_ok",           # large enough in a dialog and a sidebar
         "go_fit",                              # a Show Sub-page action the runtime dispatches
+        "cp_dimmed", "cp_plain",               # a brightness bar on its dimmer, and a picker with neither
     ):
         assert quiet not in flagged, f"{quiet} should not have been flagged"
 

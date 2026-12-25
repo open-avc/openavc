@@ -104,6 +104,7 @@ CORPUS = [
                     "d": [go("decoy_list_option")],
                 },
             }],
+            "brightness": [go("brightness_0")],
             "select": [go("select_0")],
             "submit": go("submit_alone"),
             "no_such_interaction": [go("decoy_do_list_no_panel_sends")],
@@ -259,7 +260,7 @@ async def _simulated(tmp_path: Path, element_id: str) -> set[str]:
     """What the AI's simulated touches reach, with the toggles off and then on."""
     engine = _engine(tmp_path)
     touches = [{"action": a} for a in ("press", "release", "hold")] + [
-        {"action": a, "value": v} for a in ("change", "submit") for v in SENT_VALUES
+        {"action": a, "value": v} for a in ("change", "brightness", "submit") for v in SENT_VALUES
     ]
     reached = set()
     for lit in (None, "on"):
@@ -352,7 +353,7 @@ READERS: dict[str, Callable[[Path, str], Awaitable[set[str]]]] = {
 
 #: The interactions the AI's simulated press sends, a toggle's Off resolved
 #: from a press the way the panel resolves it.
-SIMULATED = {"press", "release", "hold", "toggle_off", "change", "submit"}
+SIMULATED = {"press", "release", "hold", "toggle_off", "change", "brightness", "submit"}
 
 #: The interactions a press of a control runs, its release apart: its press,
 #: and the Off action and Long Press action its mode sends. The panel's busy

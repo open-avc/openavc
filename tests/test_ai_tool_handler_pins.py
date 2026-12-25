@@ -30,7 +30,7 @@ from openavc.ui import page_structure
 
 FAILED = "Binding validation failed: "
 INTERACTIONS = (
-    "audio_mute_route, audio_route, change, hold, mute_route, press, release, "
+    "audio_mute_route, audio_route, brightness, change, hold, mute_route, press, release, "
     "route, select, submit"
 )
 OPS = "eq, ne, gt, lt, gte, lte, truthy, falsy"
@@ -399,6 +399,17 @@ class TestShowBindings:
     def test_write_back_on_a_variable_passes(self):
         assert _show(value={"key": "var.level", "write_back": True}) is None
         assert _show(value={"key": "device.x.y", "write_back": False}) is None
+
+    def test_a_brightness_reads_a_key_and_writes_back_only_a_variable(self):
+        assert _show(brightness={"key": "var.level", "write_back": True}) is None
+        assert _show(brightness={}) == _refusal("show.brightness: requires 'key' (the state key to read)")
+        assert _show(brightness={"source": "macro_progress", "macro": "m"}) == _refusal(
+            "show.brightness: source 'macro_progress' is not valid. Use: state"
+        )
+        assert _show(brightness={"key": "device.amp.level", "write_back": True}).endswith(
+            "'device.amp.level' is read-only. To drive a device, add a do.brightness "
+            "device.command using $value."
+        )
 
     def test_the_value_problems_are_in_order(self):
         assert _show(value={"condition": {}, "write_back": 1}) == _refusal(

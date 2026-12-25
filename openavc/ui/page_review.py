@@ -109,6 +109,7 @@ from openavc.ui.page_geometry import (
     resolved_placements,
 )
 from openavc.ui.page_rules import master_draws_on
+from openavc.ui.review_color_picker import color_picker_findings
 from openavc.ui.review_finding import Finding
 from openavc.ui.review_icons import unknown_icon_findings
 
@@ -160,7 +161,8 @@ HONORED_SHOW_SLOTS: dict[str, frozenset[str]] = {
     "button": frozenset({"look"}),
     "camera_preset": frozenset({"look"}),
     "clock": frozenset({"value"}),
-    "color_picker": frozenset({"value"}),
+    # The brightness bar's own reading, the light's dimmer.
+    "color_picker": frozenset({"brightness", "value"}),
     "custom": frozenset(),
     "fader": frozenset({"value"}),
     "gauge": frozenset({"value"}),
@@ -360,7 +362,7 @@ HONORED_PROPERTIES: dict[str, frozenset[str]] = {
         "timezone",
     }),
     "color_picker": frozenset({
-        "label", "picker_shape", "send_on_release", "send_throttle_ms",
+        "label", "max", "min", "picker_shape", "send_on_release", "send_throttle_ms",
         "show_brightness", "show_color_area", "show_swatches", "swatches",
     }),
     "custom": frozenset({"custom_config", "custom_file", "grant"}),
@@ -421,7 +423,7 @@ STRUCTURAL_PROPERTIES = frozenset({
 })
 
 #: The slots worth naming in a message, in the order a reader expects them.
-_SLOTS = ("value", "look", "items")
+_SLOTS = ("value", "brightness", "look", "items")
 
 #: What an author sees when a slot is bound to nothing, per slot. Said out loud
 #: because "the binding is inert" describes the code and not the screen, and the
@@ -429,6 +431,7 @@ _SLOTS = ("value", "look", "items")
 #: a control that vanished, not as a binding waiting for a key.
 _UNBOUND_CONSEQUENCE = {
     "value": "The control shows what an unset value looks like: blank text, or the low end of a range.",
+    "brightness": "The brightness bar has no level to show until it is moved.",
     "look": "Its appearance stays on whatever an unmatched state gives it.",
     "items": "The list comes up empty.",
 }
@@ -439,14 +442,14 @@ _UNBOUND_CONSEQUENCE = {
 # same element types, same fields, same precedence. The Builder offers it to a
 # human who can see the control; here it happens and is reported, because the
 # caller cannot see anything.
-RANGE_TYPES = frozenset({"slider", "fader", "gauge", "level_meter"})
+RANGE_TYPES = frozenset({"slider", "fader", "gauge", "level_meter", "color_picker"})
 STEP_TYPES = frozenset({"slider", "fader"})
 UNIT_TYPES = frozenset({"slider", "fader", "gauge"})
-#: ...and of those, the two that SEND what they read. A gauge or a meter scaled
+#: ...and of those, the ones that SEND what they read. A gauge or a meter scaled
 #: past what the device reports is a needle that never reaches the end of its
 #: sweep -- untidy, and a legitimate choice for a scale shared across channels.
 #: A fader scaled past it hands the device a value it refuses.
-COMMANDING_TYPES = frozenset({"slider", "fader"})
+COMMANDING_TYPES = frozenset({"slider", "fader", "color_picker"})
 
 #: An overlap smaller than this on either axis is a rounding artefact, not a
 #: collision. Percentages are stored to 4 decimal places, which at the reference
@@ -2596,9 +2599,11 @@ def _refused_emit(
 
 
 def bound_state_key(element: Mapping[str, Any]) -> str | None:
-    """The state key a control's value reads, when it reads one."""
+    """The state key a control's number reads, when it reads one: its value's,
+    or a Color Picker's brightness bar's, whose value is a color."""
     show = _show(element)
-    value = show.get("value") if show is not None else None
+    slot = "brightness" if element.get("type") == "color_picker" else "value"
+    value = show.get(slot) if show is not None else None
     if not isinstance(value, Mapping):
         return None
     key = value.get("key")
@@ -2751,7 +2756,7 @@ def range_review(
     * **narrower than the device** -- left alone. A volume-limited install is
       real authoring, and overriding it would undo a deliberate choice to
       protect something.
-    * **wider than the device** -- warned, for the two types that send what they
+    * **wider than the device** -- warned, for the types that send what they
       read (``_wider_than_device``). The control can command a value the device
       refuses, which shows up as a dead end of travel.
     """
@@ -2790,6 +2795,7 @@ _ELEMENT_CHECKS: tuple[Callable[[Mapping[str, Any]], list[Finding]], ...] = (
     keypad_findings,
     matrix_findings,
     icon_findings,
+    color_picker_findings,
 )
 
 

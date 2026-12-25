@@ -1,6 +1,6 @@
 /**
- * A Color Picker's fields: the shape of its color area, the parts it draws,
- * the colors its swatches pick, and how a drag sends.
+ * A Color Picker's fields: the light it runs, the parts it draws, the shape of
+ * its color area, the colors its swatches pick, and how a drag sends.
  *
  * The parts shown as ticked are the ones the panel draws (`pickerParts`), and
  * the last of the color area and the swatches cannot be turned off: a picker
@@ -10,10 +10,12 @@ import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { COLOR_PICKER, PROJECT_VALUES } from "../../../api/projectValues.gen";
 import { InlineColorPicker } from "../../shared/InlineColorPicker";
+import { connectedLight, runsDimmer, turnBrightness } from "../colorLights";
 import { pickerParts, swatchesOf } from "../colorPickerLayout";
+import { BrightnessNote, ColorLightSection, useColorLights } from "./ColorLightSection";
 import { FieldHint, FieldRow, SubSection, type FieldProps } from "./FieldRow";
 import { useRowKeys } from "./rowKeys";
-import { SendRows } from "./ValueFields";
+import { DimmerRangeRows, SendRows } from "./ValueFields";
 
 const SHAPES = PROJECT_VALUES.UIElement.picker_shape;
 const SHAPE_WORDS: Record<(typeof SHAPES.words)[number], string> = { wheel: "Wheel", rectangle: "Rectangle" };
@@ -21,17 +23,22 @@ const SHAPE_WORDS: Record<(typeof SHAPES.words)[number], string> = { wheel: "Whe
 export function ColorPickerFields({ element, onChange }: FieldProps) {
   const parts = pickerParts(element);
   const swatchesOn = element.show_swatches !== false;
+  const found = useColorLights();
+  const light = found ? connectedLight(element, found.lights) : undefined;
   return (
     <>
+      {found && <ColorLightSection element={element} found={found} onChange={onChange} />}
       <FieldRow label="Show">
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <Part on={parts.area} fixed={!parts.swatches} set={(on) => onChange({ show_color_area: on })}>Color area</Part>
-          <Part on={parts.brightness} set={(on) => onChange({ show_brightness: on })}>Brightness</Part>
+          <Part on={parts.brightness} set={(on) => onChange(turnBrightness(on, element, light))}>Brightness</Part>
           <Part on={swatchesOn} fixed={swatchesOn && element.show_color_area === false} set={(on) => onChange({ show_swatches: on })}>
             Swatches
           </Part>
         </div>
       </FieldRow>
+      {found && <FieldHint><BrightnessNote element={element} light={light} onChange={onChange} /></FieldHint>}
+      {runsDimmer(element) && <DimmerRangeRows element={element} onChange={onChange} />}
       {parts.area && (
         <FieldRow label="Shape">
           <select
@@ -42,9 +49,6 @@ export function ColorPickerFields({ element, onChange }: FieldProps) {
             {SHAPES.words.map((word) => <option key={word} value={word}>{SHAPE_WORDS[word]}</option>)}
           </select>
         </FieldRow>
-      )}
-      {!parts.brightness && (
-        <FieldHint>Without Brightness, the color area picks colors at full brightness.</FieldHint>
       )}
       {swatchesOn && (
         <SwatchList

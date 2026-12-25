@@ -1768,9 +1768,14 @@ class PanelApp {
         const el = document.createElement('div');
         el.className = 'panel-element panel-color-picker';
         el.dataset.elementId = element.id;
-        // The end of a drag asks whether the value binding's device is reachable.
+        // The end of a drag asks whether the device a binding reads is reachable.
         let valueOf = null;
-        const picker = new ColorPicker(element, this._levelHost(element.id, () => valueOf));
+        let levelOf = null;
+        const picker = new ColorPicker(
+            element,
+            this._levelHost(element.id, () => valueOf),
+            this._levelHost(element.id, () => levelOf, 'ui.brightness'),
+        );
         applyStyle(el, this.theme.styleFor(element.type, element.style));
         picker.mount(el, element.label ? this._caption(el, element) : null);
 
@@ -1785,17 +1790,37 @@ class PanelApp {
             };
             this.bindings.push(valueOf);
         }
+        const levelBinding = element.bindings?.show?.brightness;
+        if (levelBinding && picker.dimmer) {
+            levelOf = {
+                type: 'color_picker_brightness',
+                element: el,
+                elementDef: element,
+                binding: levelBinding,
+                _picker: picker,
+            };
+            this.bindings.push(levelOf);
+        }
         return el;
     }
 
     evaluateColorPickerValue(b) {
+        this._evaluatePickerReading(b, (raw, offline) => b._picker.show(raw, offline));
+    }
+
+    evaluateColorPickerBrightness(b) {
+        this._evaluatePickerReading(b, (raw, offline) => b._picker.showLevel(raw, offline));
+    }
+
+    /** Hand a Color Picker a reading that changed, unless a finger is on it. */
+    _evaluatePickerReading(b, show) {
         const raw = this.state[b.binding.key];
         const offline = this.availability.markReading(b);
         if (b._picker.held) return;
-        if (b._lastColorRaw === raw && b._lastColorOffline === offline) return;
-        b._lastColorRaw = raw;
-        b._lastColorOffline = offline;
-        b._picker.show(raw, offline);
+        if (b._lastRaw === raw && b._lastOffline === offline) return;
+        b._lastRaw = raw;
+        b._lastOffline = offline;
+        show(raw, offline);
     }
 
     /**
@@ -1803,13 +1828,13 @@ class PanelApp {
      * when called (the state object is replaced on a full update), and the surface it is drawn
      * on, which keeps its timers and ends its drag. `bindingOf` gives the
      * control's value binding once it is registered; a slider never asks
-     * whether its device is reachable.
+     * whether its device is reachable. `type` is the message a value goes in.
      */
-    _levelHost(elementId, bindingOf = () => null) {
+    _levelHost(elementId, bindingOf = () => null, type = 'ui.change') {
         const surface = this._surfaces.drawing;
         return {
             read: (key) => this.state[key],
-            sendValue: (value) => this.send({ type: 'ui.change', element_id: elementId, value }),
+            sendValue: (value) => this.send({ type, element_id: elementId, value }),
             keepTimer: (timer) => surface.keep(timer),
             onEnd: (fn) => surface.onEnd(fn),
             design: () => this.editMode,

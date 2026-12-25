@@ -51,6 +51,7 @@ import {
   overlapFindings,
   type OverlapPair,
 } from "./reviewGeometry";
+import { colorPickerFindings } from "./reviewColorPicker";
 import { iconFindings } from "./reviewIcons";
 import { buriedMasterFindings, noBoxFinding, type DrawnPage } from "./reviewMasters";
 import { matrixFindings } from "./reviewMatrix";
@@ -117,6 +118,7 @@ const ELEMENT_CHECKS: readonly ((el: UIElement) => ReviewFinding[])[] = [
   keypadFindings,
   matrixFindings,
   iconFindings,
+  colorPickerFindings,
 ];
 
 /** Its type first (an unknown one draws nothing), then each of ELEMENT_CHECKS. */

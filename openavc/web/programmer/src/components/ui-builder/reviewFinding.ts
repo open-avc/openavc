@@ -47,7 +47,8 @@ export interface ReviewFinding {
     | "custom_page_elements_not_drawn"
     | "custom_page_without_a_file"
     | "covers_master"
-    | "unknown_icon";
+    | "unknown_icon"
+  | "brightness_bar_off";
   /** The whole finding in one self-contained sentence. */
   message: string;
   /** What makes a finding the same finding across two arrangements -- an

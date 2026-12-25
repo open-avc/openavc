@@ -96,9 +96,10 @@ DISPATCHED_ACTIONS = frozenset({
 #: touch arrives as one of the four route kinds, by its flags). ``toggle_off``
 #: is a toggle pressed while it is on. It runs a ``do.toggle_off`` list when
 #: the control has one; the Builder never writes one, so the lists it authors
-#: (``ACTION_SLOTS``) are the other ten.
+#: (``ACTION_SLOTS``) are the other eleven. ``brightness`` is a Color Picker's
+#: brightness bar, while it runs the light's own dimmer.
 DISPATCHED_INTERACTIONS = (
-    "press", "release", "hold", "toggle_off", "change", "select", "submit",
+    "press", "release", "hold", "toggle_off", "change", "brightness", "select", "submit",
     "route", "audio_route", "mute_route", "audio_mute_route",
 )
 
@@ -417,17 +418,19 @@ class UIEventRuntime:
         # Two-way LINK: a control whose value is bound with write_back drives the
         # state key it reflects (_two_way_key says which). The value source for
         # both a slider/select/text_input ("change") and a list row ("select")
-        # is show.value.
-        link_key = None if dry_run else self._two_way_key(element, show)
+        # is show.value; a Color Picker's brightness bar has its own,
+        # show.brightness.
+        shown = "brightness" if event_type == "brightness" else "value"
+        link_key = None if dry_run else self._two_way_key(element, show.get(shown))
         # change → scale the display value to the element's output range;
         # select → write the tapped item's value as-is (a list has no output
-        # range). Value is already a flat primitive (validated at the WS
-        # boundary). The panel reads this same key to reflect the control, so
-        # the write closes the two-way loop and lets bindings/triggers/macros
-        # react to it.
+        # range), and so for the brightness bar. Value is already a flat
+        # primitive (validated at the WS boundary). The panel reads this same
+        # key to reflect the control, so the write closes the two-way loop and
+        # lets bindings/triggers/macros react to it.
         if link_key and event_type == "change":
             engine.state.set(link_key, self.scale_value_forward(element, data.get("value")), source="ui")
-        elif link_key and event_type == "select":
+        elif link_key and event_type in ("select", "brightness"):
             engine.state.set(link_key, data.get("value"), source="ui")
 
         # The one place this interaction runs actions from, in order.
@@ -739,14 +742,15 @@ class UIEventRuntime:
         record(value=element_value, matched=bool(mapped_action))
         return mapped_action
 
-    def _two_way_key(self, element: Any, show: Mapping[str, Any]) -> str | None:
-        """The key a control's two-way value writes, or None. Only writable
+    def _two_way_key(self, element: Any, shown: Any) -> str | None:
+        """The key a control's two-way value (``shown``, one of its show
+        bindings) writes, or None. Only writable
         keys round-trip: a device.* value is read-only and is driven by a
         device.command with $value (a write to it is overwritten at the next
         poll), and a key OpenAVC sets is refused as the control's Set Variable
         refuses it. Both guards are against a hand-edited or AI-written
         write_back; the Builder offers neither."""
-        binding = show.get("value") if isinstance(show.get("value"), dict) else None
+        binding = shown if isinstance(shown, dict) else None
         key = binding.get("key", "") if binding and binding.get("write_back") else ""
         if not key or key.startswith("device."):
             return None

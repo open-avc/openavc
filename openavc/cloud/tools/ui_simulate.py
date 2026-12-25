@@ -47,7 +47,7 @@ _IGNORED_SOURCES = frozenset(PLATFORM_SOURCES)
 #: The touches, sent as the event the press resolves to, with no data.
 _TOUCHES = ("press", "release", "hold")
 #: The interactions that carry a value.
-_VALUE_EVENTS = ("change", "submit")
+_VALUE_EVENTS = ("change", "brightness", "submit")
 
 #: A press mode, in the words the Builder offers it in.
 _MODE_WORDS = {"tap": "Tap", "toggle": "Toggle", "hold_repeat": "Hold Repeat", "tap_hold": "Tap / Long Press"}

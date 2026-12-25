@@ -499,6 +499,11 @@ COLOR_LEVEL_FORMS: tuple[str, ...] = (
 )
 COLOR_CHART_FORMS: tuple[str, ...] = ("cie_x", "cie_y")
 COLOR_FORMS: tuple[str, ...] = (*COLOR_TEXT_FORMS, *COLOR_LEVEL_FORMS, *COLOR_CHART_FORMS)
+#: How bright a light is. A command that takes this and no other part of a
+#: color is the light's dimmer, and a state variable may hold it as well.
+COLOR_BRIGHTNESS = "brightness"
+#: What a state variable may hold: a whole color, or the light's brightness.
+COLOR_READING_FORMS: tuple[str, ...] = (*COLOR_TEXT_FORMS, COLOR_BRIGHTNESS)
 
 # Blocks whose keys become config fields a template/reference may name.
 CONFIG_FIELD_SOURCES: tuple[str, ...] = ("config_schema", "default_config", "config_derived")
@@ -1182,13 +1187,13 @@ ANY: dict = {"any": True}
 PARAM_COLOR_FORM: dict = {
     'type': 'string',
     'enum': COLOR_FORMS,
-    'doc': "Says this parameter is a color, or one part of one, and how the device takes it. Whoever sends the command gives the color as a #RRGGBB code and the platform converts it: code is \"#FF8000\", hex is \"FF8000\" and rgb is \"255,128,0\", each on a string parameter; red, green, blue, hue, saturation and brightness are one level each, placed between the parameter's min and max (declare both), on an integer or number parameter; cie_x and cie_y are the color's place on the CIE 1931 chart, on a number parameter. A command that takes a color in parts declares one form on each part. A value that is not a #RRGGBB code is sent as given. The UI Builder reads this to offer the command for a Color Picker and to fill it in.",
+    'doc': "Says this parameter is a color, or one part of one, and how the device takes it. Whoever sends the command gives the color as a #RRGGBB code and the platform converts it: code is \"#FF8000\", hex is \"FF8000\" and rgb is \"255,128,0\", each on a string parameter; red, green, blue, hue, saturation and brightness are one level each, placed between the parameter's min and max (declare both), on an integer or number parameter; cie_x and cie_y are the color's place on the CIE 1931 chart, on a number parameter. A command that takes a color in parts declares one form on each part. A command that takes brightness and no other part is the light's dimmer. A value that is not a #RRGGBB code is sent as given. The UI Builder reads this to connect a Color Picker to the light and to fill the command in.",
     'enhancement_since': '0.43.0',
 }
 VARIABLE_COLOR_FORM: dict = {
     'type': 'string',
-    'enum': tuple(COLOR_TEXT_FORMS),
-    'doc': 'Says this variable holds a color, and how it is written: code is "#FF8000", hex is "FF8000" and rgb is "255,128,0". On a string variable. The UI Builder offers it as the color a Color Picker shows.',
+    'enum': COLOR_READING_FORMS,
+    'doc': 'Says this variable holds a light\'s color, and how it is written: code is "#FF8000", hex is "FF8000" and rgb is "255,128,0", on a string variable; or that it holds the light\'s brightness (brightness), on an integer or number variable with min and max. The UI Builder reads this to connect a Color Picker to the light.',
     'enhancement_since': '0.43.0',
 }
 VALUE_SCALE: dict = {

@@ -135,7 +135,7 @@ export const INERT_WITHOUT: Record<
 > = %(inert_without)s;
 
 /** The slots worth naming in a message, in the order a reader expects them. */
-export const REVIEWED_SHOW_SLOTS = ["value", "look", "items"] as const;
+export const REVIEWED_SHOW_SLOTS = ["value", "brightness", "look", "items"] as const;
 
 /**
  * Which element PROPERTIES each type's renderer actually reads.

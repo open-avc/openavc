@@ -36,6 +36,8 @@ import { driverLabel } from "../../shared/driverLabel";
 import { presenceIn, presenceNote } from "../../shared/devicePresence";
 import { useLiveChildNames } from "../../shared/useLiveChildNames";
 import { isNumericType } from "../../shared/valueTypeTraits";
+import { holdsWholeColor } from "../../shared/colorForms";
+import type { ShownSlot } from "../bindingCapabilities";
 
 /** Shape of one entry in DRIVER_INFO.state_variables (per-device, from
  *  getDevice — instance-building drivers only populate it there). Child
@@ -55,7 +57,8 @@ export interface DeviceStateVarDef {
   /** Driver marks vars meant to drive a control; the picker lists flagged
    *  vars first. Ordering only — unflagged vars are never hidden. */
   control?: boolean;
-  /** The driver says this reading holds a color, and how it is written. */
+  /** The driver says this reading holds a color, and how it is written, or
+   *  how bright the light is. */
   color_form?: string;
 }
 
@@ -103,15 +106,24 @@ const DISPLAYS = new Map<string, Displays>([
   ["text_input", { heading: "Text values", fits: (type, def) => STRING_TYPES.has(type) || isEnumDef(def), live: "string" }],
   ["color_picker", {
     heading: "Colors",
-    fits: (_type, def) => def.color_form !== undefined,
+    fits: (_type, def) => holdsWholeColor(def),
     live: "string",
     ofChildren: true,
-    none: "This device's driver marks no reading as a color. If one of them holds a color, choose it. Otherwise leave Value empty, and the picker shows the last color picked on that panel.",
+    none: "This device's driver marks no reading as a color. If one of them holds a color, choose it. Otherwise leave Color empty, and the picker shows the last color picked on that panel.",
   }],
 ]);
 
-function displaysOf(elementType: string): Displays {
-  return DISPLAYS.get(elementType) ?? ANYTHING;
+/** What a Color Picker's brightness bar displays: the level of the light's dimmer. */
+const DIMMER: Displays = {
+  heading: "Brightness",
+  fits: (_type, def) => def.color_form === "brightness",
+  live: "number",
+  ofChildren: true,
+  none: "This device's driver marks no reading as the light's brightness. If one of them holds it, choose it. Otherwise leave Brightness empty, and the bar shows the last level set on that panel.",
+};
+
+function displaysOf(elementType: string, slot: ShownSlot): Displays {
+  return slot === "brightness" ? DIMMER : DISPLAYS.get(elementType) ?? ANYTHING;
 }
 
 function fitsLive(shown: Displays, value: unknown): boolean {
@@ -174,6 +186,8 @@ interface DeviceValuePickerProps {
   keyValue: string;
   project: ProjectConfig;
   element: UIElement;
+  /** The `show` slot the key is for. */
+  slot?: ShownSlot;
   onKeyChange: (key: string) => void;
   onElementPatch: (patch: Partial<UIElement>) => void;
 }
@@ -182,9 +196,11 @@ export function DeviceValuePicker({
   keyValue,
   project,
   element,
+  slot = "value",
   onKeyChange,
   onElementPatch,
 }: DeviceValuePickerProps) {
+  const shown = displaysOf(element.type, slot);
   const keyParts = keyValue.startsWith("device.") ? keyValue.split(".") : [];
   const boundDeviceId = keyParts[1] ?? "";
   const boundSuffix = keyParts.slice(2).join(".");
@@ -261,7 +277,7 @@ export function DeviceValuePicker({
     for (const [suffix, def] of Object.entries(schema)) {
       const group = METADATA_PATTERN.test(suffix)
         ? "more"
-        : displaysOf(element.type).fits((def.type || "").toLowerCase(), def)
+        : shown.fits((def.type || "").toLowerCase(), def)
           ? "match"
           : "other";
       const entry: PropEntry = { suffix, label: def.label || suffix, def, group };
@@ -303,7 +319,7 @@ export function DeviceValuePicker({
               suffix,
               label: `${childLabel} · ${def?.label || prop}`,
               def: def ?? null,
-              group: childGroupFor(displaysOf(element.type), def, gid),
+              group: childGroupFor(shown, def, gid),
               dim: demoted,
             };
             if (demoted) demotedRows.push(entry);
@@ -331,13 +347,13 @@ export function DeviceValuePicker({
           ? "more"
           : METADATA_PATTERN.test(suffix)
             ? "more"
-            : fitsLive(displaysOf(element.type), value)
+            : fitsLive(shown, value)
               ? "match"
               : "other",
       });
     }
     return { entries: result, childGroups: groups };
-  }, [schema, deviceInfo, childData, childNames, element.type]);
+  }, [schema, deviceInfo, childData, childNames, shown]);
 
   const selectedEntry = selectedDevice === boundDeviceId
     ? entries.find((e) => e.suffix === boundSuffix)
@@ -350,7 +366,7 @@ export function DeviceValuePicker({
         undefined
       : undefined;
   // The chosen reading's own help, or that this device has none to choose.
-  const about = boundDef?.help ?? noneFits(displaysOf(element.type), entries);
+  const about = boundDef?.help ?? noneFits(shown, entries);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
@@ -382,7 +398,7 @@ export function DeviceValuePicker({
           <PropertyDropdown
             entries={entries}
             childGroups={childGroups}
-            elementType={element.type}
+            heading={shown.heading}
             selectedSuffix={selectedEntry?.suffix ?? (selectedDevice === boundDeviceId ? boundSuffix : "")}
             selectedLabel={selectedEntry?.label}
             deviceId={selectedDevice}
@@ -397,7 +413,7 @@ export function DeviceValuePicker({
         </div>
       )}
 
-      {boundDef && (
+      {boundDef && slot === rangeSlot(element) && (
         <RangeMatchPrompt
           key={keyValue}
           element={element}
@@ -414,7 +430,7 @@ export function DeviceValuePicker({
 function PropertyDropdown({
   entries,
   childGroups,
-  elementType,
+  heading,
   selectedSuffix,
   selectedLabel,
   deviceId,
@@ -422,7 +438,8 @@ function PropertyDropdown({
 }: {
   entries: PropEntry[];
   childGroups: { id: string; label: string }[];
-  elementType: string;
+  /** The heading over the properties that suit the control. */
+  heading: string;
   selectedSuffix: string;
   selectedLabel?: string;
   deviceId: string;
@@ -447,7 +464,7 @@ function PropertyDropdown({
           : entries;
 
         const groups: { id: string; label: string; desc: string; items: PropEntry[] }[] = [
-          { id: "match", label: displaysOf(elementType).heading, desc: "", items: [] },
+          { id: "match", label: heading, desc: "", items: [] },
           ...childGroups.map((g) => ({ id: g.id, label: g.label, desc: "", items: [] as PropEntry[] })),
           { id: "other", label: "Other properties", desc: "", items: [] },
           { id: "more", label: "Status & metadata", desc: "Read-outs and device info", items: [] },
@@ -540,9 +557,16 @@ function PropertyDropdown({
 
 // --- "Match this control to the driver's range?" prompt ---
 
-const RANGE_ELEMENTS = new Set(["slider", "fader", "gauge", "level_meter"]);
+const RANGE_ELEMENTS = new Set(["slider", "fader", "gauge", "level_meter", "color_picker"]);
 const STEP_ELEMENTS = new Set(["slider", "fader"]);
 const UNIT_ELEMENTS = new Set(["slider", "fader", "gauge"]);
+
+/** The `show` slot holding the number the control's Min and Max are for. A Color
+ *  Picker's own value is a color, and its range is its brightness bar's.
+ *  Mirrors bound_state_key in openavc/ui/page_review.py. */
+function rangeSlot(element: UIElement): ShownSlot {
+  return element.type === "color_picker" ? "brightness" : "value";
+}
 
 /** Pull a unit out of a label like "Input 1 Gain (dB)" — the fallback for
  *  drivers that don't declare a `unit` field on the state variable. */
@@ -593,7 +617,7 @@ export function driverRangeTarget(
  *  for a scale shared across channels. A fader scaled past it hands the device
  *  a value it refuses. Mirrors COMMANDING_TYPES in openavc/ui/page_review.py,
  *  which warns the AI about the same thing. */
-const COMMANDING_ELEMENTS = new Set(["slider", "fader"]);
+const COMMANDING_ELEMENTS = new Set(["slider", "fader", "color_picker"]);
 
 /**
  * The ends of a control's travel that command a value the device will refuse.
@@ -707,7 +731,7 @@ function useDriverVarDef(key: string): DeviceStateVarDef | null {
 }
 
 /** Compact "Match driver range" affordance for the Basic section — visible
- *  while the element's Value is bound to a device property with a declared
+ *  while the element's number is bound to a device property with a declared
  *  range and the element's numbers differ from it. The Bindings-card prompt
  *  covers the moment of binding; this covers later edits to Min/Max without
  *  a trip back into Bindings. */
@@ -718,8 +742,8 @@ export function MatchDriverRangeRow({
   element: UIElement;
   onElementPatch: (patch: Partial<UIElement>) => void;
 }) {
-  const bindings = element.bindings as { show?: { value?: { key?: string } } } | undefined;
-  const key = String(bindings?.show?.value?.key || "");
+  const bindings = element.bindings as { show?: Partial<Record<ShownSlot, { key?: string }>> } | undefined;
+  const key = String(bindings?.show?.[rangeSlot(element)]?.key || "");
   const driverDef = useDriverVarDef(key);
   const known = platformRange(key);
   const declared = known ?? driverDef;

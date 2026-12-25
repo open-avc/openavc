@@ -321,6 +321,31 @@ async def test_a_two_way_value_on_a_key_openavc_sets_is_not_written(tmp_path, ev
     assert eng.state.get("var.mode") == value
 
 
+@pytest.mark.asyncio
+async def test_a_brightness_bar_writes_its_own_variable_and_not_the_color(tmp_path):
+    """A Color Picker holds two values, and moving one leaves the other's variable alone."""
+    eng = Engine(_write_project(
+        tmp_path,
+        variables=[{"id": "tone", "type": "string", "default": "#FF0000"},
+                   {"id": "level", "type": "number", "default": 0}],
+        ui_pages=[{"id": "main", "name": "Main", "grid": {"columns": 12, "rows": 8}, "elements": [
+            {"id": "wall", "type": "color_picker"},
+        ]}],
+    ))
+    eng.project = load_project(eng.project_path)
+    eng.project.ui.pages[0].elements[0].bindings = {"show": {
+        "value": {"key": "var.tone", "write_back": True},
+        "brightness": {"key": "var.level", "write_back": True},
+    }}
+    eng.state.set("var.tone", "#FF0000", source="system")
+
+    await eng.handle_ui_event("brightness", "wall", {"value": 40})
+    assert (eng.state.get("var.tone"), eng.state.get("var.level")) == ("#FF0000", 40)
+
+    await eng.handle_ui_event("change", "wall", {"value": "#00FF00"})
+    assert (eng.state.get("var.tone"), eng.state.get("var.level")) == ("#00FF00", 40)
+
+
 # ── status disclosure gating ──
 
 

@@ -799,6 +799,15 @@ def _check_show(show: Mapping[str, Any], issues: list[Issue]) -> None:
             issues.append(_shape(f"show.{slot} must be an object, got {type(value).__name__}"))
 
 
+def _check_shown_brightness(val: Mapping[str, Any], issues: list[Issue]) -> None:
+    """``show.brightness``: the level a Color Picker's brightness bar shows."""
+    source = val.get("source", "state")
+    if source not in ("state", ""):
+        issues.append(_shape(f"show.brightness: source '{source}' is not valid. Use: state"))
+        return
+    _check_state_read(val, issues, "brightness")
+
+
 def _check_shown_value(val: Mapping[str, Any], issues: list[Issue]) -> None:
     """``show.value``: the thing the control IS (numeric / selection / label text)."""
     source = val.get("source", "state")
@@ -813,12 +822,12 @@ def _check_shown_value(val: Mapping[str, Any], issues: list[Issue]) -> None:
         ))
 
 
-def _check_state_read(val: Mapping[str, Any], issues: list[Issue]) -> None:
+def _check_state_read(val: Mapping[str, Any], issues: list[Issue], slot: str = "value") -> None:
     if not val.get("key"):
-        issues.append(_shape("show.value: requires 'key' (the state key to read)", SHOW_WITHOUT_KEY))
+        issues.append(_shape(f"show.{slot}: requires 'key' (the state key to read)", SHOW_WITHOUT_KEY))
     if "condition" in val:
         issues.extend(
-            _shape(f"show.value: conditional text requires '{field}'")
+            _shape(f"show.{slot}: conditional text requires '{field}'")
             for field in ("text_true", "text_false") if field not in val
         )
     if val.get("write_back"):
@@ -826,8 +835,8 @@ def _check_state_read(val: Mapping[str, Any], issues: list[Issue]) -> None:
         if not (isinstance(key, str) and key.startswith("var.")):
             issues.append(Issue(
                 WRITE_BACK_NOT_VARIABLE,
-                "show.value: write_back (two-way) is only valid for var.* keys. "
-                f"'{key}' is read-only. To drive a device, add a do.change "
+                f"show.{slot}: write_back (two-way) is only valid for var.* keys. "
+                f"'{key}' is read-only. To drive a device, add a do.{'change' if slot == 'value' else slot} "
                 "device.command using $value.",
             ))
 
@@ -924,6 +933,7 @@ def _condition_issues(cond: Mapping[str, Any], path: str, key_note: str = "") ->
 #: The ``show`` slots in the order they are checked, each with its check.
 _SHOW_CHECKS = (
     ("value", _check_shown_value),
+    ("brightness", _check_shown_brightness),
     ("items", _check_items),
     ("look", _check_look),
     ("visible_when", _check_visible_when),

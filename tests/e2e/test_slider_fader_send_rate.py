@@ -116,8 +116,8 @@ def _page_html() -> str:
     return Number(document.querySelector('#box input[type=range]').value);
   }};
   window.__sends = () => window.__wire
-    .filter((f) => f.msg.type === 'ui.change' && f.msg.element_id === 'ctl')
-    .map((f) => ({{ t: f.t, value: f.msg.value, shown: f.shown }}));
+    .filter((f) => ['ui.change', 'ui.brightness'].includes(f.msg.type) && f.msg.element_id === 'ctl')
+    .map((f) => ({{ t: f.t, type: f.msg.type, value: f.msg.value, shown: f.shown }}));
 </script>
 </body></html>
 """

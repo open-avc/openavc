@@ -3,6 +3,7 @@
 // The editor component imports these; keep this file free of React/DOM imports.
 import type { DriverChildStateVarDef } from "../../api/types";
 import { isNumericType } from "../shared/valueTypeTraits";
+import { dropColorFormNotFor } from "./colorFormChoices";
 
 export const CHILD_TYPE_ID_RE = /^[a-z][a-z0-9_]*$/;
 
@@ -82,6 +83,6 @@ export function applyChildVarTypeChange(
   if (newType !== "enum") {
     delete next.values;
   }
-  if (newType !== "string") delete next.color_form;
+  dropColorFormNotFor(next, newType);
   return next as unknown as DriverChildStateVarDef;
 }

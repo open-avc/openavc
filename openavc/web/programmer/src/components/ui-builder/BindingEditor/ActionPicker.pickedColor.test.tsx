@@ -44,7 +44,7 @@ let saved: Record<string, unknown>;
 function Editor({ type }: { type: string }) {
   const [value, setValue] = useState<Record<string, unknown>>({ action: "device.command", device: "strip", command: "", params: {} });
   saved = value;
-  return <ActionPicker value={value} project={project} onChange={setValue} forChangeBinding eventTokens={eventTokensFor(type, "change")} />;
+  return <ActionPicker value={value} project={project} onChange={setValue} forChangeBinding eventTokens={eventTokensFor({ type }, "change")} />;
 }
 
 async function openCommands(type: string) {

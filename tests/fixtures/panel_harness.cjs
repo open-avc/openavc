@@ -16512,6 +16512,7 @@ function everyRegistration(types) {
     elements.push(
         { id: 'toggle', type: 'button', label: 't', bindings: { do: { press: [{ action: 'state.set', key: 'var.t', mode: 'toggle', toggle_key: 'var.t', toggle_value: 'on' }] } } },
         { id: 'progress', type: 'label', text: 'p', bindings: { show: { value: { source: 'macro_progress', macro: 'm1' } } } },
+        { id: 'dimmed', type: 'color_picker', label: 'd', show_brightness: true, bindings: { show: { brightness: { key: 'var.b' } } } },
         { id: 'lit_nav', type: 'page_nav', label: 'n', target_page: 'main', highlight_current: true },
         { id: 'routed', type: 'matrix', matrix_style: 'list', matrix_config: {
             sources: [{ value: 1, label: 'A' }],

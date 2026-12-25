@@ -10,6 +10,7 @@
  */
 
 import type { FIRING_CONTEXTS } from "../../../api/firingContext.gen";
+import type { UIElement } from "../../../api/types";
 
 export interface EventToken {
   key: string;
@@ -17,6 +18,11 @@ export interface EventToken {
   /** What the value is for one real pick, shown beside it in the list. The Test
    *  button sends it, since a test has no finger on the control. */
   example?: string | number;
+  /** What the example is, for the message that says what a test sent. */
+  exampleWords?: string;
+  /** What the value sets, when a command's driver can say which of its
+   *  parameters take it (pickedColorParams.ts). */
+  sets?: "color" | "brightness";
 }
 
 const VALUE_TOKEN: EventToken[] = [
@@ -47,9 +53,9 @@ export const COLOR_FIELDS: readonly PressField[] = [
   "hex", "red", "green", "blue", "red_fraction", "green_fraction", "blue_fraction", "rgb", "cie_x", "cie_y",
 ];
 
-/** What a picked color is called in each form, and what it is for EXAMPLE_COLOR. */
+/** What a picked color is called in each form, and what it is for orange. */
 export const COLOR_TOKENS: readonly EventToken[] = [
-  { key: "value", label: "Picked color", example: "#FF8000" },
+  { key: "value", label: "Picked color", example: "#FF8000", exampleWords: "orange as the picked color", sets: "color" },
   { key: "hex", label: "Picked color, no #", example: "FF8000" },
   { key: "red", label: "Picked red, 0 to 255", example: 255 },
   { key: "green", label: "Picked green, 0 to 255", example: 128 },
@@ -62,17 +68,27 @@ export const COLOR_TOKENS: readonly EventToken[] = [
   { key: "cie_y", label: "Picked color, CIE y", example: 0.407 },
 ];
 
-/** The color the examples above are. */
-export const EXAMPLE_COLOR = "orange";
+/** Where a Color Picker's brightness bar was moved to, between the ends of its range. */
+function brightnessToken({ min, max }: Pick<UIElement, "min" | "max">): EventToken {
+  const [low, high] = [min ?? 0, max ?? 100];
+  return {
+    key: "value", label: `Brightness, ${low} to ${high}`, sets: "brightness",
+    example: low + (high - low) / 2, exampleWords: "the brightness at half",
+  };
+}
 
-/** What `interaction` on a control of this type hands its actions, or undefined for nothing. */
-export function eventTokensFor(type: string, interaction: string): EventToken[] | undefined {
-  if (type === "color_picker" && interaction === "change") return [...COLOR_TOKENS];
+/** What `interaction` on this control hands its actions, or undefined for nothing. */
+export function eventTokensFor(
+  element: Pick<UIElement, "type" | "min" | "max">, interaction: string,
+): EventToken[] | undefined {
+  if (element.type === "color_picker" && interaction === "change") return [...COLOR_TOKENS];
+  if (interaction === "brightness") return [brightnessToken(element)];
   return BY_INTERACTION[interaction];
 }
 
 const INTERACTION_HELP: Record<string, string> = {
   press: "Runs when the element is tapped.",
+  brightness: "Runs when the brightness bar is moved. Choose the command that dims the light, and the brightness is filled in.",
   change: "Runs when the value changes. Use $value in command parameters for the new value.",
   submit: "Runs when the keypad value is submitted. Use $value for the entered digits.",
   select: "Runs when a list row is tapped. Use $value for the row's value.",

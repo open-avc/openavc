@@ -67,6 +67,7 @@ export const EVALUATORS = new Map([
     ['color', (app, b) => app.evaluateColor(b)],
     ['slider_value', (app, b) => app.evaluateSliderValue(b)],
     ['color_picker_value', (app, b) => app.evaluateColorPickerValue(b)],
+    ['color_picker_brightness', (app, b) => app.evaluateColorPickerBrightness(b)],
     ['select_value', (app, b) => app.evaluateSelectValue(b)],
     ['select_look', (app, b) => app.evaluateSelectLook(b)],
     ['text_input_value', (app, b) => app.evaluateTextInputValue(b)],

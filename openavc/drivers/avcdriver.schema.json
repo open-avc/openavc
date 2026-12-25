@@ -782,9 +782,10 @@
           "enum": [
             "code",
             "hex",
-            "rgb"
+            "rgb",
+            "brightness"
           ],
-          "description": "Says this variable holds a color, and how it is written: code is \"#FF8000\", hex is \"FF8000\" and rgb is \"255,128,0\". On a string variable. The UI Builder offers it as the color a Color Picker shows. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
+          "description": "Says this variable holds a light's color, and how it is written: code is \"#FF8000\", hex is \"FF8000\" and rgb is \"255,128,0\", on a string variable; or that it holds the light's brightness (brightness), on an integer or number variable with min and max. The UI Builder reads this to connect a Color Picker to the light. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
         },
         "scale": {
           "type": "number",
@@ -869,9 +870,10 @@
           "enum": [
             "code",
             "hex",
-            "rgb"
+            "rgb",
+            "brightness"
           ],
-          "description": "Says this variable holds a color, and how it is written: code is \"#FF8000\", hex is \"FF8000\" and rgb is \"255,128,0\". On a string variable. The UI Builder offers it as the color a Color Picker shows. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
+          "description": "Says this variable holds a light's color, and how it is written: code is \"#FF8000\", hex is \"FF8000\" and rgb is \"255,128,0\", on a string variable; or that it holds the light's brightness (brightness), on an integer or number variable with min and max. The UI Builder reads this to connect a Color Picker to the light. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
         },
         "scale": {
           "type": "number",
@@ -1493,7 +1495,7 @@
             "cie_x",
             "cie_y"
           ],
-          "description": "Says this parameter is a color, or one part of one, and how the device takes it. Whoever sends the command gives the color as a #RRGGBB code and the platform converts it: code is \"#FF8000\", hex is \"FF8000\" and rgb is \"255,128,0\", each on a string parameter; red, green, blue, hue, saturation and brightness are one level each, placed between the parameter's min and max (declare both), on an integer or number parameter; cie_x and cie_y are the color's place on the CIE 1931 chart, on a number parameter. A command that takes a color in parts declares one form on each part. A value that is not a #RRGGBB code is sent as given. The UI Builder reads this to offer the command for a Color Picker and to fill it in. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
+          "description": "Says this parameter is a color, or one part of one, and how the device takes it. Whoever sends the command gives the color as a #RRGGBB code and the platform converts it: code is \"#FF8000\", hex is \"FF8000\" and rgb is \"255,128,0\", each on a string parameter; red, green, blue, hue, saturation and brightness are one level each, placed between the parameter's min and max (declare both), on an integer or number parameter; cie_x and cie_y are the color's place on the CIE 1931 chart, on a number parameter. A command that takes a color in parts declares one form on each part. A command that takes brightness and no other part is the light's dimmer. A value that is not a #RRGGBB code is sent as given. The UI Builder reads this to connect a Color Picker to the light and to fill the command in. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
         },
         "scale": {
           "type": "number",
@@ -4091,7 +4093,7 @@
             "cie_x",
             "cie_y"
           ],
-          "description": "Says this parameter is a color, or one part of one, and how the device takes it. Whoever sends the command gives the color as a #RRGGBB code and the platform converts it: code is \"#FF8000\", hex is \"FF8000\" and rgb is \"255,128,0\", each on a string parameter; red, green, blue, hue, saturation and brightness are one level each, placed between the parameter's min and max (declare both), on an integer or number parameter; cie_x and cie_y are the color's place on the CIE 1931 chart, on a number parameter. A command that takes a color in parts declares one form on each part. A value that is not a #RRGGBB code is sent as given. The UI Builder reads this to offer the command for a Color Picker and to fill it in. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
+          "description": "Says this parameter is a color, or one part of one, and how the device takes it. Whoever sends the command gives the color as a #RRGGBB code and the platform converts it: code is \"#FF8000\", hex is \"FF8000\" and rgb is \"255,128,0\", each on a string parameter; red, green, blue, hue, saturation and brightness are one level each, placed between the parameter's min and max (declare both), on an integer or number parameter; cie_x and cie_y are the color's place on the CIE 1931 chart, on a number parameter. A command that takes a color in parts declares one form on each part. A command that takes brightness and no other part is the light's dimmer. A value that is not a #RRGGBB code is sent as given. The UI Builder reads this to connect a Color Picker to the light and to fill the command in. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
         },
         "scale": {
           "type": "number",

@@ -521,10 +521,11 @@ _FLAT_PRIMITIVE_REQUIRED = "Value must be a flat primitive (str, int, float, boo
 UI_EVENT_HOLD_SEC = 0.5
 _ui_events_running: dict[int, set[asyncio.Task]] = {}
 
-# The ui.change values each connection has waiting, per control: ws id ->
-# element id -> the newest value not yet run, or None while one runs with
-# nothing behind it. A control with no entry has nothing running.
-_ui_changes: dict[int, dict[str, dict[str, Any] | None]] = {}
+# The values each connection has waiting, per control and what was moved on it
+# (its value, or a Color Picker's brightness bar): ws id -> (event, element id)
+# -> the newest value not yet run, or None while one runs with nothing behind
+# it. A control with no entry has nothing running.
+_ui_changes: dict[int, dict[tuple[str, str], dict[str, Any] | None]] = {}
 
 
 def _own_ui_work(ws: WebSocket, work: Any) -> asyncio.Task:
@@ -560,6 +561,7 @@ async def _run_ui_event(
 
 async def _run_ui_change(
     ws: WebSocket, msg_type: str, engine: Any, element_id: str, data: dict[str, Any],
+    event_type: str = "change",
 ) -> None:
     """Run a control's new value, newest value first, without holding the
     panel's message loop.
@@ -576,11 +578,12 @@ async def _run_ui_change(
     """
     ws_id = id(ws)
     changes = _ui_changes.setdefault(ws_id, {})
-    if element_id in changes:
-        changes[element_id] = data
+    moved = (event_type, element_id)
+    if moved in changes:
+        changes[moved] = data
         return
-    changes[element_id] = None
-    _own_ui_work(ws, _ui_change_run(ws, msg_type, engine, element_id, data, changes))
+    changes[moved] = None
+    _own_ui_work(ws, _ui_change_run(ws, msg_type, engine, element_id, data, event_type, changes))
     # One turn of the loop, so the value starts (its event, its write_back,
     # its command on the wire) before the panel's next message is read.
     await asyncio.sleep(0)
@@ -592,19 +595,21 @@ async def _ui_change_run(
     engine: Any,
     element_id: str,
     data: dict[str, Any],
-    changes: dict[str, dict[str, Any] | None],
+    event_type: str,
+    changes: dict[tuple[str, str], dict[str, Any] | None],
 ) -> None:
     """Run one control's values until none is waiting (see _run_ui_change)."""
+    moved = (event_type, element_id)
     try:
         while True:
-            await _ui_event(ws, msg_type, engine, "change", element_id, data)
-            waiting = changes.get(element_id)
+            await _ui_event(ws, msg_type, engine, event_type, element_id, data)
+            waiting = changes.get(moved)
             if waiting is None:
                 return
-            changes[element_id] = None
+            changes[moved] = None
             data = waiting
     finally:
-        changes.pop(element_id, None)
+        changes.pop(moved, None)
         if not changes and _ui_changes.get(id(ws)) is changes:
             _ui_changes.pop(id(ws))
 
@@ -672,7 +677,7 @@ async def _ui_event(
 # event_bus.event_visible and WSHub.panel_copy); what it may EMIT is
 # core/event_bus's check_event_emit. Neither is decided here.
 _PANEL_ALLOWED_TYPES = frozenset({
-    "ui.press", "ui.release", "ui.hold", "ui.toggle_off", "ui.change",
+    "ui.press", "ui.release", "ui.hold", "ui.toggle_off", "ui.change", "ui.brightness",
     "ui.select", "ui.route", "ui.submit",
     "ui.page", "command", "macro.execute", "macro.cancel", "state.set", "pong",
     "event.subscribe", "event.unsubscribe", "event.emit", PERSON_HERE,
@@ -757,7 +762,7 @@ async def _handle_message(
             return
         await _run_ui_event(ws, msg_type, engine, "toggle_off", element_id)
 
-    elif msg_type == "ui.change":
+    elif msg_type in ("ui.change", "ui.brightness"):
         element_id = msg.get("element_id", "")
         if not element_id:
             await _send_ws_error(ws, msg_type, "Missing element_id")
@@ -766,7 +771,8 @@ async def _handle_message(
         if not is_flat_primitive(value):
             await _send_ws_error(ws, msg_type, _FLAT_PRIMITIVE_REQUIRED)
             return
-        await _run_ui_change(ws, msg_type, engine, element_id, {"value": value})
+        event_type = "brightness" if msg_type == "ui.brightness" else "change"
+        await _run_ui_change(ws, msg_type, engine, element_id, {"value": value}, event_type)
 
     elif msg_type == "ui.select":
         # List item selection — drives the list element's do.select action

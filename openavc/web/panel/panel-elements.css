@@ -387,6 +387,15 @@
 .no-color .color-chip {
     border-color: transparent;
 }
+/* The brightness, beside the color it is of. */
+.color-percent {
+    flex: none;
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+}
+.color-percent + .color-chip {
+    margin-left: 0;
+}
 .color-picker-body {
     flex: 1 1 auto;
     min-width: 0;
@@ -456,7 +465,8 @@
 .dragging .color-marker {
     transform: scale(1.45);
 }
-.no-color .color-marker {
+.no-color .color-area .color-marker,
+.no-level .color-marker {
     visibility: hidden;
 }
 .color-brightness {

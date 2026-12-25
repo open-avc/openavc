@@ -466,6 +466,11 @@ export const SCRIPT_EVENTS: ScriptEvent[] = [
     "description": "A slider or select changed value"
   },
   {
+    "name": "ui.brightness.<element_id>",
+    "pattern": "ui.brightness.*",
+    "description": "A Color Picker's brightness bar was moved"
+  },
+  {
     "name": "ui.select.<element_id>",
     "pattern": "ui.select.*",
     "description": "A list row was selected"

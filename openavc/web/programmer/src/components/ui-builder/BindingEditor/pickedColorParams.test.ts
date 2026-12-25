@@ -1,34 +1,34 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { COLOR_FIELDS, COLOR_TOKENS, eventTokensFor } from "./eventTokens";
 import { commandFilling, pickedColorParams } from "./pickedColorParams";
-
-const byte = { type: "integer", min: 0, max: 255 };
-const light = { type: "child_id", child_type: "light", required: true };
 
 const commands = {
   blackout: { label: "Blackout" },
   show: { label: "Show Color", params: { tone: { type: "string", color_form: "code" }, fade: { type: "number" } } },
   set_color: { label: "Set Color", params: { color: { type: "string" } } },
 };
-const picker = eventTokensFor("color_picker", "change");
-const slider = eventTokensFor("slider", "change");
+const dims = {
+  ...commands,
+  dim: { label: "Set Level", params: { level: { type: "integer", color_form: "brightness" }, fade: { type: "number" } } },
+  tint: {
+    label: "Set Hue", params: {
+      hue: { type: "number", color_form: "hue" }, sat: { type: "number", color_form: "saturation" }, bri: { type: "number", color_form: "brightness" },
+    },
+  },
+};
+const picker = eventTokensFor({ type: "color_picker" }, "change");
+const slider = eventTokensFor({ type: "slider" }, "change");
+
+/** The server's twin (openavc/ui/color_lights.py `picked_params`) reads the same cases. */
+interface Case { what: string; params: Record<string, unknown>; filled: string[] }
+const cases: Case[] = JSON.parse(
+  readFileSync(resolve(process.cwd(), "../../../tests/fixtures/picked_params_cases.json"), "utf-8"),
+);
 
 describe("the parameters a picked color fills", () => {
-  it.each([
-    ["a whole color", { tone: { type: "string", color_form: "hex" } }, ["tone"]],
-    [
-      "each part of one",
-      { light, r: { ...byte, color_form: "red" }, g: { ...byte, color_form: "green" }, b: { ...byte, color_form: "blue" } },
-      ["r", "g", "b"],
-    ],
-    ["a place on the chart", { x: { type: "number", color_form: "cie_x" }, y: { type: "number", color_form: "cie_y" } }, ["x", "y"]],
-    [
-      "one color, not the background with the same one",
-      { text: { type: "string" }, front: { type: "string", color_form: "code" }, back: { type: "string", color_form: "hex" } },
-      ["front"],
-    ],
-    ["nothing by its name alone", { color: { type: "string" }, red: byte, green: byte, blue: byte }, []],
-  ])("%s", (_what, params, filled) => {
+  it.each(cases)("$what", ({ params, filled }) => {
     expect(pickedColorParams({ params })).toEqual(Object.fromEntries(filled.map((name) => [name, "$value"])));
   });
 
@@ -75,6 +75,37 @@ describe("a Color Picker's command form", () => {
     expect(plain.start("show")).toEqual({});
     expect(plain.tokens("show", "tone")).toBe(slider);
     expect(plain.hint("set_color", {})).toBeUndefined();
+  });
+});
+
+describe("a brightness bar's command form", () => {
+  const bar = eventTokensFor({ type: "color_picker", min: 0, max: 254 }, "brightness");
+  const filling = commandFilling(dims, bar);
+
+  it("puts the light's dimmer first, and not a command that sets its color too", () => {
+    expect(filling.groups?.map((g) => [g.label, g.options.map((o) => o.label)])).toEqual([
+      ["Commands that set the brightness", ["Set Level"]],
+      ["Other commands", ["Blackout", "Show Color", "Set Color", "Set Hue"]],
+    ]);
+  });
+
+  it("starts the command with the brightness filled in", () => {
+    expect(filling.start("dim")).toEqual({ level: "$value" });
+    expect(filling.start("show")).toEqual({});
+  });
+
+  it("says what to do about a command whose driver marks no brightness", () => {
+    expect(filling.hint("set_color", {})).toContain("choose Brightness");
+    expect(filling.hint("dim", {})).toBeUndefined();
+  });
+
+  it("names the range the bar sends, and tests with half of it", () => {
+    expect(bar).toMatchObject([{ key: "value", label: "Brightness, 0 to 254", example: 127 }]);
+    expect(eventTokensFor({ type: "color_picker" }, "brightness")).toMatchObject([{ label: "Brightness, 0 to 100", example: 50 }]);
+  });
+
+  it("is not offered as a command that takes a color", () => {
+    expect(commandFilling(dims, picker).groups?.[0].options.map((o) => o.label)).toEqual(["Show Color", "Set Hue"]);
   });
 });
 

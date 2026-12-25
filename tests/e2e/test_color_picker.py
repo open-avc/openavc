@@ -6,7 +6,8 @@ The real panel, its stylesheets and a stand-in socket that records what is sent
 - a place on the wheel or the rectangle is the color drawn there, and that is
   the color sent, with a marker left where the finger was;
 - a drag sends at its rate and the last color sent is the one shown;
-- a swatch and the brightness bar send what they show;
+- a swatch and the brightness bar send what they show, and a bar connected to
+  the light's own dimmer sends that, and leaves the color alone;
 - the color a device reports is the one drawn, never under a finger, and a
   device that is away or a command that is refused leaves no color it does not
   have.
@@ -29,6 +30,7 @@ from tests.e2e.test_slider_fader_send_rate import (  # noqa: E402
 )
 
 COLOR_KEY = "device.acme_amp.color"
+LEVEL_KEY = "device.acme_amp.level"
 #: What the browser says a computed color is, for the codes used here.
 CSS = {"#FF0000": "rgb(255, 0, 0)", "#0000FF": "rgb(0, 0, 255)", "#00FF00": "rgb(0, 255, 0)"}
 
@@ -53,17 +55,29 @@ def _picker(**extra) -> dict:
     }
 
 
-def _mount(page, element: dict, color="#FFFFFF", size=(320, 460), online=True) -> None:
+def _dimmed(**extra) -> dict:
+    """A picker whose brightness bar runs the light's own dimmer."""
+    picker = _picker(show_brightness=True, **extra)
+    picker["bindings"]["show"]["brightness"] = {"key": LEVEL_KEY}
+    picker["bindings"]["do"]["brightness"] = [
+        {"action": "device.command", "device": "acme_amp", "command": "set_level", "params": {"level": "$value"}},
+    ]
+    return picker
+
+
+def _mount(page, element: dict, color="#FFFFFF", size=(320, 460), online=True, level=None) -> None:
     state = {CONNECTED_KEY: online, PRESENCE_KEY: "online" if online else "offline"}
+    if level is not None:
+        state[LEVEL_KEY] = level
     if color is not None:
         state[COLOR_KEY] = color
     page.evaluate("([el, w, h, state]) => window.__mount(el, w, h, state)", [element, *size, state])
 
 
-def _report(page, color) -> None:
-    """The device's color, as a state update brings it."""
+def _report(page, value, key=COLOR_KEY) -> None:
+    """The device's color, or its dimmer's level, as a state update brings it."""
     page.evaluate(
-        "([key, value]) => window.__openavcPanel._takeChanges({ changes: { [key]: value } })", [COLOR_KEY, color],
+        "([key, value]) => window.__openavcPanel._takeChanges({ changes: { [key]: value } })", [key, value],
     )
     page.clock.run_for(2 * FRAME_MS)
 
@@ -194,6 +208,104 @@ def test_brightness_keeps_the_color_and_dims_the_wheel(panel_page) -> None:
 def test_a_color_chosen_with_the_brightness_at_nothing_is_seen(panel_page) -> None:
     _mount(panel_page, _picker(show_brightness=True), color="#000000", size=(320, 520))
     assert _near(_tap(panel_page, ".color-area", 0.999, 0.5), "#FF0000")
+
+
+def _bar(page) -> dict:
+    """Where the brightness bar's handle is (0 to 1) and its color, or None for no handle, and the chip's."""
+    return page.evaluate("""() => {
+        const handle = document.querySelector('#box .color-brightness .color-marker');
+        const seen = getComputedStyle(handle);
+        return {
+            at: seen.visibility === 'hidden' ? null : parseFloat(handle.style.left) / 100,
+            handle: seen.backgroundColor,
+            chip: document.querySelector('#box .color-chip').style.backgroundColor,
+            says: handle.getAttribute('aria-valuetext'),
+        };
+    }""")
+
+
+def test_a_connected_bar_runs_the_lights_dimmer(panel_page) -> None:
+    _mount(panel_page, _dimmed(), color="#FF0000", size=(320, 520), level=100)
+    assert _bar(panel_page) == {"at": 1, "handle": CSS["#FF0000"], "chip": CSS["#FF0000"], "says": "100%"}
+    assert _tap(panel_page, ".color-brightness-track", 0.4, 0.5) == 40
+    assert [send["type"] for send in _sends(panel_page)] == ["ui.brightness"]
+    # The whole control shows the light at that level: the wheel, the handle and the chip.
+    assert _drawn(panel_page)["shade"] == pytest.approx(0.42, abs=0.01)
+    dim = _bar(panel_page)
+    assert dim["at"] == pytest.approx(0.4, abs=0.005) and dim["handle"] == dim["chip"] == "rgb(102, 0, 0)"
+    # A color picked now is that color, not a dark one: the dimmer does the dimming.
+    assert _near(_tap(panel_page, ".color-area", 0.999, 0.5), "#FF0000")
+    assert _bar(panel_page)["at"] == pytest.approx(0.4, abs=0.005)
+
+
+def test_the_dimmer_follows_the_light(panel_page) -> None:
+    _mount(panel_page, _dimmed(), color="#0000FF", size=(320, 520), level=100)
+    _report(panel_page, 25, LEVEL_KEY)
+    assert (_bar(panel_page)["at"], _bar(panel_page)["says"]) == (0.25, "25%")
+    assert _drawn(panel_page)["marker"] == "rgb(0, 0, 64)"
+    _report(panel_page, None, LEVEL_KEY)
+    assert _bar(panel_page)["at"] is None, "a level is claimed with none reported"
+    assert _drawn(panel_page)["marker"] == CSS["#0000FF"], "the color went with the level"
+
+
+@pytest.mark.parametrize("low,high,sent", [(1, 100, 51), (0, 255, 128), (0, 1, 0.5)])
+def test_the_dimmer_is_sent_its_own_range(panel_page, low, high, sent) -> None:
+    _mount(panel_page, _dimmed(min=low, max=high), color="#FFFFFF", size=(320, 520), level=high)
+    assert _bar(panel_page)["at"] == 1
+    assert _tap(panel_page, ".color-brightness-track", 0.5, 0.5) == pytest.approx(sent)
+
+
+@pytest.mark.parametrize("low,high,level,said", [
+    (0, 100, 40, "40%"), (1, 100, 40, "40%"), (0, 254, 127, "50%"), (0, 254, 1, "1%"), (0, 254, 0, "0%"),
+    (0, 80, 80, "100%"), (0, 100, None, ""),
+])
+def test_the_bar_says_how_bright_the_light_is(panel_page, low, high, level, said) -> None:
+    _mount(panel_page, _dimmed(min=low, max=high), color="#FF0000", size=(320, 520), level=level)
+    header = panel_page.locator("#box .color-percent")
+    assert header.text_content() == said
+    assert (panel_page.locator("#box .color-brightness .color-marker").get_attribute("aria-valuetext") or "") == said
+
+
+def test_a_bar_that_darkens_the_color_says_how_much_is_left(panel_page) -> None:
+    _mount(panel_page, _picker(show_brightness=True), color="#800000", size=(320, 520))
+    assert panel_page.locator("#box .color-percent").text_content() == "50%"
+    _mount(panel_page, _picker(), color="#800000")
+    assert panel_page.locator("#box .color-percent").count() == 0
+
+
+def test_a_dimmer_with_no_reading_shows_what_was_picked(panel_page) -> None:
+    picker = _dimmed()
+    del picker["bindings"]["show"]["brightness"]
+    _mount(panel_page, picker, color="#FF0000", size=(320, 520))
+    assert _bar(panel_page)["at"] is None
+    _tap(panel_page, ".color-brightness-track", 0.5, 0.5)
+    assert _bar(panel_page)["at"] == pytest.approx(0.5, abs=0.005)
+
+
+def test_a_dimmer_that_is_away_claims_no_level(panel_page) -> None:
+    _mount(panel_page, _dimmed(), color="#FF0000", size=(320, 520), online=False, level=60)
+    assert _bar(panel_page)["at"] is None
+    _tap(panel_page, ".color-brightness-track", 0.5, 0.5)
+    assert _bar(panel_page)["at"] is None, "a level the light never got is shown as its own"
+
+
+def test_a_reading_does_not_move_the_bar_under_a_finger(panel_page) -> None:
+    _mount(panel_page, _dimmed(), color="#FF0000", size=(320, 520), level=100)
+    panel_page.mouse.move(*_at(panel_page, ".color-brightness-track", 0.3, 0.5))
+    panel_page.mouse.down()
+    _report(panel_page, 90, LEVEL_KEY)
+    assert _bar(panel_page)["at"] == pytest.approx(0.3, abs=0.005)
+    panel_page.mouse.up()
+    _report(panel_page, 80, LEVEL_KEY)
+    assert _bar(panel_page)["at"] == 0.8
+
+
+def test_the_arrow_keys_move_the_dimmer(panel_page) -> None:
+    _mount(panel_page, _dimmed(), color="#FF0000", size=(320, 520), level=100)
+    panel_page.locator("#box .color-brightness .color-marker").focus()
+    panel_page.keyboard.press("ArrowLeft")
+    panel_page.clock.run_for(500)
+    assert [(send["type"], send["value"]) for send in _sends(panel_page)] == [("ui.brightness", 95)]
 
 
 def test_the_color_a_device_reports_is_drawn(panel_page) -> None:

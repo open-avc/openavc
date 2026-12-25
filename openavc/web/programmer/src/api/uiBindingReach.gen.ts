@@ -25,6 +25,7 @@ export const HONORED_SHOW_SLOTS: Record<string, string[]> =
     "value"
   ],
   "color_picker": [
+    "brightness",
     "value"
   ],
   "custom": [],
@@ -186,7 +187,7 @@ export const INERT_WITHOUT: Record<
 };
 
 /** The slots worth naming in a message, in the order a reader expects them. */
-export const REVIEWED_SHOW_SLOTS = ["value", "look", "items"] as const;
+export const REVIEWED_SHOW_SLOTS = ["value", "brightness", "look", "items"] as const;
 
 /**
  * Which element PROPERTIES each type's renderer actually reads.
@@ -235,6 +236,8 @@ export const HONORED_PROPERTIES: Record<string, string[]> =
   ],
   "color_picker": [
     "label",
+    "max",
+    "min",
     "picker_shape",
     "send_on_release",
     "send_throttle_ms",
@@ -442,7 +445,7 @@ export const MACRO_ONLY_ACTIONS: string[] = ["conditional", "delay", "group.comm
  * with the interaction that runs it; the field a matrix destination's own
  * route is written in; and the field a value_map's entries are.
  */
-export const DISPATCHED_INTERACTIONS: string[] = ["press", "release", "hold", "toggle_off", "change", "select", "submit", "route", "audio_route", "mute_route", "audio_mute_route"];
+export const DISPATCHED_INTERACTIONS: string[] = ["press", "release", "hold", "toggle_off", "change", "brightness", "select", "submit", "route", "audio_route", "mute_route", "audio_mute_route"];
 export const PRESS_HELD_ACTIONS: Record<string, string> = {"off_action": "toggle_off", "hold_action": "hold"};
 export const DESTINATION_ROUTE = "route";
 export const VALUE_MAP_ENTRIES = "map";

@@ -314,7 +314,7 @@ class LevelControl {
 }
 
 /** A control's range, read as numbers: a blank end is the default, and a reversed range is turned round. */
-function displayRange(element) {
+export function displayRange(element) {
     const min = parseFloat(element.min ?? 0);
     const max = parseFloat(element.max ?? 100);
     return min > max ? [max, min] : [min, max];

@@ -5,6 +5,7 @@
 // child-entity state variables.
 
 import { isNumericType } from "../shared/valueTypeTraits";
+import { dropColorFormNotFor } from "./colorFormChoices";
 
 /** Smallest `variable_N` not already present — never overwrites an existing variable. */
 export function nextStateVariableName(existing: string[]): string {
@@ -56,6 +57,6 @@ export function applyStateVarTypeChange<T extends { type?: string }>(
   if (newType !== "enum") {
     delete next.values;
   }
-  if (newType !== "string") delete next.color_form;
+  dropColorFormNotFor(next, newType);
   return next as unknown as T;
 }

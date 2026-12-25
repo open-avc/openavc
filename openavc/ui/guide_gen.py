@@ -82,7 +82,7 @@ ARTIFACT = "openavc/ui/panel_authoring_guide.md"
 
 #: Reading order for the `show` slots, so the table is not alphabetical for the
 #: sake of it. Anything new falls in behind these rather than disappearing.
-_SLOT_ORDER = ("value", "look", "items")
+_SLOT_ORDER = ("value", "brightness", "look", "items")
 
 
 def _px(value: float) -> str:
@@ -726,11 +726,17 @@ answers: *%(switched)s*
 COLOR_PICKER_INTRO = """
 ## A color a person picks
 
-A `color_picker` sets the color of a light: an LED strip, a pixel controller,
-an RGB fixture. It needs two bindings, as a slider does. `do.change` sends the
-color to the device, and `show.value` reads the color the device reports, so
-the picker shows the light's real color.
+A `color_picker` sets the color of a light, and how bright it is: an LED strip,
+a pixel controller, an RGB fixture. It needs two bindings, as a slider does.
+`do.change` sends the color to the device, and `show.value` reads the color the
+device reports, so the picker shows the light's real color.
 
+- **The light's dimmer** is the picker's brightness bar, never a slider beside
+  it. When the device has a command that sets its brightness, set
+  `show_brightness` to true, put that command in `do.brightness` with the level
+  as `$value`, read the level in `show.brightness`, and give the picker the
+  command's `min` and `max` (0 and 100 left out). With neither binding, the bar
+  makes the color itself darker, for a light with no dimmer.
 - **The action** reads the color as `$value`, a code like `#FF8000`. For a
   command that takes it another way, the same color is also `$hex`
   (`FF8000`), `$red`, `$green` and `$blue` (0 to 255), `$red_fraction`,
@@ -740,8 +746,7 @@ the picker shows the light's real color.
   each color takes three actions, one for each. In a macro the picker runs, they
   are `$trigger.value`, `$trigger.red` and so on.
 - **What it draws** is `show_color_area` and `show_swatches`, on unless false,
-  and `show_brightness`, off unless true. `picker_shape` is %(shapes)s. Turn
-  `show_brightness` on only for a light with no dimmer control of its own.
+  and `show_brightness`, off unless true. `picker_shape` is %(shapes)s.
 - **`swatches`** is a list of up to %(most)d color codes, each one tap. Left out,
   it draws %(count)d usual ones. For a brand or an event, write its colors.
 - **Its size follows its parts and its shape.** At least %(tall)s px, or %(wide)s px in a

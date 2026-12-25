@@ -27,7 +27,7 @@ import {
   resolveTestParams,
   testBlockedMessage,
 } from "../ui-builder/BindingEditor/testActionParams";
-import { EXAMPLE_COLOR, type EventToken } from "../ui-builder/BindingEditor/eventTokens";
+import type { EventToken } from "../ui-builder/BindingEditor/eventTokens";
 import { isSavedParam } from "./savedParams";
 import { runTrouble } from "../macros/runAnswer";
 
@@ -71,7 +71,7 @@ async function runTestAction(action: Record<string, unknown>, eventTokens?: Even
       // A value the action saved on this system is filled in by the server.
       const saved = Object.keys(result.params).filter((name) => isSavedParam(result.params[name]));
       await api.sendCommand(String(action.device), String(action.command), result.params, saved);
-      showSuccess(result.usedExample ? `Command sent, with ${EXAMPLE_COLOR} as the picked color` : "Command sent");
+      showSuccess(result.example ? `Command sent, with ${result.example}` : "Command sent");
     } else if (action.action === "macro" && action.macro) {
       await testMacroAction(String(action.macro));
     } else {

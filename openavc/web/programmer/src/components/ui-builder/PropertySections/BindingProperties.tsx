@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { UIElement, ProjectConfig } from "../../../api/types";
 import { slotActions, actionsCommandDevice, actionDanglingRef, actionIncompleteCheck, bindingRefIds, elementCommandActions } from "../bindingActions";
-import { BINDING_CAPABILITIES, type BindingCapability } from "../bindingCapabilities";
+import { BINDING_CAPABILITIES, sentFrom, type BindingCapability, type ShownSlot, type ValueCapability } from "../bindingCapabilities";
+import { holdsDimmer, sendsAColor } from "../colorLights";
 import { stateKeyDevice } from "../validateProject";
 import { commandIssues, type CommandIssues } from "../../../api/commandIssues";
 import { ButtonBindingEditor, type ButtonBindings } from "../../shared/ButtonBindingEditor";
@@ -33,7 +34,7 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
   const bindings = (element.bindings || {}) as Record<string, unknown>;
   const show = (bindings.show || {}) as Record<string, unknown>;
   const doMap = (bindings.do || {}) as Record<string, unknown>;
-  const cap: BindingCapability = BINDING_CAPABILITIES[element.type] || {};
+  const cap = drawnCapability(element);
 
   const refIds = bindingRefIds(project);
 
@@ -124,51 +125,56 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
   // --- SHOWS cards ---
   const showCards: ReactNode[] = [];
 
-  if (cap.value) {
+  // The card for what the control reads into one slot, whose number or choice
+  // goes back out through that slot's own interaction.
+  const readingCard = (slot: ShownSlot, reads: ValueCapability): ReactNode => {
+    const binding = (show[slot] as Record<string, unknown>) || null;
+    const [sends] = sentFrom(cap, slot);
+    const sent = sends?.interaction;
+    const addDeviceCommand = () => {
+      if (!sent) return;
+      const deviceId = String(binding?.key || "").split(".")[1] || "";
+      setDoKey(sent, [...slotActions(doMap, sent), { action: "device.command", device: deviceId, command: "", params: {} }]);
+    };
+    return (
+      <Card key={slot} title={reads.label || "Value"} status={keyStatus(binding ?? undefined)}>
+        <ValueSourceEditor
+          key={element.id}
+          binding={binding}
+          project={project}
+          element={element}
+          slot={slot}
+          link={!!reads.link}
+          hasDeviceCommand={!!sent && actionsCommandDevice(slotActions(doMap, sent))}
+          // A select drives its device through the per-option value_map in its
+          // "On change" editor, not a single appended command — so for it we
+          // point at that editor instead of offering an "add a command" button
+          // (which the value_map editor would overwrite).
+          valueMapDriven={sends?.editor === "select_change"}
+          onChange={(v) => setShowKey(slot, v)}
+          onAddCommand={addDeviceCommand}
+          onElementPatch={onChange}
+        />
+      </Card>
+    );
+  };
+
+  if (cap.value?.editor === "text") {
     const valueBinding = (show.value as Record<string, unknown>) || null;
-    if (cap.value.editor === "text") {
-      showCards.push(
-        <Card key="value" title={cap.value.label || "Text"} status={keyStatus(valueBinding ?? undefined)}>
-          <TextBindingEditor
-            value={valueBinding}
-            project={project}
-            onChange={(v) => setShowKey("value", v)}
-            onClear={() => setShowKey("value", null)}
-          />
-        </Card>,
-      );
-    } else {
-      const primary = cap.does?.[0]?.interaction;
-      // A select drives its device through the per-option value_map in its
-      // "On change" editor, not a single appended command — so for it we point
-      // at that editor instead of offering an "add a command" button (which the
-      // value_map editor would overwrite).
-      const valueMapDriven = cap.does?.[0]?.editor === "select_change";
-      const addDeviceCommand = () => {
-        const key = String(valueBinding?.key || "");
-        if (!primary) return;
-        const deviceId = key.split(".")[1] || "";
-        setDoKey(primary, [...slotActions(doMap, primary), { action: "device.command", device: deviceId, command: "", params: {} }]);
-      };
-      const hasDeviceCommand = !!primary && actionsCommandDevice(slotActions(doMap, primary));
-      showCards.push(
-        <Card key="value" title={cap.value.label || "Value"} status={keyStatus(valueBinding ?? undefined)}>
-          <ValueSourceEditor
-            key={element.id}
-            binding={valueBinding}
-            project={project}
-            element={element}
-            link={!!cap.value.link}
-            hasDeviceCommand={hasDeviceCommand}
-            valueMapDriven={valueMapDriven}
-            onChange={(v) => setShowKey("value", v)}
-            onAddCommand={addDeviceCommand}
-            onElementPatch={onChange}
-          />
-        </Card>,
-      );
-    }
+    showCards.push(
+      <Card key="value" title={cap.value.label || "Text"} status={keyStatus(valueBinding ?? undefined)}>
+        <TextBindingEditor
+          value={valueBinding}
+          project={project}
+          onChange={(v) => setShowKey("value", v)}
+          onClear={() => setShowKey("value", null)}
+        />
+      </Card>,
+    );
+  } else if (cap.value) {
+    showCards.push(readingCard("value", cap.value));
   }
+  if (cap.brightness) showCards.push(readingCard("brightness", cap.brightness));
 
   if (cap.items) {
     const itemsBinding = (show.items as Record<string, unknown>) || undefined;
@@ -273,7 +279,7 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
   } else {
     for (const interaction of cap.does ?? []) {
       const actions = (doMap[interaction.interaction] as Record<string, unknown>[] | undefined) ?? [];
-      const tokens = eventTokensFor(element.type, interaction.interaction);
+      const tokens = eventTokensFor(element, interaction.interaction);
       let body: ReactNode;
       if (interaction.editor === "select_change") {
         const single = (doMap[interaction.interaction] as Record<string, unknown> | undefined) ?? null;
@@ -294,7 +300,7 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
             project={project}
             onChange={(v) => setDoKey(interaction.interaction, v)}
             onClear={() => setDoKey(interaction.interaction, null)}
-            forChangeBinding={interaction.interaction === "change"}
+            forChangeBinding={interaction.interaction === "change" || interaction.interaction === "brightness"}
             eventTokens={tokens}
           />
         );
@@ -319,7 +325,10 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
   }) || (cap.buttonStyle && (!!doMap.press || !!doMap.release || !!doMap.hold));
   const hasTwoWay = !!(show.value as Record<string, unknown> | undefined)?.write_back;
   const isInteractive = !!cap.buttonStyle || (cap.does?.length ?? 0) > 0;
-  const showUnboundWarning = isInteractive && !hasAnyAction && !hasTwoWay;
+  const unbound = element.type === "color_picker"
+    ? !sendsAColor(element) && "Picking a color does nothing yet. Choose the light under Basic, or its command below."
+    : isInteractive && !hasAnyAction && !hasTwoWay
+      && `This ${element.type.replace(/_/g, " ")} has no action yet, so touching it does nothing.`;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-md)" }}>
@@ -329,10 +338,10 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
 
       {(cap.buttonStyle || (cap.does?.length ?? 0) > 0) && (
         <Bucket label="Does" hint="What happens when the user touches this control.">
-          {showUnboundWarning && (
+          {unbound && (
             <div style={warnBoxStyle}>
               <AlertTriangle size={14} style={{ flexShrink: 0 }} />
-              <span>This {element.type.replace(/_/g, " ")} has no action yet, so touching it does nothing.</span>
+              <span>{unbound}</span>
             </div>
           )}
           {doesCards}
@@ -343,12 +352,21 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
   );
 }
 
+/** The cards the control draws now: a Color Picker's brightness ones only while
+ *  it has a brightness bar, or something is still bound to one. */
+function drawnCapability(element: UIElement): BindingCapability {
+  const cap: BindingCapability = BINDING_CAPABILITIES[element.type] || {};
+  if (!cap.brightness || element.show_brightness === true || holdsDimmer(element)) return cap;
+  return { ...cap, brightness: undefined, does: cap.does?.filter((does) => does.interaction !== "brightness") };
+}
+
 // --- Value source picker with the device-aware LINK (two-way) switch ---
 
 function ValueSourceEditor({
   binding,
   project,
   element,
+  slot,
   link,
   hasDeviceCommand,
   valueMapDriven,
@@ -359,6 +377,7 @@ function ValueSourceEditor({
   binding: Record<string, unknown> | null;
   project: ProjectConfig;
   element: UIElement;
+  slot: ShownSlot;
   link: boolean;
   hasDeviceCommand: boolean;
   valueMapDriven?: boolean;
@@ -411,6 +430,7 @@ function ValueSourceEditor({
             keyValue={key}
             project={project}
             element={element}
+            slot={slot}
             onKeyChange={setKey}
             onElementPatch={onElementPatch}
           />
@@ -454,7 +474,7 @@ function ValueSourceEditor({
             <strong> On change</strong> card below, where each option can run its own command.
           </div>
         ) : (
-          <ReadOnlyValueHint type={element.type} onAddCommand={onAddCommand} />
+          <ReadOnlyValueHint type={element.type} slot={slot} onAddCommand={onAddCommand} />
         )
       )}
 

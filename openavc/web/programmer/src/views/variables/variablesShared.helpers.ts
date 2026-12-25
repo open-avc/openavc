@@ -19,7 +19,7 @@ function asActionList(binding: unknown): Record<string, any>[] {
 
 // Every do.<interaction> that holds an action list (matches the runtime).
 const DO_INTERACTIONS = [
-  "press", "release", "hold", "change", "submit", "select",
+  "press", "release", "hold", "change", "brightness", "submit", "select",
   "route", "audio_route", "mute_route", "audio_mute_route",
 ];
 

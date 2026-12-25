@@ -382,7 +382,7 @@ TOOLS: dict[str, Tool] = {
     "review_custom_ui": Tool(LOCKED, {"path": STRING}),
     # UI simulation
     "simulate_ui_action": Tool(LOCKED, {
-        "action": one_of("press", "release", "hold", "change", "submit", "navigate"),
+        "action": one_of("press", "release", "hold", "change", "brightness", "submit", "navigate"),
         "element_id": STRING, "value": ANYTHING, "page_id": STRING,
         "dry_run": BOOLEAN,
     }, ("action",)),

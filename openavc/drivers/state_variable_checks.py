@@ -29,11 +29,14 @@ from typing import Any, Callable
 
 from openavc.drivers.spec import (
     CLOUD_PRIORITIES,
-    COLOR_TEXT_FORMS,
+    COLOR_BRIGHTNESS,
+    COLOR_READING_FORMS,
+    NUMERIC_TYPES,
     PLATFORM_DEVICE_KEYS,
     PLATFORM_STATE_PROPS,
     VALUE_TYPES,
 )
+from openavc.drivers.usable_number import number_value
 
 # A set, so a type YAML reads as a list (``type: [number]``) raises at the
 # lookup, as it always has.
@@ -92,11 +95,23 @@ def _color_form_error(var_def: dict[str, Any]) -> str | None:
     form = var_def.get("color_form")
     if form is None:
         return None
-    if form not in COLOR_TEXT_FORMS:
-        return f"color_form must be one of {list(COLOR_TEXT_FORMS)} (got {form!r})"
+    if form not in COLOR_READING_FORMS:
+        return f"color_form must be one of {list(COLOR_READING_FORMS)} (got {form!r})"
     var_type = var_def.get("type", "string")
+    if form == COLOR_BRIGHTNESS:
+        return _brightness_error(var_type, var_def)
     if var_type != "string":
         return f"color_form '{form}' needs type: string, not {var_type}"
+    return None
+
+
+def _brightness_error(var_type: Any, var_def: dict[str, Any]) -> str | None:
+    """A brightness is a number, and means nothing without the two it is between."""
+    if var_type not in NUMERIC_TYPES:
+        return f"color_form '{COLOR_BRIGHTNESS}' needs type: integer or number, not {var_type}"
+    low, high = number_value(var_def.get("min")), number_value(var_def.get("max"))
+    if low is None or high is None or low >= high:
+        return f"color_form '{COLOR_BRIGHTNESS}' needs min and max, the light's lowest and highest brightness"
     return None
 
 

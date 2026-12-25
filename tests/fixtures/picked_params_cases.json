@@ -1,0 +1,41 @@
+[
+  {
+    "what": "a whole color",
+    "params": {"tone": {"type": "string", "color_form": "hex"}},
+    "filled": ["tone"]
+  },
+  {
+    "what": "each part of one, and not which light it is for",
+    "params": {
+      "light": {"type": "child_id", "child_type": "light", "required": true},
+      "r": {"type": "integer", "min": 0, "max": 255, "color_form": "red"},
+      "g": {"type": "integer", "min": 0, "max": 255, "color_form": "green"},
+      "b": {"type": "integer", "min": 0, "max": 255, "color_form": "blue"}
+    },
+    "filled": ["r", "g", "b"]
+  },
+  {
+    "what": "a place on the chart",
+    "params": {"x": {"type": "number", "color_form": "cie_x"}, "y": {"type": "number", "color_form": "cie_y"}},
+    "filled": ["x", "y"]
+  },
+  {
+    "what": "one color, not the background with the same one",
+    "params": {
+      "text": {"type": "string"},
+      "front": {"type": "string", "color_form": "code"},
+      "back": {"type": "string", "color_form": "hex"}
+    },
+    "filled": ["front"]
+  },
+  {
+    "what": "the level of a dimmer",
+    "params": {"level": {"type": "integer", "min": 0, "max": 100, "color_form": "brightness"}, "fade": {"type": "number"}},
+    "filled": ["level"]
+  },
+  {
+    "what": "nothing by its name alone",
+    "params": {"color": {"type": "string"}, "red": {"type": "integer"}, "brightness": {"type": "integer"}},
+    "filled": []
+  }
+]

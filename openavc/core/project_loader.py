@@ -683,6 +683,9 @@ class UIElement(_ForwardCompatModel):
     # What that comes to is ui/color_picker.py's picker_parts.
     show_color_area: bool | None = None
     show_swatches: bool | None = None
+    # The brightness bar runs the light's own dimmer while do.brightness or
+    # show.brightness is bound, from min to max, and darkens the color it sends
+    # while neither is.
     show_brightness: bool | None = None
     # color_picker: the colors one tap picks, each a "#RRGGBB" code. Left out,
     # the picker draws ui/color_picker.py's own eight.

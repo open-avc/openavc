@@ -459,6 +459,24 @@ async def test_ws_change_sets_variable(engine_and_client):
     assert engine.state.get("var.slider_val") == 75
 
 
+async def test_ws_brightness_is_its_own_message(engine_and_client):
+    """A Color Picker's brightness bar runs its own actions, and says so to a script."""
+    engine, client = engine_and_client
+    heard = []
+    engine.events.on("ui.brightness.*", lambda event, payload: heard.append((event, payload["value"])))
+    wall = next(e for page in engine.project.ui.pages for e in page.elements if e.id == "slider1")
+    wall.type = "color_picker"
+    wall.bindings = {"show": {"brightness": {"key": "var.slider_val", "write_back": True}}}
+    with client.websocket_connect("/ws?client=panel") as websocket:
+        websocket.receive_json()
+        websocket.receive_json()
+        websocket.send_json({"type": "ui.brightness", "element_id": "slider1", "value": 30})
+        time.sleep(0.1)
+
+    assert engine.state.get("var.slider_val") == 30
+    assert heard == [("ui.brightness.slider1", 30)]
+
+
 # ---------------------------------------------------------------------------
 # Page navigation → broadcast
 # ---------------------------------------------------------------------------
@@ -734,6 +752,19 @@ async def test_a_dragged_fader_ends_on_its_last_value_without_queuing():
     # reading them takes as long as the drag.
     assert sent_for < 30 * 0.02
     assert socket.frames == []
+
+
+@pytest.mark.asyncio
+async def test_a_pickers_color_does_not_replace_a_brightness_waiting_behind_it():
+    engine, socket = _SlowChangeEngine(0.02), _Socket()
+    for value in ("#FF0000", "#00FF00"):
+        await ws._run_ui_change(socket, "ui.change", engine, "wall", {"value": value})
+    for value in (10, 20, 30):
+        await ws._run_ui_change(socket, "ui.brightness", engine, "wall", {"value": value}, "brightness")
+    await _until_idle()
+    values = [value for _, value in engine.ran]
+    assert [v for v in values if isinstance(v, str)] == ["#FF0000", "#00FF00"]
+    assert [v for v in values if isinstance(v, int)] == [10, 30]
 
 
 @pytest.mark.asyncio

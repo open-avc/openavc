@@ -9,7 +9,7 @@
 // route is written in; and the field a value_map's entries are. The panel's
 // walk of a control's actions (modules/action_slots.js) reads them.
 
-export const DISPATCHED_INTERACTIONS = ["press", "release", "hold", "toggle_off", "change", "select", "submit", "route", "audio_route", "mute_route", "audio_mute_route"];
+export const DISPATCHED_INTERACTIONS = ["press", "release", "hold", "toggle_off", "change", "brightness", "select", "submit", "route", "audio_route", "mute_route", "audio_mute_route"];
 export const PRESS_HELD_ACTIONS = {"off_action": "toggle_off", "hold_action": "hold"};
 export const DESTINATION_ROUTE = "route";
 export const VALUE_MAP_ENTRIES = "map";

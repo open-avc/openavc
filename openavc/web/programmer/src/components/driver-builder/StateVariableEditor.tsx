@@ -204,13 +204,11 @@ export function StateVariableEditor({
               />
             )}
 
-            {(v.type ?? "string") === "string" && (
-              <VariableColorField
-                name={name}
-                value={v.color_form}
-                onChange={(form) => updateVariable(name, "color_form", form)}
-              />
-            )}
+            <VariableColorField
+              name={name}
+              variable={v}
+              onChange={(form) => updateVariable(name, "color_form", form)}
+            />
 
             {v.type === "enum" && (
               <div

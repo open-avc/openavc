@@ -135,7 +135,7 @@ INSIDE_ITSELF = "subpage_inside_itself"
 #: Every interaction slot an element can carry actions under. The same set
 #: ``ui_events`` dispatches and the Builder's ACTION_SLOTS enumerates.
 ACTION_SLOTS = (
-    "press", "release", "hold", "change", "submit", "select",
+    "press", "release", "hold", "change", "brightness", "submit", "select",
     "route", "audio_route", "mute_route", "audio_mute_route",
 )
 
@@ -617,9 +617,9 @@ def _no_device_finding(control: _Control, read: _Read, said: str, device_ids: se
 
 
 def _show_reads(control: _Control) -> Iterator[_Read]:
-    """The keys a control shows, its value then its look."""
+    """The keys a control shows: its value's, its brightness bar's, its look's."""
     show = _bindings(control.dump, "show")
-    for slot in ("value", "look"):
+    for slot in ("value", "brightness", "look"):
         binding = mapping_of(show.get(slot))
         key = binding.get("key") if binding else None
         yield _Read(f"show.{slot}", key, asked=key, by_child=True)

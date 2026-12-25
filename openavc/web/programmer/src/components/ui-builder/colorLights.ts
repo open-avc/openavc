@@ -1,0 +1,133 @@
+/**
+ * Connecting a Color Picker to a light: which light one is connected to, and
+ * what choosing, changing or disconnecting it writes.
+ *
+ * A connection is ordinary bindings, the same ones the cards under Bindings
+ * write by hand: the action that sends the color, the reading it shows and,
+ * for a light with a dimmer, the same two for the brightness bar. So there is
+ * nothing here to go stale: the light is read back from the bindings.
+ *
+ * A picker has one light, so choosing one replaces the one it had: the
+ * connection's own action, or for a picker connected by hand, the commands
+ * that sent its color to a device. Anything else on it, such as a macro or a
+ * command that sends something fixed, stays.
+ */
+
+import type { ColorLight, LightDimmer, LightReading } from "../../api/colorLights";
+import type { UIElement } from "../../api/types";
+import { slotActions } from "./bindingActions";
+import { COLOR_FIELDS } from "./BindingEditor/eventTokens";
+
+type Action = Record<string, unknown>;
+type Slots = Record<string, unknown>;
+type Patch = Partial<UIElement>;
+
+/** What a control's action writes for the value it was just moved to. */
+const PICKED = "$value";
+const TOKENS = new Set<unknown>([PICKED, ...COLOR_FIELDS.map((name) => `$${name}`)]);
+
+const slotsOf = (element: UIElement, half: "show" | "do"): Slots =>
+  ((element.bindings as Record<string, Slots> | undefined)?.[half]) ?? {};
+
+/** Whether `action` sends what the light's own does: the same command, to the same light. */
+function sameAction(action: Action, own: Action): boolean {
+  if (action.action !== own.action || action.device !== own.device || action.command !== own.command) return false;
+  const params = (action.params ?? {}) as Slots;
+  const aimed = Object.entries(own.params as Slots).filter(([, value]) => value !== PICKED);
+  return aimed.every(([name, value]) => String(params[name]) === String(value));
+}
+
+/** The action that sends the picker's color to `light`, or undefined for none. */
+const actionFor = (element: UIElement, light: ColorLight) =>
+  slotActions(slotsOf(element, "do"), "change").find((action) => sameAction(action, light.action));
+
+/** The light the picker sends its color to, or undefined for none the list has. */
+export function connectedLight(element: UIElement, lights: readonly ColorLight[]): ColorLight | undefined {
+  return lights.find((light) => actionFor(element, light));
+}
+
+/** What `light` still needs before a pick reaches it, that only the author knows. */
+export function stillNeeded(element: UIElement, light: ColorLight): string[] {
+  const params = (actionFor(element, light)?.params ?? {}) as Slots;
+  return light.needs.filter(({ param }) => params[param] === undefined || params[param] === "").map(({ label }) => label);
+}
+
+/** Whether the picker does anything with a color yet. */
+export function sendsAColor(element: UIElement): boolean {
+  const shown = slotsOf(element, "show").value as { write_back?: boolean } | undefined;
+  return slotActions(slotsOf(element, "do"), "change").length > 0 || !!shown?.write_back;
+}
+
+/** Whether the brightness bar runs the light's own dimmer (the panel's `runsDimmer`),
+ *  rather than darkening the color it sends. */
+export function runsDimmer(element: UIElement): boolean {
+  return element.show_brightness === true && holdsDimmer(element);
+}
+
+/** Whether a dimmer is connected, bar or no bar. */
+export function holdsDimmer(element: UIElement): boolean {
+  return !!slotsOf(element, "show").brightness || slotActions(slotsOf(element, "do"), "brightness").length > 0;
+}
+
+/** Whether the action sends a device what the control was just moved to. */
+const sendsPicked = (action: Action) =>
+  action.action === "device.command" && Object.values((action.params ?? {}) as Slots).some((value) => TOKENS.has(value));
+
+/** `actions` with the old light's replaced by the new one's, either of which may be none. */
+function swapped(actions: Action[], was: Action | undefined, now: Action | undefined): Action[] {
+  const added = now ? [now] : [];
+  const at = was ? actions.findIndex((action) => sameAction(action, was)) : -1;
+  if (at < 0) return [...actions.filter((action) => !sendsPicked(action)), ...added];
+  return [...actions.slice(0, at), ...added, ...actions.slice(at + 1)];
+}
+
+/** `slots` with one filled, or taken out when there is nothing to put in it. */
+function withSlot(slots: Slots, name: string, value: unknown): Slots {
+  const { [name]: _was, ...rest } = slots;
+  return value === undefined || (Array.isArray(value) && !value.length) ? rest : { ...rest, [name]: value };
+}
+
+const shown = (reading: LightReading | null | undefined) => (reading ? { source: "state", key: reading.key } : undefined);
+
+function bound(show: Slots, does: Slots, element: UIElement): Patch {
+  const { show: _show, do: _do, ...rest } = (element.bindings ?? {}) as Record<string, unknown>;
+  const halves = {
+    ...(Object.keys(show).length ? { show } : {}),
+    ...(Object.keys(does).length ? { do: does } : {}),
+  };
+  return { bindings: { ...rest, ...halves } as UIElement["bindings"] };
+}
+
+/** The brightness bar's half of a connection. */
+function dimmed(show: Slots, does: Slots, was: LightDimmer | null | undefined, now: LightDimmer | null | undefined): [Slots, Slots] {
+  const actions = swapped(slotActions(does, "brightness"), was?.action, now?.action);
+  return [withSlot(show, "brightness", shown(now?.reading)), withSlot(does, "brightness", actions)];
+}
+
+const rangeOf = (dimmer: LightDimmer | null | undefined): Patch => ({ min: dimmer?.min, max: dimmer?.max });
+
+/**
+ * Connect the picker to `now`, in place of `was`: undefined for a picker that
+ * had no light, or to disconnect it. A light with a dimmer turns the
+ * brightness bar on, since that is the light's other half.
+ */
+export function connect(element: UIElement, was: ColorLight | undefined, now: ColorLight | undefined): Patch {
+  const actions = swapped(slotActions(slotsOf(element, "do"), "change"), was?.action, now?.action);
+  const [show, does] = dimmed(
+    withSlot(slotsOf(element, "show"), "value", shown(now?.reading)),
+    withSlot(slotsOf(element, "do"), "change", actions),
+    was?.dimmer, now?.dimmer,
+  );
+  return { ...bound(show, does, element), ...rangeOf(now?.dimmer), ...(now?.dimmer ? { show_brightness: true } : {}) };
+}
+
+/** Turn the brightness bar on, running `light`'s dimmer when it has one, or
+ *  off, with whatever dimmer it ran let go. */
+export function turnBrightness(on: boolean, element: UIElement, light: ColorLight | undefined): Patch {
+  if (on && holdsDimmer(element)) return { show_brightness: true };
+  const { show, do: does } = { show: slotsOf(element, "show"), do: slotsOf(element, "do") };
+  const [nextShow, nextDo] = on
+    ? dimmed(show, does, undefined, light?.dimmer)
+    : [withSlot(show, "brightness", undefined), withSlot(does, "brightness", undefined)];
+  return { ...bound(nextShow, nextDo, element), ...rangeOf(on ? light?.dimmer : undefined), show_brightness: on };
+}

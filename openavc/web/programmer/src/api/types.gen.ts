@@ -69,8 +69,8 @@ export const CLOUD_PRIORITIES = ["low", "high"] as const;
 
 /**
  * The color_form values that hold a whole color as text, each with orange
- * written that way. A state variable declares one of these; a command
- * parameter may also declare one part of a color, below.
+ * written that way. A command parameter may also declare one part of a color,
+ * below.
  */
 export const COLOR_TEXT_FORMS = {"code": "#FF8000", "hex": "FF8000", "rgb": "255,128,0"} as const;
 
@@ -82,6 +82,12 @@ export const COLOR_LEVEL_FORMS = ["red", "green", "blue", "hue", "saturation", "
 
 /** The color_form values that are a place on the CIE 1931 chart. */
 export const COLOR_CHART_FORMS = ["cie_x", "cie_y"] as const;
+
+/**
+ * The color_form values a state variable may declare: a whole color, or the
+ * light's brightness.
+ */
+export const COLOR_READING_FORMS = ["code", "hex", "rgb", "brightness"] as const;
 
 /** Action kinds a YAML driver may declare (setup needs a Python driver). */
 export const ACTION_KINDS_YAML = ["command", "link"] as const;
@@ -572,11 +578,12 @@ export interface DriverParamDef {
    * and brightness are one level each, placed between the parameter's min and
    * max (declare both), on an integer or number parameter; cie_x and cie_y are
    * the color's place on the CIE 1931 chart, on a number parameter. A command
-   * that takes a color in parts declares one form on each part. A value that
-   * is not a #RRGGBB code is sent as given. The UI Builder reads this to offer
-   * the command for a Color Picker and to fill it in. Takes effect on platform
-   * 0.43.0; an older platform ignores it and still runs the driver, so it does
-   * not raise min_platform_version.
+   * that takes a color in parts declares one form on each part. A command that
+   * takes brightness and no other part is the light's dimmer. A value that is
+   * not a #RRGGBB code is sent as given. The UI Builder reads this to connect
+   * a Color Picker to the light and to fill the command in. Takes effect on
+   * platform 0.43.0; an older platform ignores it and still runs the driver,
+   * so it does not raise min_platform_version.
    */
   color_form?: "code" | "hex" | "rgb" | "red" | "green" | "blue" | "hue" | "saturation" | "brightness" | "cie_x" | "cie_y";
   /**
@@ -1540,13 +1547,15 @@ export interface DriverStateVarDef {
   default?: unknown;
   cloud_priority?: "low" | "high";
   /**
-   * Says this variable holds a color, and how it is written: code is
-   * "#FF8000", hex is "FF8000" and rgb is "255,128,0". On a string variable.
-   * The UI Builder offers it as the color a Color Picker shows. Takes effect
-   * on platform 0.43.0; an older platform ignores it and still runs the
-   * driver, so it does not raise min_platform_version.
+   * Says this variable holds a light's color, and how it is written: code is
+   * "#FF8000", hex is "FF8000" and rgb is "255,128,0", on a string variable;
+   * or that it holds the light's brightness (brightness), on an integer or
+   * number variable with min and max. The UI Builder reads this to connect a
+   * Color Picker to the light. Takes effect on platform 0.43.0; an older
+   * platform ignores it and still runs the driver, so it does not raise
+   * min_platform_version.
    */
-  color_form?: "code" | "hex" | "rgb";
+  color_form?: "code" | "hex" | "rgb" | "brightness";
   /**
    * YAML drivers, numeric types only. What one step of the device's own number
    * is worth in real units: the real value is raw × scale + offset (e.g. 0.01
@@ -1613,13 +1622,15 @@ export interface DriverChildStateVarDef {
   default?: unknown;
   cloud_priority?: "low" | "high";
   /**
-   * Says this variable holds a color, and how it is written: code is
-   * "#FF8000", hex is "FF8000" and rgb is "255,128,0". On a string variable.
-   * The UI Builder offers it as the color a Color Picker shows. Takes effect
-   * on platform 0.43.0; an older platform ignores it and still runs the
-   * driver, so it does not raise min_platform_version.
+   * Says this variable holds a light's color, and how it is written: code is
+   * "#FF8000", hex is "FF8000" and rgb is "255,128,0", on a string variable;
+   * or that it holds the light's brightness (brightness), on an integer or
+   * number variable with min and max. The UI Builder reads this to connect a
+   * Color Picker to the light. Takes effect on platform 0.43.0; an older
+   * platform ignores it and still runs the driver, so it does not raise
+   * min_platform_version.
    */
-  color_form?: "code" | "hex" | "rgb";
+  color_form?: "code" | "hex" | "rgb" | "brightness";
   /**
    * YAML drivers, numeric types only. What one step of the device's own number
    * is worth in real units: the real value is raw × scale + offset (e.g. 0.01

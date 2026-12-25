@@ -57,7 +57,8 @@ import {
 } from "./bindingActions";
 import { SUBPAGE_CONTAINER } from "../shared/pageType";
 import { isPlainObject } from "./authoredValues";
-import { BINDING_CAPABILITIES } from "./bindingCapabilities";
+import { BINDING_CAPABILITIES, sentFrom, type ShownSlot } from "./bindingCapabilities";
+import { sendsAColor } from "./colorLights";
 import type { ElementDefaults } from "./controlMinimums";
 import {
   reviewMasterElement,
@@ -284,16 +285,20 @@ function shownDeviceIssues(el: UIElement, refs: ProjectRefs): ControlIssue[] {
  */
 function deviceValueIssues(el: UIElement): ControlIssue[] {
   const cap = BINDING_CAPABILITIES[el.type];
-  const valueKey = shownBinding(el, "value")?.key as string | undefined;
-  if (!cap?.value?.link || !valueKey?.startsWith("device.")) return [];
+  if (!cap) return [];
   const doMap = doMapOf(el);
-  if ((cap.does ?? []).some((d) => actionsCommandDevice(slotActions(doMap, d.interaction)))) return [];
-  return [{
-    severity: "warning",
-    message: "This control shows a device value but has no command to change it. Add a command so touching it reaches the device",
-    where: " > value",
-  }];
+  return (Object.keys(NOT_COMMANDED) as ShownSlot[]).filter((slot) => {
+    const key = shownBinding(el, slot)?.key as string | undefined;
+    if (!cap[slot]?.link || !key?.startsWith("device.")) return false;
+    return !sentFrom(cap, slot).some((d) => actionsCommandDevice(slotActions(doMap, d.interaction)));
+  }).map((slot) => ({ severity: "warning", message: NOT_COMMANDED[slot], where: ` > ${slot}` }));
 }
+
+/** What to say of a device's value nothing sends back, for each slot that shows one. */
+const NOT_COMMANDED: Record<ShownSlot, string> = {
+  value: "This control shows a device value but has no command to change it. Add a command so touching it reaches the device",
+  brightness: "This control's brightness bar shows a device value but has no command to change it. Add the command that dims the light",
+};
 
 /** One condition as Validate reads it: its key, operator and value. */
 type ConditionRead = { key?: string; operator?: unknown; value?: unknown };
@@ -359,12 +364,16 @@ function conditionValueIssues(
 const INTERACTIVE_TYPES = ["button", "slider", "fader", "color_picker", "select", "text_input", "keypad", "matrix", "list"];
 
 /** An interactive control with no action anywhere a touch runs one (a matrix
- *  row's own route among them) and no two-way value does nothing when touched. */
+ *  row's own route among them) and no two-way value does nothing when touched.
+ *  A Color Picker that only dims its light still picks a color for nothing. */
 function noActionIssues(el: UIElement): ControlIssue[] {
   if (!INTERACTIVE_TYPES.includes(el.type)) return [];
-  const acts = actionsInPlace(el).length > 0;
+  if (actionsInPlace(el).length > 0) {
+    const picksForNothing = el.type === "color_picker" && !sendsAColor(el);
+    return picksForNothing ? [{ severity: "warning", message: "Picking a color has no action" }] : [];
+  }
   const writesBack = !!shownBinding(el, "value")?.write_back;
-  return acts || writesBack ? [] : [{ severity: "warning", message: "Interactive element has no action" }];
+  return writesBack ? [] : [{ severity: "warning", message: "Interactive element has no action" }];
 }
 
 /** Validate's checks of one control, reported in this order. A new check is one

@@ -534,6 +534,7 @@ log.info(f"Cancelled {count} timers")
 | `ui.hold.<element_id>` | Button held past threshold |
 | `ui.toggle_off.<element_id>` | Toggle button turned off |
 | `ui.change.<element_id>` | Slider or select value changed (payload includes `value`) |
+| `ui.brightness.<element_id>` | A Color Picker's brightness bar was moved, when it is connected to the light's dimmer (payload includes `value`) |
 | `ui.select.<element_id>` | List row selected (payload includes `value`) |
 | `ui.route.<element_id>` | Video route changed (payload includes `input`, `output`) |
 | `ui.audio_route.<element_id>` | Audio-breakaway route changed (payload includes `input`, `output`) |

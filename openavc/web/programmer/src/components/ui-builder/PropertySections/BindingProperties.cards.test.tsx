@@ -70,6 +70,28 @@ describe("the binding card's cards, per control type", () => {
     expect(screen.queryByText(/^editor: /)).toBeNull();
   });
 
+  it("gives a Color Picker its color, and its brightness while it has a bar for it", () => {
+    const { container, unmount } = cardsOf("color_picker", { show_brightness: true });
+    const at = positions(container, ["Shows", "Color", "Brightness", "Visible when", "Does", "On color change", "On brightness change"]);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(at).not.toContain(-1);
+    unmount();
+    cardsOf("color_picker");
+    expect(screen.getByText("On color change")).toBeTruthy();
+    expect(screen.queryByText(/[Bb]rightness/)).toBeNull();
+  });
+
+  it("keeps the brightness cards of a Color Picker still bound to a dimmer", () => {
+    cardsOf("color_picker", { bindings: { show: { brightness: { source: "state", key: "device.amp.level" } } } });
+    expect(screen.getByText("On brightness change")).toBeTruthy();
+  });
+
+  it("says a Color Picker with no command picks a color for nothing, whatever dims it", () => {
+    const dims = { brightness: [{ action: "device.command", device: "amp", command: "dim" }] };
+    cardsOf("color_picker", { show_brightness: true, bindings: { do: dims } });
+    expect(screen.getByText(/Picking a color does nothing yet/)).toBeTruthy();
+  });
+
   it("opens each kind of Appearance in its own editor", () => {
     const cases: [string, string][] = [
       ["select", "editor: select feedback"],

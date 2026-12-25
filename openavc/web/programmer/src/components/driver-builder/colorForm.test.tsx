@@ -7,7 +7,7 @@ import type { DriverParamDef } from "../../api/types";
 import type { DriverDraft } from "../../store/driverBuilderStore.helpers";
 import { ParamEditor } from "./ParamEditor";
 import { StateVariableEditor } from "./StateVariableEditor";
-import { colorRangeNeeded, paramColorChoices } from "./colorFormChoices";
+import { colorRangeNeeded, paramColorChoices, readingColorChoices } from "./colorFormChoices";
 
 const values = (type: string) => paramColorChoices(type).map((choice) => choice.value);
 const LEVELS = ["red", "green", "blue", "hue", "saturation", "brightness"];
@@ -69,11 +69,25 @@ describe("a parameter's Color box", () => {
 
 describe("a state variable's color", () => {
   it("is offered on text, written, and dropped with the type", () => {
-    render(<Variables start={{ tone: { type: "string", label: "Tone" }, level: { type: "integer", label: "Level" } }} />);
-    expect(screen.queryByTestId("variable-color-level")).toBeNull();
+    render(<Variables start={{ tone: { type: "string", label: "Tone" }, on: { type: "boolean", label: "On" } }} />);
+    expect(screen.queryByTestId("variable-color-on")).toBeNull();
     choose(screen.getByTestId("variable-color-tone"), "rgb");
     expect(variables.tone).toEqual({ type: "string", label: "Tone", color_form: "rgb" });
     choose(screen.getByDisplayValue("String"), "boolean");
     expect(variables.tone).toEqual({ type: "boolean", label: "Tone" });
+  });
+
+  it("is a light's brightness on a number, which needs its range", () => {
+    render(<Variables start={{ level: { type: "integer", label: "Level", max: 254 } }} />);
+    const box = screen.getByTestId("variable-color-level") as HTMLSelectElement;
+    expect(readingColorChoices("number").map((choice) => choice.value)).toEqual(["brightness"]);
+    expect(screen.queryByText(/Set Min and Max/)).toBeNull();
+    choose(box, "brightness");
+    expect(variables.level).toEqual({ type: "integer", label: "Level", max: 254, color_form: "brightness" });
+    expect(screen.getByText(/Set Min and Max/)).toBeTruthy();
+    choose(screen.getByDisplayValue("Integer"), "number");
+    expect(variables.level.color_form).toBe("brightness");
+    choose(screen.getByDisplayValue("Number"), "string");
+    expect(variables.level).not.toHaveProperty("color_form");
   });
 });
