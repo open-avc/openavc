@@ -787,6 +787,11 @@
           ],
           "description": "Says this variable holds a light's color, and how it is written: code is \"#FF8000\", hex is \"FF8000\" and rgb is \"255,128,0\", on a string variable; or that it holds the light's brightness (brightness), on an integer or number variable with min and max. The UI Builder reads this to connect a Color Picker to the light. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
         },
+        "secret": {
+          "type": "boolean",
+          "const": false,
+          "description": "Only false. Says this value is not a login or a key although its name reads like one: the device's own id for a preset (a token), an access mode (private). OpenAVC Cloud, the AI assistant, a problem report, a device audit and the log show a value named like a credential (a token, a password, a session key) as ***, and show this one as it is. Leave it out for a value that does sign in to something. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
+        },
         "scale": {
           "type": "number",
           "description": "YAML drivers, numeric types only. What one step of the device's own number is worth in real units: the real value is raw × scale + offset (e.g. 0.01 for a fader the device reports in hundredths of a dB). Default 1. On a command parameter it converts the other way before sending: raw = (value - offset) / scale, rounded to a whole number. Requires platform 0.37.0."
@@ -874,6 +879,11 @@
             "brightness"
           ],
           "description": "Says this variable holds a light's color, and how it is written: code is \"#FF8000\", hex is \"FF8000\" and rgb is \"255,128,0\", on a string variable; or that it holds the light's brightness (brightness), on an integer or number variable with min and max. The UI Builder reads this to connect a Color Picker to the light. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
+        },
+        "secret": {
+          "type": "boolean",
+          "const": false,
+          "description": "Only false. Says this value is not a login or a key although its name reads like one: the device's own id for a preset (a token), an access mode (private). OpenAVC Cloud, the AI assistant, a problem report, a device audit and the log show a value named like a credential (a token, a password, a session key) as ***, and show this one as it is. Leave it out for a value that does sign in to something. Takes effect on platform 0.43.0; an older platform ignores it and still runs the driver, so it does not raise min_platform_version."
         },
         "scale": {
           "type": "number",

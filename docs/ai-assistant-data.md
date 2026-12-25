@@ -24,7 +24,8 @@ What is never sent:
 - The Programmer password or API key, and the system's cloud key.
 - A login or key the system holds, four characters or longer, where something the assistant
   reads repeats it: a log line, a device's state, a plugin's settings. It is shown as `***`, and
-  so is a value a driver keeps in a device's state under a login's name, such as a session token.
+  so is a value a driver keeps in a device's state under a login's name, such as a session token,
+  unless the driver marks it as no secret.
 
 One exception on 0.40.0: a stream key, password or PIN typed into a macro step or a control's
 action is saved in the project, so the assistant can read it with the macro or the page that

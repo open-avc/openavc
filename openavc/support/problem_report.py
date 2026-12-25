@@ -94,7 +94,12 @@ from openavc.audit.report_text import (
 from openavc.core.device_config import connection_of, resolve_device_config
 from openavc.core.device_traffic import RING_ENTRIES, get_traffic_recorder, serialize_entry
 from openavc.drivers.registry import get_driver_class
-from openavc.drivers.secret_params import device_commands, is_secret_param, reported_secret_values
+from openavc.drivers.secret_params import (
+    device_commands,
+    is_secret_param,
+    readings_marked_not_secret,
+    reported_secret_values,
+)
 from openavc.support.report_contract import report_version
 from openavc.utils.log_buffer import get_log_buffer
 from openavc.utils.log_redaction import (
@@ -183,6 +188,7 @@ class Snapshot:
         self.driver_loaded = cls is not None
         info = dict(getattr(cls, "DRIVER_INFO", None) or {})
         self.schema = info.get("config_schema") or {}
+        self.readings = readings_marked_not_secret(info)
         self.device_settings = info.get("device_settings")
         # The device's own declaration, its own protocol merged: which of a
         # command's parameters the save and the send treat as secret.
@@ -232,7 +238,8 @@ class Snapshot:
         """Values the driver wrote under a credential's name (``auth_token``,
         ``password``, and, the report being about this one device, a
         username), now or in the history: what every exit that may not carry
-        a secret masks of state (``secret_exits.named_secret_state``); and
+        a secret masks of state (``secret_exits.named_secret_state``, which
+        leaves out one the driver marks ``secret: false``); and
         what the device reported for a setting its driver marks secret
         (``secret_params.reported_secret_values``), whatever its name."""
         prefix = f"device.{self.device_id}."
@@ -242,7 +249,7 @@ class Snapshot:
             pairs += [(short, row.get("old_value")), (short, row.get("new_value"))]
         named = {
             text for key, value in pairs
-            if named_secret_state(key, value, usernames=True) and (text := secret_text(value))
+            if named_secret_state(prefix + str(key), value, usernames=True) and (text := secret_text(value))
         }
         return named | reported_secret_values(self.device_settings, pairs, floor=1)
 
@@ -256,8 +263,8 @@ class Snapshot:
 
 def _secret_settings(snapshot: Snapshot) -> tuple[dict[str, Any], set[str]]:
     """The settings with credentials masked, and the values masked."""
-    keys = secret_config_keys(snapshot.config, snapshot.schema)
-    values = secret_values(snapshot.config, snapshot.schema, floor=1, usernames=True)
+    keys = secret_config_keys(snapshot.config, snapshot.schema, snapshot.readings)
+    values = secret_values(snapshot.config, snapshot.schema, readings=snapshot.readings, report=True)
     return mask_secret_fields(snapshot.config, keys), values
 
 

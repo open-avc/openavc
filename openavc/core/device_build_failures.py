@@ -39,6 +39,7 @@ from openavc.core.connection_fault import (
 )
 from openavc.core.device_errors import DriverBuildError
 from openavc.core.installed_equipment import driver_label
+from openavc.drivers.secret_params import readings_marked_not_secret
 from openavc.utils.log_redaction import register_config_secrets
 from openavc.utils.logger import get_logger
 
@@ -74,8 +75,10 @@ def _register_logins(device_id: str, config: dict[str, Any], driver_class: type)
     """Register the device's logins for masking, as ``BaseDriver`` does at
     the end of its constructor (``_register_config_secrets``), for a
     constructor that raised before it got there."""
-    schema = (getattr(driver_class, "DRIVER_INFO", None) or {}).get("config_schema")
-    register_config_secrets(device_id, config, schema)
+    info = getattr(driver_class, "DRIVER_INFO", None) or {}
+    register_config_secrets(
+        device_id, config, info.get("config_schema"), readings_marked_not_secret(info),
+    )
 
 
 class DeviceBuildFailuresMixin:

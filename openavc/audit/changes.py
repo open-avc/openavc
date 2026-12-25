@@ -34,7 +34,7 @@ from openavc.audit.driver_reading import model_for
 from openavc.audit.observe import is_platform_key, recorded
 from openavc.audit.setting_reading import (
     Setting,
-    secret_status_values,
+    status_mask,
     setting_reads_alike,
     settings_by_variable,
     shown_status_value,
@@ -152,7 +152,7 @@ def changed_values(run: Any) -> list[dict[str, Any]]:
     movers = _Movers.of(trials)
     unwatched = getattr(run, "unwatched", None) or {}
     settings = settings_by_variable(info)
-    secret = secret_status_values(info)
+    mask = status_mask(info)
     out = []
     for key in sorted(now):
         value = now[key]
@@ -164,8 +164,8 @@ def changed_values(run: Any) -> list[dict[str, Any]]:
         out.append({
             "key": key,
             "label": state_label(info, key),
-            "before": shown_status_value(secret, key, recorded(before)),
-            "now": shown_status_value(secret, key, recorded(value)),
+            "before": shown_status_value(mask, key, recorded(before)),
+            "now": shown_status_value(mask, key, recorded(value)),
             "by": movers.by.get(key),
             "on_its_own": movers.on_its_own(key, unwatched),
         })

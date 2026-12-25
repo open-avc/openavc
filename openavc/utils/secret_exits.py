@@ -9,8 +9,9 @@ asked by every exit of that shape, naming the exit:
     and the assistant's state tools, and the state's own log line. Driver
     state on this system may carry a secret (a camera's stream address holds
     its login so a panel can play it); every other exit gets a value a driver
-    wrote under a credential's name as ``***`` (:func:`named_secret_state`)
-    and its text as :func:`text_as` gives it.
+    wrote under a credential's name as ``***`` (:func:`named_secret_state`),
+    unless the driver marks it ``secret: false``, and its text as
+    :func:`text_as` gives it.
   - **a text** (:func:`text_as`): the password of any
     ``scheme://user:password@host`` address and every registered secret
     masked.
@@ -33,6 +34,7 @@ from typing import Any, Callable
 from openavc.utils.log_redaction import (
     IDENTITY_KEYS,
     REDACTED,
+    SECRET_KEY_EXACT,
     get_secret_registry,
     is_secret_key,
     mask_secrets_by_name,
@@ -47,19 +49,28 @@ from openavc.utils.secret_audience import may_carry_secret
 # masked wherever its value turns up (the registry), whatever its name in state.
 _READING_NAMES = frozenset({"key"})
 
+# The whole names a state value is masked under, beside every name holding one
+# of ``log_redaction.SECRET_KEY_SUBSTRINGS``. The Driver Builder reads both
+# (generated into ``types.gen.ts``) to offer ``secret: false`` where it matters.
+MASKED_STATE_NAMES = SECRET_KEY_EXACT - IDENTITY_KEYS - _READING_NAMES
+
 
 def named_secret_state(key: Any, value: Any, *, usernames: bool = False) -> bool:
     """Whether ``value`` is text or a number a driver wrote to state under a
     credential's name (``auth_token``, ``password``, a ``pin`` read as a
     number: ``is_secret_key`` on the key's last part, the bare word ``key``
     aside). A username names an account, so it counts only for an exit about
-    its one device (``usernames``, a report)."""
+    its one device (``usernames``, a report). A value the driver marks
+    ``secret: false`` is none, which the registry knows by its whole key
+    (``device.<id>.<name>``): under a shorter one the name alone decides."""
     if not secret_text(value):
         return False
     name = str(key).rsplit(".", 1)[-1].lower()
-    if name in _READING_NAMES:
+    if name in _READING_NAMES or not is_secret_key(name):
         return False
-    return is_secret_key(name) and (usernames or name not in IDENTITY_KEYS)
+    if name in IDENTITY_KEYS:
+        return usernames
+    return not get_secret_registry().readings.holds(key)
 
 
 def state_value_as(where: Any, key: Any, value: Any) -> Any:

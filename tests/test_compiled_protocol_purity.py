@@ -82,6 +82,9 @@ ALLOWED = {
     # installs on every handler. Stdlib-only (logging + re), so it does not
     # widen what the simulator or the validator has to be able to import.
     "openavc.utils.log_redaction",
+    # The status values a driver marks as no secret, which the redaction
+    # registry holds. Standard library only.
+    "openavc.utils.marked_readings",
     # A login written into an address, which log_redaction reads passwords
     # from. Standard library only (re).
     "openavc.utils.typed_login",

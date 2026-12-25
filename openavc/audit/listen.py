@@ -64,7 +64,7 @@ from openavc.core.device_traffic import RX, TX, TrafficEntry, serialize_entry
 from openavc.core.setting_readback import readback_state_key
 from openavc.utils.boolean_words import value_text
 from openavc.audit.setting_reading import (
-    secret_status_values, shown_child_values, shown_status_records, shown_status_value,
+    StatusMask, shown_child_values, shown_status_records, shown_status_value, status_mask,
 )
 from openavc.drivers.pattern_fill import named_address
 from openavc.drivers.push_open import OpenPush
@@ -644,12 +644,11 @@ class ListenPass:
                 self._note_reported(prop, self._reported_text(prop, new, secret), now)
         self._dirty = True
 
-    @staticmethod
-    def _reported_text(prop: str, new: Any, secret: bool) -> str:
+    def _reported_text(self, prop: str, new: Any, secret: bool) -> str:
         """A first report's value as the timeline says it: ``***`` for a
         secret setting's value or text under a credential's name
         (``setting_reading.shown_status_value``)."""
-        if secret or shown_status_value(frozenset(), prop, new) == REDACTED:
+        if secret or shown_status_value(self._status_mask(), prop, new) == REDACTED:
             return REDACTED
         return value_text(new)[:80]
 
@@ -657,7 +656,7 @@ class ListenPass:
         """Whether ``prop`` holds a setting the driver marks secret; if so,
         its value is masked from now on, in the live traffic as in the
         report."""
-        if prop not in self._secret_state_keys():
+        if prop not in self._status_mask().secret:
             return False
         self.sandbox.observer.add_secrets(reported_secret_values(
             self._driver_info().get("device_settings"), [(prop, new)], floor=1,
@@ -728,9 +727,10 @@ class ListenPass:
     def _declared(self) -> list[str]:
         return list((self._driver_info().get("state_variables") or {}).keys())
 
-    def _secret_state_keys(self) -> frozenset[str]:
-        """The status values that hold a setting the driver marks secret."""
-        return secret_status_values(self._driver_info())
+    def _status_mask(self) -> StatusMask:
+        """What the driver says of its status values: which are secret, and
+        which are not whatever their names."""
+        return status_mask(self._driver_info())
 
     def push_status(self) -> dict[str, Any]:
         """The channels the driver opened for the device's own events, whether
@@ -796,12 +796,12 @@ class ListenPass:
         (``setting_reading.shown_status_value``). :meth:`status_table` keeps
         the values, for what changed."""
         table = self.status_table()
-        secret = self._secret_state_keys()
+        mask = self._status_mask()
         return {
             **table,
-            "variables": shown_status_records(secret, table["variables"]),
-            "settings": shown_status_records(secret, table["settings"]),
-            "children": shown_child_values(table["children"]),
+            "variables": shown_status_records(mask, table["variables"]),
+            "settings": shown_status_records(mask, table["settings"]),
+            "children": shown_child_values(mask, table["children"]),
         }
 
     def status_table(self) -> dict[str, Any]:
@@ -891,11 +891,11 @@ class ListenPass:
                 "labels": contract_labels(observer.event_counts),
                 "beyond_setup": beyond_setup(observer.event_counts),
                 "recent": shown_status_records(
-                    self._secret_state_keys(), [e.to_dict() for e in observer.events[-10:]],
+                    self._status_mask(), [e.to_dict() for e in observer.events[-10:]],
                 ),
             },
             "status_table": self.shown_status_table(),
-            "front_panel": shown_status_records(self._secret_state_keys(), self.front_panel),
+            "front_panel": shown_status_records(self._status_mask(), self.front_panel),
             "push": self.push_status(),
         }
 
@@ -917,7 +917,7 @@ class ListenPass:
             "contract": {
                 "counts": dict(observer.event_counts),
                 "beyond_setup": beyond_setup(observer.event_counts),
-                "events": shown_status_records(self._secret_state_keys(), [
+                "events": shown_status_records(self._status_mask(), [
                     {**e.to_dict(), "detail": redactor.value(dict(e.detail))}
                     for e in observer.events
                 ]),
@@ -928,7 +928,7 @@ class ListenPass:
                 "seq": [e.seq for e in unprompted],
             },
             "state_changes": shown_status_records(
-                self._secret_state_keys(), [redactor.value(dict(c)) for c in self.changes],
+                self._status_mask(), [redactor.value(dict(c)) for c in self.changes],
             ),
             "push_channels": self._push_records(),
             "traffic": {

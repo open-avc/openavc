@@ -38,11 +38,11 @@ from openavc.utils.log_redaction import (
     keep_masked_secrets,
     mask_secret_fields,
     mask_secrets_by_name,
-    project_secret_values,
     redact_config,
     redact_text,
     secret_config_keys,
 )
+from openavc.utils.own_secrets import project_secret_values
 
 
 @pytest.fixture(autouse=True)

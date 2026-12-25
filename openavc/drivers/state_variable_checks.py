@@ -3,8 +3,7 @@
 Two blocks declare state variables: the driver's ``state_variables`` and each
 child type's (``child_entity_types.<type>.state_variables``). A field both may
 carry (``type``, ``unit``, ``control``, ``cloud_priority``, ``color_form``) is one function
-here, so the two blocks say the same thing about it. Each block asks its own
-list, which says which fields it checks and in what order: only the driver's
+here, so the two blocks say the same thing about it. Each block asks its own list, which says which fields it checks and in what order: only the driver's
 own variables need a ``label`` (a child's properties are named by the child),
 and the two lists keep the order each block has always reported in. A field a
 variable may gain is one function and a line in each list that takes it.
@@ -12,6 +11,10 @@ variable may gain is one function and a line in each list that takes it.
 The message opens with ``where``, which each caller words its own way
 (``State variable 'power'``, ``child_entity_types.zone.state_variables.level``),
 and the caller checks that the variable is a mapping at all.
+
+``secret`` is asked apart from the lists (``secret_mark_issues``): it is
+refused only where a driver is written, since a driver that says it of a
+state variable loaded before the field meant anything.
 
 A device variable's name is judged too (``platform_key_errors``): the
 platform writes keys of its own under every device, and a driver's variable
@@ -25,7 +28,8 @@ driver contract (openavc-drivers' catalog CI, openavc-sdk).
 from __future__ import annotations
 
 import difflib
-from typing import Any, Callable
+from collections.abc import Callable, Iterator
+from typing import Any
 
 from openavc.drivers.spec import (
     CLOUD_PRIORITIES,
@@ -35,6 +39,7 @@ from openavc.drivers.spec import (
     PLATFORM_DEVICE_KEYS,
     PLATFORM_STATE_PROPS,
     VALUE_TYPES,
+    refused_secret_mark,
 )
 from openavc.drivers.usable_number import number_value
 
@@ -143,6 +148,37 @@ def state_variable_errors(
     """What is wrong with one state variable's fields, in ``checks``' order."""
     found = (check(var_def) for check in checks)
     return [f"{where}: {message}" for message in found if message]
+
+
+def secret_mark_issues(
+    definition: Any, judged: Callable[[str, Any], bool] = lambda _place, _value: True,
+) -> list[tuple[str, str]]:
+    """Each state variable, a child type's included, whose ``secret`` is not
+    the ``false`` it may only be, by its place, with THE sentence saying so.
+    ``judged(place, value)`` skips one a Python driver's source does not show."""
+    return [
+        (f"{place}.secret", f"{where}: secret can only be false, which says the value is not "
+         "a login or a key whatever its name reads like. Leave it out for a value that is one")
+        for place, where, var_def in _every_variable(definition)
+        if refused_secret_mark(var_def) and judged(place, var_def)
+    ]
+
+
+def _every_variable(definition: Any) -> Iterator[tuple[str, str, dict[str, Any]]]:
+    """Every state variable declared as a mapping: its place, how a message
+    names it, and its declaration."""
+    for name, var_def in _mappings_in(definition, "state_variables"):
+        yield f"state_variables.{name}", f"State variable '{name}'", var_def
+    for child_type, type_def in _mappings_in(definition, "child_entity_types"):
+        for name, var_def in _mappings_in(type_def, "state_variables"):
+            place = f"child_entity_types.{child_type}.state_variables.{name}"
+            yield place, place, var_def
+
+
+def _mappings_in(holder: Any, section: str) -> list[tuple[Any, dict[str, Any]]]:
+    block = holder.get(section) if isinstance(holder, dict) else None
+    entries = block.items() if isinstance(block, dict) else ()
+    return [(name, entry) for name, entry in entries if isinstance(entry, dict)]
 
 
 # The device keys no driver may declare: the platform writes them, and

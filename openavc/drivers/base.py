@@ -76,6 +76,7 @@ from openavc.drivers.polling import PollLoop
 # The push channel lives in its own module; these two helpers stay importable
 # from here, the path core/push_ports.py and drivers use.
 from openavc.drivers.push import PushChannel, push_port, resolve_push_value  # noqa: F401
+from openavc.drivers.secret_params import readings_marked_not_secret
 from openavc.drivers.spec import transport_has
 from openavc.drivers.transport_choice import effective_transport
 # Building a device's transport from its config lives in its own module;
@@ -315,6 +316,7 @@ class BaseDriver(
         try:
             register_config_secrets(
                 self.device_id, self.config, self.DRIVER_INFO.get("config_schema"),
+                readings_marked_not_secret(self.DRIVER_INFO),
             )
         except Exception:  # pragma: no cover - never block a driver from loading
             log.debug(

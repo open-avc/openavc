@@ -103,7 +103,7 @@ from openavc.audit.exchange import frames_in, own_send, refusals, unmatched_repl
 from openavc.audit.observe import REPLY_WINDOW_SECONDS, recorded
 from openavc.audit.session import AuditError, error_sentence
 from openavc.audit.setting_reading import (
-    secret_status_values, settings_by_variable, shown_status_records,
+    settings_by_variable, shown_status_records, status_mask,
 )
 from openavc.core.device_traffic import serialize_entry
 from openavc.drivers.command_files import CommandFile, DeviceFile
@@ -898,9 +898,9 @@ class CommandPass:
             moves = redactor.value(moves)
         info = self._reading().info
         out["moved"] = moved_from(moves, trial.already_moving, info)
-        secret = secret_status_values(info)
+        mask = status_mask(info)
         for key in _STATUS_RECORDS:
-            out[key] = shown_status_records(secret, out[key])
+            out[key] = shown_status_records(mask, out[key])
         out["summary"] = trial_sentence(out) if trial.status == DONE else ""
         if not every_entry:
             out["params_line"] = params_line(out["params"], trial.param_defs)

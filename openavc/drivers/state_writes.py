@@ -30,7 +30,8 @@ The rules worth knowing before changing anything here:
   instance of the same device can write (a bring-up a save superseded).
   Whether the device counts as reachable for its children asks it.
 * A value reported for a setting the driver marks secret is learned by the
-  device's masking before it is stored (:meth:`_learn_reported_secrets`).
+  device's masking before it is stored (:meth:`_learn_reported_secrets`), and
+  so is which values it marks ``secret: false`` (:meth:`_learn_readings`).
 * A write of ``connected`` carries the device's presence word in the same
   batch, asked of the device manager (core/device_presence.py), so a reader
   judging the drop reads the word that goes with it.
@@ -53,7 +54,7 @@ from openavc.core.state_store import StateStore, is_flat_primitive
 from openavc.drivers.contract_events import TYPE_MISMATCH, UNDECLARED_STATE
 from openavc.drivers.declared_names import declared_enum_values
 from openavc.drivers.secret_params import reported_secret_values
-from openavc.drivers.spec import PLATFORM_DEVICE_KEYS, PLATFORM_STATE_PROPS
+from openavc.drivers.spec import PLATFORM_DEVICE_KEYS, PLATFORM_STATE_PROPS, marked_not_secret
 from openavc.utils.log_redaction import get_secret_registry
 from openavc.utils.logger import get_logger
 
@@ -430,6 +431,7 @@ class StateWrites:
                 self._warn_on_type_mismatch(name, value, declared.get(name))
         if declared is not None:
             self._note_report(values)
+            self._learn_readings({name: declared[name] for name in values if name in declared})
         for name in values:
             self._write_counts[name] = self._write_counts.get(name, 0) + 1
         self._learn_reported_secrets(values)
@@ -474,6 +476,17 @@ class StateWrites:
         except Exception:
             log.exception(f"[{self.device_id}] Could not work out the device's presence")
             return values
+
+    def _learn_readings(self, declared: Mapping[str, dict[str, Any] | None]) -> None:
+        """Have the masking learn which of these status values the driver
+        marks ``secret: false``, before the store tells anyone of one, so the
+        cloud, the log and a problem report show one named like a credential as
+        it is. Asked at each write, so a declaration the driver changed while
+        running counts, and of a child's whole schema as it registers, whose
+        kept values are written again by no reading of their own."""
+        readings = get_secret_registry().readings
+        for name, var_def in declared.items():
+            readings.learn(self.device_id, name, marked_not_secret(var_def))
 
     def _learn_reported_secrets(self, values: dict[str, Any]) -> None:
         """Have the device's masking learn what it reports for a setting its

@@ -37,6 +37,12 @@ same rule (``reported_secret_values``, under ``secret_setting_state_keys``):
 the driver's state writes have the device's masking learn it
 (``drivers/state_writes``), and the Device Audit and a problem report read it
 themselves.
+
+A state variable is masked by its name on its way out of this system
+(``utils/secret_exits``) unless its driver marks it ``secret: false``
+(``spec.marked_not_secret``). The driver's state writes teach the registry
+which those are; the Device Audit, which writes its report once the driver is
+gone, reads the declaration (``readings_marked_not_secret``).
 """
 
 from __future__ import annotations
@@ -46,8 +52,8 @@ from typing import Any
 
 from openavc.drivers.inline_merge import declared_commands
 from openavc.drivers.setting_model import read_setting
-from openavc.drivers.spec import is_secret_setting
-from openavc.utils.log_redaction import MIN_SECRET_LEN, secret_text
+from openavc.drivers.spec import is_secret_setting, marked_not_secret
+from openavc.utils.log_redaction import IDENTITY_KEYS, MIN_SECRET_LEN, secret_text
 
 
 def _params(definition: Any) -> dict[str, Any]:
@@ -136,3 +142,34 @@ def reported_secret_values(
         if text is not None and len(text) >= max(floor, 1):
             values.add(text)
     return values
+
+
+def readings_marked_not_secret(info: Any) -> frozenset[str]:
+    """The status values a driver marks ``secret: false``
+    (``spec.marked_not_secret``), from its ``DRIVER_INFO``: its own by name
+    (``session``), a child type's as ``<type>.*.<property>``
+    (``preset.*.token``). :func:`is_marked_reading` asks it of one. A
+    username names an account whatever the mark, so it is never one."""
+    names = _marked_names(info.get("state_variables"))
+    child_types = info.get("child_entity_types")
+    if isinstance(child_types, dict):
+        for child_type, type_def in child_types.items():
+            variables = type_def.get("state_variables") if isinstance(type_def, dict) else None
+            names |= {f"{child_type}.*.{name}" for name in _marked_names(variables)}
+    return frozenset(names)
+
+
+def _marked_names(variables: Any) -> set[str]:
+    if not isinstance(variables, dict):
+        return set()
+    return {
+        str(name) for name, var_def in variables.items()
+        if marked_not_secret(var_def) and str(name).lower() not in IDENTITY_KEYS
+    }
+
+
+def is_marked_reading(readings: frozenset[str], name: str) -> bool:
+    """Whether the status value ``name`` under its device (``session``,
+    ``preset.1.token``) is one of ``readings``."""
+    child_type, *between = name.split(".")
+    return name in readings or bool(between) and f"{child_type}.*.{between[-1]}" in readings

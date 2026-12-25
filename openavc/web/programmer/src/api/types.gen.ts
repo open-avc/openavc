@@ -68,6 +68,15 @@ export const CONNECTION_FIELDS: ReadonlySet<string> = new Set(["base_url", "baud
 export const CLOUD_PRIORITIES = ["low", "high"] as const;
 
 /**
+ * The whole state variable names whose value reads *** outside the system
+ * (maskedReading.ts), unless the variable says secret: false.
+ */
+export const MASKED_STATE_NAMES: ReadonlySet<string> = new Set(["access_key", "app_key", "bearer", "client_key", "display_key", "pin", "pre_shared_key", "psk", "session_key", "stream_key"]);
+
+/** The words that do the same to any name holding one. */
+export const MASKED_STATE_NAME_PARTS = ["password", "passwd", "passphrase", "secret", "token", "api_key", "apikey", "credential", "private", "community", "auth_key", "system_key", "lock_code"] as const;
+
+/**
  * The color_form values that hold a whole color as text, each with orange
  * written that way. A command parameter may also declare one part of a color,
  * below.
@@ -1557,6 +1566,17 @@ export interface DriverStateVarDef {
    */
   color_form?: "code" | "hex" | "rgb" | "brightness";
   /**
+   * Only false. Says this value is not a login or a key although its name
+   * reads like one: the device's own id for a preset (a token), an access mode
+   * (private). OpenAVC Cloud, the AI assistant, a problem report, a device
+   * audit and the log show a value named like a credential (a token, a
+   * password, a session key) as ***, and show this one as it is. Leave it out
+   * for a value that does sign in to something. Takes effect on platform
+   * 0.43.0; an older platform ignores it and still runs the driver, so it does
+   * not raise min_platform_version.
+   */
+  secret?: boolean;
+  /**
    * YAML drivers, numeric types only. What one step of the device's own number
    * is worth in real units: the real value is raw × scale + offset (e.g. 0.01
    * for a fader the device reports in hundredths of a dB). Default 1. On a
@@ -1631,6 +1651,17 @@ export interface DriverChildStateVarDef {
    * min_platform_version.
    */
   color_form?: "code" | "hex" | "rgb" | "brightness";
+  /**
+   * Only false. Says this value is not a login or a key although its name
+   * reads like one: the device's own id for a preset (a token), an access mode
+   * (private). OpenAVC Cloud, the AI assistant, a problem report, a device
+   * audit and the log show a value named like a credential (a token, a
+   * password, a session key) as ***, and show this one as it is. Leave it out
+   * for a value that does sign in to something. Takes effect on platform
+   * 0.43.0; an older platform ignores it and still runs the driver, so it does
+   * not raise min_platform_version.
+   */
+  secret?: boolean;
   /**
    * YAML drivers, numeric types only. What one step of the device's own number
    * is worth in real units: the real value is raw × scale + offset (e.g. 0.01

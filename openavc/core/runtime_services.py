@@ -211,7 +211,7 @@ class RuntimeServicesMixin:
             failed.append("isc")
         if await self._start_mdns_advertiser() is False:
             failed.append("mdns_announcement")
-        from openavc.utils.log_redaction import register_system_secrets
+        from openavc.utils.own_secrets import register_system_secrets
         # The masking learns this system's own secrets, the pairing's key
         # among them, before the agent that presents it starts.
         register_system_secrets()

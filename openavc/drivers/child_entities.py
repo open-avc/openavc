@@ -700,6 +700,7 @@ class ChildEntities(ChildRegistration):
                 child_type, "initial_state property", unknown[0],
                 type_def.get("dynamic"),
             )
+        self._learn_readings(self._child_named(child_type, local_id, eff_schema))
         return self._child_seed(child_type, local_id, eff_schema, overrides)
 
     def _warn_if_schema_collides(

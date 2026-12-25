@@ -59,15 +59,17 @@ from openavc.core.device_logins import (
 from openavc.core.device_sync import resolve_each
 from openavc.core.project_loader import ProjectConfig, refresh_crash_copy, save_project_async
 from openavc.drivers.registry import get_driver_class, is_driver_registered
-from openavc.utils.log_redaction import get_secret_registry, project_secret_values, secret_values
+from openavc.drivers.secret_params import readings_marked_not_secret
+from openavc.utils.log_redaction import get_secret_registry, secret_values
 from openavc.utils.logger import get_logger
+from openavc.utils.own_secrets import project_secret_values
 
 log = get_logger("openavc.core.engine")
 
 
-def _config_schema(driver_id: Any) -> dict[str, Any] | None:
+def _driver_info(driver_id: Any) -> dict[str, Any]:
     cls = get_driver_class(driver_id) if isinstance(driver_id, str) and driver_id else None
-    return (getattr(cls, "DRIVER_INFO", None) or {}).get("config_schema")
+    return getattr(cls, "DRIVER_INFO", None) or {}
 
 
 def secrets_held_in_the_clear(project: Any) -> set[str]:
@@ -92,7 +94,11 @@ def _settings_held(project: Any) -> set[str]:
     for connection in (getattr(project, "connections", None) or {}).values():
         values |= secret_values(connection if isinstance(connection, dict) else None)
     for device in getattr(project, "devices", None) or []:
-        values |= secret_values(getattr(device, "config", None), _config_schema(getattr(device, "driver", None)))
+        info = _driver_info(getattr(device, "driver", None))
+        values |= secret_values(
+            getattr(device, "config", None), info.get("config_schema"),
+            readings=readings_marked_not_secret(info),
+        )
     for _plugin_id, config in plugin_configs(project):
         values |= secret_values(config)
     return values

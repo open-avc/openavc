@@ -97,7 +97,7 @@ def test_a_report_takes_short_values_and_usernames_too():
     config = {"username": "op", "password": "abc", "pin": 12, "host": "10.0.0.5"}
     schema = {"pin": {"type": "integer", "secret": True}}
     assert secret_values(config, schema) == set()
-    assert secret_values(config, schema, floor=1, usernames=True) == {"op", "abc", "12"}
+    assert secret_values(config, schema, report=True) == {"op", "abc", "12"}
 
 
 # --- The exits -------------------------------------------------------------------

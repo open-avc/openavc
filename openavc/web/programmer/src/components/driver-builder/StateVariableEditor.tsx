@@ -3,7 +3,7 @@ import type { DriverDefinition } from "../../api/types";
 import { IdRenameInput, type RenameResult } from "./IdRenameInput";
 import { ValueConversionFields } from "./ValueConversionFields";
 import { VariableBounds } from "./VariableBounds";
-import { VariableColorField } from "./VariableColorField";
+import { VariableMeaningFields } from "./VariableMeaningFields";
 import {
   applyStateVarTypeChange,
   nextStateVariableName,
@@ -204,10 +204,10 @@ export function StateVariableEditor({
               />
             )}
 
-            <VariableColorField
+            <VariableMeaningFields
               name={name}
               variable={v}
-              onChange={(form) => updateVariable(name, "color_form", form)}
+              onChange={(field, value) => updateVariable(name, field, value)}
             />
 
             {v.type === "enum" && (

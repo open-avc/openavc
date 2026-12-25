@@ -111,7 +111,8 @@ def test_a_report_is_signed_with_the_pairing_saved(system):
 
 
 def test_the_log_masking_learns_the_key_saved(system):
-    from openavc.utils.log_redaction import get_secret_registry, register_system_secrets
+    from openavc.utils.log_redaction import get_secret_registry
+    from openavc.utils.own_secrets import register_system_secrets
 
     _save_pairing()
     register_system_secrets()

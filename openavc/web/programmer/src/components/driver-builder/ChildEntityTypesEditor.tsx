@@ -20,7 +20,7 @@ import { IdRenameInput, type RenameResult } from "./IdRenameInput";
 import { BUILTIN_CONFIG_KEYS } from "./configSchemaHelpers";
 import { ValueConversionFields } from "./ValueConversionFields";
 import { VariableBounds } from "./VariableBounds";
-import { VariableColorField } from "./VariableColorField";
+import { VariableMeaningFields } from "./VariableMeaningFields";
 import { VALUE_TYPE_OPTIONS, isNumericType } from "../shared/valueTypeTraits";
 import { EnumValuesEditor } from "../shared/EnumValuesEditor";
 import { ChoiceOptions } from "./ChoiceOptions";
@@ -956,10 +956,10 @@ function StateVarsSection({
               />
             )}
 
-            <VariableColorField
+            <VariableMeaningFields
               name={name}
               variable={v}
-              onChange={(form) => updateVar(name, "color_form", form)}
+              onChange={(field, value) => updateVar(name, field, value)}
             />
 
             <div

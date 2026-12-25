@@ -26,6 +26,7 @@ from openavc.audit.driver_choice import (
 )
 from openavc.audit.driver_reading import installed
 from openavc.audit.session import AuditError
+from openavc.drivers.secret_params import readings_marked_not_secret
 from openavc.utils.log_redaction import mask_secret_fields, secret_config_keys
 from openavc.utils.logger import get_logger
 
@@ -322,14 +323,15 @@ def saved_settings(session: "AuditSession", project: Any) -> list[dict[str, Any]
     if run is None or project is None:
         return []
     offered = _offered_devices(session, project)
-    schema = _driver_info(run.choice.driver_id).get("config_schema") or {}
+    info = _driver_info(run.choice.driver_id)
+    schema, readings = info.get("config_schema") or {}, readings_marked_not_secret(info)
     origin_id = (getattr(session, "origin", None) or {}).get("device_id")
     out = []
     for device in getattr(project, "devices", []):
         if device.id not in offered or device.driver != run.choice.driver_id:
             continue
         config = resolve_device_config(device, project)["config"]
-        secret_keys = secret_config_keys(config, schema)
+        secret_keys = secret_config_keys(config, schema, readings)
         out.append({
             "device_id": device.id,
             "name": offered[device.id],
@@ -397,10 +399,11 @@ async def set_connection(
     sandbox = DriverSandbox(audit_device_id(session.id), run.choice.driver_id, merged)
     resolved = sandbox.prepare()  # raises AuditError with the sentence
     effective = resolved["config"]
-    secret_keys = secret_config_keys(effective, info.get("config_schema") or {})
+    readings = readings_marked_not_secret(info)
+    secret_keys = secret_config_keys(effective, info.get("config_schema") or {}, readings)
 
     run.config = merged
-    run.secrets = secret_values(effective, info.get("config_schema"), floor=1, usernames=True)
+    run.secrets = secret_values(effective, info.get("config_schema"), readings=readings, report=True)
     run.published_secrets = _published_secrets(
         info, run.choice.identity or {}, effective, secret_keys,
     )

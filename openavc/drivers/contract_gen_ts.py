@@ -29,6 +29,7 @@ from typing import Any, Callable, NamedTuple
 
 from openavc.drivers import ir_code, restart_window, serial_line, spec, truth_words, ts_type_check
 from openavc.simulator import reply_delay
+from openavc.utils import log_redaction, secret_exits
 
 BANNER = """\
 // GENERATED FILE - DO NOT EDIT.
@@ -657,6 +658,11 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
      "variable."),
     ("CLOUD_PRIORITIES", _LIST, lambda: spec.CLOUD_PRIORITIES,
      "cloud_priority forwarding tiers."),
+    ("MASKED_STATE_NAMES", _SET, lambda: secret_exits.MASKED_STATE_NAMES,
+     "The whole state variable names whose value reads *** outside the system "
+     "(maskedReading.ts), unless the variable says secret: false."),
+    ("MASKED_STATE_NAME_PARTS", _LIST, lambda: log_redaction.SECRET_KEY_SUBSTRINGS,
+     "The words that do the same to any name holding one."),
     ("COLOR_TEXT_FORMS", _OBJECT, lambda: spec.COLOR_TEXT_FORMS,
      "The color_form values that hold a whole color as text, each with orange "
      "written that way. A command parameter may also declare one part of a "

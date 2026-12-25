@@ -160,7 +160,7 @@ can open the saved reports on the host.
   a device setting the driver marks secret, such as an access code, whether the audit wrote it
   or the device only reported it. A status value the driver names like a credential (a session
   token, a password, a username) shows as `***` wherever the report lists it as that status value,
-  and stays as the device sent it in the traffic. A driver file that matches the catalog is included as the
+  unless the driver marks it as no secret, and stays as the device sent it in the traffic. A driver file that matches the catalog is included as the
   catalog publishes it. If a password you typed is the driver's published default, the Report step says
   so before you download.
 - **Leave the serial number out of the report** removes every serial number the audit heard,

@@ -2904,6 +2904,32 @@
   },
   "transport": "tcp"
  },
+ "child_state_variable_secret_not_bool": {
+  "child_entity_types": {
+   "zone": {
+    "state_variables": {
+     "token": {
+      "secret": "no",
+      "type": "string"
+     }
+    }
+   }
+  },
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "power": {
+    "label": "Power",
+    "type": "string"
+   }
+  },
+  "transport": "tcp"
+ },
  "child_state_variable_unit_not_string": {
   "child_entity_types": {
    "zone": {
@@ -11709,6 +11735,23 @@
     "label": "Power",
     "scale": 0,
     "type": "integer"
+   }
+  },
+  "transport": "tcp"
+ },
+ "state_variable_secret_true": {
+  "commands": {
+   "noop": {
+    "send": "NOOP\r"
+   }
+  },
+  "id": "acme_widget",
+  "name": "Acme Widget",
+  "state_variables": {
+   "token": {
+    "label": "Token",
+    "secret": true,
+    "type": "string"
    }
   },
   "transport": "tcp"

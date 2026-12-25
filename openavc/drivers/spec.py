@@ -590,6 +590,20 @@ def marked_secret(definition: object) -> bool:
     return isinstance(definition, dict) and definition.get("secret") is True
 
 
+def marked_not_secret(definition: object) -> bool:
+    """Whether a state variable's definition says ``secret: false``: its value
+    is not a credential, whatever its name reads like. What an exit that masks
+    a value by its name asks first (``utils/secret_exits``)."""
+    return isinstance(definition, dict) and definition.get("secret") is False
+
+
+def refused_secret_mark(definition: dict) -> bool:
+    """Whether a state variable's definition says anything of ``secret`` but
+    ``false``, the one thing it may say (:func:`marked_not_secret`)."""
+    said = definition.get("secret")
+    return said is not None and said is not False
+
+
 # THE words a credential's name ends in, for the checker's warning on a
 # parameter or config field that takes text and is not marked secret. A
 # warning only: the mark is what makes a value secret (is_secret_setting).
@@ -1194,6 +1208,13 @@ VARIABLE_COLOR_FORM: dict = {
     'type': 'string',
     'enum': COLOR_READING_FORMS,
     'doc': 'Says this variable holds a light\'s color, and how it is written: code is "#FF8000", hex is "FF8000" and rgb is "255,128,0", on a string variable; or that it holds the light\'s brightness (brightness), on an integer or number variable with min and max. The UI Builder reads this to connect a Color Picker to the light.',
+    'enhancement_since': '0.43.0',
+}
+#: ``secret`` on a state variable, a child type's included.
+VARIABLE_NOT_SECRET: dict = {
+    'type': 'boolean',
+    'const': False,
+    'doc': 'Only false. Says this value is not a login or a key although its name reads like one: the device\'s own id for a preset (a token), an access mode (private). OpenAVC Cloud, the AI assistant, a problem report, a device audit and the log show a value named like a credential (a token, a password, a session key) as ***, and show this one as it is. Leave it out for a value that does sign in to something.',
     'enhancement_since': '0.43.0',
 }
 VALUE_SCALE: dict = {
@@ -1904,6 +1925,7 @@ DEFS = {
                 'enum': CLOUD_PRIORITIES,
             },
             'color_form': VARIABLE_COLOR_FORM,
+            'secret': VARIABLE_NOT_SECRET,
             'scale': VALUE_SCALE,
             'offset': VALUE_OFFSET,
             'unknown': VALUE_UNKNOWN,
@@ -1957,6 +1979,7 @@ DEFS = {
                 'enum': CLOUD_PRIORITIES,
             },
             'color_form': VARIABLE_COLOR_FORM,
+            'secret': VARIABLE_NOT_SECRET,
             'scale': VALUE_SCALE,
             'offset': VALUE_OFFSET,
             'unknown': VALUE_UNKNOWN,

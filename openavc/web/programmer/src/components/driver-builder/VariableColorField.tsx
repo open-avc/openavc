@@ -5,6 +5,7 @@
 import type { DriverStateVarDef } from "../../api/types";
 import { isNumericType } from "../shared/valueTypeTraits";
 import { ColorFormSelect } from "./ColorFormSelect";
+import { VariableMeaningRow } from "./VariableMeaningRow";
 import { colorRangeNeeded, readingColorChoices, type ColorForm } from "./colorFormChoices";
 
 interface VariableColorFieldProps {
@@ -24,28 +25,18 @@ export function VariableColorField({ name, variable, onChange }: VariableColorFi
   if (choices.length === 0) return null;
   const needed = colorRangeNeeded(variable);
   return (
-    <div
-      style={{
-        marginTop: "var(--space-xs)",
-        marginLeft: "var(--space-sm)",
-        paddingLeft: "var(--space-sm)",
-        borderLeft: "2px solid var(--border-color)",
-        display: "grid",
-        gridTemplateColumns: "230px 1fr",
-        gap: "var(--space-sm)",
-        alignItems: "center",
-      }}
-    >
-      <ColorFormSelect
-        value={variable.color_form}
-        choices={choices}
-        onChange={onChange}
-        title="Whether this variable holds a light's color or brightness"
-        testId={`variable-color-${name}`}
-      />
-      <div style={{ fontSize: "11px", color: needed ? "var(--color-warning)" : "var(--text-muted)" }}>
-        {needed ?? HELP[isNumericType(type) ? "number" : "text"]}
-      </div>
-    </div>
+    <VariableMeaningRow
+      control={
+        <ColorFormSelect
+          value={variable.color_form}
+          choices={choices}
+          onChange={onChange}
+          title="Whether this variable holds a light's color or brightness"
+          testId={`variable-color-${name}`}
+        />
+      }
+      help={needed ?? HELP[isNumericType(type) ? "number" : "text"]}
+      warning={Boolean(needed)}
+    />
   );
 }

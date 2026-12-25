@@ -245,6 +245,9 @@
  "child_state_variable_offset_not_numeric": [
   "child_entity_types.zone.state_variables.level: the type must be integer, number or float to use offset"
  ],
+ "child_state_variable_secret_not_bool": [
+  "child_entity_types.zone.state_variables.token: secret can only be false, which says the value is not a login or a key whatever its name reads like. Leave it out for a value that is one"
+ ],
  "child_state_variable_unit_not_string": [
   "child_entity_types.zone.state_variables.level: unit must be a string (got 5)"
  ],
@@ -1285,6 +1288,9 @@
  ],
  "state_variable_scale_zero": [
   "State variable 'power': scale cannot be 0"
+ ],
+ "state_variable_secret_true": [
+  "State variable 'token': secret can only be false, which says the value is not a login or a key whatever its name reads like. Leave it out for a value that is one"
  ],
  "state_variable_unit_not_string": [
   "State variable 'power': unit must be a string (got 5)"

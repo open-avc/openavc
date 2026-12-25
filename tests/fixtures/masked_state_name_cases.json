@@ -1,0 +1,81 @@
+{
+  "_comment": "Whether a state variable's text reads *** outside the system because of its name. Run by tests/test_reading_marked_not_secret.py against utils/secret_exits.named_secret_state and by the Driver Builder's maskedReading.test.ts.",
+  "cases": [
+    {
+      "name": "token",
+      "masked": true
+    },
+    {
+      "name": "profile_token",
+      "masked": true
+    },
+    {
+      "name": "Session_Token",
+      "masked": true
+    },
+    {
+      "name": "private",
+      "masked": true
+    },
+    {
+      "name": "private_mode",
+      "masked": true
+    },
+    {
+      "name": "password",
+      "masked": true
+    },
+    {
+      "name": "pin",
+      "masked": true
+    },
+    {
+      "name": "session_key",
+      "masked": true
+    },
+    {
+      "name": "stream_key",
+      "masked": true
+    },
+    {
+      "name": "api_key",
+      "masked": true
+    },
+    {
+      "name": "community",
+      "masked": true
+    },
+    {
+      "name": "key",
+      "masked": false
+    },
+    {
+      "name": "username",
+      "masked": false
+    },
+    {
+      "name": "user",
+      "masked": false
+    },
+    {
+      "name": "pin_count",
+      "masked": false
+    },
+    {
+      "name": "state_key",
+      "masked": false
+    },
+    {
+      "name": "mode",
+      "masked": false
+    },
+    {
+      "name": "keyboard",
+      "masked": false
+    },
+    {
+      "name": "name",
+      "masked": false
+    }
+  ]
+}

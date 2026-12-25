@@ -24,20 +24,21 @@ is not one the setting can say anything about (:func:`setting_says` answers
 None): each caller reads those by its own rule.
 
 A variable a setting the driver marks secret reads through
-(:func:`secret_status_values`) is shown as ``***`` wherever the audit shows
+(:class:`StatusMask`) is shown as ``***`` wherever the audit shows
 it as a status value (:func:`shown_status_value`: the connect step's status
 table, what changed), as the settings step shows the setting itself. So is
 text or a number a driver wrote under a credential's name
 (``session_token``, ``password``, a ``username`` too, as a report about one
 device masks it),
 by the rule the cloud, the assistant and a problem report mask state by
-(``utils/secret_exits.named_secret_state``); nothing registered it, so the
+(``utils/secret_exits.named_secret_state``), unless the driver marks it
+``secret: false``; nothing registered it, so the
 traffic keeps it as the device sent it, which is what a driver is graded on.
 A record the audit keeps about a status value names it in one of
 :data:`NAMING_FIELDS` and holds it in :data:`VALUE_FIELDS`
 (:func:`shown_status_records`: a change, a command's moves, a status query's
-answer, a contract event's detail); a channel's or zone's values are read
-by their own property names (:func:`shown_child_values`).
+answer, a contract event's detail); so are a channel's or zone's values
+(:func:`shown_child_values`).
 """
 
 from __future__ import annotations
@@ -47,7 +48,11 @@ from typing import Any, NamedTuple
 
 from openavc.core.setting_readback import readback_confirms, readback_state_key
 from openavc.drivers.base import validate_device_setting_value
-from openavc.drivers.secret_params import secret_setting_state_keys
+from openavc.drivers.secret_params import (
+    is_marked_reading,
+    readings_marked_not_secret,
+    secret_setting_state_keys,
+)
 from openavc.utils.log_redaction import REDACTED
 from openavc.utils.secret_exits import named_secret_state
 
@@ -80,53 +85,70 @@ def settings_by_variable(info: Mapping[str, Any]) -> dict[str, Setting]:
     return {state_key: only for state_key, (only, *more) in found.items() if not more}
 
 
-def secret_status_values(info: Mapping[str, Any]) -> frozenset[str]:
-    """The status values a device setting the driver marks secret reads
-    through (``drivers/secret_params.secret_setting_state_keys``)."""
-    return secret_setting_state_keys(info.get("device_settings"))
+class StatusMask(NamedTuple):
+    """What a driver says of its own status values: which hold a setting it
+    marks secret, and which are no secret whatever their names read like."""
+
+    #: ``drivers/secret_params.secret_setting_state_keys``.
+    secret: frozenset[str] = frozenset()
+    #: ``drivers/secret_params.readings_marked_not_secret``.
+    readings: frozenset[str] = frozenset()
 
 
-def shown_status_value(secret: frozenset[str], key: str, value: Any) -> Any:
-    """The status value ``key`` as the audit shows it: ``***`` when it is one
-    of ``secret`` (:func:`secret_status_values`) and holds anything, or when
-    it is under a credential's name (``named_secret_state``)."""
-    if key in secret and value not in (None, ""):
+def status_mask(info: Mapping[str, Any]) -> StatusMask:
+    """What the driver's ``DRIVER_INFO`` says of its status values."""
+    return StatusMask(
+        secret_setting_state_keys(info.get("device_settings")), readings_marked_not_secret(info),
+    )
+
+
+def shown_status_value(mask: StatusMask, key: str, value: Any) -> Any:
+    """The status value ``key`` (``mode``, ``relay.1.token``) as the audit
+    shows it: ``***`` when it holds a setting the driver marks secret, or when
+    it is under a credential's name (``named_secret_state``) and the driver
+    does not mark it ``secret: false``."""
+    if key in mask.secret and value not in (None, ""):
         return REDACTED
+    if is_marked_reading(mask.readings, key):
+        return value
     return REDACTED if named_secret_state(key, value, usernames=True) else value
 
 
-def shown_status_records(secret: frozenset[str], value: Any) -> Any:
+def shown_status_records(mask: StatusMask, value: Any) -> Any:
     """``value`` with each record in it that names a status value showing
     that value as :func:`shown_status_value` does, at any depth. Never
     changes ``value``."""
     if isinstance(value, list):
-        return [shown_status_records(secret, item) for item in value]
+        return [shown_status_records(mask, item) for item in value]
     if not isinstance(value, dict):
         return value
-    out = {key: shown_status_records(secret, item) for key, item in value.items()}
+    out = {key: shown_status_records(mask, item) for key, item in value.items()}
     names = [out[field] for field in NAMING_FIELDS if isinstance(out.get(field), str)]
     for name in filter(None, names):
-        out.update(_values_shown(secret, name, out))
+        out.update(_values_shown(mask, name, out))
     return out
 
 
-def shown_child_values(children: dict[str, Any]) -> dict[str, Any]:
+def shown_child_values(mask: StatusMask, children: dict[str, Any]) -> dict[str, Any]:
     """The status table's channels and zones (``{type: {id: {property:
-    value}}}``) as the audit shows them: text under a credential's name reads
-    ``***``, by each property's own name."""
+    value}}}``) as the audit shows them, each as :func:`shown_status_value`
+    gives it."""
     return {
         child_type: {
-            local_id: {prop: shown_status_value(frozenset(), prop, value) for prop, value in props.items()}
+            local_id: {
+                prop: shown_status_value(mask, f"{child_type}.{local_id}.{prop}", value)
+                for prop, value in props.items()
+            }
             for local_id, props in ids.items()
         }
         for child_type, ids in children.items()
     }
 
 
-def _values_shown(secret: frozenset[str], name: str, record: dict[str, Any]) -> dict[str, Any]:
+def _values_shown(mask: StatusMask, name: str, record: dict[str, Any]) -> dict[str, Any]:
     """``record``'s value fields as the status value ``name`` shows them."""
     return {
-        field: shown_status_value(secret, name, record[field])
+        field: shown_status_value(mask, name, record[field])
         for field in VALUE_FIELDS if field in record
     }
 

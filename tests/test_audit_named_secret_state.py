@@ -24,7 +24,7 @@ from openavc.audit.listen import start_listen
 from openavc.audit.passes import DriverRun
 from openavc.audit.report import report_zip
 from openavc.audit.session import AuditOptions, AuditSession, AuditTarget
-from openavc.audit.setting_reading import shown_status_records, shown_status_value
+from openavc.audit.setting_reading import StatusMask, shown_status_records, shown_status_value
 from openavc.core.device_traffic import get_traffic_recorder
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.registry import _DRIVER_REGISTRY
@@ -146,16 +146,16 @@ def test_a_contract_event_about_a_token_shows_it_masked():
     event = {"kind": "type_mismatch", "detail": {
         "state": "auth_token", "declared": "integer", "value": TOKEN, "problem": "declared integer, got str",
     }}
-    shown = shown_status_records(frozenset(), [event])
+    shown = shown_status_records(StatusMask(), [event])
     assert shown[0]["detail"] == {**event["detail"], "value": REDACTED}
 
 
 def test_a_status_value_under_a_credential_s_name_is_shown_masked():
-    assert shown_status_value(frozenset(), "session_token", TOKEN) == REDACTED
-    assert shown_status_value(frozenset(), "username", "operator7") == REDACTED
-    assert shown_status_value(frozenset(), "mode", "auto") == "auto"
-    assert shown_status_value(frozenset(), "session_token", "") == ""
-    assert shown_status_value(frozenset(), "session_token", None) is None
+    assert shown_status_value(StatusMask(), "session_token", TOKEN) == REDACTED
+    assert shown_status_value(StatusMask(), "username", "operator7") == REDACTED
+    assert shown_status_value(StatusMask(), "mode", "auto") == "auto"
+    assert shown_status_value(StatusMask(), "session_token", "") == ""
+    assert shown_status_value(StatusMask(), "session_token", None) is None
 
 
 async def test_the_token_is_masked_where_the_audit_writes_it_as_a_status_value(driver):

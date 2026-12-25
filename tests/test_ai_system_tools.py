@@ -29,10 +29,9 @@ from openavc.transport.wire_log import format_wire_data
 from openavc.utils.log_buffer import LogBuffer, LogEntry
 from openavc.utils.log_redaction import (
     get_secret_registry,
-    project_secret_values,
     register_config_secrets,
-    register_system_secrets,
 )
+from openavc.utils.own_secrets import project_secret_values, register_system_secrets
 from tests.helpers import pair_this_system
 
 

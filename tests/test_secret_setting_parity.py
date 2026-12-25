@@ -170,6 +170,11 @@ TS_EXEMPT: dict[tuple[str, str], str] = {
     ("components/driver-builder/ConfigSchemaEditor.tsx",
      '{!field.secret && field.type !== "table" && !CONNECTION_FIELDS.has(name) && ('):
         "the Builder editing the mark",
+    ("components/driver-builder/VariableSecretField.tsx",
+     "const shown = variable.secret === false;"): "the Builder editing a state variable's `secret: false`",
+    ("components/driver-builder/maskedReading.ts",
+     "if (variable.secret !== undefined) return true;"):
+        "the Builder editing a state variable's `secret: false`",
 }
 
 

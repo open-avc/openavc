@@ -23,7 +23,7 @@ config as its driver is built (:func:`register_config_secrets`, kept until
 its instance has disconnected), a token or a secret parameter as it is
 learned, the project's own and every secret it holds in the clear each time
 the project is replaced, and this system's own at the start and on pairing
-(:func:`register_system_secrets`).
+(``utils/own_secrets``).
 
 **Exact-match on values already known to be secret, never pattern-guessing at
 the bytes.** A regex hunting for password-shaped text in wire traffic is both
@@ -66,7 +66,7 @@ trimming, learned settings, the driver validator):
     Programmer mirrors it (``secretSetting.ts``). A command's parameter is
     judged by the same rule on the device's own declaration
     (``drivers/secret_params``);
-  - the project's own: :data:`PROJECT_SECRET_FIELDS`, the mesh key.
+  - the project's own: ``own_secrets.PROJECT_SECRET_FIELDS``, the mesh key.
 
 **One collector of a device's secret values** (:func:`secret_values`), which
 the registry, the Device Audit and a problem report all read: a secret is
@@ -86,6 +86,13 @@ is not saved on this system nor filled in from it, and the Programmer shows it
 as typed. One reader keeps a value by it: the login file, for a device whose
 driver is not installed (``device_logins.login_settings_in``), where nothing
 else can say which of its settings are logins.
+A state variable its driver marks ``secret: false`` is not a credential
+whatever its name (a camera's token for a preset): the driver's state writes
+teach the registry which those are (``utils/marked_readings``), and
+the exits that mask state by name ask it (``utils/secret_exits``). A setting
+of the same name holds the same value, so it is not masked by its name either:
+a caller of the collector passes those names as ``readings``
+(``drivers/secret_params.readings_marked_not_secret``).
 
 A report that records one device's settings (the device audit's connection)
 asks :func:`secret_config_keys` which of them hold a credential, by name and
@@ -102,10 +109,11 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Collection, Iterable
 from urllib.parse import quote, quote_plus
 
 from openavc.drivers.spec import PASSWORD_FIELD, secret_settings
+from openavc.utils.marked_readings import MarkedReadings
 from openavc.utils.secret_audience import Exit, may_carry_secret
 from openavc.utils.typed_login import REDACTED, URL_PASSWORD, passwords_in_address
 
@@ -363,15 +371,24 @@ def _declared_secret(config_schema: dict[str, Any] | None) -> set[str]:
     return set(secret_settings(config_schema))
 
 
+def _reads_as_credential(name: Any, readings: Collection[str]) -> bool:
+    """Whether a setting's name alone makes it a credential: named like one
+    (:func:`is_secret_key`), and not a status value of that name the driver
+    marks as no secret (``readings``)."""
+    return is_secret_key(name) and name not in readings
+
+
 def secret_config_keys(
-    config: dict[str, Any], config_schema: dict[str, Any] | None = None,
+    config: dict[str, Any],
+    config_schema: dict[str, Any] | None = None,
+    readings: Collection[str] = (),
 ) -> set[str]:
     """The keys of ``config`` that hold a credential: a secret by the driver's
     ``config_schema`` (:func:`~openavc.drivers.spec.is_secret_setting`), or
-    named like one (:func:`is_secret_key`, so a username too). Top-level keys
-    only."""
+    named like one (:func:`_reads_as_credential`, so a username too).
+    Top-level keys only."""
     declared = _declared_secret(config_schema)
-    return {k for k in config if k in declared or is_secret_key(k)}
+    return {k for k in config if k in declared or _reads_as_credential(k, readings)}
 
 
 def mask_secret_fields(config: dict[str, Any], secret_keys: set[str]) -> dict[str, Any]:
@@ -399,8 +416,8 @@ def secret_values(
     config: dict[str, Any] | None,
     config_schema: dict[str, Any] | None = None,
     *,
-    floor: int = MIN_SECRET_LEN,
-    usernames: bool = False,
+    readings: Collection[str] = (),
+    report: bool = False,
 ) -> set[str]:
     """THE collector of one device's secret values, from its resolved config.
 
@@ -409,7 +426,7 @@ def secret_values(
     ``password``, or one its ``config_schema`` marks) is read as its text
     whatever type it holds (:func:`secret_text`), even under a name the name
     list would never guess (``site_code``, ``pin``). A field only named like
-    a credential (:func:`is_secret_key`) is collected when it holds text:
+    a credential (:func:`_reads_as_credential`) is collected when it holds text:
     the name is the outbound net, and a ``secret_port`` of 2000 must not mask
     every "2000". A nested mapping is read by the name rule alone. A login
     typed into an address (``admin:secret@10.0.0.5`` as the host,
@@ -417,40 +434,48 @@ def secret_values(
     password.
 
     The registry takes the values of at least :data:`MIN_SECRET_LEN`
-    characters, usernames aside (:func:`collect_identity_values`); a report,
-    which masks every form of a value in one record, passes a lower
-    ``floor`` and ``usernames=True``.
+    characters, usernames aside (:func:`collect_identity_values`). A
+    ``report`` on this one device masks every form of a value in one record,
+    so it takes a value of any length, and the usernames.
     """
     if not isinstance(config, dict):
         return set()
     declared = _declared_secret(config_schema) | {PASSWORD_FIELD}
+    named = _named_fields(config, readings, usernames=report)
+    floor = 1 if report else MIN_SECRET_LEN
     values: set[str] = set()
     for key, value in config.items():
         if isinstance(value, dict):
-            values |= secret_values(value, floor=floor, usernames=usernames)
+            values |= secret_values(value, report=report)
             continue
-        found = {_collected(str(key), value, declared, usernames), *passwords_in_address(str(key), value)}
-        values |= {text for text in found if text is not None and len(text) >= max(floor, 1)}
+        found = {_collected(str(key), value, declared, named), *passwords_in_address(str(key), value)}
+        values |= {text for text in found if text is not None and len(text) >= floor}
     return values
 
 
-def _collected(name: str, value: Any, declared: set[str], usernames: bool) -> str | None:
+def _named_fields(config: dict[str, Any], readings: Collection[str], *, usernames: bool) -> set[str]:
+    """The fields of ``config`` whose names read as a credential, a username
+    among them only for ``usernames``."""
+    named = {str(key) for key in config if _reads_as_credential(key, readings)}
+    return named if usernames else {name for name in named if name.lower() not in IDENTITY_KEYS}
+
+
+def _collected(name: str, value: Any, declared: set[str], named: set[str]) -> str | None:
     """The field ``name``'s value as :func:`secret_values` takes it, or None."""
     if name in declared:
         return secret_text(value)
-    if not isinstance(value, str) or not is_secret_key(name):
-        return None
-    return value if usernames or name.lower() not in IDENTITY_KEYS else None
+    return value if isinstance(value, str) and name in named else None
 
 
 def collect_secret_values(
     config: dict[str, Any] | None,
     config_schema: dict[str, Any] | None = None,
+    readings: Collection[str] = (),
 ) -> set[str]:
     """What the secret registry masks for one device's config:
     :func:`secret_values`, the usernames aside
     (:func:`collect_identity_values`)."""
-    return secret_values(config, config_schema)
+    return secret_values(config, config_schema, readings=readings)
 
 
 def collect_identity_values(
@@ -477,67 +502,11 @@ def collect_identity_values(
     return values
 
 
-# The project's own secrets, outside any device, as (section, field): the key
-# the systems in a mesh prove themselves to each other with.
-PROJECT_SECRET_FIELDS: tuple[tuple[str, str], ...] = (("isc", "auth_key"),)
-
-
-def project_secret_values(project: Any) -> set[str]:
-    """The values of :data:`PROJECT_SECRET_FIELDS` in ``project`` (a loaded
-    project, or a project file read as JSON) that are set."""
-    values: set[str] = set()
-    if project is None:
-        return values
-    for section_name, field in PROJECT_SECRET_FIELDS:
-        if isinstance(project, dict):
-            section = project.get(section_name)
-        else:
-            section = getattr(project, section_name, None)
-        if isinstance(section, dict):
-            value = section.get(field)
-        else:
-            value = getattr(section, field, None)
-        if isinstance(value, str) and value:
-            values.add(value)
-    return values
-
-
-# The sections of the system config that hold this system's own credentials:
-# the Programmer's password and the API key (as typed when the environment
-# supplies them, else as stored), and the cloud pairing's key.
-SYSTEM_SECRET_SECTIONS: tuple[str, ...] = ("auth", "cloud")
-
-
-def system_secret_values(system: dict[str, Any] | None, cloud_key: Any = "") -> set[str]:
-    """This system's own secrets: a credential's value in
-    :data:`SYSTEM_SECRET_SECTIONS` of the system config ``system`` (as
-    ``SystemConfig.to_dict`` gives it), and the cloud pairing's key."""
-    values: set[str] = set()
-    for section in SYSTEM_SECRET_SECTIONS:
-        values |= secret_values((system or {}).get(section))
-    if isinstance(cloud_key, str) and cloud_key:
-        values.add(cloud_key)
-    return values
-
-
-def register_system_secrets() -> None:
-    """Hand the registry this system's own secrets
-    (:func:`system_secret_values`), as they stand now: at the start, and
-    whenever the cloud pairing changes. Never raises."""
-    try:
-        from openavc.cloud.config import held_pairing
-        from openavc.system_config import get_system_config
-
-        held = held_pairing()
-        get_secret_registry().set_system_secrets(system_secret_values(
-            get_system_config().to_dict(), held.system_key if held is not None else "",
-        ))
-    except Exception:  # never block a start or a pairing on the masking
-        logging.getLogger(__name__).debug("Could not register this system's secrets", exc_info=True)
-
-
 def register_config_secrets(
-    device_id: str, config: dict[str, Any] | None, config_schema: dict[str, Any] | None,
+    device_id: str,
+    config: dict[str, Any] | None,
+    config_schema: dict[str, Any] | None,
+    readings: Collection[str] = (),
 ) -> None:
     """THE door a device's config reaches the registry by: its secret values
     and its usernames (:func:`secret_values`), the saved-on-this-system
@@ -547,7 +516,7 @@ def register_config_secrets(
     held = {k: v for k, v in (config or {}).items() if v != SAVED_LOGIN}
     get_secret_registry().set_config_secrets(
         device_id,
-        collect_secret_values(held, config_schema),
+        collect_secret_values(held, config_schema, readings),
         identities=collect_identity_values(held, config_schema),
     )
 
@@ -695,7 +664,7 @@ class SecretRegistry:
     line and in each device's own traffic: the project's
     (:meth:`set_project_secrets`: the mesh key, the plugin logins, and every
     secret the project holds in the clear) and this system's own
-    (:meth:`set_system_secrets`: :func:`system_secret_values`).
+    (:meth:`set_system_secrets`: ``own_secrets.system_secret_values``).
 
     Compiled patterns are cached per device and for the union, and invalidated
     on every mutation.
@@ -706,6 +675,8 @@ class SecretRegistry:
         self._runtime: dict[str, set[str]] = {}
         # Usernames: masked in the device's own traffic, not in every line.
         self._identity: dict[str, set[str]] = {}
+        # The status values each device's driver marks as no secret.
+        self.readings = MarkedReadings()
         # The secrets no one device holds, by source ("project", "system").
         self._shared: dict[str, frozenset[str]] = {}
         # By device, and whether its username is masked too.
@@ -725,12 +696,12 @@ class SecretRegistry:
         self._invalidate(device_id)
 
     def set_project_secrets(self, values: Iterable[str]) -> None:
-        """Replace the project's secrets: its own (:func:`project_secret_values`),
+        """Replace the project's secrets: its own (``own_secrets.project_secret_values``),
         the plugin logins, and every secret it holds in the clear."""
         self._set_shared("project", values)
 
     def set_system_secrets(self, values: Iterable[str]) -> None:
-        """Replace this system's own secrets (:func:`system_secret_values`)."""
+        """Replace this system's own secrets (``own_secrets.system_secret_values``)."""
         self._set_shared("system", values)
 
     def _set_shared(self, source: str, values: Iterable[str]) -> None:
@@ -762,12 +733,14 @@ class SecretRegistry:
         self._invalidate(device_id)
 
     def forget(self, device_id: str) -> None:
+        self.readings.forget(device_id)
         self._config.pop(device_id, None)
         self._runtime.pop(device_id, None)
         self._identity.pop(device_id, None)
         self._invalidate(device_id)
 
     def clear(self) -> None:
+        self.readings.clear()
         self._config.clear()
         self._runtime.clear()
         self._identity.clear()

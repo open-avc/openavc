@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any
 from openavc.audit.auto_plan import Device, NotTried, Step, plan
 from openavc.audit.auto_plan import preview as planned
 from openavc.audit.session import AuditError
-from openavc.audit.setting_reading import secret_status_values, shown_status_value
+from openavc.audit.setting_reading import shown_status_value, status_mask
 from openavc.ui.matrix_inference import propose_matrices
 from openavc.utils.boolean_words import value_text
 from openavc.utils.logger import get_logger
@@ -221,10 +221,10 @@ class AutoPass:
 
     def _left_changed(self, step: Step) -> None:
         device = self.device()
-        secret = secret_status_values(device.driver.info)
+        mask = status_mask(device.driver.info)
         self.left_changed = [
-            {"state_key": key, "label": device.label(key), "before": shown_status_value(secret, key, value),
-             "now": shown_status_value(secret, key, device.state.get(key))}
+            {"state_key": key, "label": device.label(key), "before": shown_status_value(mask, key, value),
+             "now": shown_status_value(mask, key, device.state.get(key))}
             for key, value in step.before.items() if not device.holds(key, value, device.state.get(key))
         ]
         first = self.left_changed[0] if self.left_changed else None

@@ -25,9 +25,9 @@ from openavc.cloud.address import (
     repaired_endpoint,
 )
 from openavc.cloud.protocol import ROOM_NAME_MAX_CHARS
-from openavc.utils.log_redaction import register_system_secrets
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import internet_client
+from openavc.utils.own_secrets import register_system_secrets
 
 router = APIRouter(route_class=ProgrammerRoute)
 log = get_logger(__name__)
