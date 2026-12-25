@@ -77,60 +77,39 @@ function isNumericVarType(type: string): boolean {
 /** What a color a control can show is called: no value type says "a color". */
 const COLOR_NAME = /colou?r|rgb/i;
 
-/** Does this state var's declared type fit what the element displays? */
-function varMatchesElement(elementType: string, suffix: string, def: DeviceStateVarDef): boolean {
-  const t = (def.type || "").toLowerCase();
-  switch (elementType) {
-    case "slider":
-    case "fader":
-    case "gauge":
-    case "level_meter":
-      return isNumericVarType(t);
-    case "select":
-    case "list":
-      return isEnumDef(def);
-    case "text_input":
-      return STRING_TYPES.has(t) || isEnumDef(def);
-    case "color_picker":
-      return STRING_TYPES.has(t) && !isEnumDef(def) && COLOR_NAME.test(`${suffix} ${def.label ?? ""}`);
-    default:
-      return true;
-  }
+/** What one kind of control displays: its own heading in the list, which
+ *  declared readings fit it, and the type of a live value that does (null for
+ *  any) when the device has no schema because it is disabled or orphaned. */
+interface Displays {
+  heading: string;
+  fits: (type: string, def: DeviceStateVarDef, suffix: string) => boolean;
+  live: "number" | "string" | null;
 }
 
-/** No schema (disabled/orphaned device): judge a live value's JS type. */
-function liveValueMatchesElement(elementType: string, value: unknown): boolean {
-  switch (elementType) {
-    case "slider":
-    case "fader":
-    case "gauge":
-    case "level_meter":
-      return typeof value === "number";
-    case "text_input":
-    case "color_picker":
-      return typeof value === "string";
-    default:
-      return true;
-  }
+const LEVELS: Displays = { heading: "Levels & values", fits: isNumericVarType, live: "number" };
+const SELECTIONS: Displays = { heading: "Selections", fits: (_type, def) => isEnumDef(def), live: null };
+const ANYTHING: Displays = { heading: "Properties", fits: () => true, live: null };
+const DISPLAYS = new Map<string, Displays>([
+  ["slider", LEVELS],
+  ["fader", LEVELS],
+  ["gauge", LEVELS],
+  ["level_meter", LEVELS],
+  ["select", SELECTIONS],
+  ["list", SELECTIONS],
+  ["text_input", { heading: "Text values", fits: (type, def) => STRING_TYPES.has(type) || isEnumDef(def), live: "string" }],
+  ["color_picker", {
+    heading: "Colors",
+    fits: (type, def, suffix) => STRING_TYPES.has(type) && !isEnumDef(def) && COLOR_NAME.test(`${suffix} ${def.label ?? ""}`),
+    live: "string",
+  }],
+]);
+
+function displaysOf(elementType: string): Displays {
+  return DISPLAYS.get(elementType) ?? ANYTHING;
 }
 
-function matchGroupLabel(elementType: string): string {
-  switch (elementType) {
-    case "slider":
-    case "fader":
-    case "gauge":
-    case "level_meter":
-      return "Levels & values";
-    case "select":
-    case "list":
-      return "Selections";
-    case "text_input":
-      return "Text values";
-    case "color_picker":
-      return "Colors";
-    default:
-      return "Properties";
-  }
+function fitsLive(shown: Displays, value: unknown): boolean {
+  return shown.live === null || typeof value === shown.live;
 }
 
 interface PropEntry {
@@ -261,7 +240,7 @@ export function DeviceValuePicker({
     for (const [suffix, def] of Object.entries(schema)) {
       const group = METADATA_PATTERN.test(suffix)
         ? "more"
-        : varMatchesElement(element.type, suffix, def)
+        : displaysOf(element.type).fits((def.type || "").toLowerCase(), def, suffix)
           ? "match"
           : "other";
       const entry: PropEntry = { suffix, label: def.label || suffix, def, group };
@@ -331,7 +310,7 @@ export function DeviceValuePicker({
           ? "more"
           : METADATA_PATTERN.test(suffix)
             ? "more"
-            : liveValueMatchesElement(element.type, value)
+            : fitsLive(displaysOf(element.type), value)
               ? "match"
               : "other",
       });
@@ -445,7 +424,7 @@ function PropertyDropdown({
           : entries;
 
         const groups: { id: string; label: string; desc: string; items: PropEntry[] }[] = [
-          { id: "match", label: matchGroupLabel(elementType), desc: "", items: [] },
+          { id: "match", label: displaysOf(elementType).heading, desc: "", items: [] },
           ...childGroups.map((g) => ({ id: g.id, label: g.label, desc: "", items: [] as PropEntry[] })),
           { id: "other", label: "Other properties", desc: "", items: [] },
           { id: "more", label: "Status & metadata", desc: "Read-outs and device info", items: [] },

@@ -199,9 +199,8 @@ describe("the rest of the floor", () => {
   });
 
   it("is a percentage of the box the element sits in, axis by axis", () => {
-    const led = { id: "d", type: "status_led" } as unknown as UIElement;
+    const led = controlMinimumBox({ id: "d", type: "status_led" } as unknown as UIElement)!;
     expect(controlMinimumPercent(led, { width: 400, height: 80 })).toEqual({ w: 5, h: 25 });
-    expect(controlMinimumPercent({ id: "b", type: "button" } as unknown as UIElement, { width: 1, height: 1 })).toBeNull();
   });
 });
 

@@ -74,12 +74,11 @@ export function FloorWarning({
 }) {
   const boxPx = { width: (placement.w / 100) * parentPx.width, height: (placement.h / 100) * parentPx.height };
   const minimum = controlMinimumBox(element, theme, orientation, boxPx);
-  const need = minimum ? controlMinimumPercent(element, parentPx, theme, orientation, boxPx) : null;
-  if (!minimum || !need) return null;
+  if (!minimum) return null;
   const shorts = shortfall(boxPx, minimum);
   if (!shorts.narrow && !shorts.short) return null;
   const parts = minimum.internals.map((i) => i.part).join(", ");
-  const shares = sharesOf(shorts, need, parentPx);
+  const shares = sharesOf(shorts, controlMinimumPercent(minimum, parentPx), parentPx);
   const where = element.parent ? "the container" : "the page";
   return (
     <div style={style}>

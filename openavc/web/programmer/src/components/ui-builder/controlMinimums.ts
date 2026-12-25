@@ -302,20 +302,15 @@ export function controlMinimumBox(
 }
 
 /**
- * The same floor as a percentage of the box the element actually sits in.
+ * A floor (`controlMinimumBox`) as a percentage of the box the element sits in.
  *
  * This is the form an authoring surface needs: geometry is percentages, so a
  * minimum in pixels only becomes actionable once it is divided by the parent.
  */
 export function controlMinimumPercent(
-  el: UIElement,
+  box: ControlMinimumBox,
   parentPx: { width: number; height: number },
-  theme?: ElementDefaults,
-  orientation: string = "landscape",
-  boxPx?: { width: number; height: number },
-): { w: number; h: number } | null {
-  const box = controlMinimumBox(el, theme, orientation, boxPx);
-  if (!box) return null;
+): { w: number; h: number } {
   return {
     w: (box.widthPx / parentPx.width) * 100,
     h: (box.heightPx / parentPx.height) * 100,

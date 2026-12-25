@@ -238,7 +238,6 @@ _KEY = FixedInternal("keypad-key", None, 36, "font-driven", "panel-elements.css 
 _CONTROL = FixedInternal("native control", None, 47.6, "font-driven", "panel-elements.css select/input padding + one line of the element's text")
 
 
-
 def _picker_internals(parts: PickerParts) -> tuple[FixedInternal, ...]:
     """The parts of a Color Picker that keep their size, of those it draws."""
     source = "panel-elements.css .panel-color-picker, ui/color_picker.py"
@@ -773,6 +772,44 @@ def rule_for(element: Mapping[str, Any]) -> MinimumRule | None:
     return rule.styles.get(style, rule)
 
 
+def _repeated_size(repeated: RepeatedInternal, element: Mapping[str, Any]) -> float:
+    """How big one of a repeated part is: the element's own size, or the declared one."""
+    authored = _style_px(element, repeated.size_property)
+    return repeated.size_px if authored is None else authored
+
+
+def _repeated_spans(
+    rule: MinimumRule, element: Mapping[str, Any], orientation: str,
+) -> list[tuple[float, str]]:
+    """How much each repeated part takes up, all of them together, and on which axis."""
+    return [
+        (_count(part, element, orientation) * (_repeated_size(part, element) + part.gap_px), part.axis)
+        for part in rule.repeated
+    ]
+
+
+def _resolved_internals(rule: MinimumRule, element: Mapping[str, Any]) -> tuple[FixedInternal, ...]:
+    """The rule's fixed parts, with each repeated part at the size this element draws.
+
+    The resolved cell replaces the declared one, so a warning blames the size
+    this matrix actually draws rather than the default it does not. A crosspoint
+    declares the same part on both axes, so they are merged into one internal
+    rather than reported twice with a hole in each.
+    """
+    resolved: dict[str, dict[str, Any]] = {}
+    for repeated in rule.repeated:
+        part = resolved.setdefault(
+            repeated.part,
+            {"width": None, "height": None,
+             "origin": repeated.origin, "source": repeated.source},
+        )
+        part[repeated.axis] = _repeated_size(repeated, element)
+    return tuple(i for i in rule.internals if i.part not in resolved) + tuple(
+        FixedInternal(name, p["width"], p["height"], p["origin"], p["source"])
+        for name, p in resolved.items()
+    )
+
+
 def minimum_box(
     element: Mapping[str, Any],
     theme: Mapping[str, Any] | None = None,
@@ -803,32 +840,12 @@ def minimum_box(
 
     width = rule.base_width_px
     height = rule.base_height_px
-    internals = rule.internals
-
-    if rule.repeated:
-        # The resolved cell replaces the declared one, so a warning blames the
-        # size this matrix actually draws rather than the default it does not.
-        # A crosspoint declares the same part on both axes, so they are merged
-        # into one internal rather than reported twice with a hole in each.
-        resolved: dict[str, dict[str, Any]] = {}
-        for repeated in rule.repeated:
-            authored = _style_px(element, repeated.size_property)
-            size = repeated.size_px if authored is None else authored
-            span = _count(repeated, element, orientation) * (size + repeated.gap_px)
-            if repeated.axis == "width":
-                width += span
-            else:
-                height += span
-            part = resolved.setdefault(
-                repeated.part,
-                {"width": None, "height": None,
-                 "origin": repeated.origin, "source": repeated.source},
-            )
-            part[repeated.axis] = size
-        internals = tuple(i for i in internals if i.part not in resolved) + tuple(
-            FixedInternal(name, p["width"], p["height"], p["origin"], p["source"])
-            for name, p in resolved.items()
-        )
+    for span, axis in _repeated_spans(rule, element, orientation):
+        if axis == "width":
+            width += span
+        else:
+            height += span
+    internals = _resolved_internals(rule, element)
 
     for part in rule.conditionals:
         if not part_is_present(part.when, element):

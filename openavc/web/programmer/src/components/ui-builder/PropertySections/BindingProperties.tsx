@@ -11,7 +11,7 @@ import { PressBindingEditor } from "../BindingEditor/PressBindingEditor";
 import { TextBindingEditor } from "../BindingEditor/TextBindingEditor";
 import { FeedbackBindingEditor } from "../BindingEditor/FeedbackBindingEditor";
 import { ColorBindingEditor } from "../BindingEditor/ColorBindingEditor";
-import { eventTokensFor } from "../BindingEditor/eventTokens";
+import { eventTokensFor, interactionHelp } from "../BindingEditor/eventTokens";
 import { SelectChangeEditor } from "../BindingEditor/SelectChangeEditor";
 import { SelectFeedbackEditor } from "../BindingEditor/SelectFeedbackEditor";
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
@@ -26,24 +26,6 @@ interface BindingPropertiesProps {
   element: UIElement;
   project: ProjectConfig;
   onChange: (patch: Partial<UIElement>) => void;
-}
-
-const INTERACTION_HELP: Record<string, string> = {
-  press: "Runs when the element is tapped.",
-  change: "Runs when the value changes. Use $value in command parameters for the new value.",
-  submit: "Runs when the keypad value is submitted. Use $value for the entered digits.",
-  select: "Runs when a list row is tapped. Use $value for the row's value.",
-  route: "Runs when a crosspoint is selected. Use $input and $output.",
-  audio_route: "Audio-follow-video route. Use $input and $output.",
-  mute_route: "Runs when an output's mute is toggled. Use $output and $mute.",
-  audio_mute_route: "Audio mute when audio-follow-video is on. Use $output and $mute.",
-};
-
-function interactionHelp(type: string, interaction: string): string | undefined {
-  if (type === "color_picker" && interaction === "change") {
-    return "Runs when a color is picked. Use $value for the color as a code like #FF8000, or $red, $green and $blue for its parts.";
-  }
-  return INTERACTION_HELP[interaction];
 }
 
 export function BindingProperties({ element, project, onChange }: BindingPropertiesProps) {

@@ -302,6 +302,17 @@ def _refused_set(key: str) -> str:
     return f"This control's value for '{key}' is not a single value, so nothing was set."
 
 
+def _event_values(data: dict[str, Any], value: Any) -> dict[str, Any]:
+    """The UI-event tokens a binding can reference: $value (``value``, already
+    scaled to the element's output range), $input and $output from a matrix
+    route, $mute from a mute, and $red and the rest for a picked color in its
+    other forms (picked_color.py). Always every key, so each resolves from the
+    event and never from the state store; any other $ reference falls through to
+    the store (the same shared resolver the macro engine uses)."""
+    tokens = {"value": value, **{name: data.get(name) for name in ("input", "output", "mute")}}
+    return {**tokens, **color_fields(data.get("value"))}
+
+
 def _press_context(element: Any, event_ctx: dict[str, Any]) -> dict[str, Any]:
     """What a macro run from a control can read about the press.
 
@@ -479,21 +490,9 @@ class UIEventRuntime:
                     # recorded as not run (``ran=False``) would not run either.
                     dispatched[-1].setdefault("would_run", fields.get("ran") is not False)
 
-        # The UI-event tokens a binding can reference. Built once so the
-        # device.command and state.set branches resolve them identically: $value
-        # is scaled to the element's output range; $input/$output come from
-        # matrix route bindings; $mute comes from mute_route / audio_mute_route
-        # bindings; $red and the rest are a picked color in its other forms
-        # (picked_color.py). Always every key, so they resolve from the event,
-        # never from the state store. Any other $var/$device/$system ref falls through
-        # to the state store (the same shared resolver the macro engine uses).
-        event_ctx = {
-            "value": self.scale_value_forward(element, data.get("value")),
-            "input": data.get("input"),
-            "output": data.get("output"),
-            "mute": data.get("mute"),
-            **color_fields(data.get("value")),
-        }
+        # Built once, so the device.command and state.set branches resolve the
+        # same tokens.
+        event_ctx = _event_values(data, self.scale_value_forward(element, data.get("value")))
 
         if action == "value_map":
             mapped_action = self._picked_option(action_def, data.get("value"), element, record)

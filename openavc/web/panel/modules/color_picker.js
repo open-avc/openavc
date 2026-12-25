@@ -147,8 +147,13 @@ class Drag {
         node.addEventListener('pointerdown', (e) => this.start(e));
     }
 
+    /** Whether another finger already has it. */
+    taken(e) {
+        return this.pointer !== null && !this.pointer.owns(e);
+    }
+
     start(e) {
-        if (e.button > 0 || (this.pointer && !this.pointer.owns(e))) return;
+        if (e.button > 0 || this.taken(e)) return;
         this.stop();
         this.pointer = dragPointer(e, this.node);
         this.stopEnds = endDragAtTheWindow(() => this.finish(), (ev) => this.pointer.owns(ev));
@@ -306,7 +311,8 @@ export class ColorPicker {
      */
     pick(change) {
         const chosen = { ...this.color, ...change };
-        if (change.v === undefined && (!this.parts.brightness || chosen.v === 0)) chosen.v = 1;
+        const dark = !this.parts.brightness || chosen.v === 0;
+        if (change.v === undefined && dark) chosen.v = 1;
         this.color = chosen;
         this.known = true;
         this.draw();
@@ -336,10 +342,15 @@ export class ColorPicker {
         return codeOf(toRgb(this.color));
     }
 
+    /** The color in a reading, or null for none. The Builder's canvas has one to show either way. */
+    readingOf(raw, offline) {
+        const value = this.host.design() && nothingToShow(raw, false) ? SAMPLE : raw;
+        return nothingToShow(value, offline) ? null : readColor(value);
+    }
+
     /** Show the device's reading, or that there is none. */
     show(raw, offline) {
-        const value = this.host.design() && nothingToShow(raw, false) ? SAMPLE : raw;
-        const rgb = nothingToShow(value, offline) ? null : readColor(value);
+        const rgb = this.readingOf(raw, offline);
         if (!rgb) {
             this.showUnknown(offline || (!!this.valueKey && this.host.marksNoValue()));
             return;

@@ -54,18 +54,26 @@ function run(count: number, size: number): number {
   return count * size + Math.max(count - 1, 0) * COLOR_PICKER.gap_px;
 }
 
+/** The size in px of parts drawn one over another, with the gaps between them. */
+function stacked(body: [number, number][]): [number, number] {
+  return [
+    Math.max(...body.map(([across]) => across)),
+    body.reduce((sum, [, down]) => sum + down, 0) + COLOR_PICKER.gap_px * (body.length - 1),
+  ];
+}
+
 /** The smallest box, width and height in px, that holds these parts in a box of this shape. */
 export function pickerFloor(parts: PickerParts, wide: boolean): [number, number] {
   const { area_px, bar_px, gap_px, swatch_px, wide_from } = COLOR_PICKER;
   const [columns, rows] = swatchGrid(parts, wide);
   const grid: [number, number] = [run(columns, swatch_px), run(rows, swatch_px)];
   const beside = wide && parts.area && parts.swatches > 0;
-  const body: [number, number][] = [];
-  if (parts.area) body.push([area_px, area_px]);
-  if (parts.brightness) body.push([0, bar_px]);
-  if (parts.swatches && !beside) body.push(grid);
-  let width = Math.max(...body.map(([across]) => across));
-  let height = body.reduce((sum, [, down]) => sum + down, 0) + gap_px * (body.length - 1);
+  const drawn: [boolean, [number, number]][] = [
+    [parts.area, [area_px, area_px]],
+    [parts.brightness, [0, bar_px]],
+    [parts.swatches > 0 && !beside, grid],
+  ];
+  let [width, height] = stacked(drawn.filter(([shown]) => shown).map(([, size]) => size));
   if (beside) {
     width += gap_px + grid[0];
     height = Math.max(height, grid[1]);
