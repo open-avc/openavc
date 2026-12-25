@@ -28,6 +28,7 @@ from typing import Any
 
 from openavc.drivers.python_info import holds_unread
 from openavc.drivers.spec import SIMULATOR_CONTROLS
+from openavc.drivers.usable_number import is_number_value
 from openavc.simulator.validation_result import ValidationResult
 
 
@@ -119,7 +120,7 @@ def _select_options(control: _Control) -> None:
 def _slider_bounds(control: _Control) -> None:
     for field in ("min", "max"):
         value = control.fields.get(field)
-        if value is not None and not isinstance(value, (int, float)):
+        if value is not None and not is_number_value(value):
             control.error(f"'{field}' must be a number, got: {value!r}")
 
 

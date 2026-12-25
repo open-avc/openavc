@@ -9,7 +9,8 @@ command, the transition from the current state that names the command wins,
 else the first ``"*"`` one; among those naming the same trigger the first
 listed wins. A ``reject`` transition answers nothing and goes nowhere. Entering
 a state arms every ``after_seconds`` transition from it, and the first to fire
-wins.
+wins; a delay that is not a usable number (``drivers/usable_number``) is left
+out, with a line in the simulator's log.
 
 This module checks a declaration against that before the simulator starts. It
 is an error when a machine or a transition is not a mapping, a machine's
@@ -17,10 +18,10 @@ is an error when a machine or a transition is not a mapping, a machine's
 does not list, it has no ``transitions`` list, a transition lacks a ``from`` (or
 a ``to``, unless it only rejects: a delay moves the machine whatever the
 transition says of commands), names a state the machine does not list, or gives
-a delay that is not a number. It is a warning when a transition repeats an
-earlier one's ``from`` and ``trigger`` (no command ever picks it, though its
-delay, when it has one, still runs), has neither a trigger nor a delay and does
-not reject, or names a trigger no command has. That last is a YAML driver's
+a delay that is not a usable number or is below 0. It is a warning when a
+transition repeats an earlier one's ``from`` and ``trigger`` (no command ever
+picks it, though its delay, when it has one, still runs), has neither a trigger
+nor a delay and does not reject, or names a trigger no command has. That last is a YAML driver's
 only: its commands fire its machines by name, while a Python simulator's code
 calls ``transition`` with any word it likes, so that door passes no commands.
 A change to how a transition is
@@ -32,6 +33,7 @@ from __future__ import annotations
 import dataclasses
 from typing import Any
 
+from openavc.drivers.usable_number import number_value
 from openavc.simulator.validation_result import ValidationResult
 
 
@@ -148,8 +150,14 @@ class _Transitions:
             )
 
     def _delay(self, label: str, transition: dict) -> None:
-        if "after_seconds" in transition and not isinstance(transition["after_seconds"], (int, float)):
+        """A delay the simulator can wait: a usable number, 0 (at once) or more."""
+        if "after_seconds" not in transition:
+            return
+        seconds = number_value(transition["after_seconds"])
+        if seconds is None:
             self.result.error("state_machine", f"{label} 'after_seconds' must be a number")
+        elif seconds < 0:
+            self.result.error("state_machine", f"{label} 'after_seconds' must be 0 or more")
 
     def _fires(self, label: str, transition: dict, rejects: bool) -> None:
         """A transition that does not reject needs a trigger or a delay."""

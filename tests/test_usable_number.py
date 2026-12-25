@@ -16,6 +16,8 @@ from typing import Any, Callable
 
 import pytest
 
+from openavc.audit.auto_plan import _inside as inside_the_bounds
+from openavc.audit.effects import same_value
 from openavc.core.learned_config import accepted_value
 from openavc.core.value_words import as_number
 from openavc.drivers import auth_block, serial_line
@@ -28,8 +30,12 @@ from openavc.drivers.compiled_protocol import (
 )
 from openavc.drivers.driver_warnings import _number as warning_number
 from openavc.drivers.param_validation import _as_number as param_number
+from openavc.drivers.param_validation import DeviceSettingValueError, validate_device_setting_value
 from openavc.drivers.usable_number import is_number_value, number_value, usable_number
+from openavc.simulator.base import StateMachine
 from openavc.simulator.declared_ranges import declared_bounds
+from openavc.simulator.state_machine_checks import check_state_machines
+from openavc.simulator.validation_result import ValidationResult
 
 HUGE = 10**400
 NEG_HUGE = -HUGE
@@ -88,6 +94,7 @@ _READERS: dict[str, tuple[Callable[[Any], Any], Any]] = {
     "a learned integer field": (lambda v: accepted_value({"type": "integer"}, v), (False, None)),
     "a learned number field": (lambda v: accepted_value({"type": "number"}, v), (False, None)),
     "the monitor and condition number reader": (as_number, None),
+    "the audit's automatic commands (a bound)": (lambda v: inside_the_bounds(5.0, {"min": v, "max": v}), True),
 }
 
 
@@ -113,6 +120,8 @@ def test_every_reader_still_reads_an_ordinary_number(value: Any) -> None:
     assert accepted_value({"type": "integer"}, value) == (True, 5)
     assert accepted_value({"type": "number"}, value) == (True, 5.0)
     assert as_number(value) == 5.0
+    assert inside_the_bounds(6.0, {"max": value}) is False
+    assert same_value(5, value) is True
 
 
 @pytest.mark.parametrize("bound", [math.inf, math.nan, HUGE, True], ids=["inf", "nan", "huge", "true"])
@@ -127,3 +136,70 @@ def test_a_conversion_reads_no_number_from_it(raw: Any) -> None:
     assert is_unknown_reading(raw, decl) is False
     assert reading_from_wire(raw, decl, "number") == (False, None)
     assert value_to_wire(raw, decl) is raw
+
+
+# ── The Device Audit: a value a device reports, and a setting it writes ──
+
+
+# A flag is compared by the words that mean true and false, before any number is read.
+_NOT_A_FLAG = [v for v in NEVER_A_NUMBER if not isinstance(v, bool)]
+
+
+@pytest.mark.parametrize("value", _NOT_A_FLAG, ids=_ids(_NOT_A_FLAG))
+def test_the_audit_compares_a_value_that_is_no_number_without_raising(value: Any) -> None:
+    assert same_value(5, value) is False
+    assert same_value(value, 5) is False
+
+
+def test_the_audit_still_reads_the_same_huge_number_as_itself() -> None:
+    assert same_value(HUGE, HUGE) is True
+    assert same_value(HUGE, str(HUGE)) is True
+
+
+@pytest.mark.parametrize("kind", ["integer", "number"])
+@pytest.mark.parametrize("value", NEVER_A_NUMBER, ids=_ids(NEVER_A_NUMBER))
+def test_a_numeric_setting_refuses_a_value_that_is_no_number(kind: str, value: Any) -> None:
+    """With the refusal the audit's settings step catches, and nothing else."""
+    with pytest.raises(DeviceSettingValueError):
+        validate_device_setting_value("level", {"type": kind, "label": "Level"}, value)
+
+
+# ── A simulated state machine's timer ──
+
+
+def _timed(delay: Any) -> dict[str, Any]:
+    return {"states": ["warming", "on"], "initial": "on",
+            "transitions": [{"from": "warming", "to": "on", "after_seconds": delay}]}
+
+
+def _checked(delay: Any) -> list[str]:
+    result = ValidationResult("acme_widget.avcdriver", "acme_widget", "yaml")
+    check_state_machines(result, {"state_machines": {"power": _timed(delay)}}, {})
+    return [issue.message for issue in result.issues]
+
+
+# Text is no number in a file, whatever it reads as.
+NEVER_A_DELAY = [*NEVER_A_NUMBER, "5"]
+
+
+@pytest.mark.parametrize("delay", NEVER_A_DELAY, ids=_ids(NEVER_A_DELAY))
+def test_the_driver_check_refuses_a_timer_that_is_no_number(delay: Any) -> None:
+    assert _checked(delay) == ["state_machine 'power' transition 0 'after_seconds' must be a number"]
+
+
+def test_the_driver_check_refuses_a_timer_before_now_and_takes_an_instant_one() -> None:
+    assert _checked(-1) == ["state_machine 'power' transition 0 'after_seconds' must be 0 or more"]
+    assert _checked(0) == _checked(2.5) == []
+
+
+@pytest.mark.parametrize("delay", NEVER_A_DELAY, ids=_ids(NEVER_A_DELAY))
+async def test_the_simulator_leaves_out_a_timer_that_is_no_number_and_says_so(
+    delay: Any, caplog: pytest.LogCaptureFixture,
+) -> None:
+    machine = StateMachine.from_definition("power", _timed(delay), lambda key, value: None)
+    with caplog.at_level(logging.WARNING, logger="openavc.simulator.base"):
+        machine._enter_state("warming")
+    assert machine._timer_tasks == []
+    assert machine.current == "warming"
+    [record] = caplog.records
+    assert "after_seconds" in record.getMessage() and "'power'" in record.getMessage()

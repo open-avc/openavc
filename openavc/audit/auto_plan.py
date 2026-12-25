@@ -32,7 +32,6 @@ they are.
 from __future__ import annotations
 
 import json
-import math
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -45,6 +44,7 @@ from openavc.audit.driver_reading import AuditedDriver
 from openavc.audit.effects import declared_effects, effect_holds
 from openavc.audit.setting_reading import settings_by_variable
 from openavc.drivers.spec import NUMERIC_TYPES, bare_placeholder
+from openavc.drivers.usable_number import usable_number
 
 ASKS_FIRST = "Needs a confirmation, a restart or a file first."
 SECRET = "Needs a secret value."
@@ -416,22 +416,12 @@ def _steps(param: _Param, device: Device, around: Mapping[str, Any] | None) -> l
     the pass changes is never raised when it can be lowered), and that number itself (the way
     back), each inside the parameter's bounds."""
     key = param.key(device)
-    now = _number((around or device.state).get(key)) if key else None
+    now = usable_number((around or device.state).get(key)) if key else None
     if now is None:
         return []
     step = _step(param.pdef)
     whole = param.kind == "integer"
     return [_as_param(v, whole) for v in (now - step, now + step, now) if _inside(v, param.pdef)]
-
-
-def _number(value: Any) -> float | None:
-    if isinstance(value, bool) or value is None:
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    return number if math.isfinite(number) else None
 
 
 def _step(pdef: dict[str, Any]) -> float:
@@ -442,7 +432,7 @@ def _step(pdef: dict[str, Any]) -> float:
 
 
 def _inside(value: float, pdef: dict[str, Any]) -> bool:
-    low, high = _number(pdef.get("min")), _number(pdef.get("max"))
+    low, high = usable_number(pdef.get("min")), usable_number(pdef.get("max"))
     return (low is None or value >= low) and (high is None or value <= high)
 
 

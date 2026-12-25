@@ -17,6 +17,7 @@ from typing import Any, Callable
 
 from openavc.drivers.spec import without_null_settings
 from openavc.drivers.transport_choice import declared_transport
+from openavc.drivers.usable_number import number_value
 from openavc.simulator.capacity import DeviceCapacity, capacity_problems
 from openavc.simulator.declared_ranges import declared_variable, held
 from openavc.simulator.self_signed_tls import wants_tls
@@ -643,9 +644,19 @@ class StateMachine:
         # its target state, which cancels the rest.
         for t in self.transitions:
             if t.get("from") == new_state and "after_seconds" in t:
-                self._timer_tasks.append(asyncio.ensure_future(
-                    self._auto_transition(t["after_seconds"], t["to"])
-                ))
+                self._arm(t["after_seconds"], t["to"])
+
+    def _arm(self, after_seconds: Any, target: str) -> None:
+        """Start one auto-transition's timer. A delay that is not a usable
+        number is left out: nothing can wait an infinity or ``true`` seconds."""
+        delay = number_value(after_seconds)
+        if delay is None:
+            logger.warning(
+                "state_machine '%s' stays in '%s': its after_seconds is not a number (%.60r)",
+                self.name, self.current, after_seconds,
+            )
+            return
+        self._timer_tasks.append(asyncio.ensure_future(self._auto_transition(delay, target)))
 
     async def _auto_transition(self, delay: float, target: str) -> None:
         """Wait and then auto-transition."""

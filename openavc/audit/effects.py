@@ -36,6 +36,7 @@ from openavc.drivers.child_ids import coerce_child_local_id
 from openavc.drivers.declared_names import child_writable_props
 from openavc.drivers.spec import bare_placeholder
 from openavc.drivers.truth_words import read_truth
+from openavc.drivers.usable_number import usable_number
 
 @dataclass
 class Readout:
@@ -57,8 +58,8 @@ def same_value(expected: Any, actual: Any) -> bool:
 
     The device may say it its own way (``"on"`` or ``1`` for ``true``, ``"40"``
     for ``40``, another case), so a flag is read by the words that mean true
-    and false (``drivers/truth_words``), a number as a number, and anything
-    else as text.
+    and false (``drivers/truth_words``), a number as a number
+    (``drivers/usable_number``), and anything else as text.
     """
     if actual is None:
         return False
@@ -67,10 +68,9 @@ def same_value(expected: Any, actual: Any) -> bool:
     if isinstance(expected, bool) or isinstance(actual, bool):
         flags = read_truth(expected), read_truth(actual)
         return None not in flags and flags[0] == flags[1]
-    try:
-        return float(expected) == float(actual)
-    except (TypeError, ValueError):
-        pass
+    numbers = usable_number(expected), usable_number(actual)
+    if None not in numbers:
+        return numbers[0] == numbers[1]
     return str(expected).strip().lower() == str(actual).strip().lower()
 
 
