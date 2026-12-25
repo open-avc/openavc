@@ -4,7 +4,7 @@ A Color Picker sends one value, the color as a ``#RRGGBB`` code. Lights take a
 color in different ways, so an action can read the same color in the form its
 command wants: the code itself (``$value``), red, green and blue as whole
 numbers from 0 to 255, the same three from 0 to 1, or the three numbers in one
-text (``255,128,0``). ``core/ui_events.py`` hands these to a control's actions
+text (``255,128,0``). ``core/control_event.py`` hands these to a control's actions
 beside ``$value``, and ``value_resolver.FIRING_CONTEXTS`` lists them for a macro
 the control runs and for the IDE's picker.
 """

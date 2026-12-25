@@ -27,11 +27,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable
 
 from openavc.core.condition_eval import match_key
+from openavc.core.control_event import event_values, press_context
 from openavc.core.device_manager import failed_command
 from openavc.core.event_bus import check_project_emit, emit_page_move, emit_subpage_switch
 from openavc.core.macro_text import no_such_macro
 from openavc.core.panel_reach import LIVE, Interaction, PanelChoice, PanelOrigin
-from openavc.core.picked_color import color_fields
 from openavc.core.saved_params import saved_kwargs
 from openavc.core.script_engine import ScriptCallError
 from openavc.core.state_store import check_authored_write, platform_key_sentence
@@ -302,37 +302,6 @@ def _refused_set(key: str) -> str:
     return f"This control's value for '{key}' is not a single value, so nothing was set."
 
 
-def _event_values(data: dict[str, Any], value: Any) -> dict[str, Any]:
-    """The UI-event tokens a binding can reference: $value (``value``, already
-    scaled to the element's output range), $input and $output from a matrix
-    route, $mute from a mute, and $red and the rest for a picked color in its
-    other forms (picked_color.py). Always every key, so each resolves from the
-    event and never from the state store; any other $ reference falls through to
-    the store (the same shared resolver the macro engine uses)."""
-    tokens = {"value": value, **{name: data.get(name) for name in ("input", "output", "mute")}}
-    return {**tokens, **color_fields(data.get("value"))}
-
-
-def _press_context(element: Any, event_ctx: dict[str, Any]) -> dict[str, Any]:
-    """What a macro run from a control can read about the press.
-
-    Reaches the steps as ``$trigger.<field>``, the same namespace a triggered
-    macro reads, because a press IS what fired this run and a second namespace
-    for the same idea would be two things to learn instead of one.
-
-    ``tag`` is the author's own word for this control (element.tag); ``element``
-    is its id, which every control has whether or not anybody tagged it. The
-    event tokens ride along unchanged, so ``$trigger.value`` is the same
-    already-scaled reading ``$value`` hands a device command on the same press,
-    rather than a second, rawer answer to the same question.
-    """
-    return {
-        **event_ctx,
-        "tag": getattr(element, "tag", None),
-        "element": getattr(element, "id", None),
-    }
-
-
 _log_task_exception = failure_logger(log, "Background task failed")
 
 
@@ -492,7 +461,7 @@ class UIEventRuntime:
 
         # Built once, so the device.command and state.set branches resolve the
         # same tokens.
-        event_ctx = _event_values(data, self.scale_value_forward(element, data.get("value")))
+        event_ctx = event_values(data, self.scale_value_forward(element, data.get("value")))
 
         if action == "value_map":
             mapped_action = self._picked_option(action_def, data.get("value"), element, record)
@@ -531,7 +500,7 @@ class UIEventRuntime:
                 # The panel that was pressed goes with it, for a step that
                 # moves that panel alone (core/panel_reach).
                 task = asyncio.create_task(
-                    engine.macros.execute(macro_id, _press_context(element, event_ctx), panel=origin)
+                    engine.macros.execute(macro_id, press_context(element, event_ctx), panel=origin)
                 )
                 task.add_done_callback(_log_task_exception)
                 record(macro=macro_id, started=True)
