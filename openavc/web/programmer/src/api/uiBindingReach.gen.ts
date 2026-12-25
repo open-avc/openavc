@@ -24,6 +24,9 @@ export const HONORED_SHOW_SLOTS: Record<string, string[]> =
   "clock": [
     "value"
   ],
+  "color_picker": [
+    "value"
+  ],
   "custom": [],
   "fader": [
     "value"
@@ -229,6 +232,16 @@ export const HONORED_PROPERTIES: Record<string, string[]> =
     "start_key",
     "target_time",
     "timezone"
+  ],
+  "color_picker": [
+    "label",
+    "picker_shape",
+    "send_on_release",
+    "send_throttle_ms",
+    "show_brightness",
+    "show_color_area",
+    "show_swatches",
+    "swatches"
   ],
   "custom": [
     "custom_config",

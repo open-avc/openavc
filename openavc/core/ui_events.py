@@ -31,6 +31,7 @@ from openavc.core.device_manager import failed_command
 from openavc.core.event_bus import check_project_emit, emit_page_move, emit_subpage_switch
 from openavc.core.macro_text import no_such_macro
 from openavc.core.panel_reach import LIVE, Interaction, PanelChoice, PanelOrigin
+from openavc.core.picked_color import color_fields
 from openavc.core.saved_params import saved_kwargs
 from openavc.core.script_engine import ScriptCallError
 from openavc.core.state_store import check_authored_write, platform_key_sentence
@@ -482,14 +483,16 @@ class UIEventRuntime:
         # device.command and state.set branches resolve them identically: $value
         # is scaled to the element's output range; $input/$output come from
         # matrix route bindings; $mute comes from mute_route / audio_mute_route
-        # bindings. Always all four keys so they resolve from the event, never
-        # from the state store. Any other $var/$device/$system ref falls through
+        # bindings; $red and the rest are a picked color in its other forms
+        # (picked_color.py). Always every key, so they resolve from the event,
+        # never from the state store. Any other $var/$device/$system ref falls through
         # to the state store (the same shared resolver the macro engine uses).
         event_ctx = {
             "value": self.scale_value_forward(element, data.get("value")),
             "input": data.get("input"),
             "output": data.get("output"),
             "mute": data.get("mute"),
+            **color_fields(data.get("value")),
         }
 
         if action == "value_map":

@@ -562,6 +562,7 @@ export class PanelTheme {
  */
 export const THEME_STUDIO_NAMES = {
     button: 'Button', label: 'Label', slider: 'Slider', fader: 'Fader',
+    color_picker: 'Color Picker',
     select: 'Select', text_input: 'Text Input', status_led: 'Status LED',
     gauge: 'Gauge', level_meter: 'Level Meter', list: 'List', matrix: 'Matrix',
     group: 'Container', subpage_container: 'Sub-page Container', image: 'Image', clock: 'Clock',

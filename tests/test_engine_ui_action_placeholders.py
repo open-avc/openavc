@@ -370,3 +370,22 @@ async def test_the_retired_spellings_no_longer_navigate(engine, retired):
 
     engine.broadcast_ws.assert_not_awaited()
     engine.events.emit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("params,sent", [
+    ({"color": "$value"}, {"color": "#FF8000"}),
+    ({"r": "$red", "g": "$green", "b": "$blue"}, {"r": 255, "g": 128, "b": 0}),
+    ({"r": "$red_fraction", "g": "$green_fraction"}, {"r": 1.0, "g": 0.502}),
+    ({"color": "$rgb"}, {"color": "255,128,0"}),
+])
+async def test_a_picked_color_reaches_a_command_in_the_form_it_asks_for(engine, params, sent):
+    element = SimpleNamespace(
+        id="wall_color", type="color_picker", label="Color", tag=None,
+        bindings={"do": {"change": [
+            {"action": "device.command", "device": "acme_light", "command": "set_color", "params": params},
+        ]}},
+    )
+    engine.project = _project_with_element(element)
+    await engine.handle_ui_event("change", "wall_color", {"value": "#FF8000"})
+    engine.devices.send_command.assert_awaited_once_with("acme_light", "set_color", sent)

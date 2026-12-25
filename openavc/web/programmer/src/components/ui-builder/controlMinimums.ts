@@ -18,6 +18,7 @@
  * size.
  */
 import { styleIsBlank } from "../../api/projectValues";
+import { COLOR_PICKER } from "../../api/projectValues.gen";
 import type { UIElement } from "../../api/types";
 import {
   CONTROL_MINIMUMS,
@@ -28,6 +29,7 @@ import {
   type ControlScalingInternal,
 } from "../../api/uiMinimums.gen";
 import { own } from "./authoredValues";
+import { isWide, pickerFloor, pickerParts } from "./colorPickerLayout";
 import { matrixAxisCount, wholeCount } from "./matrixModel";
 import { fixed } from "./sentenceNumbers";
 
@@ -252,20 +254,41 @@ function addScalingPart(
   });
 }
 
+/** A Color Picker's floor: the parts it draws, laid out for the shape of its
+ *  box (colorPickerLayout.ts). Mirrors `_picker_internals` in
+ *  openavc/ui/control_minimums.py. */
+function colorPickerMinimum(el: UIElement, boxPx?: { width: number; height: number }): ControlMinimumBox {
+  const parts = pickerParts(el);
+  const [widthPx, heightPx] = pickerFloor(parts, isWide(boxPx));
+  const { area_px: area, bar_px: bar, swatch_px: swatch } = COLOR_PICKER;
+  const drawn: [boolean, ResolvedInternal][] = [
+    [parts.area, { part: "color area", widthPx: area, heightPx: area }],
+    [parts.brightness, { part: "brightness bar", widthPx: null, heightPx: bar }],
+    [parts.swatches > 0, { part: "swatch", widthPx: swatch, heightPx: swatch }],
+  ];
+  return { widthPx, heightPx, internals: drawn.filter(([shown]) => shown).map(([, internal]) => internal) };
+}
+
 /**
  * The smallest box this element can be drawn in, or null when unbounded.
  *
  * Null means the type has no fixed internals at all -- a button, a label, an
  * image. Those are limited by their text, which is unbounded and theme
  * dependent, and is therefore not a minimum box.
+ *
+ * `boxPx` is the box it is in now, which one type's answer depends on: a Color
+ * Picker lays its swatches out by the box's shape. Without it, the answer is
+ * for a box that is not wide.
  */
 export function controlMinimumBox(
   el: UIElement,
   theme?: ElementDefaults,
   orientation: string = "landscape",
+  boxPx?: { width: number; height: number },
 ): ControlMinimumBox | null {
   const rule = ruleFor(el);
   if (!rule) return null;
+  if (el.type === "color_picker") return colorPickerMinimum(el, boxPx);
   const box: ControlMinimumBox = {
     widthPx: rule.baseWidthPx,
     heightPx: rule.baseHeightPx,
@@ -289,8 +312,9 @@ export function controlMinimumPercent(
   parentPx: { width: number; height: number },
   theme?: ElementDefaults,
   orientation: string = "landscape",
+  boxPx?: { width: number; height: number },
 ): { w: number; h: number } | null {
-  const box = controlMinimumBox(el, theme, orientation);
+  const box = controlMinimumBox(el, theme, orientation, boxPx);
   if (!box) return null;
   return {
     w: (box.widthPx / parentPx.width) * 100,

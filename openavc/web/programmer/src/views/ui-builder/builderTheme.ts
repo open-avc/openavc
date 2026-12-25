@@ -58,10 +58,10 @@ interface ThemeFile {
 /** Types whose base colours come from the button_* variables. */
 const BUTTON_TYPES = ["button", "page_nav", "camera_preset", "keypad"];
 /** Types given the accent (--el-accent) and surface (--el-surface) at render. */
-const INTERACTIVE_TYPES = ["slider", "fader", "select", "text_input", "page_nav", "keypad"];
+const INTERACTIVE_TYPES = ["slider", "fader", "color_picker", "select", "text_input", "page_nav", "keypad"];
 /** Types that inherit the panel's text colour through CSS. */
 const PANEL_TEXT_TYPES = [
-  "label", "slider", "fader", "gauge", "level_meter", "list", "select", "text_input",
+  "label", "slider", "fader", "color_picker", "gauge", "level_meter", "list", "select", "text_input",
   "group", "clock", "matrix", "status_led",
 ];
 /** Where each button colour comes from, and the property it fills. */

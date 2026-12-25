@@ -14,6 +14,7 @@ import { PanelCode } from './modules/panel_code.js';
 import { lookPictures, mapColor, pickLook, withTwoStateWords } from './modules/looks.js';
 import { applyStyle, clearStateColours, dropFadedBackground } from './modules/paint.js';
 import { clearMatrixOverlays, createMatrix } from './modules/matrix.js';
+import { ColorPicker } from './modules/color_picker.js';
 import { FaderControl, SliderControl } from './modules/level.js';
 import { boundedNumber, chosenWord, panelSetting } from './modules/project_values.js';
 import {
@@ -1762,9 +1763,44 @@ class PanelApp {
         return el;
     }
 
+    /** A Color Picker (modules/color_picker.js): a color area, a brightness bar and swatches, whichever it is set to draw. */
+    renderColorPicker(element) {
+        const el = document.createElement('div');
+        el.className = 'panel-element panel-color-picker';
+        el.dataset.elementId = element.id;
+        // The end of a drag asks whether the value binding's device is reachable.
+        let valueOf = null;
+        const picker = new ColorPicker(element, this._levelHost(element.id, () => valueOf));
+        applyStyle(el, this.theme.styleFor(element.type, element.style));
+        picker.mount(el, element.label ? this._caption(el, element) : null);
+
+        const valueBinding = element.bindings?.show?.value;
+        if (valueBinding) {
+            valueOf = {
+                type: 'color_picker_value',
+                element: el,
+                elementDef: element,
+                binding: valueBinding,
+                _picker: picker,
+            };
+            this.bindings.push(valueOf);
+        }
+        return el;
+    }
+
+    evaluateColorPickerValue(b) {
+        const raw = this.state[b.binding.key];
+        const offline = this.availability.markReading(b);
+        if (b._picker.held) return;
+        if (b._lastColorRaw === raw && b._lastColorOffline === offline) return;
+        b._lastColorRaw = raw;
+        b._lastColorOffline = offline;
+        b._picker.show(raw, offline);
+    }
+
     /**
-     * What a slider or fader borrows from the panel, read when called (the
-     * state object is replaced on a full update), and the surface it is drawn
+     * What a slider, a fader or a Color Picker borrows from the panel, read
+     * when called (the state object is replaced on a full update), and the surface it is drawn
      * on, which keeps its timers and ends its drag. `bindingOf` gives the
      * control's value binding once it is registered; a slider never asks
      * whether its device is reachable.

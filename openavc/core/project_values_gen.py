@@ -24,7 +24,9 @@ the save refuses.
 
 Beside it, both files carry the page rules (``ui/page_rules.py``) as
 ``PAGE_RULES``: the page types, which open over the page on screen, the
-navigation words, and the box an overlay draws in for a side it leaves blank.
+navigation words, and the box an overlay draws in for a side it leaves blank;
+and what a Color Picker draws with (``ui/color_picker.py``) as ``COLOR_PICKER``:
+the swatches of one with none written, and the sizes its parts keep.
 The Builder's file also carries how a control's id is spelled
 (``ui/page_structure.ELEMENT_ID_SPELLING``, ``ELEMENT_ID_SENTENCE``) as
 ``ELEMENT_ID_RULE`` (``element_id_rule``), the pattern and the sentence its
@@ -55,6 +57,7 @@ from pydantic.types import AllowInfNan
 from openavc.core.macro_validation import STEP_FIELDS, StepField
 from openavc.core.project_loader import SECONDS_MIN, OneOf, ProjectConfig, UISettings, blank_rule
 from openavc.core.state_store import VALID_KEY_PREFIXES
+from openavc.ui.color_picker import color_picker_table
 from openavc.ui.page_rules import page_rules_table
 from openavc.ui.page_structure import ELEMENT_ID_SENTENCE, ELEMENT_ID_SPELLING
 from openavc.utils.generated import write_artifacts
@@ -308,6 +311,11 @@ BANNER = """\
 // starting with `navigation_prefix` names no page. `overlay_box` is the box,
 // as percentages of the screen, each type that opens over draws in for a side
 // it leaves blank; a sidebar is always `sidebar_height` tall.
+//
+// COLOR_PICKER, from the Color Picker's layout (openavc/ui/color_picker.py), is
+// what one with no swatches written draws (`default_swatches`), how many the
+// Builder adds at most, when its box counts as a wide one (`wide_from`), how
+// many swatches are one line, and the size each of its parts keeps.
 """
 
 TS_ELEMENT_ID_NOTE = """
@@ -349,6 +357,8 @@ export const PROJECT_VALUES = %(table)s as const satisfies Record<string, Record
 
 export const PAGE_RULES = %(page_rules)s as const;
 
+export const COLOR_PICKER = %(color_picker)s as const;
+
 export const ELEMENT_ID_RULE = %(element_id_rule)s as const;
 
 export const STEP_FIELDS = %(step_fields)s as const;
@@ -360,6 +370,8 @@ PANEL_BODY = """
 export const PROJECT_VALUES = %(table)s;
 
 export const PAGE_RULES = %(page_rules)s;
+
+export const COLOR_PICKER = %(color_picker)s;
 """
 
 _BODIES = {TS_ARTIFACT: TS_BODY, PANEL_ARTIFACT: PANEL_BODY}
@@ -404,11 +416,13 @@ def step_fields_table() -> dict[str, dict[str, dict[str, Any]]]:
 def render(artifact: str) -> str:
     table = json.dumps(project_values(), indent=2, ensure_ascii=False)
     page_rules = json.dumps(page_rules_table(), indent=2, ensure_ascii=False)
+    color_picker = json.dumps(color_picker_table(), indent=2, ensure_ascii=False)
     element_id = json.dumps(element_id_rule(), indent=2, ensure_ascii=False)
     step_fields = json.dumps(step_fields_table(), indent=2, ensure_ascii=False)
     prefixes = json.dumps(list(VALID_KEY_PREFIXES), indent=2, ensure_ascii=False)
     return BANNER + _NOTES[artifact] + _BODIES[artifact] % {
-        "table": table, "page_rules": page_rules, "element_id_rule": element_id,
+        "table": table, "page_rules": page_rules, "color_picker": color_picker,
+        "element_id_rule": element_id,
         "step_fields": step_fields, "state_key_prefixes": prefixes,
     }
 

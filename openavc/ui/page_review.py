@@ -137,7 +137,7 @@ TOUCH_MIN_PX = TOUCH_MIN_MM / 25.4 * TOUCH_PX_PER_INCH
 #: draggable controls out made it read like a rule about buttons.
 TOUCHABLE_TYPES = frozenset({
     "button", "page_nav", "camera_preset", "select", "text_input", "keypad", "list",
-    "fader", "slider",
+    "fader", "slider", "color_picker",
 })
 
 
@@ -160,6 +160,7 @@ HONORED_SHOW_SLOTS: dict[str, frozenset[str]] = {
     "button": frozenset({"look"}),
     "camera_preset": frozenset({"look"}),
     "clock": frozenset({"value"}),
+    "color_picker": frozenset({"value"}),
     "custom": frozenset(),
     "fader": frozenset({"value"}),
     "gauge": frozenset({"value"}),
@@ -357,6 +358,10 @@ HONORED_PROPERTIES: dict[str, frozenset[str]] = {
     "clock": frozenset({
         "clock_mode", "duration_minutes", "format", "start_key", "target_time",
         "timezone",
+    }),
+    "color_picker": frozenset({
+        "label", "picker_shape", "send_on_release", "send_throttle_ms",
+        "show_brightness", "show_color_area", "show_swatches", "swatches",
     }),
     "custom": frozenset({"custom_config", "custom_file", "grant"}),
     "fader": frozenset({
@@ -750,7 +755,7 @@ def starvation_finding(
     the seat's ``ancestors`` are what turn the finding back into something
     actionable, by naming the box that has to grow instead.
     """
-    box = minimum_box(element, theme, seat.orientation)
+    box = minimum_box(element, theme, seat.orientation, seat.box_px)
     if box is None:
         return None
     width_px, height_px = seat.box_px

@@ -85,7 +85,7 @@ export const FIRING_CONTEXTS = {
     "fields": [
       {
         "name": "value",
-        "description": "The value the user just set: a slider's position, a select's choice, the digits entered"
+        "description": "The value the user just set: a slider's position, a select's choice, the digits entered, a picked color as #RRGGBB"
       },
       {
         "name": "input",
@@ -98,6 +98,34 @@ export const FIRING_CONTEXTS = {
       {
         "name": "mute",
         "description": "true when muting, false when unmuting, on a matrix mute"
+      },
+      {
+        "name": "red",
+        "description": "How much red is in the picked color, 0 to 255"
+      },
+      {
+        "name": "green",
+        "description": "How much green is in the picked color, 0 to 255"
+      },
+      {
+        "name": "blue",
+        "description": "How much blue is in the picked color, 0 to 255"
+      },
+      {
+        "name": "red_fraction",
+        "description": "How much red is in the picked color, 0 to 1"
+      },
+      {
+        "name": "green_fraction",
+        "description": "How much green is in the picked color, 0 to 1"
+      },
+      {
+        "name": "blue_fraction",
+        "description": "How much blue is in the picked color, 0 to 1"
+      },
+      {
+        "name": "rgb",
+        "description": "The picked color's red, green and blue in one text, like 255,128,0"
       },
       {
         "name": "tag",

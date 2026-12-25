@@ -67,7 +67,7 @@ export const SURFACE_STYLES: readonly (Preset & { value: SurfaceStyle })[] = [
 
 /** The element types a surface style gives a border, or takes it from. */
 const BORDERED = [
-  "button", "label", "slider", "fader", "select", "text_input",
+  "button", "label", "slider", "fader", "color_picker", "select", "text_input",
   "gauge", "level_meter", "list", "matrix", "group", "image", "clock",
 ];
 /** The element types that stand off the page: Layered shadows them, the others take shadows away. */

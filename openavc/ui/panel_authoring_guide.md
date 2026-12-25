@@ -28,7 +28,7 @@ not the 1.56% it would need of the page.
 
 ## The element types
 
-`button`, `camera_preset`, `clock`, `custom`, `fader`, `gauge`, `group`, `image`, `keypad`, `label`, `level_meter`, `list`, `matrix`, `page_nav`, `plugin`, `select`, `slider`, `status_led`, `subpage_container`, `text_input` and `web`
+`button`, `camera_preset`, `clock`, `color_picker`, `custom`, `fader`, `gauge`, `group`, `image`, `keypad`, `label`, `level_meter`, `list`, `matrix`, `page_nav`, `plugin`, `select`, `slider`, `status_led`, `subpage_container`, `text_input` and `web`
 
 That is the whole set. `type` is a free-form string in the file, so anything else
 is accepted by the loader, saved, given a placement -- and then dropped by the
@@ -53,6 +53,7 @@ the container instead when the element sits in one.
 | level_meter (vertical) | 13 x 97 px | 1.02% x 12.12% | meter-segment 2 tall |
 | level_meter (horizontal) | 59 x 13 px | 4.61% x 1.62% | meter-segment 2 wide; a `label` adds 20 of width |
 | keypad | 101 x 268 px | 7.89% x 33.5% | keypad-key 36 tall (font-driven) |
+| color_picker | 224 x 322 px | 17.5% x 40.25% | color area 160 x 160, swatch 44 x 44 |
 | select | 44 x 86 px | 3.44% x 10.75% | native control 47.6 tall (font-driven) |
 | text_input | 44 x 86 px | 3.44% x 10.75% | native control 47.6 tall (font-driven) |
 
@@ -174,6 +175,7 @@ Where a floor is not what the shape of the control suggests.
 
 - **list** -- Row height does not change how wide a list has to be.
 - **keypad** -- 101 wide, which is what Windows needs; macOS and the ubuntu CI runner need 100. The columns are the C key's glyph, a digit's, and the enter key's arrow, an icon of fixed em size. The arrow used to be a font's return symbol, which few fonts carry, so each machine drew a different stand-in at a different width and this floor ran from 98 to 110. 268 tall on every machine measured: the label and the display are a line each, and a line is the panel's 1.2 whatever the font.
+- **color_picker** -- A wide box draws its swatches beside the color area, so it needs less height and more width.
 
 ## Types with no floor at all
 
@@ -209,7 +211,7 @@ crushed under its own keys is a worse outcome than a floor that can move.
 A control a finger has to hit needs 9 mm of it. At the reference screen's
 149 ppi that is **53px**, or 4.12% of the page's width and 6.6% of its height.
 
-Applies to: `button`, `camera_preset`, `fader`, `keypad`, `list`, `page_nav`, `select`, `slider` and `text_input`
+Applies to: `button`, `camera_preset`, `color_picker`, `fader`, `keypad`, `list`, `page_nav`, `select`, `slider` and `text_input`
 
 A fader and a slider are on that list because dragging is touch -- you grab the
 handle with the same thumb. In practice neither reaches this check without
@@ -227,6 +229,7 @@ you asked for never happens. Check this table before binding.
 | button | `show.look` |
 | camera_preset | `show.look` |
 | clock | `show.value` |
+| color_picker | `show.value` |
 | custom | nothing |
 | fader | `show.value` |
 | gauge | `show.value` |
@@ -349,6 +352,7 @@ element second.
 | button | `button_image`, `display_mode`, `frameless`, `image_blend_mode`, `image_fit`, `image_opacity`, `label` (+ the shared icon set) |
 | camera_preset | `button_image`, `display_mode`, `frameless`, `image_blend_mode`, `image_fit`, `image_opacity`, `label`, `preset_number` (+ the shared icon set) |
 | clock | `clock_mode`, `duration_minutes`, `format`, `start_key`, `target_time`, `timezone` |
+| color_picker | `label`, `picker_shape`, `send_on_release`, `send_throttle_ms`, `show_brightness`, `show_color_area`, `show_swatches`, `swatches` |
 | custom | `custom_config`, `custom_file`, `grant` |
 | fader | `display_decimals`, `label`, `max`, `min`, `orientation`, `output_max`, `output_min`, `response`, `response_db_range`, `scale_to_full`, `send_on_release`, `send_throttle_ms`, `step`, `unit` |
 | gauge | `arc_angle`, `display_decimals`, `label`, `max`, `min`, `unit`, `zones` |
@@ -608,6 +612,29 @@ No page move lands on a sub-page: not `ui.navigate`, not a `page_nav`'s
 `target_page`, not the home or idle page. The review answers: *tab_camera (button) do.press[0] navigates to page 'camera_controls', which is a sub-page. A sub-page is shown in a Sub-page Container, by a Show Sub-page action.* And a
 switch names a Sub-page Container and a sub-page, nothing else. The review
 answers: *tab_camera (button) do.press[0] shows page 'main', which is not a sub-page. The sub-pages are: camera_controls.*
+
+## A color a person picks
+
+A `color_picker` sets the color of a light: an LED strip, a pixel controller,
+an RGB fixture. It needs two bindings, as a slider does. `do.change` sends the
+color to the device, and `show.value` reads the color the device reports, so
+the picker shows the light's real color.
+
+- **The action** reads the color as `$value`, a code like `#FF8000`. For a
+  command that takes it another way, the same color is also `$red`, `$green`
+  and `$blue` (0 to 255), `$red_fraction`, `$green_fraction` and
+  `$blue_fraction` (0 to 1), and `$rgb` (`255,128,0`). Read the command's
+  parameters and choose the form they take. A device with a separate level for
+  each color takes three actions, one for each. In a macro the picker runs, they
+  are `$trigger.value`, `$trigger.red` and so on.
+- **What it draws** is `show_color_area` and `show_swatches`, on unless false,
+  and `show_brightness`, off unless true. `picker_shape` is `wheel` or `rectangle`. Turn
+  `show_brightness` on only for a light with no dimmer control of its own.
+- **`swatches`** is a list of up to 16 color codes, each one tap. Left out,
+  it draws 8 usual ones. For a brand or an event, write its colors.
+- **Its size follows its parts and its shape.** At least 224 x 322 px, or 387 x 258 px in a
+  box 1.5 times wider than it is tall, where the swatches sit beside the color
+  area; 231 x 154 px with swatches alone.
 
 ## A page from another address, shown in a box
 

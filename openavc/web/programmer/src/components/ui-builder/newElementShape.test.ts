@@ -23,6 +23,9 @@ const SHAPES: Record<string, string> = {
   status_led: BASE("status_led_1", "status_led", 1) + `,"label":"Status"}`,
   slider: BASE("slider_1", "slider") +
     `,"label":"Slider","min":0,"max":100,"step":1,"scale_to_full":true,"response":"linear"}`,
+  color_picker: BASE("color_picker_1", "color_picker") +
+    `,"label":"Color","picker_shape":"wheel","show_color_area":true,"show_swatches":true,"show_brightness":false,` +
+    `"swatches":["#ff0000","#ff8000","#ffd000","#00ff00","#00ffff","#0000ff","#c000ff","#ffffff"]}`,
   page_nav: BASE("page_nav_1", "page_nav") + `,"label":"Next Page","target_page":"","highlight_current":true}`,
   select: BASE("select_1", "select") +
     `,"label":"Select","options":[{"label":"Option 1","value":"option_1"},{"label":"Option 2","value":"option_2"}]}`,

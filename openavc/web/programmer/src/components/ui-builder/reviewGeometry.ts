@@ -204,7 +204,7 @@ export function starvationFinding(
   theme?: ElementDefaults,
 ): ReviewFinding | null {
   const { boxPx, parentPx, parentName, ancestors, orientation } = seat;
-  const box = controlMinimumBox(el, theme, orientation);
+  const box = controlMinimumBox(el, theme, orientation, boxPx);
   if (!box) return null;
   const reasons = starvedReasons(box, boxPx.width, boxPx.height);
   if (!reasons.length) return null;

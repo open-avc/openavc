@@ -117,6 +117,14 @@ export const ELEMENT_SECTIONS: readonly ElementSection[] = [
     ],
   },
   {
+    type: "color_picker",
+    controls: [
+      { label: "Wrapper Background", type: "color", source: { kind: "default", key: "bg_color" }, hint: "The ring on the chosen swatch uses Accent" },
+      { label: "Label Color", type: "color", source: { kind: "default", key: "text_color" } },
+      ...STANDARD_BORDER_CONTROLS,
+    ],
+  },
+  {
     type: "select",
     controls: [
       { label: "Wrapper Background", type: "color", source: { kind: "default", key: "bg_color" }, hint: "The dropdown itself uses Surface" },

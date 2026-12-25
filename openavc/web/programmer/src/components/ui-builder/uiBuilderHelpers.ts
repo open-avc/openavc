@@ -49,6 +49,7 @@ export const ELEMENT_TYPES: ElementTypeInfo[] = [
   { type: "button", label: "Button", category: "controls", description: "Tap/hold to trigger actions, with multi-state feedback" },
   { type: "slider", label: "Slider", category: "controls", description: "Drag control for numeric values (volume, brightness), horizontal or vertical" },
   { type: "fader", label: "Fader", category: "controls", description: "Vertical mixing-console style fader with dB scale and meter" },
+  { type: "color_picker", label: "Color Picker", category: "controls", description: "Pick a color for lights: a color wheel, preset swatches and brightness" },
   { type: "select", label: "Select", category: "controls", description: "Dropdown to pick from a list of options" },
   { type: "text_input", label: "Text Input", category: "controls", description: "Text field for user input (names, IP addresses, codes)" },
   { type: "keypad", label: "Keypad", category: "controls", description: "Numeric keypad for entering digits (channel, PIN, speed dial)" },

@@ -72,6 +72,7 @@ SPECIMENS: dict[str, dict] = {
     "list": {"label": "Presets", "options": [{"value": "a", "label": "A"}]},
     "select": {"label": "Src", "options": [{"value": "a", "label": "A"}]},
     "text_input": {"label": "Name"},
+    "color_picker": {"label": "Color"},
     "level_meter": {"label": "L", "min": -60, "max": 0},
 }
 
@@ -255,6 +256,32 @@ ASSERT_JS = r"""
       if (r.height < 20 - TOL) return bad(`control ${r.height.toFixed(1)}px tall`);
       if (r.width < 20 - TOL) return bad(`control ${r.width.toFixed(1)}px wide`);
       if (!inside(ctl)) return bad('control outside the box');
+      break;
+    }
+    case 'color_picker': {
+      const short = (el, w, h) => R(el).width < w - TOL || R(el).height < h - TOL;
+      const size = (el) => `${R(el).width.toFixed(1)}x${R(el).height.toFixed(1)}`;
+      const area = q('.color-area'), bar = q('.color-brightness'), chip = q('.color-chip');
+      if (area && short(area, 160, 160)) return bad(`the color area shrank to ${size(area)}`);
+      if (bar && short(bar, 44, 44)) return bad(`the brightness bar shrank to ${size(bar)}`);
+      // Within the control's own padding: a part pushed into it touches the edge.
+      const room = R(q('.color-picker-box'));
+      const within = (el) => {
+        const r = R(el);
+        return r.left >= room.left - TOL && r.top >= room.top - TOL &&
+               r.right <= room.right + TOL && r.bottom <= room.bottom + TOL;
+      };
+      if (!within(chip)) return bad('the chip is outside the box');
+      const parts = [area, bar, ...qa('.color-swatch')].filter(Boolean);
+      for (const s of qa('.color-swatch')) {
+        if (short(s, 44, 44)) return bad(`a swatch shrank to ${size(s)}`);
+      }
+      for (const p of parts) {
+        if (!within(p)) return bad(`.${p.className} is outside the box`);
+        const over = parts.find((o) => o !== p && R(o).left < R(p).right - TOL && R(o).right > R(p).left + TOL
+          && R(o).top < R(p).bottom - TOL && R(o).bottom > R(p).top + TOL);
+        if (over) return bad(`.${p.className} lies over .${over.className}`);
+      }
       break;
     }
     case 'level_meter': {
@@ -466,6 +493,36 @@ def test_a_turned_control_is_measured_the_way_it_lies(panel_page, name: str) -> 
     short = box.height_px - 1 - HEIGHT_TIGHTNESS_SLACK_PX
     assert not _holds(panel_page, type_, narrow, box.height_px, specimen)[0], f"holds at {narrow:.0f}px wide"
     assert not _holds(panel_page, type_, box.width_px, short, specimen)[0], f"holds at {short:.0f}px tall"
+
+
+#: Every way a Color Picker is laid out: which parts it draws, in a tall box and a wide one.
+PICKERS = {
+    "every part": {"show_brightness": True},
+    "sixteen swatches": {"swatches": ["#ff0000"] * 16},
+    "one line of swatches": {"swatches": ["#ff0000"] * 3},
+    "the color area alone": {"show_swatches": False},
+    "swatches alone": {"show_color_area": False},
+    "swatches and brightness": {"show_color_area": False, "show_brightness": True},
+    "a rectangle": {"picker_shape": "rectangle"},
+}
+
+
+@pytest.mark.parametrize("shape", [(100, 400), (900, 400)], ids=["tall", "wide"])
+@pytest.mark.parametrize("name", PICKERS)
+def test_a_color_picker_holds_whatever_parts_it_draws(panel_page, name: str, shape: tuple[int, int]) -> None:
+    """Its floor is a sum over the parts and the box's shape (ui/color_picker.py),
+    so one specimen proves one sum. A wide floor's width can be the shape's own
+    (it has to stay wide), so only its height is held to be tight."""
+    specimen = {**SPECIMENS["color_picker"], **PICKERS[name]}
+    box = minimum_box({"type": "color_picker", **specimen}, box_px=shape)
+    assert box is not None
+    ok, reason = _holds(panel_page, "color_picker", box.width_px, box.height_px, specimen)
+    assert ok, f"{box.width_px:.0f}x{box.height_px:.0f}: {reason}"
+    short = box.height_px - 1 - HEIGHT_TIGHTNESS_SLACK_PX
+    assert not _holds(panel_page, "color_picker", box.width_px, short, specimen)[0], f"holds at {short:.0f}px tall"
+    if shape[0] < shape[1]:
+        narrow = box.width_px - 1 - WIDTH_TIGHTNESS_SLACK_PX
+        assert not _holds(panel_page, "color_picker", narrow, box.height_px, specimen)[0], f"holds at {narrow:.0f}px wide"
 
 
 def test_an_unlabelled_status_led_is_just_the_dot(panel_page) -> None:

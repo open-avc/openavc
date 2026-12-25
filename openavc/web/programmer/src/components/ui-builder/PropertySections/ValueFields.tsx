@@ -410,12 +410,33 @@ function ValueBehaviorFields({
   onChange,
   includeUnit,
 }: FieldProps & { includeUnit?: boolean }) {
-  const onRelease = element.send_on_release === true;
   return (
     <>
       <SubSection label="Value & Send" />
       {includeUnit && <UnitField element={element} onChange={onChange} placeholder="e.g. dB, %" />}
       <ShownDecimalsRow element={element} onChange={onChange} placeholder="Auto" />
+      <SendRows
+        element={element} onChange={onChange} rate={element.type === "fader" ? "50" : "100"}
+        note=" Shown decimals affect the readout, not the value sent (a driver formats that)."
+      />
+    </>
+  );
+}
+
+/**
+ * Whether a drag sends as it moves or once when it ends, and how often. `rate`
+ * is what the control does with the field left empty; `note` is anything else
+ * said under the rows.
+ */
+export function SendRows({
+  element,
+  onChange,
+  rate,
+  note = "",
+}: FieldProps & { rate: string; note?: string }) {
+  const onRelease = element.send_on_release === true;
+  return (
+    <>
       <FieldRow label="Send">
         <select
           value={onRelease ? "release" : "live"}
@@ -432,7 +453,7 @@ function ValueBehaviorFields({
             type="number"
             value={element.send_throttle_ms ?? ""}
             onChange={(e) => onChange({ send_throttle_ms: numOrUndefined(e.target.value) })}
-            placeholder={element.type === "fader" ? "50" : "100"}
+            placeholder={rate}
             min={0}
             step={10}
             style={{ flex: 1 }}
@@ -441,7 +462,7 @@ function ValueBehaviorFields({
       )}
       <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: -2, marginBottom: 4 }}>
         {!onRelease && "Rate is the shortest time between commands while dragging; 0 sends every movement. "}
-        "On release only" sends one command when you let go. Use it for devices that can't keep up with a stream of commands. Shown decimals affect the readout, not the value sent (a driver formats that).
+        {`"On release only" sends one command when you let go. Use it for devices that can't keep up with a stream of commands.${note}`}
       </div>
     </>
   );

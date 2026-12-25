@@ -20,10 +20,10 @@ interface Shortfall {
   short: boolean;
 }
 
-function shortfall(placement: Placement, parentPx: Px, minimum: ControlMinimumBox): Shortfall {
+function shortfall(boxPx: Px, minimum: ControlMinimumBox): Shortfall {
   return {
-    narrow: (placement.w / 100) * parentPx.width + 0.5 < minimum.widthPx,
-    short: (placement.h / 100) * parentPx.height + 0.5 < minimum.heightPx,
+    narrow: boxPx.width + 0.5 < minimum.widthPx,
+    short: boxPx.height + 0.5 < minimum.heightPx,
   };
 }
 
@@ -72,10 +72,11 @@ export function FloorWarning({
   theme?: ElementDefaults;
   style: CSSProperties;
 }) {
-  const minimum = controlMinimumBox(element, theme, orientation);
-  const need = minimum ? controlMinimumPercent(element, parentPx, theme, orientation) : null;
+  const boxPx = { width: (placement.w / 100) * parentPx.width, height: (placement.h / 100) * parentPx.height };
+  const minimum = controlMinimumBox(element, theme, orientation, boxPx);
+  const need = minimum ? controlMinimumPercent(element, parentPx, theme, orientation, boxPx) : null;
   if (!minimum || !need) return null;
-  const shorts = shortfall(placement, parentPx, minimum);
+  const shorts = shortfall(boxPx, minimum);
   if (!shorts.narrow && !shorts.short) return null;
   const parts = minimum.internals.map((i) => i.part).join(", ");
   const shares = sharesOf(shorts, need, parentPx);

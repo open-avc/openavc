@@ -39,6 +39,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
+from openavc.ui.color_picker import DEFAULT_SWATCHES, MOST_SWATCHES, WIDE_FROM, picker_floor, picker_parts
 from openavc.ui.control_minimums import (
     PORTRAIT_HEIGHT_PX,
     PORTRAIT_WIDTH_PX,
@@ -722,6 +723,31 @@ switch names a Sub-page Container and a sub-page, nothing else. The review
 answers: *%(switched)s*
 """
 
+COLOR_PICKER_INTRO = """
+## A color a person picks
+
+A `color_picker` sets the color of a light: an LED strip, a pixel controller,
+an RGB fixture. It needs two bindings, as a slider does. `do.change` sends the
+color to the device, and `show.value` reads the color the device reports, so
+the picker shows the light's real color.
+
+- **The action** reads the color as `$value`, a code like `#FF8000`. For a
+  command that takes it another way, the same color is also `$red`, `$green`
+  and `$blue` (0 to 255), `$red_fraction`, `$green_fraction` and
+  `$blue_fraction` (0 to 1), and `$rgb` (`255,128,0`). Read the command's
+  parameters and choose the form they take. A device with a separate level for
+  each color takes three actions, one for each. In a macro the picker runs, they
+  are `$trigger.value`, `$trigger.red` and so on.
+- **What it draws** is `show_color_area` and `show_swatches`, on unless false,
+  and `show_brightness`, off unless true. `picker_shape` is %(shapes)s. Turn
+  `show_brightness` on only for a light with no dimmer control of its own.
+- **`swatches`** is a list of up to %(most)d color codes, each one tap. Left out,
+  it draws %(count)d usual ones. For a brand or an event, write its colors.
+- **Its size follows its parts and its shape.** At least %(tall)s px, or %(wide)s px in a
+  box %(ratio)s times wider than it is tall, where the swatches sit beside the color
+  area; %(alone)s px with swatches alone.
+"""
+
 WEB_INTRO = """
 ## A page from another address, shown in a box
 
@@ -1203,6 +1229,23 @@ def _web_section() -> str:
     }
 
 
+def _color_picker_section() -> str:
+    """The Color Picker's rules, its sizes read from its layout."""
+    def size(element: dict, wide: bool) -> str:
+        width, height = picker_floor(picker_parts(element), wide)
+        return f"{_px(width)} x {_px(height)}"
+
+    return COLOR_PICKER_INTRO % {
+        "shapes": " or ".join(f"`{word}`" for word in choice_rule(UIElement, "picker_shape").words),
+        "most": MOST_SWATCHES,
+        "count": len(DEFAULT_SWATCHES),
+        "tall": size({}, False),
+        "wide": size({}, True),
+        "ratio": WIDE_FROM,
+        "alone": size({"show_color_area": False}, True),
+    }
+
+
 def _and_list(names) -> str:
     names = list(names)
     if len(names) == 1:
@@ -1212,10 +1255,12 @@ def _and_list(names) -> str:
 
 def _page_sections() -> str:
     """The sections on what a page shows besides its own controls: a page
-    somebody wrote, a sub-page, a page from another address, a master."""
+    somebody wrote, a sub-page, a color a person picks, a page from another
+    address, a master."""
     return "".join([
         _custom_page_section(),
         _subpage_section(),
+        _color_picker_section(),
         _web_section(),
         _master_section(),
     ])

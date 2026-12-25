@@ -642,7 +642,7 @@ describe("the theme the Properties panel shows", () => {
     expect(d.clock).toEqual({ border_radius: 2, text_color: "#pt", font_family: "Inter" });
     expect(d.status_led).toEqual({ text_color: "#pt", border_radius: 6, font_family: "Inter" });
     expect(Object.keys(d).sort()).toEqual([
-      "button", "camera_preset", "clock", "fader", "gauge", "group", "keypad", "label", "level_meter", "list",
+      "button", "camera_preset", "clock", "color_picker", "fader", "gauge", "group", "keypad", "label", "level_meter", "list",
       "matrix", "page_nav", "select", "slider", "status_led", "text_input",
     ]);
     expect(themeFetch.calls).toEqual(["/api/themes/dark-default?written=true"]);
@@ -747,7 +747,7 @@ describe("the theme the Properties panel shows", () => {
   it("treats a theme the server does not have as one with nothing in it", async () => {
     seed(makeProject({ settings: THEME_ONLY }));
     await renderPage(UIBuilderView);
-    expect(Object.keys(props().themeDefaults).sort()).toEqual(["button", "camera_preset", "fader", "keypad", "page_nav", "select", "slider", "text_input"]);
+    expect(Object.keys(props().themeDefaults).sort()).toEqual(["button", "camera_preset", "color_picker", "fader", "keypad", "page_nav", "select", "slider", "text_input"]);
     expect(props().themeDefaults.button).toEqual({});
   });
 

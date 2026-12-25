@@ -30,6 +30,11 @@
 // starting with `navigation_prefix` names no page. `overlay_box` is the box,
 // as percentages of the screen, each type that opens over draws in for a side
 // it leaves blank; a sidebar is always `sidebar_height` tall.
+//
+// COLOR_PICKER, from the Color Picker's layout (openavc/ui/color_picker.py), is
+// what one with no swatches written draws (`default_swatches`), how many the
+// Builder adds at most, when its box counts as a wide one (`wide_from`), how
+// many swatches are one line, and the size each of its parts keeps.
 
 export const PROJECT_VALUES = {
   "DriverDependency": {
@@ -294,6 +299,14 @@ export const PROJECT_VALUES = {
       "max": 20000,
       "integer": true
     },
+    "picker_shape": {
+      "default": null,
+      "words": [
+        "wheel",
+        "rectangle"
+      ],
+      "otherwise": "wheel"
+    },
     "format": {
       "default": null,
       "blank_from": {
@@ -465,4 +478,28 @@ export const PAGE_RULES = {
     }
   },
   "sidebar_height": 100
+};
+
+export const COLOR_PICKER = {
+  "default_swatches": [
+    "#ff0000",
+    "#ff8000",
+    "#ffd000",
+    "#00ff00",
+    "#00ffff",
+    "#0000ff",
+    "#c000ff",
+    "#ffffff"
+  ],
+  "most_swatches": 16,
+  "wide_from": 1.5,
+  "one_line_of": 4,
+  "padding_width_px": 24.0,
+  "padding_height_px": 16.0,
+  "gap_px": 8.0,
+  "header_height_px": 34.0,
+  "header_width_px": 62.0,
+  "area_px": 160.0,
+  "bar_px": 44.0,
+  "swatch_px": 44.0
 };

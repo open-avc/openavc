@@ -74,6 +74,7 @@ CHOICES = {
     (UIPage, "render_mode"): "elements",
     (UIElement, "subpage_fit"): "fill",
     (UIElement, "sandbox_permissions"): None,
+    (UIElement, "picker_shape"): "wheel",
     (ElementAutomatic, "macro_running"): "pulse",
     (UISettings, "auto_macro_running"): "pulse",
     (DriverDependency, "source"): "unknown",
@@ -114,6 +115,7 @@ def _project(version: str = CURRENT_VERSION, word: str = UNKNOWN) -> dict:
                     {"id": "source_box", "type": "subpage_container", "subpage_fit": word},
                     _web("camera_page", word),
                     {"id": "start", "type": "button", "automatic": {"macro_running": word}},
+                    {"id": "wall_color", "type": "color_picker", "picker_shape": word},
                 ],
                 "layouts": [
                     {"id": "landscape", "orientation": "landscape", "primary": True},
@@ -207,6 +209,7 @@ def test_a_project_holding_words_this_release_does_not_know_loads_and_is_saved_a
     assert page.elements[1].sandbox_permissions == ["allow-forms", UNKNOWN]
     assert project.ui.master_elements[1].sandbox_permissions == ["allow-forms", UNKNOWN]
     assert page.elements[2].automatic.macro_running == UNKNOWN
+    assert page.elements[3].picker_shape == UNKNOWN
     assert project.ui.settings.auto_macro_running == UNKNOWN
 
     save_project(path, project)
@@ -220,6 +223,7 @@ def test_a_project_holding_words_this_release_does_not_know_loads_and_is_saved_a
     assert written["ui"]["pages"][0]["elements"][1]["sandbox_permissions"] == ["allow-forms", UNKNOWN]
     assert written["ui"]["master_elements"][1]["sandbox_permissions"] == ["allow-forms", UNKNOWN]
     assert written["ui"]["pages"][0]["elements"][2]["automatic"]["macro_running"] == UNKNOWN
+    assert written["ui"]["pages"][0]["elements"][3]["picker_shape"] == UNKNOWN
     assert written["ui"]["settings"]["auto_macro_running"] == UNKNOWN
 
 
@@ -260,6 +264,8 @@ def test_the_load_says_what_each_word_it_does_not_know_does_here():
          f"Page permission {w} is not one this version of OpenAVC knows, so the page is not given it."),
         (FOUND, "Main > start",
          f"While a macro runs {w} is not one this version of OpenAVC knows, so the button pulses."),
+        (FOUND, "Main > wall_color",
+         f"Shape {w} is not one this version of OpenAVC knows, so the colors are drawn as a wheel."),
         (FOUND, "Master Elements > status_box",
          f"Fit {w} is not one this version of OpenAVC knows, so the sub-page fills the container."),
         (FOUND, "Master Elements > status_page",
@@ -558,6 +564,7 @@ def _plain() -> dict:
     data["ui"]["pages"][0]["background"]["image_size"] = "contain"
     data["ui"]["pages"][0]["layouts"][1]["orientation"] = "portrait"
     data["ui"]["pages"][0]["elements"][0]["subpage_fit"] = "contain"
+    data["ui"]["pages"][0]["elements"][3]["picker_shape"] = "rectangle"
     data["ui"]["master_elements"][0]["subpage_fit"] = "fill"
     data["ui"]["pages"][0]["elements"][2]["automatic"]["macro_running"] = "wheel"
     data["ui"]["settings"]["auto_macro_running"] = "progress"

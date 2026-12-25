@@ -59,7 +59,7 @@ const IN_PLACE_TEXT_TYPES = new Set([
     'button', 'label',
     // A caption beside the control, in a node of its own.
     'group', 'status_led', 'slider', 'fader', 'level_meter',
-    'gauge', 'select', 'text_input', 'list', 'keypad',
+    'gauge', 'select', 'text_input', 'list', 'keypad', 'color_picker',
     // A nav button is a button with words on it. Its text falls back to the
     // target page id, so it opens EMPTY with that id behind it as a
     // placeholder: committing the fallback would freeze a copy of a name that

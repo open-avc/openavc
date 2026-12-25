@@ -11,6 +11,7 @@ import { PressBindingEditor } from "../BindingEditor/PressBindingEditor";
 import { TextBindingEditor } from "../BindingEditor/TextBindingEditor";
 import { FeedbackBindingEditor } from "../BindingEditor/FeedbackBindingEditor";
 import { ColorBindingEditor } from "../BindingEditor/ColorBindingEditor";
+import { eventTokensFor } from "../BindingEditor/eventTokens";
 import { SelectChangeEditor } from "../BindingEditor/SelectChangeEditor";
 import { SelectFeedbackEditor } from "../BindingEditor/SelectFeedbackEditor";
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
@@ -27,32 +28,6 @@ interface BindingPropertiesProps {
   onChange: (patch: Partial<UIElement>) => void;
 }
 
-// The UI-event tokens each interaction delivers, surfaced as the "This control"
-// group in a command param's "$" picker (the Phase 4 unified resolver). The
-// runtime resolves these from the firing event: $value (scaled), $input /
-// $output (matrix route), $output / $mute (mute route). Plain press/release/hold
-// carry no value, so they offer no token.
-const VALUE_TOKEN = [
-  { key: "value", label: "value: the value the user just touched (slider position, select choice, etc.)" },
-];
-const ROUTE_TOKENS = [
-  { key: "input", label: "input: the routed input number" },
-  { key: "output", label: "output: the routed output number" },
-];
-const MUTE_TOKENS = [
-  { key: "output", label: "output: the muted output number" },
-  { key: "mute", label: "mute: true when muting, false when unmuting" },
-];
-const EVENT_TOKENS_BY_INTERACTION: Record<string, { key: string; label: string }[]> = {
-  change: VALUE_TOKEN,
-  submit: VALUE_TOKEN,
-  select: VALUE_TOKEN,
-  route: ROUTE_TOKENS,
-  audio_route: ROUTE_TOKENS,
-  mute_route: MUTE_TOKENS,
-  audio_mute_route: MUTE_TOKENS,
-};
-
 const INTERACTION_HELP: Record<string, string> = {
   press: "Runs when the element is tapped.",
   change: "Runs when the value changes. Use $value in command parameters for the new value.",
@@ -63,6 +38,13 @@ const INTERACTION_HELP: Record<string, string> = {
   mute_route: "Runs when an output's mute is toggled. Use $output and $mute.",
   audio_mute_route: "Audio mute when audio-follow-video is on. Use $output and $mute.",
 };
+
+function interactionHelp(type: string, interaction: string): string | undefined {
+  if (type === "color_picker" && interaction === "change") {
+    return "Runs when a color is picked. Use $value for the color as a code like #FF8000, or $red, $green and $blue for its parts.";
+  }
+  return INTERACTION_HELP[interaction];
+}
 
 export function BindingProperties({ element, project, onChange }: BindingPropertiesProps) {
   const bindings = (element.bindings || {}) as Record<string, unknown>;
@@ -308,7 +290,7 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
   } else {
     for (const interaction of cap.does ?? []) {
       const actions = (doMap[interaction.interaction] as Record<string, unknown>[] | undefined) ?? [];
-      const tokens = EVENT_TOKENS_BY_INTERACTION[interaction.interaction];
+      const tokens = eventTokensFor(element.type, interaction.interaction);
       let body: ReactNode;
       if (interaction.editor === "select_change") {
         const single = (doMap[interaction.interaction] as Record<string, unknown> | undefined) ?? null;
@@ -338,7 +320,7 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
         <Card
           key={interaction.interaction}
           title={interaction.label}
-          help={INTERACTION_HELP[interaction.interaction]}
+          help={interactionHelp(element.type, interaction.interaction)}
           status={actionsStatus(doMap[interaction.interaction])}
         >
           {body}
@@ -367,7 +349,7 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
           {showUnboundWarning && (
             <div style={warnBoxStyle}>
               <AlertTriangle size={14} style={{ flexShrink: 0 }} />
-              <span>This {element.type} has no action yet, so touching it does nothing.</span>
+              <span>This {element.type.replace(/_/g, " ")} has no action yet, so touching it does nothing.</span>
             </div>
           )}
           {doesCards}

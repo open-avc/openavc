@@ -260,8 +260,17 @@ export interface UIElement {
   scale_to_full?: boolean;
   response?: string; // slider/fader taper: "linear" | "logarithmic"
   response_db_range?: number; // logarithmic taper: dB span of the throw
-  send_on_release?: boolean; // slider/fader: send only when the drag ends
-  send_throttle_ms?: number; // slider/fader: min ms between live sends
+  send_on_release?: boolean; // slider/fader/color_picker: send only when the drag ends
+  send_throttle_ms?: number; // slider/fader/color_picker: min ms between live sends
+  /** Color Picker: how its color area is drawn, "wheel" or "rectangle". */
+  picker_shape?: string | null;
+  /** Color Picker: the parts it draws. The color area and the swatches unless
+   *  one is false, the brightness bar only when it is true (`pickerParts`). */
+  show_color_area?: boolean | null;
+  show_swatches?: boolean | null;
+  show_brightness?: boolean | null;
+  /** Color Picker: the colors one tap picks, each a "#RRGGBB" code. */
+  swatches?: string[] | null;
   display_decimals?: number; // slider/fader/gauge/label: decimal places in the value readout
   target_page?: string;
   /** page_nav: lit while its target page or overlay is on this panel's screen. */

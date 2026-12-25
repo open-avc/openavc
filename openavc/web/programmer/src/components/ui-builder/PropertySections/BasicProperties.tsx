@@ -27,6 +27,7 @@ import { CustomControlConfig } from "./CustomControlConfig";
 import { CheckboxRow, FieldHint, FieldRow, FieldUnit, type FieldProps } from "./FieldRow";
 import { ButtonImageFields } from "./ButtonImageFields";
 import { ClockFields } from "./ClockFields";
+import { ColorPickerFields } from "./ColorPickerFields";
 import { MatrixFields } from "./MatrixFields";
 import { PluginElementConfig } from "./PluginElementConfig";
 import { WebPageFields } from "./WebPageFields";
@@ -158,6 +159,7 @@ const TYPE_FIELDS: Record<string, (props: SectionProps) => React.JSX.Element> = 
   label: LabelTextFields,
   page_nav: PageNavFields,
   slider: SliderFields,
+  color_picker: ColorPickerFields,
   text_input: TextInputFields,
   image: ImageFields,
   camera_preset: CameraPresetFields,

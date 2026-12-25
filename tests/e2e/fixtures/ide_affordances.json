@@ -373,6 +373,7 @@
     "DIV Button: Tap/hold to trigger actions, with multi-state feedback Click to add, or drag to place",
     "DIV Slider: Drag control for numeric values (volume, brightness), horizontal or vertical Click to add, or drag to place",
     "DIV Fader: Vertical mixing-console style fader with dB scale and meter Click to add, or drag to place",
+    "DIV Color Picker: Pick a color for lights: a color wheel, preset swatches and brightness Click to add, or drag to place",
     "DIV Select: Dropdown to pick from a list of options Click to add, or drag to place",
     "DIV Text Input: Text field for user input (names, IP addresses, codes) Click to add, or drag to place",
     "DIV Keypad: Numeric keypad for entering digits (channel, PIN, speed dial) Click to add, or drag to place",

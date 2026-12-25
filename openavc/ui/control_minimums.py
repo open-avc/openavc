@@ -118,6 +118,15 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from openavc.core.project_loader import style_is_blank
+from openavc.ui.color_picker import (
+    AREA_PX,
+    BAR_PX,
+    SWATCH_PX,
+    PickerParts,
+    is_wide,
+    picker_floor,
+    picker_parts,
+)
 from openavc.ui.matrix_model import axis_count, whole_count
 
 # The panel's rem base: `style` measurements are px / 14 (project format 0.8.0).
@@ -227,6 +236,21 @@ _SEGMENT = FixedInternal("meter-segment", None, 2, "declared", "panel-elements.c
 _SEGMENT_ACROSS = FixedInternal("meter-segment", 2, None, "declared", "panel-elements.css .meter-segment min-width")
 _KEY = FixedInternal("keypad-key", None, 36, "font-driven", "panel-elements.css .keypad-key min-height 2.5714rem; its text is 1.2857em of the keypad's")
 _CONTROL = FixedInternal("native control", None, 47.6, "font-driven", "panel-elements.css select/input padding + one line of the element's text")
+
+
+
+def _picker_internals(parts: PickerParts) -> tuple[FixedInternal, ...]:
+    """The parts of a Color Picker that keep their size, of those it draws."""
+    source = "panel-elements.css .panel-color-picker, ui/color_picker.py"
+    drawn = (
+        (parts.area, "color area", AREA_PX, AREA_PX),
+        (parts.brightness, "brightness bar", None, BAR_PX),
+        (parts.swatches > 0, "swatch", SWATCH_PX, SWATCH_PX),
+    )
+    return tuple(
+        FixedInternal(part, width, height, "declared", source)
+        for shown, part, width, height in drawn if shown
+    )
 
 
 def _has_caption(element: Mapping[str, Any]) -> bool:
@@ -625,6 +649,15 @@ RULES: dict[str, MinimumRule] = {
              "on every machine measured: the label and the display are a line "
              "each, and a line is the panel's 1.2 whatever the font.",
     ),
+    # The picker nothing was written for, in a box that is not wide. What it
+    # needs moves with the parts it draws and the shape of its box, so
+    # minimum_box asks ui/color_picker.py rather than adding these up.
+    "color_picker": MinimumRule(
+        *picker_floor(picker_parts({}), wide=False),
+        _picker_internals(picker_parts({})),
+        note="A wide box draws its swatches beside the color area, so it needs "
+             "less height and more width.",
+    ),
     "select": MinimumRule(44, 86, (_CONTROL,)),
     "text_input": MinimumRule(44, 86, (_CONTROL,)),
 }
@@ -744,6 +777,7 @@ def minimum_box(
     element: Mapping[str, Any],
     theme: Mapping[str, Any] | None = None,
     orientation: str = "landscape",
+    box_px: tuple[float, float] | None = None,
 ) -> MinimumBox | None:
     """The smallest box this element can be drawn in, or None when unbounded.
 
@@ -755,10 +789,17 @@ def minimum_box(
     destinations want a wide short box in landscape and a narrow tall one in
     portrait. Every other floor is the same number either way round, which is
     why the default is landscape rather than a required argument.
+
+    One more answers it by the box it is in now (``box_px``): a Color Picker
+    lays its swatches out by the box's shape. Without a box, the answer is for
+    one that is not wide.
     """
     rule = rule_for(element)
     if rule is None:
         return None
+    if element.get("type") == "color_picker":
+        parts = picker_parts(element)
+        return MinimumBox(*picker_floor(parts, is_wide(box_px)), _picker_internals(parts))
 
     width = rule.base_width_px
     height = rule.base_height_px

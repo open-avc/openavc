@@ -825,7 +825,7 @@
         {
           "element_id": "l1",
           "kind": "property_not_rendered",
-          "message": "l1 (label) sets 'label', which a label does not render. 'label' is read by `button`, `camera_preset`, `fader`, `gauge`, `group`, `image`, `keypad`, `level_meter`, `list`, `matrix`, `page_nav`, `select`, `slider`, `status_led` and `text_input`, not by a label. A label element draws `text`. A label reads: display_decimals, icon, icon_color, icon_position, icon_size, text.",
+          "message": "l1 (label) sets 'label', which a label does not render. 'label' is read by `button`, `camera_preset`, `color_picker`, `fader`, `gauge`, `group`, `image`, `keypad`, `level_meter`, `list`, `matrix`, `page_nav`, `select`, `slider`, `status_led` and `text_input`, not by a label. A label element draws `text`. A label reads: display_decimals, icon, icon_color, icon_position, icon_size, text.",
           "key": "property_not_rendered|l1|label"
         },
         {
@@ -932,7 +932,7 @@
         {
           "element_id": "c1",
           "kind": "property_not_rendered",
-          "message": "c1 (clock) sets 'label', which a clock does not render. 'label' is read by `button`, `camera_preset`, `fader`, `gauge`, `group`, `image`, `keypad`, `level_meter`, `list`, `matrix`, `page_nav`, `select`, `slider`, `status_led` and `text_input`, not by a clock. A clock reads: clock_mode, duration_minutes, format, start_key, target_time, timezone.",
+          "message": "c1 (clock) sets 'label', which a clock does not render. 'label' is read by `button`, `camera_preset`, `color_picker`, `fader`, `gauge`, `group`, `image`, `keypad`, `level_meter`, `list`, `matrix`, `page_nav`, `select`, `slider`, `status_led` and `text_input`, not by a clock. A clock reads: clock_mode, duration_minutes, format, start_key, target_time, timezone.",
           "key": "property_not_rendered|c1|label"
         }
       ]

@@ -632,8 +632,8 @@ class UIElement(_ForwardCompatModel):
     scale_to_full: bool | None = None  # True: scale display to fill track; False: show dead space
     response: str | None = None  # slider/fader taper: "linear" (default) or "logarithmic"
     response_db_range: FiniteFloat | None = None  # logarithmic taper: dB span of the throw (default 60)
-    send_on_release: bool | None = None  # slider/fader: send only when the drag ends, not continuously
-    send_throttle_ms: int | None = None  # slider/fader: min ms between live sends (default per element)
+    send_on_release: bool | None = None  # slider/fader/color_picker: send only when the drag ends, not continuously
+    send_throttle_ms: int | None = None  # slider/fader/color_picker: min ms between live sends (default per element)
     display_decimals: int | None = Field(  # slider/fader/gauge/label: decimal places shown in the value readout
         default=None, ge=DISPLAY_DECIMALS_MIN, le=DISPLAY_DECIMALS_MAX,
     )
@@ -675,6 +675,18 @@ class UIElement(_ForwardCompatModel):
     web_top: int | None = Field(default=None, ge=0, le=WEB_OFFSET_MAX)
     # web: True keeps the page from being scrolled by a wheel or a finger.
     web_scroll_lock: bool | None = None
+    # color_picker: how its color area is drawn. A wheel has the hues around it
+    # and white in the middle; a rectangle has the hues across and white below.
+    picker_shape: Annotated[str | None, OneOf(("wheel", "rectangle"), otherwise="wheel")] = None
+    # color_picker: the parts it draws. The color area and the swatches unless
+    # one is false (never neither), the brightness bar only when it is true.
+    # What that comes to is ui/color_picker.py's picker_parts.
+    show_color_area: bool | None = None
+    show_swatches: bool | None = None
+    show_brightness: bool | None = None
+    # color_picker: the colors one tap picks, each a "#RRGGBB" code. Left out,
+    # the picker draws ui/color_picker.py's own eight.
+    swatches: list[str] | None = None
     options: list[dict[str, Any]] | None = None
     placeholder: str | None = None
     src: str | None = None

@@ -17,6 +17,7 @@
  * also the one a page's id and name, a page copy's controls and a layout
  * variant's id are made with in uiBuilderHelpers.ts.
  */
+import { COLOR_PICKER } from "../../api/projectValues.gen";
 import type { UIElement } from "../../api/types";
 import type { PluginExtension } from "../../api/pluginClient";
 import { own } from "./authoredValues";
@@ -59,6 +60,8 @@ export const DEFAULT_ELEMENT_SIZES: Record<string, { w: number; h: number }> = {
   status_led: { w: 16.6667, h: 12.5 },
   slider: { w: 33.3333, h: 12.5 },
   page_nav: { w: 16.6667, h: 12.5 },
+  // Room for the wheel, the header over it and two lines of swatches under it.
+  color_picker: { w: 25, h: 62.5 },
   select: { w: 25, h: 12.5 },
   text_input: { w: 25, h: 12.5 },
   image: { w: 25, h: 37.5 },
@@ -169,6 +172,16 @@ const NEW_ELEMENT_FIELDS = new Map<string, () => Partial<UIElement>>([
   // Absent on navs placed before, so a panel already installed does not
   // change its look when it updates.
   ["page_nav", () => ({ label: "Next Page", target_page: "", highlight_current: true })],
+  // Its swatches are written out, so the properties panel shows the colors to
+  // change and a project keeps the ones it was built with.
+  ["color_picker", () => ({
+    label: "Color",
+    picker_shape: "wheel",
+    show_color_area: true,
+    show_swatches: true,
+    show_brightness: false,
+    swatches: [...COLOR_PICKER.default_swatches],
+  })],
   ["select", () => ({
     label: "Select",
     options: [

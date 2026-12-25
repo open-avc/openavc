@@ -121,6 +121,7 @@ _SAID: dict[tuple[type[BaseModel], str], tuple[str, str]] = {
     (PageBackground, "image_size"): ("Background picture size", "the picture is drawn as Cover"),
     (Layout, "orientation"): ('Orientation of layout "{layout}"', "no screen is matched to that layout"),
     (UIElement, "subpage_fit"): ("Fit", "the sub-page fills the container"),
+    (UIElement, "picker_shape"): ("Shape", "the colors are drawn as a wheel"),
     (UIElement, "sandbox_permissions"): ("Page permission", "the page is not given it"),
     (UISettings, "auto_macro_running"): ("While a macro runs", "its button pulses"),
     (ElementAutomatic, "macro_running"): ("While a macro runs", "the button pulses"),
@@ -227,6 +228,7 @@ class _Words:
             element_id = str(element.get("id", ""))
             at_element = _Words(self.found, f"{self.location} > {element_id}", self.page_id, element_id)
             at_element.check((UIElement, "subpage_fit"), element)
+            at_element.check((UIElement, "picker_shape"), element)
             at_element.check((UIElement, "sandbox_permissions"), element)
             at_element.check((ElementAutomatic, "macro_running"), element.get("automatic"))
 

@@ -243,7 +243,7 @@ class LevelScale {
  * that steps (a time sync at boot) would hold the stream for as long as the
  * step.
  */
-function liveSender(sendValue, rateMs, streaming, keepTimer) {
+export function liveSender(sendValue, rateMs, streaming, keepTimer) {
     const rate = Number(rateMs) > 0 ? Number(rateMs) : 0;
     let lastSentAt = -Infinity;
     let timer = null;

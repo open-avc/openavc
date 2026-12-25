@@ -25,8 +25,9 @@ on a binding but ``state.get("value")`` in a macro).
 
 Resolution order (first match wins):
 
-1. **Event context** — ``$value`` / ``$input`` / ``$output`` / ``$mute`` from the
-   UI event that fired a binding. When an ``event_ctx`` is supplied these tokens
+1. **Event context** — ``$value`` / ``$input`` / ``$output`` / ``$mute``, and a
+   picked color's ``$red`` and the rest (``picked_color.py``), from the UI event
+   that fired a binding. When an ``event_ctx`` is supplied these tokens
    always resolve from it, never from the state store, so ``$value`` can't fall
    through to a stray ``state.get("value")``.
 2. **Trigger context** — ``$trigger.<field>`` from the firing trigger's payload
@@ -103,11 +104,19 @@ FIRING_CONTEXTS: dict[str, FiringContext] = {
         ContextField(
             "value",
             "The value the user just set: a slider's position, a select's "
-            "choice, the digits entered",
+            "choice, the digits entered, a picked color as #RRGGBB",
         ),
         ContextField("input", "The routed input number, on a matrix route"),
         ContextField("output", "The routed or muted output number, on a matrix route or mute"),
         ContextField("mute", "true when muting, false when unmuting, on a matrix mute"),
+        # A Color Picker's color in the other forms (``core/picked_color.py``).
+        ContextField("red", "How much red is in the picked color, 0 to 255"),
+        ContextField("green", "How much green is in the picked color, 0 to 255"),
+        ContextField("blue", "How much blue is in the picked color, 0 to 255"),
+        ContextField("red_fraction", "How much red is in the picked color, 0 to 1"),
+        ContextField("green_fraction", "How much green is in the picked color, 0 to 1"),
+        ContextField("blue_fraction", "How much blue is in the picked color, 0 to 1"),
+        ContextField("rgb", "The picked color's red, green and blue in one text, like 255,128,0"),
         ContextField("tag", "The Tag you gave the control in the UI Builder"),
         ContextField("element", "The control's ID"),
     )),

@@ -4,7 +4,7 @@ import {
   Type, Circle, Image, Square, ArrowRight, Camera, Gauge, BarChart3,
   SlidersVertical, Group, Clock, Grid3X3, LayoutGrid, List, Puzzle, PictureInPicture2,
   Search, Lock, Unlock, Eye, EyeOff, ChevronUp, ChevronDown as ChDown, ChevronRight,
-  Star, Layers, Code, Globe,
+  Star, Layers, Code, Globe, Palette,
 } from "lucide-react";
 import type { UIPage, UIElement, MasterElement } from "../../api/types";
 import { firstById, outlineDropParent } from "./uiBuilderHelpers";
@@ -14,6 +14,7 @@ const ICONS: Record<string, React.ReactNode> = {
   button: <MousePointerClick size={12} />,
   slider: <SlidersHorizontal size={12} />,
   fader: <SlidersVertical size={12} />,
+  color_picker: <Palette size={12} />,
   select: <ChevronDown size={12} />,
   text_input: <TextCursorInput size={12} />,
   label: <Type size={12} />,
@@ -296,7 +297,7 @@ export function OutlinePanel({
             {displayLabel}
           </span>
         )}
-        {!isMaster && !hasBindings(el) && ["button", "slider", "fader", "select", "text_input", "keypad"].includes(el.type) && (
+        {!isMaster && !hasBindings(el) && ["button", "slider", "fader", "color_picker", "select", "text_input", "keypad"].includes(el.type) && (
           <span style={{ color: "#ff9800", fontSize: 9, flexShrink: 0 }} title="No bindings">!</span>
         )}
         {isMaster && (

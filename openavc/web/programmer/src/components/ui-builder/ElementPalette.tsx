@@ -22,6 +22,7 @@ import {
   List,
   PictureInPicture2,
   Globe,
+  Palette,
   Puzzle,
   Code,
 } from "lucide-react";
@@ -34,6 +35,7 @@ const ICONS: Record<string, React.ReactNode> = {
   button: <MousePointerClick size={16} />,
   slider: <SlidersHorizontal size={16} />,
   fader: <SlidersVertical size={16} />,
+  color_picker: <Palette size={16} />,
   select: <ChevronDown size={16} />,
   text_input: <TextCursorInput size={16} />,
   keypad: <Grid3X3 size={16} />,

@@ -158,7 +158,7 @@ export function StyleProperties({
       </StyleRow>
 
       {/* Accent color — overrides the theme accent for interactive sub-elements */}
-      {["slider", "fader", "select", "text_input", "page_nav", "keypad"].includes(element.type) && (
+      {["slider", "fader", "color_picker", "select", "text_input", "page_nav", "keypad"].includes(element.type) && (
         <StyleRow
           label="Accent Color"
           tooltip="Color for interactive parts (thumb, handle, fill). Overrides theme accent for this element."

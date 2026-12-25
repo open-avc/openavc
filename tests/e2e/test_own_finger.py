@@ -224,3 +224,50 @@ def test_two_faders_dragged_at_once_each_follow_their_own_finger(fingers) -> Non
     page.evaluate("(k) => { const app = window.__openavcPanel; app.state[k] = 12; app.evaluateAllBindings([k]); }",
                   LEVEL_KEY)
     assert _shown(page, "fa") == 12 and _shown(page, "fb") == 12, "a fader let go does not draw its reading"
+
+
+def _picker_color(page) -> str:
+    """The color the picker's chip shows, as "r, g, b"."""
+    return page.evaluate(
+        "() => document.querySelector('[data-element-id=\"cp\"] .color-chip')"
+        ".style.backgroundColor.slice(4, -1)")
+
+
+def _report_color(page, code: str) -> None:
+    page.evaluate("([k, v]) => { const app = window.__openavcPanel; app.state[k] = v; app.evaluateAllBindings([k]); }",
+                  ["device.acme_light.color", code])
+
+
+def test_a_color_and_its_brightness_dragged_at_once_each_follow_their_own_finger(fingers) -> None:
+    """One finger on the color area and one on the brightness bar set one
+    color between them. While either is still down a reading does not move it."""
+    page, touch = fingers
+    picker = {"id": "cp", "type": "color_picker", "show_brightness": True, "send_throttle_ms": 0,
+              "bindings": {"show": {"value": {"key": "device.acme_light.color"}}}}
+    page.evaluate("([c, s]) => window.__mount(c, s)", [[[picker, 40, 40, 400, 600]], {
+        "device.acme_light.presence": "online", "device.acme_light.color": "#FFFFFF"}])
+    wheel = page.locator('[data-element-id="cp"] .color-area').bounding_box()
+    bar = page.locator('[data-element-id="cp"] .color-brightness-track').bounding_box()
+    middle = wheel["y"] + wheel["height"] / 2
+    inside = {"x": wheel["x"] + wheel["width"] - 60, "y": middle, "id": 0}
+    red = {**inside, "x": wheel["x"] + wheel["width"] + 20}  # past the edge, which is as far as a color goes
+    cyan = {**inside, "x": wheel["x"] - 20}
+    half = {"x": bar["x"] + bar["width"] / 2, "y": bar["y"] + bar["height"] / 2, "id": 1}
+
+    touch("touchStart", inside)
+    touch("touchMove", red)
+    assert _sent(page)[-1] == "ui.change cp #FF0000"
+    touch("touchStart", red, half)
+    assert _sent(page)[-1] == "ui.change cp #800000", "the second finger did not dim the first finger's color"
+    touch("touchMove", inside, half)
+    touch("touchMove", cyan, half)
+    # The browser may hand over a finger's last move only with the next touch.
+    touch("touchEnd", half)
+    assert _sent(page)[-1] == "ui.change cp #008080", "the first finger's move lost the brightness, or its color"
+
+    _report_color(page, "#00FF00")
+    assert _picker_color(page) == "0, 128, 128", "a reading moved the color under the finger still down"
+    touch("touchEnd")
+    assert _sent(page) == ["ui.change cp #008080"], "letting go did not send the color it was left on"
+    _report_color(page, "#0000FF")
+    assert _picker_color(page) == "0, 0, 255", "a picker let go does not draw its reading"

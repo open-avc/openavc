@@ -154,5 +154,5 @@ export function isTouchable(type: string): boolean {
  *  Mirrored in openavc/ui/page_review.py, with a test asserting the two match. */
 export const TOUCHABLE_TYPES = new Set([
   "button", "page_nav", "camera_preset", "select", "text_input", "keypad", "list",
-  "fader", "slider",
+  "fader", "slider", "color_picker",
 ]);

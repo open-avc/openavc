@@ -2,7 +2,7 @@
 //
 // Command params can hold $-references. At runtime the engine resolves
 // them per param (openavc/core/value_resolver.py): the UI-event tokens
-// ($value, $input, $output, $mute) come from the firing interaction, and
+// ($value, $input, $output, $mute, a picked color's) come from the firing interaction, and
 // any other $ref reads the state store. A Test click has no firing
 // interaction, so sending params raw would put the literal "$value" string
 // on the wire — for a text-protocol driver that's a malformed command
@@ -13,9 +13,10 @@
 // why.
 
 import { readableKey } from "../../shared/paramLabel";
+import { COLOR_FIELDS } from "./eventTokens";
 
 /** The interaction-scoped tokens resolve_ref takes from the UI event. */
-const EVENT_TOKENS = new Set(["$value", "$input", "$output", "$mute"]);
+const EVENT_TOKENS = new Set(["value", "input", "output", "mute", ...COLOR_FIELDS].map((name) => `$${name}`));
 
 export type TestParamsResult =
   | { ok: true; params: Record<string, unknown> }

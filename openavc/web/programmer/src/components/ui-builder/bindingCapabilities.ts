@@ -94,6 +94,10 @@ export const BINDING_CAPABILITIES: Record<string, BindingCapability> = {
     value: { editor: "slider", link: true },
     does: [{ interaction: "change", label: "On change", editor: "actions" }],
   },
+  color_picker: {
+    value: { editor: "slider", link: true },
+    does: [{ interaction: "change", label: "On change", editor: "actions" }],
+  },
   select: {
     value: { editor: "slider", link: true },
     look: "select_feedback",

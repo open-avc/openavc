@@ -74,8 +74,11 @@ function isNumericVarType(type: string): boolean {
   return isNumericType(type) || type === "int";
 }
 
+/** What a color a control can show is called: no value type says "a color". */
+const COLOR_NAME = /colou?r|rgb/i;
+
 /** Does this state var's declared type fit what the element displays? */
-function varMatchesElement(elementType: string, def: DeviceStateVarDef): boolean {
+function varMatchesElement(elementType: string, suffix: string, def: DeviceStateVarDef): boolean {
   const t = (def.type || "").toLowerCase();
   switch (elementType) {
     case "slider":
@@ -88,6 +91,8 @@ function varMatchesElement(elementType: string, def: DeviceStateVarDef): boolean
       return isEnumDef(def);
     case "text_input":
       return STRING_TYPES.has(t) || isEnumDef(def);
+    case "color_picker":
+      return STRING_TYPES.has(t) && !isEnumDef(def) && COLOR_NAME.test(`${suffix} ${def.label ?? ""}`);
     default:
       return true;
   }
@@ -102,6 +107,7 @@ function liveValueMatchesElement(elementType: string, value: unknown): boolean {
     case "level_meter":
       return typeof value === "number";
     case "text_input":
+    case "color_picker":
       return typeof value === "string";
     default:
       return true;
@@ -120,6 +126,8 @@ function matchGroupLabel(elementType: string): string {
       return "Selections";
     case "text_input":
       return "Text values";
+    case "color_picker":
+      return "Colors";
     default:
       return "Properties";
   }
@@ -253,7 +261,7 @@ export function DeviceValuePicker({
     for (const [suffix, def] of Object.entries(schema)) {
       const group = METADATA_PATTERN.test(suffix)
         ? "more"
-        : varMatchesElement(element.type, def)
+        : varMatchesElement(element.type, suffix, def)
           ? "match"
           : "other";
       const entry: PropEntry = { suffix, label: def.label || suffix, def, group };

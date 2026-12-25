@@ -233,6 +233,39 @@ exports[`the Elements section > lists the element types in order, each with its 
     "controls": [
       [
         "Wrapper Background",
+        "The ring on the chosen swatch uses Accent",
+      ],
+      [
+        "",
+        "Inherits the theme default: pick or type a color to set one",
+      ],
+      [
+        "Label Color",
+        "",
+      ],
+      [
+        "",
+        "Inherits the theme default: pick or type a color to set one",
+      ],
+      [
+        "Border Color",
+        "",
+      ],
+      [
+        "",
+        "Inherits the theme default: pick or type a color to set one",
+      ],
+      [
+        "Border Width (px)",
+        "",
+      ],
+    ],
+    "name": "Color Picker",
+  },
+  {
+    "controls": [
+      [
+        "Wrapper Background",
         "The dropdown itself uses Surface",
       ],
       [

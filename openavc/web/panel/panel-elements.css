@@ -335,6 +335,207 @@
     border: none;
 }
 
+/* ===== Color Picker ===== */
+
+/* The sizes its parts keep (160 for the color area, 44 for the bar and a
+   swatch, the 8 between them and the padding) are the layout rule's
+   (openavc/ui/color_picker.py), and so is the 3/2 below that makes a box a
+   wide one. tests/e2e/test_control_minimums.py holds the two together. */
+.panel-color-picker {
+    padding: 0.5714rem 0.8571rem;
+    /* The marker rides the rim of the wheel, half outside it. */
+    overflow: visible;
+}
+.color-picker-box {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    container-type: size;
+}
+.color-picker-parts {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5714rem;
+}
+.color-picker-header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+}
+.color-picker-header label {
+    font-size: inherit;
+    color: inherit;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.color-chip {
+    flex: none;
+    box-sizing: border-box;
+    width: 2.2em;
+    height: 1.2em;
+    margin-left: auto;
+    text-align: center;
+    border: 1px solid var(--el-surface-border, var(--panel-surface-border));
+    border-radius: 0.2857rem;
+}
+.no-color .color-chip {
+    border-color: transparent;
+}
+.color-picker-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5714rem;
+}
+.no-area .color-picker-body {
+    flex: none;
+    order: 1;
+}
+/* A square as large as the room lets it be, for the wheel; the whole room for a rectangle. */
+.color-area-field {
+    flex: 1 1 0;
+    min-height: 0;
+    container-type: size;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.color-area {
+    position: relative;
+    touch-action: none;
+    cursor: crosshair;
+}
+.color-area.rectangle {
+    width: 100%;
+    height: 100%;
+    border-radius: var(--panel-border-radius);
+    background:
+        linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff),
+        linear-gradient(to right, #f00, #ff0 16.667%, #0f0 33.333%, #0ff 50%, #00f 66.667%, #f0f 83.333%, #f00);
+}
+.color-area.wheel {
+    width: min(100cqw, 100cqh);
+    height: min(100cqw, 100cqh);
+    border-radius: 50%;
+    background:
+        radial-gradient(closest-side, #fff, rgba(255, 255, 255, 0)),
+        conic-gradient(from 90deg, #f00, #f0f, #00f, #0ff, #0f0, #ff0, #f00);
+}
+.color-area-shade {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+}
+.color-marker {
+    --marker: 3.1429rem;
+    position: absolute;
+    box-sizing: border-box;
+    width: var(--marker);
+    height: var(--marker);
+    margin: calc(var(--marker) / -2) 0 0 calc(var(--marker) / -2);
+    border-radius: 50%;
+    border: 0.2143rem solid #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0.1429rem 0.5rem rgba(0, 0, 0, 0.5);
+    transition: transform 0.12s;
+}
+.color-area .color-marker {
+    --marker: clamp(1.7143rem, 22cqmin, 3.1429rem);
+}
+/* Larger while it is held, so the color shows round the finger covering it. */
+.dragging .color-marker {
+    transform: scale(1.45);
+}
+.no-color .color-marker {
+    visibility: hidden;
+}
+.color-brightness {
+    flex: none;
+    height: 3.1429rem;
+    padding: 0 1.4286rem;
+    touch-action: none;
+    cursor: ew-resize;
+}
+.color-brightness-track {
+    position: relative;
+    height: 100%;
+}
+.color-brightness-track::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: -1.4286rem;
+    right: -1.4286rem;
+    height: 1.7143rem;
+    margin-top: -0.8571rem;
+    box-sizing: border-box;
+    border-radius: 0.8571rem;
+    border: 1px solid var(--el-surface-border, var(--panel-surface-border));
+    background: linear-gradient(to right, #000 1.4286rem, var(--full-color, #fff) calc(100% - 1.4286rem));
+}
+.color-brightness .color-marker {
+    --marker: 2.8571rem;
+    top: 50%;
+}
+.color-swatches {
+    flex: none;
+    display: grid;
+    gap: 0.5714rem;
+    grid-template-columns: repeat(var(--columns), minmax(3.1429rem, 1fr));
+    grid-auto-rows: 3.1429rem;
+}
+.no-area .color-swatches {
+    flex: 1;
+    grid-auto-rows: minmax(3.1429rem, 1fr);
+}
+.color-swatch {
+    margin: 0;
+    padding: 0;
+    border: 1px solid rgba(0, 0, 0, 0.35);
+    border-radius: var(--panel-border-radius);
+    cursor: pointer;
+}
+.color-swatch:disabled {
+    background: transparent;
+    border-style: dashed;
+    border-color: var(--el-surface-border, var(--panel-surface-border));
+}
+.panel-element:not([data-auto-off~="touch-effects"]) .color-swatch:active {
+    transform: scale(0.96);
+}
+.color-swatch.lit {
+    outline: 0.2143rem solid var(--el-accent, var(--panel-accent));
+    outline-offset: 0.0714rem;
+}
+@container (min-aspect-ratio: 3/2) {
+    .color-swatches {
+        grid-template-columns: repeat(var(--wide-columns), minmax(3.1429rem, 1fr));
+    }
+    /* A wide box has its swatches beside the color area. */
+    .color-picker-parts:not(.no-area) {
+        display: grid;
+        grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
+    }
+    .color-picker-parts:not(.no-area) .color-picker-header {
+        grid-column: 1 / -1;
+    }
+    .color-picker-parts:not(.no-area) .color-swatches {
+        grid-template-columns: repeat(var(--wide-columns), minmax(3.1429rem, 5.7143rem));
+        grid-auto-rows: minmax(3.1429rem, 5.7143rem);
+        align-content: center;
+    }
+}
+
 /* ===== Page Nav ===== */
 
 .panel-page-nav {

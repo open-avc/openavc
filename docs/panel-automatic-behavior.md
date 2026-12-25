@@ -103,7 +103,7 @@ To use different words for one device, give its controls a class of your own und
 
 ## No value yet
 
-With this off, the value is blank until the device reports one, and a fader or slider rests at its lowest point.
+With this off, the value is blank until the device reports one, a fader or slider rests at its lowest point, and a color picker shows no color.
 
 ```css
 /* No value yet. */

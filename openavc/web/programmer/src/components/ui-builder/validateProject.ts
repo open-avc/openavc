@@ -356,7 +356,7 @@ function conditionValueIssues(
 }
 
 /** The types a touch is meant to do something on. */
-const INTERACTIVE_TYPES = ["button", "slider", "fader", "select", "text_input", "keypad", "matrix", "list"];
+const INTERACTIVE_TYPES = ["button", "slider", "fader", "color_picker", "select", "text_input", "keypad", "matrix", "list"];
 
 /** An interactive control with no action anywhere a touch runs one (a matrix
  *  row's own route among them) and no two-way value does nothing when touched. */

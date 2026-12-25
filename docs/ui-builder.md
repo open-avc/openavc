@@ -7,7 +7,7 @@ Design touch panel pages for your AV spaces using the visual UI Builder.
 ## Layout
 
 **Left panel: Element Palette.** Drag elements onto the canvas. Use the search box at the top to filter elements by name. Hover over an element to see a description tooltip. Switch to the **Outline** tab for a tree of everything on the current page, where you can search by ID, fold containers away, drag controls in and out of them, and manage z-order and lock.
-- **Controls**: Button, Slider, Fader, Select, Text Input, Keypad, List
+- **Controls**: Button, Slider, Fader, Color Picker, Select, Text Input, Keypad, List
 - **Display**: Label, Status LED, Image, Clock, Container
 - **Data**: Gauge, Level Meter, Matrix
 - **Navigation**: Page Nav, Camera Preset
@@ -63,8 +63,8 @@ it and you are editing the word on screen. The others are in the Properties
 panel, under the same binding.
 
 **On a control with a caption, the caption is what you edit.** A gauge, fader,
-level meter, slider, dropdown, keypad, list, status LED, text input and group
-all draw a caption beside the control itself. Double-click picks the caption,
+level meter, slider, color picker, dropdown, keypad, list, status LED, text
+input and group all draw a caption beside the control itself. Double-click picks the caption,
 so a gauge's reading, a fader's level and a dropdown's choices stay exactly as
 they are while you rename it.
 
@@ -131,6 +131,7 @@ A save that puts a control in the wrong container, or gives a master element one
 | **Button** | Press/release events with visual feedback | Power on, source select, volume up |
 | **Label** | Text display, can bind to state for dynamic content | Room name, projector status, current source |
 | **Slider** | Range input (sends value on change) | Volume, lighting level, shade position |
+| **Color Picker** | A color wheel, swatches and brightness, sending the color picked | LED strips and pixels, RGB fixtures, accent lighting |
 | **Select** | Dropdown selector | Input selection, preset recall |
 | **Status LED** | Colored indicator mapped to state values | Projector warming, system active, mute indicator |
 | **Page Nav** | Button that navigates to another page, and lights up while that page is showing | "Advanced", "Lighting", "Camera", a row of tabs |
@@ -176,6 +177,54 @@ A custom control has no bindings, so nothing else says what it touches. That lis
 Nothing is ticked by default, so a control you have placed and not configured sees no state and sends nothing. Tick what it needs and nothing more.
 
 The same section appears on a plugin panel element and works the same way. A plugin element also sees its own plugin's state without being granted anything.
+
+## Color Picker
+
+A **Color Picker** lets a person choose a color for a light: an LED strip, a pixel controller, an RGB fixture. They drag on the color wheel or tap a swatch, and the light follows.
+
+![Three Color Pickers on a panel: a color wheel with swatches, a color rectangle with a brightness bar and swatches, and four swatches on their own](images/color-picker.png)
+
+The small box at the top right is the color showing now. The swatch that matches it has a ring around it.
+
+### Connecting it to a light
+
+1. Drag **Color Picker** onto the page.
+2. Under **Does > On change**, add a **Device Command**: the light, and the command that sets its color.
+3. Click **$** beside the command's color parameter and choose **value**. That sends the color as a code like `#FF8000`.
+4. Under **Shows > Value**, choose the light and its color reading. The picker then shows the color the light has, including one set from another panel or by a macro.
+
+Some lights report no color. Leave Value empty for those, and the picker shows the last color picked on that panel.
+
+To keep the color in a variable instead, set **Value** to the variable and check **Two-way**.
+
+### The color an action gets
+
+Lights do not all take a color the same way, so the **$** button offers the picked color in each form:
+
+| Value | What it is | For the color orange |
+|-------|------------|----------------------|
+| `$value` | A code | `#FF8000` |
+| `$red`, `$green`, `$blue` | Three numbers from 0 to 255 | `255`, `128`, `0` |
+| `$red_fraction`, `$green_fraction`, `$blue_fraction` | Three numbers from 0 to 1 | `1`, `0.502`, `0` |
+| `$rgb` | The three numbers together | `255,128,0` |
+
+A light with a separate level for each color can take three commands, one each for `$red`, `$green` and `$blue`. A macro the picker runs reads the same values as `$trigger.value`, `$trigger.red` and so on.
+
+### What it shows
+
+| Setting | What it does |
+|---------|--------------|
+| **Show: Color area** | The wheel or rectangle that holds every color |
+| **Show: Brightness** | A bar that makes the color darker or brighter. The color area dims with it. Off to start |
+| **Show: Swatches** | Colors a person picks with one tap |
+| **Shape** | **Wheel**, or **Rectangle** |
+| **Swatches** | The colors offered, up to 16. Click one to change it, use the arrows to reorder them, and **Add Swatch** for another |
+| **Send** | **While dragging** sends the color as the finger moves. **On release only** sends it once, when the finger lifts |
+| **Rate (ms)** | The shortest time between commands while dragging. 100 when left blank |
+
+With **Brightness** off, the color area always picks a color at full brightness, which suits a light whose dimmer is a separate control. A swatch always sends its own color exactly.
+
+For a small space on the page, turn off **Color area** and keep the swatches. In a box much wider than it is tall, the swatches sit beside the color area instead of under it. The Builder warns when the box is too small for the parts shown.
 
 ## Web Pages
 
@@ -359,6 +408,8 @@ A Value binding is **read-only by default**: the control mirrors the state, but 
 - **Device key (`device.*`):** you **never write device state directly**. The state value is a mirror of what the device last reported, so writing it would be overwritten on the next poll and the change would never reach the hardware. Instead, the Value card marks a device key **read-only** and prompts you to add a change command under **Does**. Add a **Device Command** that uses **$value** (see [Does: actions](#does-actions)), and the control reads the device's reported level *and* sends the new level to the hardware when touched. Once a command is in place, the card confirms it: "Touching this control sends a command (configured under Does)."
 
 This is the one rule to remember: **to drive a device, add a command -- never write `device.*` state.** Because the editor will not let you mark a device value two-way, the old footgun (a slider that *looks* wired to a device but silently does nothing) is now impossible to author.
+
+**Example -- a color for LED lighting:** set a Color Picker's **Value** to the light's color reading, then under **Does > On change** add the Device Command that sets the color, with **$value** as its color. See [Color Picker](#color-picker).
 
 **Example -- a two-way volume slider:** set the slider's **Value** to `device.dsp_1.output_level`, then under **Does > On change** add a Device Command `dsp_1.set_level(level=$value)`. The slider reflects the level the DSP reports and commands the DSP when you drag it.
 
@@ -574,13 +625,13 @@ Which interactions a control offers depends on its type:
 |---------|---------------------|
 | **Button** | Press / Hold / Release (via the behavior block, see below) |
 | **Camera Preset** | On press |
-| **Slider, Fader, Text Input** | On change |
+| **Slider, Fader, Color Picker, Text Input** | On change |
 | **Select** | On change (a different action per option) |
 | **Keypad** | On submit |
 | **List** | On row tap |
 | **Matrix** | Video route / Audio route / Mute / Audio mute |
 
-The interaction also decides which "This control" value the action can read (see the `$` picker below): **On change**, **On submit**, and **On row tap** deliver `$value` (the value the user just set or chose); a matrix **route** delivers `$input` and `$output`; a matrix **mute** delivers `$output` and `$mute`.
+The interaction also decides which "This control" value the action can read (see the `$` picker below): **On change**, **On submit**, and **On row tap** deliver `$value` (the value the user just set or chose); a matrix **route** delivers `$input` and `$output`; a matrix **mute** delivers `$output` and `$mute`. A Color Picker's **On change** delivers the color in [several forms](#the-color-an-action-gets).
 
 A keypad's **On submit** runs when Enter is pressed. With **Send without Enter** ticked, it also runs as soon as **Digits** keys are pressed, or after the **Send Delay** with no key press, which is how a shorter code is sent. The Phone layout has no Enter key, so it sends only that way.
 
