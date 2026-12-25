@@ -2,9 +2,9 @@
 # All licenses must be MIT-compatible (MIT, BSD, Apache-2.0, ISC, PSF)
 
 # Web framework
-fastapi==0.168.0             # MIT
-python-multipart==0.0.34     # Apache-2.0 (required by FastAPI for file uploads)
-uvicorn[standard]==0.56.0    # BSD-3-Clause
+fastapi==0.168.3             # MIT
+python-multipart==0.0.36     # Apache-2.0 (required by FastAPI for file uploads)
+uvicorn[standard]==0.58.0    # BSD-3-Clause
 websockets==17.4             # BSD-3-Clause
 
 # Device communication
@@ -14,7 +14,7 @@ python-periphery==2.5.0; sys_platform == "linux"  # MIT - pure Python; the GPIO 
 
 # Data
 pydantic==2.14.4             # MIT
-pyyaml==6.0.4                # MIT
+pyyaml==6.0.5                # MIT
 packaging==26.4              # Apache-2.0/BSD-2 - version parsing (plugin/driver min-version gates)
 
 # HTTP client (for HTTP transport + driver installs)
@@ -24,7 +24,7 @@ truststore==0.10.5           # MIT - pure Python; OS certificate store for inter
 
 # MQTT client (for MQTT transport — pub/sub devices, BMS/IoT bridges)
 gmqtt==0.10.0                 # MIT - pure Python, asyncio-native
-bacpypes3==0.1.1             # MIT - BACnet/IP; no optional extras
+bacpypes3==0.2.0             # MIT - BACnet/IP; no optional extras
 xknx==4.1.1                  # MIT - KNXnet/IP and KNX Secure
 pyzipper==0.4.0              # MIT/PSF - password-protected project imports
 pycryptodomex==3.24.2         # BSD-2/Public Domain - AES ZIP support

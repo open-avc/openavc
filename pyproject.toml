@@ -9,20 +9,20 @@ authors = [
 ]
 
 dependencies = [
-    "fastapi==0.168.0",          # MIT - Web framework + WebSocket support
-    "python-multipart==0.0.34",  # Apache-2.0 - Required by FastAPI for file uploads
-    "uvicorn[standard]==0.56.0", # BSD-3 - ASGI server
+    "fastapi==0.168.3",          # MIT - Web framework + WebSocket support
+    "python-multipart==0.0.36",  # Apache-2.0 - Required by FastAPI for file uploads
+    "uvicorn[standard]==0.58.0", # BSD-3 - ASGI server
     "websockets==17.4",          # BSD-3 - WebSocket library
     "pyserial==3.5",             # BSD-3 - RS-232 serial communication
     "pyserial-asyncio==0.6",     # BSD-3 - Async serial support
     "python-periphery==2.5.0; sys_platform == 'linux'",  # MIT - pure Python; the GPIO transport (the server's own pins), Linux only
     "pydantic==2.14.4",          # MIT - Data validation
-    "pyyaml==6.0.4",             # MIT - YAML parsing
+    "pyyaml==6.0.5",             # MIT - YAML parsing
     "packaging==26.4",           # Apache-2.0/BSD-2 - version parsing (plugin/driver min-version gates)
     "httpx==0.29.0",             # BSD-3 - Async HTTP client (for HTTP transport)
     "sniffio==1.3.1",            # MIT/Apache-2.0 - httpx tries to import it several times a request; pure Python
     "gmqtt==0.10.0",              # MIT - Async MQTT client (for MQTT transport; pure Python, asyncio-native)
-    "bacpypes3==0.1.1",          # MIT - BACnet/IP protocol stack; pure Python, no required extras
+    "bacpypes3==0.2.0",          # MIT - BACnet/IP protocol stack; pure Python, no required extras
     "xknx==4.1.1",              # MIT - KNXnet/IP and KNX Secure protocol stack
     "pyzipper==0.4.0",          # MIT/PSF - password-protected project imports
     "pycryptodomex==3.24.2",     # BSD-2/Public Domain - AES ZIP support for pyzipper
@@ -46,7 +46,7 @@ test = [
     "pytest-timeout==2.4.0",     # MIT - Per-test timeout: a hung test fails fast (with a stack dump) instead of stalling CI to its 6h ceiling
     "pytest-xdist==3.9.0",       # MIT - Parallel runs (`pytest tests/ -n auto --dist loadgroup`): one worker per core, a file per worker unless it opts out (tests/conftest.py). Never in addopts, so a single-file run stays one process
     "jsonschema==4.26.0",        # MIT - Holds the driver checker's shape walk to the published driver schema it is generated beside (tests/test_shape_walk.py)
-    "ruff==0.17.7",              # MIT - Fast Python linter/formatter. Pinned: ruff minor releases add lint rules, so an unpinned CI install can go red on a commit that changed nothing (0.16.0 did exactly that). Bump deliberately, fixing new findings in the same change.
+    "ruff==0.17.8",              # MIT - Fast Python linter/formatter. Pinned: ruff minor releases add lint rules, so an unpinned CI install can go red on a commit that changed nothing (0.16.0 did exactly that). Bump deliberately, fixing new findings in the same change.
 ]
 # Full local dev environment: the test tools plus the Playwright E2E stack.
 dev = [
