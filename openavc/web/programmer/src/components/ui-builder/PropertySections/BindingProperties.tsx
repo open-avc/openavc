@@ -344,6 +344,12 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
 
 // --- Value source picker with the device-aware LINK (two-way) switch ---
 
+/** Which command lets a control change its device: a Color Picker's is filled in once chosen. */
+function CommandToAdd({ type }: { type: string }) {
+  if (type === "color_picker") return "the command that sets its color.";
+  return <>a command that uses <strong>$value</strong>.</>;
+}
+
 function ValueSourceEditor({
   binding,
   project,
@@ -456,8 +462,7 @@ function ValueSourceEditor({
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <div style={hintStyle}>
               A device value is read-only here. To let this control change the device, add{" "}
-              {element.type === "color_picker" ? "the command that sets its color." : <>a command
-              that uses <strong>$value</strong>.</>}
+              <CommandToAdd type={element.type} />
             </div>
             <button onClick={onAddCommand} style={linkBtnStyle}>+ Add a change command</button>
           </div>

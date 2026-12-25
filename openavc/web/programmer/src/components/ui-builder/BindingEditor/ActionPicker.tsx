@@ -26,7 +26,7 @@ import { PanelsPicker } from "../../shared/PanelsPicker";
 import { panelChoice } from "../../shared/panelTargets";
 import { RequiredMark } from "../../shared/RequiredMark";
 import type { EventToken } from "./eventTokens";
-import { colorCommandGroups, handsOverAColor, pickedColorParams, tokensFirstFor } from "./pickedColorParams";
+import { commandFilling } from "./pickedColorParams";
 
 interface ActionPickerProps {
   value: Record<string, unknown> | null;
@@ -222,11 +222,7 @@ function DeviceCommandConfig({
   );
 
   const currentParams = (value?.params as Record<string, unknown>) ?? {};
-  // On a control that sets a color, the parameters each command takes it in.
-  const colorParams = (command: string): Record<string, string> =>
-    handsOverAColor(eventTokens) ? pickedColorParams(command, commands[command]) : {};
-  const colorForms = colorParams(selectedCommand);
-  const colorGroups = handsOverAColor(eventTokens) ? colorCommandGroups(commands) : undefined;
+  const filling = commandFilling(commands, eventTokens);
 
   return (
     <>
@@ -271,11 +267,11 @@ function DeviceCommandConfig({
                 action: "device.command",
                 device: selectedDevice,
                 command,
-                params: colorParams(command),
+                params: filling.start(command),
               })
             }
             options={commandOptions(commands)}
-            groups={colorGroups}
+            groups={filling.groups}
             placeholder="Select command..."
             searchPlaceholder="Search commands..."
             emptyHint="This device's driver declares no commands."
@@ -346,7 +342,7 @@ function DeviceCommandConfig({
                     values={currentParams}
                     params={commandDef?.params as Record<string, Partial<DriverParamDef>> | undefined}
                     allowDynamic
-                    eventContext={tokensFirstFor(colorForms[param], eventTokens)}
+                    eventContext={filling.tokens(selectedCommand, param)}
                     placeholder={paramHelp || `Enter ${shown}...`}
                     style={{ flex: 1 }}
                   />

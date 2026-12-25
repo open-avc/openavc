@@ -54,16 +54,24 @@ function isText(def: Param): boolean {
   return (def.type ?? "string") === "string" && !def.values && !def.options_state && !def.options_from;
 }
 
+/** Whether the parameter says it is a row of levels, 0 to 255, with commas between them. */
+function isLevelRow(def: Param): boolean {
+  const words = `${def.label ?? ""} ${def.help ?? ""}`;
+  return LEVEL_LIST.test(words) && BYTE_RANGE.test(words);
+}
+
+/** The form a color parameter's own default or format is written in, or null for one that is no form here. */
+function writtenForm({ default: usual = "", pattern = "" }: Param): string | null {
+  const code = String(usual);
+  if (BARE_CODE.test(code)) return code.length === 6 ? "hex" : null;
+  return TEXT_FORMS.find((form) => !pattern || matchesWhole(pattern, form.written))?.key ?? null;
+}
+
 /** The form of a color this text parameter takes, or null when it holds none. */
 function textForm(name: string, def: Param): string | null {
   if (!isText(def)) return null;
-  const words = `${def.label ?? ""} ${def.help ?? ""}`;
-  if (LEVEL_LIST.test(words) && BYTE_RANGE.test(words)) return "rgb";
-  if (!HOLDS_A_COLOR.test(name)) return null;
-  const usual = String(def.default ?? "");
-  if (BARE_CODE.test(usual)) return usual.length === 6 ? "hex" : null;
-  const fits = TEXT_FORMS.find((form) => !def.pattern || matchesWhole(def.pattern, form.written));
-  return fits?.key ?? null;
+  if (isLevelRow(def)) return "rgb";
+  return HOLDS_A_COLOR.test(name) ? writtenForm(def) : null;
 }
 
 /** The first text parameter that holds a color. A second is another color, like a background. */
@@ -115,6 +123,27 @@ export function colorCommandGroups(commands: Record<string, unknown>): SelectGro
 }
 
 const startingWith = new Map<string, EventToken[]>();
+
+/** How an action's command form is filled in for the control it is on. */
+export interface CommandFilling {
+  /** The parameters to start `command` with. */
+  start: (command: string) => Record<string, string>;
+  /** The commands in groups, or undefined for a plain list. */
+  groups: SelectGroup[] | undefined;
+  /** What `$` offers for one parameter of `command`. */
+  tokens: (command: string, param: string) => EventToken[] | undefined;
+}
+
+/** A Color Picker's form fills the color in; every other control's starts empty. */
+export function commandFilling(commands: Record<string, unknown>, tokens: EventToken[] | undefined): CommandFilling {
+  if (!handsOverAColor(tokens)) return { start: () => ({}), groups: undefined, tokens: () => tokens };
+  const start = (command: string) => pickedColorParams(command, commands[command]);
+  return {
+    start,
+    groups: colorCommandGroups(commands),
+    tokens: (command, param) => tokensFirstFor(start(command)[param], tokens),
+  };
+}
 
 /**
  * The `$` list for one parameter, the form it takes first: the first is what

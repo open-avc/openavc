@@ -100,8 +100,14 @@ const CONTROL_EXAMPLE_DESC = "What the user just set on this control, with an ex
 
 /** What a closed picker says for the key it holds: a control's value that comes
  *  with an example has a name worth reading, every other key is its own name. */
-function closedText(entry: KeyEntry): string {
-  return entry.example === undefined ? entry.key : entry.label;
+function closedText(value: string, listed: KeyEntry[], placeholder: string): string {
+  const entry = listed.find((e) => e.key === value);
+  return entry?.example === undefined ? value || placeholder : entry.label;
+}
+
+/** The row for a value the control itself hands over. */
+function controlRow({ key, label, example }: EventToken): KeyEntry {
+  return { key, label, example, group: "control", groupDesc: example === undefined ? CONTROL_DESC : CONTROL_EXAMPLE_DESC };
 }
 
 /** The row for a field of an event's own payload, which is named by typing it:
@@ -201,15 +207,7 @@ export function VariableKeyPicker({
     // ($value/$input/$output/$mute). Rendered first so the common case (the
     // touched value) is at the top. No live value: the value arrives with the
     // press at runtime.
-    for (const t of eventContext) {
-      entries.push({
-        key: t.key,
-        label: t.label,
-        group: "control",
-        groupDesc: t.example === undefined ? CONTROL_DESC : CONTROL_EXAMPLE_DESC,
-        example: t.example,
-      });
-    }
+    entries.push(...eventContext.map(controlRow));
 
     // Project Variables
     for (const v of variables) {
@@ -297,10 +295,7 @@ export function VariableKeyPicker({
   }, [projectVariables, projectDevices, projectPages, projectMasters, projectMacros, liveState, peerNames, showDeviceState, showUiOverrides, showTriggerContext, guardOf, eventContext, refusedPrefixes, labelsVersion, open]);
 
   // Display text for collapsed state
-  const selectedEntry = allEntries.find((e) => e.key === value);
-  const displayText = selectedEntry
-    ? closedText(selectedEntry)
-    : value || placeholder;
+  const displayText = closedText(value, allEntries, placeholder);
   const liveValue = value ? liveState[value] : undefined;
 
   const handleSelect = (key: string, close: () => void) => {
