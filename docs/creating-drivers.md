@@ -132,7 +132,7 @@ The other Connection sub-sections are optional:
 
 Order matters here. Build them in the order they appear:
 
-**State Variables**: the read-only properties the driver reports. Each entry has a type (string, integer, number, boolean, enum), a required label, optional help text, for an enum the values the device reports (each with an optional label, shown in pickers in place of the value), and for numerics optional min/max/step and a unit (used by the simulator and panel UI to auto-generate sliders, and by the UI Builder to match a bound control to the driver's range). Tick **Control** on the variables an integrator would bind a panel control to; the UI Builder's value picker lists those first. A numeric variable also takes scale, offset and no-reading values, for a device that sends its own numbers (see the `state_variables` entry below).
+**State Variables**: the read-only properties the driver reports. Each entry has a type (string, integer, number, boolean, enum), a required label, optional help text, for an enum the values the device reports (each with an optional label, shown in pickers in place of the value), and for numerics optional min/max/step and a unit (used by the simulator and panel UI to auto-generate sliders, and by the UI Builder to match a bound control to the driver's range). Tick **Control** on the variables an integrator would bind a panel control to; the UI Builder's value picker lists those first. A numeric variable also takes scale, offset and no-reading values, for a device that sends its own numbers (see the `state_variables` entry below). A string variable that holds a color says so under **Color**, with how the device writes one.
 
 | Variable ID | Label | Type | Notes |
 |-------------|-------|------|-------|
@@ -850,6 +850,8 @@ Any variable can also declare:
 
 - `control: true` — marks a variable an integrator would bind a panel control to (a fader level, a mute, a source selection), as opposed to a read-out or metadata. The UI Builder's value picker lists flagged variables first. Ordering only — unflagged variables always remain pickable.
 
+- `color_form` — on a `string` variable that holds a color, how the color is written: `code` (`#FF8000`), `hex` (`FF8000`) or `rgb` (`255,128,0`). The UI Builder lists it under Colors when someone chooses what a Color Picker shows. A device that reports a color in parts, or as a place on the CIE chart, needs one more variable for the whole color, which a Python driver can work out from them.
+
 **A declared variable has no value until your driver reports one.** The platform creates the state key as soon as the device is added, so the UI Builder's value picker offers it, the State tab lists it and a `$device.<id>.<variable>` reference resolves — but it holds nothing until you call `set_state`. That is deliberate: a panel showing "0 h" for a lamp with 450 hours on it, or "off" for a projector nobody has reached, is worse than a panel showing "--". Downstream, "nothing reported" is understood everywhere — a Dashboard tile draws `--`, a monitor with limits stays quiet instead of alerting, a fader draws no handle, and a macro condition on the variable makes no decision. So report early: read your device's values in `_initial_sync` or on the first poll rather than leaving a variable blank until something happens to change it. Note that `min` is range metadata for the UI, not a starting value.
 
 #### `child_entity_types` entry
@@ -1309,6 +1311,38 @@ toggle_component_control:
 - Leading and trailing whitespace is trimmed before the value is checked and sent. A raw passthrough parameter whose edge whitespace is part of the payload (say, a trailing line terminator) can declare `trim: false` to keep it; its `pattern` is then checked against the value with its whitespace, in the IDE as at command time. `trim: false` also lets the value carry line breaks (`\r`, `\n`) inside a longer `send` line, which any other value is refused for. A parameter that is the whole line (`send: "{command}\r"`) may carry them without it.
 
 These rules apply to every driver format — a Python driver's declared `min`/`max`/`pattern` are enforced at command time exactly like a YAML driver's.
+
+**A color.** A light takes a color its own way: a code, red, green and blue levels, hue and saturation, or a place on the CIE color chart. Say which with `color_form` on the parameter, and OpenAVC converts the color before the command goes to your driver. Whoever runs the command gives the color as a code, `#FF8000`, whether that is a [Color Picker](ui-builder.md#color-picker) on a panel, a macro, a script or the REST API. In the UI Builder the command is listed first for a Color Picker, with the color already filled in.
+
+| `color_form` | Parameter type | What your driver gets for `#FF8000` |
+|--------------|----------------|--------------------------------------|
+| `code` | `string` | `#FF8000` |
+| `hex` | `string` | `FF8000` |
+| `rgb` | `string` | `255,128,0` |
+| `red`, `green`, `blue` | `integer` or `number` | A level from the parameter's `min` to its `max`: `255`, `128` and `0` for 0 to 255, `1`, `0.502` and `0` for a `number` from 0 to 1 |
+| `hue`, `saturation`, `brightness` | `integer` or `number` | The same, a level from `min` to `max`: `30` for a hue from 0 to 360, `100` for a saturation from 0 to 100 |
+| `cie_x`, `cie_y` | `number` | `0.543`, `0.407` |
+
+A command that takes a color in parts declares one on each part, and all of them are given the same code. A level needs both `min` and `max`. A `pattern` on the parameter must accept the form you declare. A value that is not a color code goes through as it was given, so a level can still be sent as a number. Where a command takes two colors, such as text and its background, put the main one first: the picker fills in the first.
+
+```yaml
+show_color:
+  label: Show Color
+  send: "COLOR {color}\r"
+  params:
+    color: { type: string, required: true, label: Color, color_form: hex }
+
+set_zone_color:
+  label: Set Zone Color
+  send: "ZONE {zone} {red} {green} {blue}\r"
+  params:
+    zone:  { type: child_id, child_type: zone, required: true, label: Zone }
+    red:   { type: integer, required: true, min: 0, max: 100, color_form: red }
+    green: { type: integer, required: true, min: 0, max: 100, color_form: green }
+    blue:  { type: integer, required: true, min: 0, max: 100, color_form: blue }
+```
+
+Declare the color the device reports too, on its [state variable](#state_variables-entry), so the picker shows the color the light has. `color_form` takes effect on OpenAVC 0.43.0. Earlier versions ignore it and run the driver as before, so it does not raise the driver's minimum version.
 
 **A unit and a secret.** Neither changes the value the device receives:
 

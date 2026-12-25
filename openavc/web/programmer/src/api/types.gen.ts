@@ -67,6 +67,22 @@ export const CONNECTION_FIELDS: ReadonlySet<string> = new Set(["base_url", "baud
 /** cloud_priority forwarding tiers. */
 export const CLOUD_PRIORITIES = ["low", "high"] as const;
 
+/**
+ * The color_form values that hold a whole color as text, each with orange
+ * written that way. A state variable declares one of these; a command
+ * parameter may also declare one part of a color, below.
+ */
+export const COLOR_TEXT_FORMS = {"code": "#FF8000", "hex": "FF8000", "rgb": "255,128,0"} as const;
+
+/**
+ * The color_form values that are one level, between the parameter's min and
+ * max.
+ */
+export const COLOR_LEVEL_FORMS = ["red", "green", "blue", "hue", "saturation", "brightness"] as const;
+
+/** The color_form values that are a place on the CIE 1931 chart. */
+export const COLOR_CHART_FORMS = ["cie_x", "cie_y"] as const;
+
 /** Action kinds a YAML driver may declare (setup needs a Python driver). */
 export const ACTION_KINDS_YAML = ["command", "link"] as const;
 
@@ -548,6 +564,21 @@ export interface DriverParamDef {
    */
   secret?: boolean;
   default?: unknown;
+  /**
+   * Says this parameter is a color, or one part of one, and how the device
+   * takes it. Whoever sends the command gives the color as a #RRGGBB code and
+   * the platform converts it: code is "#FF8000", hex is "FF8000" and rgb is
+   * "255,128,0", each on a string parameter; red, green, blue, hue, saturation
+   * and brightness are one level each, placed between the parameter's min and
+   * max (declare both), on an integer or number parameter; cie_x and cie_y are
+   * the color's place on the CIE 1931 chart, on a number parameter. A command
+   * that takes a color in parts declares one form on each part. A value that
+   * is not a #RRGGBB code is sent as given. The UI Builder reads this to offer
+   * the command for a Color Picker and to fill it in. Takes effect on platform
+   * 0.43.0; an older platform ignores it and still runs the driver, so it does
+   * not raise min_platform_version.
+   */
+  color_form?: "code" | "hex" | "rgb" | "red" | "green" | "blue" | "hue" | "saturation" | "brightness" | "cie_x" | "cie_y";
   /**
    * YAML drivers, numeric types only. What one step of the device's own number
    * is worth in real units: the real value is raw × scale + offset (e.g. 0.01
@@ -1509,6 +1540,14 @@ export interface DriverStateVarDef {
   default?: unknown;
   cloud_priority?: "low" | "high";
   /**
+   * Says this variable holds a color, and how it is written: code is
+   * "#FF8000", hex is "FF8000" and rgb is "255,128,0". On a string variable.
+   * The UI Builder offers it as the color a Color Picker shows. Takes effect
+   * on platform 0.43.0; an older platform ignores it and still runs the
+   * driver, so it does not raise min_platform_version.
+   */
+  color_form?: "code" | "hex" | "rgb";
+  /**
    * YAML drivers, numeric types only. What one step of the device's own number
    * is worth in real units: the real value is raw × scale + offset (e.g. 0.01
    * for a fader the device reports in hundredths of a dB). Default 1. On a
@@ -1573,6 +1612,14 @@ export interface DriverChildStateVarDef {
   control?: boolean;
   default?: unknown;
   cloud_priority?: "low" | "high";
+  /**
+   * Says this variable holds a color, and how it is written: code is
+   * "#FF8000", hex is "FF8000" and rgb is "255,128,0". On a string variable.
+   * The UI Builder offers it as the color a Color Picker shows. Takes effect
+   * on platform 0.43.0; an older platform ignores it and still runs the
+   * driver, so it does not raise min_platform_version.
+   */
+  color_form?: "code" | "hex" | "rgb";
   /**
    * YAML drivers, numeric types only. What one step of the device's own number
    * is worth in real units: the real value is raw × scale + offset (e.g. 0.01

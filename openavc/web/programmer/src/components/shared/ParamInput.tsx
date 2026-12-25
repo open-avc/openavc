@@ -21,11 +21,11 @@ import { paramLabel } from "./paramLabel";
 import { validateParam } from "./paramValidation";
 import { VariableKeyPicker } from "./VariableKeyPicker";
 import { BooleanOptions } from "./BooleanOptions";
+import { DynamicToggle } from "./DynamicToggle";
 import { FileParamInput } from "./FileParamInput";
+import { TypedParamInput } from "./TypedParamInput";
 import { SavedParamField } from "./SavedParamField";
 import { drawsAsSaved } from "./savedParams";
-import { maskedInputType } from "./secretSetting";
-import { isNumericType } from "./valueTypeTraits";
 import type { EventToken } from "../ui-builder/BindingEditor/eventTokens";
 
 /** The widget for a single command/action parameter — the part that varies by
@@ -46,6 +46,7 @@ import type { EventToken } from "../ui-builder/BindingEditor/eventTokens";
  *                        + `values` + `params`)
  *   - options_state   -> combobox sourced from a state-published list
  *                        (a device-relative state key)
+ *   - color_form (a whole color) -> a color to pick, or its code typed in
  *   - integer/number/float -> number input (honors min/max)
  *   - password/secret -> masked input; on a surface that saves its params
  *                        (`savedParamKey`: a macro step, a control's action)
@@ -116,20 +117,6 @@ export interface ParamInputProps {
 export function isDynamicParamValue(v: unknown): v is string {
   return typeof v === "string" && v.startsWith("$");
 }
-
-const toggleStyle = (active: boolean): CSSProperties => ({
-  display: "flex",
-  alignItems: "center",
-  padding: "3px 6px",
-  borderRadius: "var(--border-radius)",
-  border: `1px solid ${active ? "var(--accent)" : "var(--border-color)"}`,
-  background: active ? "rgba(138,180,147,0.15)" : "transparent",
-  color: active ? "var(--accent)" : "var(--text-muted)",
-  fontSize: 11,
-  cursor: "pointer",
-  flexShrink: 0,
-  fontFamily: "var(--font-mono)",
-});
 
 export function ParamInput({
   def,
@@ -210,14 +197,7 @@ export function ParamInput({
   // picked on the panel" ($var.selected_outlet) is a real macro pattern. The
   // engine resolves the reference before the platform coerces the id, so an
   // integer-id child type still receives a proper id at send time.
-  const canToggle = allowDynamic;
-  const dynamic = canToggle && isDynamicParamValue(value);
-
-  // Toggling "$" on seeds the binding's own control token (e.g. $value) when
-  // this surface delivers a UI event, since that's the overwhelmingly common
-  // case; otherwise it seeds the $var. namespace.
-  const dynamicSeed =
-    eventContext && eventContext.length > 0 ? `$${eventContext[0].key}` : "$var.";
+  const dynamic = allowDynamic && isDynamicParamValue(value);
 
   if (type === "file") {
     return (
@@ -232,19 +212,8 @@ export function ParamInput({
     );
   }
 
-  const toggle = canToggle ? (
-    <button
-      type="button"
-      onClick={() => onChange(dynamic ? "" : dynamicSeed)}
-      title={
-        dynamic
-          ? "Switch to a fixed value"
-          : "Use a dynamic value read from state at runtime"
-      }
-      style={toggleStyle(!!dynamic)}
-    >
-      $
-    </button>
+  const toggle = allowDynamic ? (
+    <DynamicToggle dynamic={!!dynamic} tokens={eventContext} onChange={onChange} />
   ) : null;
 
   if (dynamic) {
@@ -424,21 +393,16 @@ export function ParamInput({
       </div>
     );
   } else {
-    const isNumber = isNumericType(effType);
-    const numberRange =
-      effMin !== undefined && effMax !== undefined
-        ? `${effMin}-${effMax}`
-        : undefined;
     widget = (
-      <input
-        type={maskedInputType(name ?? savedParamKey, def, isNumber ? "number" : "text")}
-        autoComplete="new-password"
-        value={value}
+      <TypedParamInput
+        def={def}
+        name={name ?? savedParamKey}
+        type={effType}
         min={effMin}
         max={effMax}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={numberRange ?? placeholder ?? ""}
-        style={{ flex: 1 }}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
       />
     );
   }

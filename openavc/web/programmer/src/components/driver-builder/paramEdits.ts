@@ -11,6 +11,7 @@
 
 import { PARAM_TYPES, type DriverParamDef } from "../../api/types";
 import { isNumericType, isRealType } from "../shared/valueTypeTraits";
+import { colorFormFor, paramColorChoices } from "./colorFormChoices";
 
 export type Params = Record<string, DriverParamDef>;
 
@@ -141,8 +142,8 @@ export const PARAM_TYPE_OPTIONS = PARAM_TYPES.map((value) => ({
   label: PARAM_TYPE_LABELS[value],
 }));
 
-/** The write for a change to `type`: every field it has no use for cleared,
- *  and a Child ID started on the child type it already names, else the first
+/** The write for a change to `type`: every field it has no use for cleared, a
+ *  color form it cannot hold with them, and a Child ID started on the child type it already names, else the first
  *  declared, so it is valid the moment it is switched. */
 export function retyped(
   def: DriverParamDef,
@@ -153,24 +154,26 @@ export function retyped(
   for (const field of Object.keys(TYPE_FIELDS) as TypeField[]) {
     if (!belongs(field, type)) partial[field] = undefined;
   }
+  partial.color_form = colorFormFor(def.color_form, type);
   if (belongs("child_type", type)) partial.child_type = def.child_type ?? childTypes[0];
   return partial;
 }
 
 /** The boxes a parameter's value row can draw, in order. */
-const VALUE_BOX_ORDER = ["help", "default", "min", "max", "decimals", "unit"] as const;
+const VALUE_BOX_ORDER = ["help", "default", "color", "min", "max", "decimals", "unit"] as const;
 
 export type ValueBox = (typeof VALUE_BOX_ORDER)[number];
 
 const isTypeField = (box: ValueBox): box is ValueBox & TypeField => box in TYPE_FIELDS;
 
 /** The value row's boxes, in order: a box for a field only some types have
- *  (min, max, decimals) where the type has it, by `TYPE_FIELDS`; the unit on a
- *  numeric type, where it is the usual need, and wherever one is already set;
- *  the others always. */
+ *  (min, max, decimals) where the type has it, by `TYPE_FIELDS`; the color on a
+ *  type that can hold one; the unit on a numeric type, where it is the usual
+ *  need, and wherever one is already set; the others always. */
 export function valueBoxes(def: DriverParamDef): ValueBox[] {
   return VALUE_BOX_ORDER.filter((box) => {
     if (box === "unit") return NUMERIC.includes(paramType(def)) || def.unit !== undefined;
+    if (box === "color") return paramColorChoices(paramType(def)).length > 0;
     return !isTypeField(box) || typeHas(def, box);
   });
 }
@@ -219,9 +222,9 @@ export function defaultFromText(def: DriverParamDef, raw: string): unknown {
 }
 
 /** A min or max as typed: blank removes it; an integer's drops any fraction. */
-export function boundFromText(def: DriverParamDef, raw: string): number | undefined {
+export function boundFromText(def: { type?: string }, raw: string): number | undefined {
   if (raw === "") return undefined;
-  return paramType(def) === "integer" ? parseInt(raw, 10) : parseFloat(raw);
+  return def.type === "integer" ? parseInt(raw, 10) : parseFloat(raw);
 }
 
 /** Decimals as typed: blank removes it. */

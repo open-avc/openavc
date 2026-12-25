@@ -66,6 +66,12 @@
     {"name": "a format that compiles only once wrapped refuses nothing", "param": {"pattern": ")("}, "typed": "x", "posts": {"p": "x"}},
     {"name": "a flag", "param": {"type": "boolean"}, "typed": "true", "posts": {"p": true}},
     {"name": "a flag that is neither true nor false", "param": {"type": "boolean"}, "typed": "maybe", "refused": true},
-    {"name": "a flag that is neither, on a parameter with words of its own", "param": {"type": "boolean", "map": {"true": "ENA", "false": "DIS"}}, "typed": "maybe", "refused": true}
+    {"name": "a flag that is neither, on a parameter with words of its own", "param": {"type": "boolean", "map": {"true": "ENA", "false": "DIS"}}, "typed": "maybe", "refused": true},
+    {"name": "a color code for a level that is one part of a color", "param": {"type": "integer", "min": 0, "max": 255, "color_form": "green"}, "typed": "#FF8000", "posts": {"p": "#FF8000"}},
+    {"name": "a level typed as a number where a part of a color goes", "param": {"type": "integer", "min": 0, "max": 255, "color_form": "green"}, "typed": "128", "posts": {"p": 128}},
+    {"name": "a level past its range where a part of a color goes", "param": {"type": "integer", "min": 0, "max": 255, "color_form": "green"}, "typed": "300", "refused": true},
+    {"name": "a color code for a parameter that writes a color its own way", "param": {"type": "string", "pattern": "\\d+,\\d+,\\d+", "color_form": "rgb"}, "typed": "#ff8000", "posts": {"p": "#ff8000"}},
+    {"name": "a color code for a number that declares no color", "param": {"type": "integer", "min": 0, "max": 255}, "typed": "#FF8000", "refused": true},
+    {"name": "a name where a color goes, against its format", "param": {"type": "string", "pattern": "#[0-9A-Fa-f]{6}", "color_form": "code"}, "typed": "orange", "refused": true}
   ]
 }

@@ -55,6 +55,8 @@ export interface DeviceStateVarDef {
   /** Driver marks vars meant to drive a control; the picker lists flagged
    *  vars first. Ordering only — unflagged vars are never hidden. */
   control?: boolean;
+  /** The driver says this reading holds a color, and how it is written. */
+  color_form?: string;
 }
 
 const STRING_TYPES = new Set(["string", "str", "text"]);
@@ -74,16 +76,16 @@ function isNumericVarType(type: string): boolean {
   return isNumericType(type) || type === "int";
 }
 
-/** What a color a control can show is called: no value type says "a color". */
-const COLOR_NAME = /colou?r|rgb/i;
-
 /** What one kind of control displays: its own heading in the list, which
  *  declared readings fit it, and the type of a live value that does (null for
  *  any) when the device has no schema because it is disabled or orphaned. */
 interface Displays {
   heading: string;
-  fits: (type: string, def: DeviceStateVarDef, suffix: string) => boolean;
+  fits: (type: string, def: DeviceStateVarDef) => boolean;
   live: "number" | "string" | null;
+  /** List the fitting readings of a device's lights, zones and so on under the
+   *  heading too, not only in their own group. */
+  ofChildren?: boolean;
   /** What to say about a device with no reading that fits. */
   none?: string;
 }
@@ -101,9 +103,10 @@ const DISPLAYS = new Map<string, Displays>([
   ["text_input", { heading: "Text values", fits: (type, def) => STRING_TYPES.has(type) || isEnumDef(def), live: "string" }],
   ["color_picker", {
     heading: "Colors",
-    fits: (type, def, suffix) => STRING_TYPES.has(type) && !isEnumDef(def) && COLOR_NAME.test(`${suffix} ${def.label ?? ""}`),
+    fits: (_type, def) => def.color_form !== undefined,
     live: "string",
-    none: "This device reports no color. Leave Value empty, and the picker shows the last color picked on that panel.",
+    ofChildren: true,
+    none: "This device's driver marks no reading as a color. If one of them holds a color, choose it. Otherwise leave Value empty, and the picker shows the last color picked on that panel.",
   }],
 ]);
 
@@ -115,12 +118,17 @@ function fitsLive(shown: Displays, value: unknown): boolean {
   return shown.live === null || typeof value === shown.live;
 }
 
+function childGroupFor(shown: Displays, def: DeviceStateVarDef | undefined, ownGroup: string): string {
+  const fits = shown.ofChildren && def && shown.fits((def.type || "").toLowerCase(), def);
+  return fits ? "match" : ownGroup;
+}
+
 /** What to say when none of the device's readings suits this kind of control,
  *  or undefined while one does or there is nothing to judge yet. */
 function noneFits(shown: Displays, entries: PropEntry[]): string | undefined {
   if (!shown.none || entries.length === 0) return undefined;
   const suits = (e: PropEntry) =>
-    e.group === "match" || (!!e.def && !e.dim && shown.fits((e.def.type || "").toLowerCase(), e.def, e.suffix));
+    e.group === "match" || (!!e.def && !e.dim && shown.fits((e.def.type || "").toLowerCase(), e.def));
   return entries.some(suits) ? undefined : shown.none;
 }
 
@@ -128,7 +136,8 @@ interface PropEntry {
   suffix: string;
   label: string;
   def: DeviceStateVarDef | null;
-  /** "match" / "other" / "more", or "child:<type>" for child-entity vars. */
+  /** "match" / "other" / "more", or "child:<type>" for child-entity vars that
+   *  are not listed under the control's own heading. */
   group: string;
   /** Render de-emphasized (platform/metadata rows inside a child group). */
   dim?: boolean;
@@ -252,7 +261,7 @@ export function DeviceValuePicker({
     for (const [suffix, def] of Object.entries(schema)) {
       const group = METADATA_PATTERN.test(suffix)
         ? "more"
-        : displaysOf(element.type).fits((def.type || "").toLowerCase(), def, suffix)
+        : displaysOf(element.type).fits((def.type || "").toLowerCase(), def)
           ? "match"
           : "other";
       const entry: PropEntry = { suffix, label: def.label || suffix, def, group };
@@ -294,7 +303,7 @@ export function DeviceValuePicker({
               suffix,
               label: `${childLabel} · ${def?.label || prop}`,
               def: def ?? null,
-              group: gid,
+              group: childGroupFor(displaysOf(element.type), def, gid),
               dim: demoted,
             };
             if (demoted) demotedRows.push(entry);

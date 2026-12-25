@@ -3,8 +3,8 @@
 A command's ``params:`` (and an action's, which fill a command's) may carry
 aids for the form that collects each value: ``pattern``, the shape typed text
 must match; ``min`` / ``max``; ``decimals``, the rounding of a number;
-``trim: false``, which keeps the whitespace around a string; a wire-value
-``map``, a YAML driver's only (``conversion_checks.python_param_map_errors``
+``trim: false``, which keeps the whitespace around a string; ``color_form``,
+how the device takes a color; a wire-value ``map``, a YAML driver's only (``conversion_checks.python_param_map_errors``
 refuses a Python driver's); and three pickers, ``options_state`` (a state key that lists the
 choices), ``options_from`` (choices that follow a sibling parameter) and
 ``type_from`` (the input type taken from a sibling cascade's chosen control).
@@ -31,11 +31,18 @@ rest of the driver contract (openavc-drivers' catalog CI, openavc-sdk).
 
 from __future__ import annotations
 
+import re
 from typing import Any, Callable, Iterator, NamedTuple
 
 from openavc.drivers.declared_names import UNEVALUATED_KEY
 from openavc.drivers.spec import (
+    COLOR_CHART_FORMS,
+    COLOR_FORMS,
+    COLOR_LEVEL_FORMS,
+    COLOR_TEXT_FORMS,
+    NUMERIC_TYPES,
     PARAM_OPTIONS_FROM_SOURCES,
+    REAL_TYPES,
     VALUE_TYPES,
     marked_secret,
     secret_off_text,
@@ -133,6 +140,58 @@ def _trim_errors(at: str, pdef: dict[str, Any], params: dict[str, Any]) -> list[
     if trim is None or isinstance(trim, bool):
         return []
     return [f"{at}: trim must be true or false"]
+
+
+def _color_form_errors(at: str, pdef: dict[str, Any], params: dict[str, Any]) -> list[str]:
+    """``color_form`` is one of the contract's, on a type that can hold it. A
+    level is placed between the parameter's own ``min`` and ``max``, so without
+    both there is no telling full red from half."""
+    form = pdef.get("color_form")
+    if form is None:
+        return []
+    if form not in COLOR_FORMS:
+        return [f"{at}: color_form must be one of {list(COLOR_FORMS)}"]
+    ptype = pdef.get("type", "string")
+    if form in COLOR_LEVEL_FORMS:
+        return _color_level_errors(at, form, ptype, pdef)
+    if form in COLOR_CHART_FORMS:
+        if ptype in REAL_TYPES:
+            return []
+        return [f"{at}: color_form '{form}' needs type: number, not {ptype}"]
+    return _color_text_errors(at, form, ptype, pdef.get("pattern"))
+
+
+def _color_text_errors(at: str, form: str, ptype: Any, pattern: Any) -> list[str]:
+    """A whole color is text, and the parameter's own ``pattern`` takes it: one
+    that does not would refuse every color sent. A pattern that is itself wrong
+    is ``_pattern_errors``' to name."""
+    if ptype != "string":
+        return [f"{at}: color_form '{form}' needs type: string, not {ptype}"]
+    if _takes_text(pattern, COLOR_TEXT_FORMS[form]):
+        return []
+    return [
+        f"{at}: color_form '{form}' sends a color as {COLOR_TEXT_FORMS[form]}, "
+        f"which its pattern refuses"
+    ]
+
+
+def _takes_text(pattern: Any, text: str) -> bool:
+    """Whether a declared pattern takes ``text``, none given or a wrong one
+    taking anything."""
+    if not pattern or regex_safety_error("", pattern):
+        return True
+    return re.fullmatch(pattern, text) is not None
+
+
+def _color_level_errors(at: str, form: str, ptype: Any, pdef: dict[str, Any]) -> list[str]:
+    if ptype not in NUMERIC_TYPES:
+        return [f"{at}: color_form '{form}' needs type: integer or number, not {ptype}"]
+    if _comparable(pdef.get("min"), pdef.get("max")):
+        return []
+    return [
+        f"{at}: color_form '{form}' needs min and max, the lowest and highest "
+        f"level the device takes"
+    ]
 
 
 def _map_errors(at: str, pdef: dict[str, Any], params: dict[str, Any]) -> list[str]:
@@ -276,6 +335,7 @@ _AID_CHECKS: tuple[_AidCheck, ...] = (
     _bounds_errors,
     _decimals_errors,
     _trim_errors,
+    _color_form_errors,
     _map_errors,
     _options_state_errors,
     _options_from_errors,

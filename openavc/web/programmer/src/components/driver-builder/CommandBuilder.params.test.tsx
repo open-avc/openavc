@@ -87,9 +87,12 @@ function under(caption: string, scope: HTMLElement = document.body): HTMLInputEl
 }
 const captions = (scope: HTMLElement) =>
   Array.from(scope.querySelectorAll("span")).map((s) => s.textContent);
-/** The grid of help/default/min/max/decimals/unit boxes in a row. */
-const valueGrid = (scope: HTMLElement) =>
-  (under("Help Text", scope).parentElement!.parentElement as HTMLElement).style.gridTemplateColumns;
+/** The captions of a row's help/default/color/min/max/decimals/unit boxes, one to a column. */
+const valueGrid = (scope: HTMLElement) => {
+  const grid = under("Help Text", scope).parentElement!.parentElement as HTMLElement;
+  expect(grid.style.gridTemplateColumns.match(/1fr/g)).toHaveLength(grid.children.length);
+  return Array.from(grid.children).map((box) => box.querySelector("span")!.textContent);
+};
 
 function type(el: HTMLElement, value: string) {
   (el as HTMLInputElement).focus();
@@ -314,26 +317,19 @@ describe("a parameter's name, label, type and required mark", () => {
 });
 
 describe("the value boxes", () => {
-  it("are help and default on a string, with min, max and unit on an integer and decimals on a number", () => {
+  it("are help, default and color on a string, with min, max and unit on an integer and decimals on a number", () => {
     const s = host({ a: { type: "string" } });
-    expect(valueGrid(document.body)).toBe("1fr 1fr");
-    expect(captions(document.body)).not.toContain("Min");
-    expect(captions(document.body)).not.toContain("Unit");
+    expect(valueGrid(document.body)).toEqual(["Help Text", "Default", "Color"]);
     s.unmount();
     const i = host({ a: { type: "integer" } });
-    expect(valueGrid(document.body)).toBe("1fr 1fr 1fr 1fr 1fr");
-    expect(captions(document.body).filter((c) => ["Help Text", "Default", "Min", "Max", "Decimals", "Unit"].includes(c!))).toEqual(
-      ["Help Text", "Default", "Min", "Max", "Unit"],
-    );
+    expect(valueGrid(document.body)).toEqual(["Help Text", "Default", "Color", "Min", "Max", "Unit"]);
     expect(screen.getByPlaceholderText("scale (1)")).toBeTruthy();
     i.unmount();
     const n = host({ a: { type: "number" } });
-    expect(valueGrid(document.body)).toBe("1fr 1fr 1fr 1fr 1fr 1fr");
-    expect(captions(document.body)).toContain("Decimals");
+    expect(valueGrid(document.body)).toEqual(["Help Text", "Default", "Color", "Min", "Max", "Decimals", "Unit"]);
     n.unmount();
     host({ a: { type: "boolean", unit: "x" } });
-    expect(valueGrid(document.body)).toBe("1fr 1fr 1fr");
-    expect(captions(document.body)).toContain("Unit");
+    expect(valueGrid(document.body)).toEqual(["Help Text", "Default", "Unit"]);
     expect(screen.queryByPlaceholderText("scale (1)")).toBeNull();
   });
 

@@ -50,6 +50,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
+from openavc.drivers.color_forms import declared_color
 from openavc.drivers.param_labels import param_label
 from openavc.drivers.spec import NUMERIC_TYPES, is_secret_setting
 from openavc.drivers.truth_words import read_truth
@@ -482,6 +483,9 @@ def normalize_and_validate_command_params(
       - integer/number/float -> must parse as a number and honor min/max.
       - string (and any type carrying a ``pattern``) -> must fullmatch the
         declared regex.
+    A param declaring ``color_form`` takes a ``#RRGGBB`` code from every caller
+    and is handed the color in the form the device takes (``color_forms.py``),
+    which is then checked like any other value.
     Only declared params are checked; config-passthrough keys and params with
     no schema entry are left untouched, and empty optional values are skipped.
 
@@ -542,8 +546,9 @@ def _refuse_missing_required(
 
 
 def _normalized_param(command: str, name: str, pdef: dict[str, Any], value: Any) -> Any:
-    """One declared param's value, trimmed, checked and normalized. None and
-    an optional left blank are passed back as they are."""
+    """One declared param's value, trimmed, a color put in the form the param
+    declares, then checked and normalized. None and an optional left blank are
+    passed back as they are."""
     if value is None:
         return value
     if isinstance(value, str):
@@ -551,6 +556,7 @@ def _normalized_param(command: str, name: str, pdef: dict[str, Any], value: Any)
             value = value.strip()
         if value == "":
             return value
+    value = declared_color(pdef, value)
     refused = _Refused(partial(param_refusal, command, name, pdef), is_secret_setting(name, pdef))
     ptype = pdef.get("type", "string")
     if ptype in NUMERIC_TYPES:

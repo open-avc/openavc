@@ -19,6 +19,8 @@ import { EntryRowHeader } from "./EntryRowHeader";
 import { IdRenameInput, type RenameResult } from "./IdRenameInput";
 import { BUILTIN_CONFIG_KEYS } from "./configSchemaHelpers";
 import { ValueConversionFields } from "./ValueConversionFields";
+import { VariableBounds } from "./VariableBounds";
+import { VariableColorField } from "./VariableColorField";
 import { VALUE_TYPE_OPTIONS, isNumericType } from "../shared/valueTypeTraits";
 import { EnumValuesEditor } from "../shared/EnumValuesEditor";
 import { ChoiceOptions } from "./ChoiceOptions";
@@ -922,74 +924,12 @@ function StateVarsSection({
                 }}
               >
                 {isNumeric && (
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "100px 100px 100px 100px 1fr",
-                      gap: "var(--space-sm)",
-                      alignItems: "center",
-                      marginBottom: "var(--space-xs)",
-                    }}
-                  >
-                    <input
-                      type="number"
-                      value={v.min ?? ""}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        updateVar(
-                          name,
-                          "min",
-                          raw === ""
-                            ? undefined
-                            : v.type === "integer"
-                              ? parseInt(raw, 10)
-                              : parseFloat(raw),
-                        );
-                      }}
-                      placeholder="min"
-                      style={{ fontSize: "var(--font-size-sm)" }}
+                  <div style={{ marginBottom: "var(--space-xs)" }}>
+                    <VariableBounds
+                      variable={v}
+                      onChange={(field, value) => updateVar(name, field, value)}
+                      help="Numeric bounds and unit."
                     />
-                    <input
-                      type="number"
-                      value={v.max ?? ""}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        updateVar(
-                          name,
-                          "max",
-                          raw === ""
-                            ? undefined
-                            : v.type === "integer"
-                              ? parseInt(raw, 10)
-                              : parseFloat(raw),
-                        );
-                      }}
-                      placeholder="max"
-                      style={{ fontSize: "var(--font-size-sm)" }}
-                    />
-                    <input
-                      type="number"
-                      value={v.step ?? ""}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        updateVar(
-                          name,
-                          "step",
-                          raw === "" ? undefined : parseFloat(raw),
-                        );
-                      }}
-                      placeholder="step"
-                      style={{ fontSize: "var(--font-size-sm)" }}
-                    />
-                    <input
-                      value={v.unit ?? ""}
-                      onChange={(e) =>
-                        updateVar(name, "unit", e.target.value || undefined)
-                      }
-                      placeholder="unit (dB)"
-                      style={{ fontSize: "var(--font-size-sm)" }}
-                    />
-                    <div style={helpStyle}>Numeric bounds and unit.</div>
                   </div>
                 )}
                 {isEnum && (
@@ -1013,6 +953,14 @@ function StateVarsSection({
                 offset={v.offset}
                 unknown={v.unknown}
                 onChange={(field, value) => updateVar(name, field, value)}
+              />
+            )}
+
+            {(v.type ?? "string") === "string" && (
+              <VariableColorField
+                name={name}
+                value={v.color_form}
+                onChange={(form) => updateVar(name, "color_form", form)}
               />
             )}
 

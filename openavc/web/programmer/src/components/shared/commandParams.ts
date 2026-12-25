@@ -8,6 +8,7 @@
  * declared type is applied when it is sent.
  */
 import type { DriverParamDef } from "../../api/types";
+import { takesAsColor } from "./colorForms";
 import { normalizeOptionList } from "./paramOptions";
 import { hasInvalidParams, hasMissingRequiredParams } from "./paramValidation";
 import { valueText } from "./booleanWords";
@@ -56,13 +57,24 @@ export function seedCommandParams(
   return seeded;
 }
 
+/** One box's text as the value sent for it; undefined when nothing is. */
+function postedValue(def: Partial<DriverParamDef>, text: string): unknown {
+  // A file goes up on its own (api/commandFileClient.ts); the form holds only
+  // its name.
+  if (def.type === "file") return undefined;
+  if (def.type === "boolean") return text === "true";
+  if (!isNumericType(def.type) || takesAsColor(def, text.trim())) return text;
+  return usableNumber(text) ?? undefined;
+}
+
 /**
  * The values to send, each as its declared type: a whole number, a number, a
  * flag. An empty field is left out, and so is a number that does not parse
  * (the form's own check has already said so). A number is read by
  * `usableNumber`, as the form's check (`validateParam`) and the server read
  * it, so what passed is what is sent: `1e3` is a thousand, not 1, and `0x10`
- * is not a number. A value with no declaration is sent as typed.
+ * is not a number. A value with no declaration is sent as typed, and so is a
+ * color code for a parameter that declares a color: the server converts it.
  */
 export function coerceCommandParams(
   params: CommandParamDefs,
@@ -70,23 +82,8 @@ export function coerceCommandParams(
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [name, val] of Object.entries(values)) {
-    if (val === "") continue;
-    const def = params[name];
-    if (!def) {
-      out[name] = val;
-      continue;
-    }
-    // A file goes up on its own (api/commandFileClient.ts); the form holds
-    // only its name.
-    if (def.type === "file") continue;
-    if (isNumericType(def.type)) {
-      const n = usableNumber(val);
-      if (n !== null) out[name] = n;
-    } else if (def.type === "boolean") {
-      out[name] = val === "true";
-    } else {
-      out[name] = val;
-    }
+    const posted = val === "" ? undefined : postedValue(params[name] ?? {}, val);
+    if (posted !== undefined) out[name] = posted;
   }
   return out;
 }

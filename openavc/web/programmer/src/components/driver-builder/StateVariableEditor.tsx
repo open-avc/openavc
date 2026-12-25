@@ -2,6 +2,8 @@ import { Plus, Trash2 } from "lucide-react";
 import type { DriverDefinition } from "../../api/types";
 import { IdRenameInput, type RenameResult } from "./IdRenameInput";
 import { ValueConversionFields } from "./ValueConversionFields";
+import { VariableBounds } from "./VariableBounds";
+import { VariableColorField } from "./VariableColorField";
 import {
   applyStateVarTypeChange,
   nextStateVariableName,
@@ -183,74 +185,13 @@ export function StateVariableEditor({
                   marginLeft: "var(--space-sm)",
                   paddingLeft: "var(--space-sm)",
                   borderLeft: "2px solid var(--border-color)",
-                  display: "grid",
-                  gridTemplateColumns: "100px 100px 100px 100px 1fr",
-                  gap: "var(--space-sm)",
-                  alignItems: "center",
                 }}
               >
-                <input
-                  type="number"
-                  value={v.min ?? ""}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    updateVariable(
-                      name,
-                      "min",
-                      raw === ""
-                        ? undefined
-                        : v.type === "integer"
-                          ? parseInt(raw, 10)
-                          : parseFloat(raw),
-                    );
-                  }}
-                  placeholder="min"
-                  style={{ fontSize: "var(--font-size-sm)" }}
+                <VariableBounds
+                  variable={v}
+                  onChange={(field, value) => updateVariable(name, field, value)}
+                  help="Numeric bounds and unit, used by panel sliders, the UI Builder's range matching, and the simulator UI."
                 />
-                <input
-                  type="number"
-                  value={v.max ?? ""}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    updateVariable(
-                      name,
-                      "max",
-                      raw === ""
-                        ? undefined
-                        : v.type === "integer"
-                          ? parseInt(raw, 10)
-                          : parseFloat(raw),
-                    );
-                  }}
-                  placeholder="max"
-                  style={{ fontSize: "var(--font-size-sm)" }}
-                />
-                <input
-                  type="number"
-                  value={v.step ?? ""}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    updateVariable(
-                      name,
-                      "step",
-                      raw === "" ? undefined : parseFloat(raw),
-                    );
-                  }}
-                  placeholder="step"
-                  style={{ fontSize: "var(--font-size-sm)" }}
-                />
-                <input
-                  value={v.unit ?? ""}
-                  onChange={(e) =>
-                    updateVariable(name, "unit", e.target.value || undefined)
-                  }
-                  placeholder="unit (dB)"
-                  style={{ fontSize: "var(--font-size-sm)" }}
-                />
-                <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                  Numeric bounds and unit, used by panel sliders, the UI
-                  Builder&apos;s range matching, and the simulator UI.
-                </div>
               </div>
             )}
 
@@ -260,6 +201,14 @@ export function StateVariableEditor({
                 offset={v.offset}
                 unknown={v.unknown}
                 onChange={(field, value) => updateVariable(name, field, value)}
+              />
+            )}
+
+            {(v.type ?? "string") === "string" && (
+              <VariableColorField
+                name={name}
+                value={v.color_form}
+                onChange={(form) => updateVariable(name, "color_form", form)}
               />
             )}
 

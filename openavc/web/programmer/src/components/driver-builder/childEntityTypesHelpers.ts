@@ -66,8 +66,8 @@ const NUMERIC_ONLY_FIELDS = ["min", "max", "step", "unit", "scale", "offset", "u
 
 /**
  * Compute the updated child state-var def when its `type` changes, as a SINGLE
- * object so the write is atomic. Drops numeric bounds when leaving
- * a number type and enum values when leaving enum. Replaces the old
+ * object so the write is atomic. Drops numeric bounds when leaving a
+ * number type, enum values when leaving enum and the color when leaving text. Replaces the old
  * sequence of updateVar() calls that each read a stale snapshot and clobbered
  * the type back to its previous value.
  */
@@ -82,5 +82,6 @@ export function applyChildVarTypeChange(
   if (newType !== "enum") {
     delete next.values;
   }
+  if (newType !== "string") delete next.color_form;
   return next as unknown as DriverChildStateVarDef;
 }

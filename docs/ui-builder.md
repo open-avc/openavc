@@ -189,17 +189,17 @@ The small box at the top right is the color showing now. The swatch that matches
 ### Connecting it to a light
 
 1. Drag **Color Picker** onto the page.
-2. Under **Does > On change**, choose **Device Command**, the light, and the command that sets its color. Commands that take a color are at the top of the list. The picked color is filled in for you, in the form that light takes. Fill in anything else the command needs, such as which light.
+2. Under **Does > On change**, choose **Device Command**, the light, and the command that sets its color. Commands that take a color are at the top of the list, and the picked color is filled in for you. Fill in anything else the command needs, such as which light.
 3. Press **Test**. The light turns orange.
 4. Under **Shows > Value**, choose the light and its color reading. The picker then shows the color the light has, including one set from another panel or by a macro.
 
-Some lights report no color. Leave Value empty for those, and the picker shows the last color picked on that panel.
-
-To keep the color in a variable instead, set **Value** to the variable and check **Two-way**.
+Some lights report no color. Leave Value empty for those, and each panel shows the last color picked on it. To have every panel show the same color, set **Value** to a variable and check **Two-way**.
 
 ### The color an action gets
 
-Lights do not all take a color the same way. Choosing a command fills in the form it takes. To choose another, or for a command that was not filled in, click **$** beside the parameter and open the list. Each form is there with what orange looks like in it:
+A color is a code such as `#FF8000`, everywhere in a project. Lights do not all take a color that way, so a light's driver says which form each command needs, and OpenAVC converts the color as the command is sent. The picker, a macro and a script all give the same code. A fixed color, in a macro step for example, has a color box beside it to pick from.
+
+If a light's commands are not under **Commands that take a color**, its driver does not say how it takes one. Choose the command, click **$** beside the parameter and open the list. The picked color is there in every form, with what orange looks like in each:
 
 | Value | What it is | For the color orange |
 |-------|------------|----------------------|
@@ -210,7 +210,7 @@ Lights do not all take a color the same way. Choosing a command fills in the for
 | `$rgb` | The three numbers together | `255,128,0` |
 | `$cie_x`, `$cie_y` | The color's place on the CIE color chart, as Philips Hue takes it | `0.543`, `0.407` |
 
-A light with a separate level for each color can take three commands, one each for `$red`, `$green` and `$blue`. A macro the picker runs reads the same values as `$trigger.value`, `$trigger.red` and so on.
+These also suit a light with a separate command for each level, and a script or an event that wants one part of the color. A macro the picker runs reads the same values as `$trigger.value`, `$trigger.red` and so on.
 
 ### What it shows
 

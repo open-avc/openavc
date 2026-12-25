@@ -657,6 +657,15 @@ CONSTANTS: tuple[tuple[str, str, Callable[[], Any], str], ...] = (
      "variable."),
     ("CLOUD_PRIORITIES", _LIST, lambda: spec.CLOUD_PRIORITIES,
      "cloud_priority forwarding tiers."),
+    ("COLOR_TEXT_FORMS", _OBJECT, lambda: spec.COLOR_TEXT_FORMS,
+     "The color_form values that hold a whole color as text, each with orange "
+     "written that way. A state variable declares one of these; a command "
+     "parameter may also declare one part of a color, below."),
+    ("COLOR_LEVEL_FORMS", _LIST, lambda: spec.COLOR_LEVEL_FORMS,
+     "The color_form values that are one level, between the parameter's min "
+     "and max."),
+    ("COLOR_CHART_FORMS", _LIST, lambda: spec.COLOR_CHART_FORMS,
+     "The color_form values that are a place on the CIE 1931 chart."),
     ("ACTION_KINDS_YAML", _LIST,
      lambda: spec.YAML_ACTION_KINDS,
      "Action kinds a YAML driver may declare (setup needs a Python driver)."),

@@ -3,9 +3,9 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 /**
- * Setting up a Color Picker's command: the commands that take a color come
- * first, choosing one fills the color in, in the form the light takes, and the
- * box says it is the picked color.
+ * Setting up a Color Picker's command: the commands whose driver says they take
+ * a color come first, choosing one fills the picked color in, and a command
+ * whose driver says nothing offers the color in every form.
  */
 
 const mocks = vi.hoisted(() => {
@@ -15,8 +15,9 @@ const mocks = vi.hoisted(() => {
       id: "strip", driver: "acme_widget", state: {},
       commands: {
         blackout: { label: "Blackout", params: {} },
-        show_color: { label: "Show Color", params: { color: { type: "string", label: "Color", required: true }, fade: { type: "number", label: "Fade" } } },
-        mix: { label: "Mix Color", params: { red: { ...byte, label: "Red" }, green: { ...byte, label: "Green" }, blue: { ...byte, label: "Blue" } } },
+        show_color: { label: "Show Color", params: { color: { type: "string", label: "Color", required: true, color_form: "code" }, fade: { type: "number", label: "Fade" } } },
+        mix: { label: "Mix Color", params: { red: { ...byte, label: "Red", color_form: "red" }, green: { ...byte, label: "Green", color_form: "green" }, blue: { ...byte, label: "Blue", color_form: "blue" } } },
+        tint: { label: "Tint", params: { color: { type: "string", label: "Color" } } },
       },
     },
     projectState: { project: { devices: [{ id: "strip", name: "Strip", driver: "acme_widget" }], macros: [], variables: [], ui: { pages: [] } } },
@@ -61,7 +62,7 @@ describe("a Color Picker's command", () => {
   it("lists the commands that take a color first", async () => {
     await openCommands("color_picker");
     const listed = document.body.textContent ?? "";
-    const order = ["Commands that take a color", "Show Color", "Mix Color", "Other commands", "Blackout"].map((t) => listed.indexOf(t));
+    const order = ["Commands that take a color", "Show Color", "Mix Color", "Other commands", "Blackout", "Tint"].map((t) => listed.indexOf(t));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
@@ -74,21 +75,26 @@ describe("a Color Picker's command", () => {
 
   it("fills in red, green and blue for a light that takes them apart", async () => {
     await choose("color_picker", "Mix Color");
-    expect(saved.params).toEqual({ red: "$red", green: "$green", blue: "$blue" });
-    expect(screen.getByText("Picked green, 0 to 255")).toBeTruthy();
+    expect(saved.params).toEqual({ red: "$value", green: "$value", blue: "$value" });
+    expect(screen.getAllByText("Picked color")).toHaveLength(3);
   });
 
-  it("puts the same form back when $ is pressed again", async () => {
+  it("puts the color back when $ is pressed again", async () => {
     await choose("color_picker", "Mix Color");
     const greens = () => screen.getAllByText("$")[1];
     await act(async () => { fireEvent.click(greens()); });
-    expect(saved.params).toEqual({ red: "$red", green: "", blue: "$blue" });
+    expect(saved.params).toEqual({ red: "$value", green: "", blue: "$value" });
     await act(async () => { fireEvent.click(greens()); });
-    expect(saved.params).toEqual({ red: "$red", green: "$green", blue: "$blue" });
+    expect(saved.params).toEqual({ red: "$value", green: "$value", blue: "$value" });
   });
 
-  it("shows each form with what orange is in it", async () => {
-    await choose("color_picker", "Show Color");
+  it("offers every form, with what orange is in it, where the driver says nothing", async () => {
+    await choose("color_picker", "Tint");
+    expect(saved.params).toEqual({});
+    expect(screen.getByText(/does not say how this command takes a color/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByText("$")); });
+    expect(saved.params).toEqual({ color: "$value" });
+    expect(screen.queryByText(/does not say how this command takes a color/)).toBeNull();
     fireEvent.click(screen.getByText("Picked color"));
     expect(screen.getByText("#FF8000")).toBeTruthy();
     expect(screen.getByText("255,128,0")).toBeTruthy();

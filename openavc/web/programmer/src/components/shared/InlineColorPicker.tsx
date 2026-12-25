@@ -1,5 +1,6 @@
 import { HexColorPicker } from "react-colorful";
 import { useAnchoredPanel } from "./AnchoredPanel";
+import { colorCodeOf } from "./colorForms";
 
 interface InlineColorPickerProps {
   value: string;
@@ -7,7 +8,19 @@ interface InlineColorPickerProps {
   placeholder?: string;
   clearable?: boolean;
   size?: "sm" | "md";
+  /** Fill the row it is in, as a command's value boxes do. */
+  wide?: boolean;
 }
+
+const SIZES = {
+  sm: { swatch: 22, box: { width: 72, padding: "3px 4px", fontSize: 11 }, wheel: { width: 160, height: 130 } },
+  md: { swatch: 24, box: { width: 80, padding: "4px 6px", fontSize: "var(--font-size-sm)" }, wheel: { width: 180, height: 150 } },
+};
+const FILLS_ROW = { flex: 1, minWidth: 0 };
+
+/** The color as the swatch and the wheel read it: a device may write one its
+ *  own way (255,128,0), and it is drawn as its code. Blank is none. */
+const drawable = (written: string) => colorCodeOf(written) ?? written;
 
 export function InlineColorPicker({
   value,
@@ -15,31 +28,29 @@ export function InlineColorPicker({
   placeholder,
   clearable = false,
   size = "sm",
+  wide = false,
 }: InlineColorPickerProps) {
-  const displayColor = value || placeholder || "transparent";
+  const drawn = drawable(value || placeholder || "");
   const isInherited = !value && !!placeholder;
-  const swatchPx = size === "md" ? 24 : 22;
-  const inputPx = size === "md" ? 80 : 72;
-  const pickerW = size === "md" ? 180 : 160;
-  const pickerH = size === "md" ? 150 : 130;
+  const { swatch, box, wheel } = SIZES[size];
   // Unlike the list dropdowns this popover is exactly as big as the colour
   // wheel inside it, so it takes no width from the shared panel and is measured
-  // instead. `pickerH` is the wheel's own declared height, which is all the
+  // instead. `wheel.height` is the wheel's own declared height, which is all the
   // flip-up test needs: a 130px popover should not flip up with 200px below it.
   const panel = useAnchoredPanel<HTMLDivElement, HTMLDivElement>({
     width: "intrinsic",
-    wantsHeight: pickerH,
+    wantsHeight: wheel.height,
   });
   const { open } = panel;
 
   return (
-    <div ref={panel.containerRef} style={{ position: "relative", display: "flex", alignItems: "center", gap: 4 }}>
+    <div ref={panel.containerRef} style={{ position: "relative", display: "flex", alignItems: "center", gap: 4, ...(wide && FILLS_ROW) }}>
       <div
         ref={panel.triggerRef}
         onClick={panel.toggle}
         style={{
-          width: swatchPx, height: swatchPx, borderRadius: 4, flexShrink: 0,
-          backgroundColor: displayColor,
+          width: swatch, height: swatch, borderRadius: 4, flexShrink: 0,
+          backgroundColor: drawn || "transparent",
           border: isInherited ? "1px dashed var(--border-color)" : "1px solid var(--border-color)",
           cursor: "pointer",
           opacity: isInherited ? 0.6 : 1,
@@ -50,8 +61,7 @@ export function InlineColorPicker({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder || ""}
         style={{
-          width: inputPx, padding: size === "md" ? "4px 6px" : "3px 4px",
-          fontSize: size === "md" ? "var(--font-size-sm)" : 11,
+          ...box, ...(wide && FILLS_ROW),
           borderRadius: 3, border: "1px solid var(--border-color)",
         }}
       />
@@ -71,9 +81,9 @@ export function InlineColorPicker({
           boxShadow: "var(--shadow-lg)",
         }}>
           <HexColorPicker
-            color={value || placeholder || "#000000"}
+            color={drawn || "#000000"}
             onChange={onChange}
-            style={{ width: pickerW, height: pickerH }}
+            style={wheel}
           />
         </div>
       )}

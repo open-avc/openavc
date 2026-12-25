@@ -2,6 +2,7 @@
 
 import type {
   CONFIDENCE_LEVELS,
+  DriverParamDef,
   EnumOption,
   ParamOptionsFrom,
   ParamTypeFrom,
@@ -771,6 +772,8 @@ export interface ActionParam {
   trim?: boolean;
   default?: unknown;
   secret?: boolean;
+  // How the device takes a color; see DriverParamDef.
+  color_form?: DriverParamDef["color_form"];
   child_type?: string;
   // Option providers — see DriverParamDef for the full contract.
   options_state?: string;
@@ -961,6 +964,8 @@ export interface ChildEntityStateVarDef {
   // Unit for numeric values (e.g. "dB") — fills a bound control's Unit in
   // the UI Builder's range-match prompt.
   unit?: string;
+  // The value is a color, and how it is written; see DriverStateVariable.
+  color_form?: DriverParamDef["color_form"];
   cloud_priority?: string;
   // Marks this child state var as a settable control (not a read-only
   // mirror or metadata). A command param that cascades off this child type

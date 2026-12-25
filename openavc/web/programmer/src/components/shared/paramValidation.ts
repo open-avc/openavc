@@ -1,5 +1,6 @@
 import { readTruth } from "../../api/conditionEval";
 import type { ActionParam, DriverParamDef } from "../../api/types";
+import { takesAsColor } from "./colorForms";
 import { choiceNamed, matchesWhole } from "./declaredText";
 import { isSavedParam } from "./savedParams";
 import { usableNumber } from "./usableNumber";
@@ -23,6 +24,8 @@ type ParamLike = Partial<DriverParamDef> & Partial<ActionParam>;
  *     `values` list is read as its value.
  *   - A boolean: a word or number that means true or false (`readTruth`), or
  *     one its own `map` or `values` holds.
+ *   - A param that declares a color (`color_form`): also a `#RRGGBB` code, which
+ *     the server puts in the form the param takes.
  *
  * Deliberately skipped (returns null):
  *   - a dynamic `$var/$state` reference — the runtime resolves it, so the
@@ -47,7 +50,7 @@ export function validateParam(def: ParamLike, value: string): string | null {
   if (value.startsWith("$")) return null; // dynamic ref — resolved at runtime
   if (isSavedParam(value)) return null; // a value saved on this system, checked when sent
   const text = checkedText(def, value);
-  if (text === "") return null;
+  if (text === "" || takesAsColor(def, text)) return null;
   if (isNumericType(def.type)) return numberRefusal(def, def.type === "integer", usableNumber(text));
   return formatRefusal(def, text) ?? flagRefusal(def, text);
 }

@@ -12,6 +12,7 @@ import { TextBindingEditor } from "../BindingEditor/TextBindingEditor";
 import { FeedbackBindingEditor } from "../BindingEditor/FeedbackBindingEditor";
 import { ColorBindingEditor } from "../BindingEditor/ColorBindingEditor";
 import { eventTokensFor, interactionHelp } from "../BindingEditor/eventTokens";
+import { ReadOnlyValueHint } from "./ReadOnlyValueHint";
 import { SelectChangeEditor } from "../BindingEditor/SelectChangeEditor";
 import { SelectFeedbackEditor } from "../BindingEditor/SelectFeedbackEditor";
 import { VariableKeyPicker } from "../../shared/VariableKeyPicker";
@@ -344,12 +345,6 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
 
 // --- Value source picker with the device-aware LINK (two-way) switch ---
 
-/** Which command lets a control change its device: a Color Picker's is filled in once chosen. */
-function CommandToAdd({ type }: { type: string }) {
-  if (type === "color_picker") return "the command that sets its color.";
-  return <>a command that uses <strong>$value</strong>.</>;
-}
-
 function ValueSourceEditor({
   binding,
   project,
@@ -459,13 +454,7 @@ function ValueSourceEditor({
             <strong> On change</strong> card below, where each option can run its own command.
           </div>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <div style={hintStyle}>
-              A device value is read-only here. To let this control change the device, add{" "}
-              <CommandToAdd type={element.type} />
-            </div>
-            <button onClick={onAddCommand} style={linkBtnStyle}>+ Add a change command</button>
-          </div>
+          <ReadOnlyValueHint type={element.type} onAddCommand={onAddCommand} />
         )
       )}
 
@@ -597,20 +586,6 @@ const modeToggleStyle: React.CSSProperties = {
   color: "var(--text-muted)",
   fontSize: 11,
   textDecoration: "underline",
-  cursor: "pointer",
-};
-
-const linkBtnStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 4,
-  padding: "5px 10px",
-  borderRadius: "var(--border-radius)",
-  border: "1px dashed var(--border-color)",
-  background: "transparent",
-  color: "var(--text-muted)",
-  fontSize: 12,
   cursor: "pointer",
 };
 

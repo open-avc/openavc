@@ -2,7 +2,7 @@
 
 Two blocks declare state variables: the driver's ``state_variables`` and each
 child type's (``child_entity_types.<type>.state_variables``). A field both may
-carry (``type``, ``unit``, ``control``, ``cloud_priority``) is one function
+carry (``type``, ``unit``, ``control``, ``cloud_priority``, ``color_form``) is one function
 here, so the two blocks say the same thing about it. Each block asks its own
 list, which says which fields it checks and in what order: only the driver's
 own variables need a ``label`` (a child's properties are named by the child),
@@ -29,6 +29,7 @@ from typing import Any, Callable
 
 from openavc.drivers.spec import (
     CLOUD_PRIORITIES,
+    COLOR_TEXT_FORMS,
     PLATFORM_DEVICE_KEYS,
     PLATFORM_STATE_PROPS,
     VALUE_TYPES,
@@ -87,6 +88,18 @@ def _cloud_priority_error(var_def: dict[str, Any]) -> str | None:
     return None
 
 
+def _color_form_error(var_def: dict[str, Any]) -> str | None:
+    form = var_def.get("color_form")
+    if form is None:
+        return None
+    if form not in COLOR_TEXT_FORMS:
+        return f"color_form must be one of {list(COLOR_TEXT_FORMS)} (got {form!r})"
+    var_type = var_def.get("type", "string")
+    if var_type != "string":
+        return f"color_form '{form}' needs type: string, not {var_type}"
+    return None
+
+
 VariableCheck = Callable[[dict[str, Any]], str | None]
 
 #: The driver's own state variables, in the order they are reported.
@@ -96,6 +109,7 @@ DEVICE_VARIABLE: tuple[VariableCheck, ...] = (
     _unit_error,
     _control_error,
     _cloud_priority_error,
+    _color_form_error,
 )
 
 #: A child type's state variables, in the order they are reported.
@@ -104,6 +118,7 @@ CHILD_VARIABLE: tuple[VariableCheck, ...] = (
     _cloud_priority_error,
     _unit_error,
     _control_error,
+    _color_form_error,
 )
 
 

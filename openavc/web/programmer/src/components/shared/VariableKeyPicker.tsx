@@ -2,10 +2,11 @@
  * Searchable state key picker with grouped dropdown, live values, and inline variable creation.
  * Used in macro editors, UI Builder binding editors, and anywhere a state key is selected.
  */
-import type { EventToken } from "../ui-builder/BindingEditor/eventTokens";
 import { useState, useEffect, useMemo } from "react";
 import { CornerDownLeft, Plus } from "lucide-react";
 import { useProjectStore } from "../../store/projectStore";
+import type { EventToken } from "../ui-builder/BindingEditor/eventTokens";
+import { closedText, controlRow, type KeyEntry } from "./variableKeyRows";
 import { keyForEnter, useInPlaceOfBox, variableFrom } from "./stateKeyPicking";
 import { useConnectionStore } from "../../store/connectionStore";
 import { CopyButton } from "./CopyButton";
@@ -82,33 +83,6 @@ const TRIGGER_GROUP_DESC =
 
 /** What a guard's "What fired this trigger" group says of its fields. */
 const FIRED_GROUP_DESC = "Known when the trigger fires.";
-
-interface KeyEntry {
-  key: string;
-  label: string;
-  type?: string;
-  group: string;
-  groupDesc: string;
-  deviceName?: string;
-  description?: string;
-  /** What the value would be for one real use of the control. */
-  example?: string | number;
-}
-
-const CONTROL_DESC = "The value the user just touched on this control.";
-const CONTROL_EXAMPLE_DESC = "What the user just set on this control, with an example of each.";
-
-/** What a closed picker says for the key it holds: a control's value that comes
- *  with an example has a name worth reading, every other key is its own name. */
-function closedText(value: string, listed: KeyEntry[], placeholder: string): string {
-  const entry = listed.find((e) => e.key === value);
-  return entry?.example === undefined ? value || placeholder : entry.label;
-}
-
-/** The row for a value the control itself hands over. */
-function controlRow({ key, label, example }: EventToken): KeyEntry {
-  return { key, label, example, group: "control", groupDesc: example === undefined ? CONTROL_DESC : CONTROL_EXAMPLE_DESC };
-}
 
 /** The row for a field of an event's own payload, which is named by typing it:
  *  in a macro's picker (`showTriggerContext`), or a trigger's guard

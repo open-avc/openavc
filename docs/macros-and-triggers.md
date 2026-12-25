@@ -258,7 +258,7 @@ A macro can read what ran it as `$trigger.<field>`: in a step's value, through t
 | An event trigger | `$trigger.event` (the event's name), and every field of the event |
 | A schedule trigger | `$trigger.trigger_type` (`schedule`), `$trigger.cron` |
 | A startup trigger | `$trigger.trigger_type` (`startup`) |
-| A control that runs the macro | `$trigger.tag`, `$trigger.element` (the control's ID), `$trigger.value`, `$trigger.input`, `$trigger.output`, `$trigger.mute`, and a color picked on a [Color Picker](ui-builder.md#color-picker) as `$trigger.hex`, `$trigger.red`, `$trigger.green`, `$trigger.blue`, `$trigger.red_fraction`, `$trigger.green_fraction`, `$trigger.blue_fraction`, `$trigger.rgb`, `$trigger.cie_x` and `$trigger.cie_y` |
+| A control that runs the macro | `$trigger.tag`, `$trigger.element` (the control's ID), `$trigger.value`, `$trigger.input`, `$trigger.output`, `$trigger.mute`, and one part of a color picked on a [Color Picker](ui-builder.md#color-picker), or the color in another form, as `$trigger.hex`, `$trigger.red`, `$trigger.green`, `$trigger.blue`, `$trigger.red_fraction`, `$trigger.green_fraction`, `$trigger.blue_fraction`, `$trigger.rgb`, `$trigger.cie_x` and `$trigger.cie_y` |
 
 An event's fields keep the names its sender gave them. An **Emit Event** step with the payload field `source` gives the macro `$trigger.source`, and a device error (`device.error.<device_id>`) gives `$trigger.device_id` and `$trigger.error`. To use one, type it into the picker's search box: `trigger.source`.
 

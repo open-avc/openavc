@@ -1,6 +1,6 @@
 /** The fields of a parameter's row in the Driver Builder that its type
- *  decides: the value row (help and default, then min, max, decimals and unit
- *  as `valueBoxes` says), the free-text aids, an enum's values and a Child
+ *  decides: the value row (help and default, then color, min, max, decimals and
+ *  unit as `valueBoxes` says), the free-text aids, an enum's values and a Child
  *  ID's child type. Which fields belong to which type, and how each box reads
  *  what is typed, are `paramEdits.ts`. */
 
@@ -13,9 +13,12 @@ import {
   defaultFromText,
   defaultHint,
   valueBoxes,
+  paramType,
   type ParamUpdate,
   type ValueBox,
 } from "./paramEdits";
+import { ColorFormSelect } from "./ColorFormSelect";
+import { colorRangeNeeded, paramColorChoices } from "./colorFormChoices";
 import { PARAM_CAPTION, PARAM_HINT, PARAM_WARNING, RowFlag } from "./commandFieldParts";
 
 interface BoxProps {
@@ -108,9 +111,25 @@ function UnitBox({ name, def, onUpdate }: BoxProps) {
   );
 }
 
+function ColorBox({ name, def, onUpdate }: BoxProps) {
+  return (
+    <div>
+      <span style={PARAM_CAPTION}>Color</span>
+      <ColorFormSelect
+        value={def.color_form}
+        choices={paramColorChoices(paramType(def))}
+        onChange={(color_form) => onUpdate({ color_form })}
+        title="Whether this is a color, or one part of one, and how the device takes it. A Color Picker on a panel fills it in, and OpenAVC converts the color."
+        testId={`param-color-${name}`}
+      />
+    </div>
+  );
+}
+
 const VALUE_BOXES: Record<ValueBox, (props: BoxProps) => JSX.Element> = {
   help: HelpBox,
   default: DefaultBox,
+  color: ColorBox,
   min: boundBox("min", "Min"),
   max: boundBox("max", "Max"),
   decimals: DecimalsBox,
@@ -120,19 +139,22 @@ const VALUE_BOXES: Record<ValueBox, (props: BoxProps) => JSX.Element> = {
 /** Help and default, then the boxes the type has: one column each. */
 export function ValueRow(props: BoxProps) {
   const boxes = valueBoxes(props.def);
+  const needed = colorRangeNeeded(props.def);
   return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: boxes.map(() => "1fr").join(" "),
-        gap: "var(--space-sm)",
-        marginTop: "var(--space-sm)",
-      }}
-    >
-      {boxes.map((box) => {
-        const Box = VALUE_BOXES[box];
-        return <Box key={box} {...props} />;
-      })}
+    <div style={{ marginTop: "var(--space-sm)" }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: boxes.map(() => "minmax(0, 1fr)").join(" "),
+          gap: "var(--space-sm)",
+        }}
+      >
+        {boxes.map((box) => {
+          const Box = VALUE_BOXES[box];
+          return <Box key={box} {...props} />;
+        })}
+      </div>
+      {needed && <div style={PARAM_WARNING}>{needed}</div>}
     </div>
   );
 }
