@@ -293,8 +293,14 @@ export class ColorPicker {
         box.appendChild(parts);
         el.appendChild(box);
         this.host.onEnd(() => this.drags.forEach((drag) => drag.finish()));
-        this.show(this.valueKey ? this.host.read(this.valueKey) : undefined, false);
-        if (this.dimmer) this.showLevel(this.dimmer.key ? this.host.read(this.dimmer.key) : undefined, false);
+        this.showFirstReadings();
+    }
+
+    /** What the light says as the control is drawn, if its readings are connected. */
+    showFirstReadings() {
+        const read = (key) => (key ? this.host.read(key) : undefined);
+        this.show(read(this.valueKey), false);
+        if (this.dimmer) this.showLevel(read(this.dimmer.key), false);
     }
 
     drawHeader(caption) {
@@ -480,12 +486,17 @@ export class ColorPicker {
     }
 
     draw() {
-        const rgb = toRgb(this.color);
         this.el.classList.toggle('no-color', !this.known);
         this.chip.textContent = this.known || !this.marked ? '' : '--';
         this.chip.style.backgroundColor = this.known ? this.seen() : '';
         if (this.marker) this.drawMarkerAndShade();
         if (this.handle) this.drawBarAt(this.brightness());
+        this.lightSwatches();
+    }
+
+    /** Ring the swatch that is the color showing. */
+    lightSwatches() {
+        const rgb = toRgb(this.color);
         for (const { swatch, rgb: own } of this.swatches || []) {
             const lit = this.known && own.every((c, i) => Math.abs(c - rgb[i]) <= NEAR);
             swatch.classList.toggle('lit', lit);

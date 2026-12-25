@@ -109,8 +109,8 @@ def _brightness_error(var_type: Any, var_def: dict[str, Any]) -> str | None:
     """A brightness is a number, and means nothing without the two it is between."""
     if var_type not in NUMERIC_TYPES:
         return f"color_form '{COLOR_BRIGHTNESS}' needs type: integer or number, not {var_type}"
-    low, high = number_value(var_def.get("min")), number_value(var_def.get("max"))
-    if low is None or high is None or low >= high:
+    bounds = [number_value(var_def.get(bound)) for bound in ("min", "max")]
+    if None in bounds or bounds[0] >= bounds[1]:
         return f"color_form '{COLOR_BRIGHTNESS}' needs min and max, the light's lowest and highest brightness"
     return None
 

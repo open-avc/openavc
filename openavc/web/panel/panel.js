@@ -1779,29 +1779,20 @@ class PanelApp {
         applyStyle(el, this.theme.styleFor(element.type, element.style));
         picker.mount(el, element.label ? this._caption(el, element) : null);
 
-        const valueBinding = element.bindings?.show?.value;
-        if (valueBinding) {
-            valueOf = {
-                type: 'color_picker_value',
-                element: el,
-                elementDef: element,
-                binding: valueBinding,
-                _picker: picker,
-            };
-            this.bindings.push(valueOf);
-        }
-        const levelBinding = element.bindings?.show?.brightness;
-        if (levelBinding && picker.dimmer) {
-            levelOf = {
-                type: 'color_picker_brightness',
-                element: el,
-                elementDef: element,
-                binding: levelBinding,
-                _picker: picker,
-            };
-            this.bindings.push(levelOf);
-        }
+        const { value, brightness } = element.bindings?.show || {};
+        const drawn = { element: el, _picker: picker };
+        valueOf = this._bindReading({ type: 'color_picker_value', elementDef: element, binding: value, ...drawn });
+        levelOf = this._bindReading({
+            type: 'color_picker_brightness', elementDef: element, binding: picker.dimmer && brightness, ...drawn,
+        });
         return el;
+    }
+
+    /** Register what a control reads into one slot, or nothing for a slot that is not bound. */
+    _bindReading(reading) {
+        if (!reading.binding) return null;
+        this.bindings.push(reading);
+        return reading;
     }
 
     evaluateColorPickerValue(b) {

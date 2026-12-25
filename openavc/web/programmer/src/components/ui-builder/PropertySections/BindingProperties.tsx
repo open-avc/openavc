@@ -1,10 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { UIElement, ProjectConfig } from "../../../api/types";
-import { slotActions, actionsCommandDevice, actionDanglingRef, actionIncompleteCheck, bindingRefIds, elementCommandActions } from "../bindingActions";
+import { slotActions, actionsCommandDevice, bindingRefIds, elementCommandActions } from "../bindingActions";
 import { BINDING_CAPABILITIES, sentFrom, type BindingCapability, type ShownSlot, type ValueCapability } from "../bindingCapabilities";
 import { holdsDimmer, sendsAColor } from "../colorLights";
-import { stateKeyDevice } from "../validateProject";
 import { commandIssues, type CommandIssues } from "../../../api/commandIssues";
 import { ButtonBindingEditor, type ButtonBindings } from "../../shared/ButtonBindingEditor";
 import { MacroLookRow } from "./AutomaticProperties";
@@ -13,6 +12,7 @@ import { TextBindingEditor } from "../BindingEditor/TextBindingEditor";
 import { FeedbackBindingEditor } from "../BindingEditor/FeedbackBindingEditor";
 import { ColorBindingEditor } from "../BindingEditor/ColorBindingEditor";
 import { eventTokensFor, interactionHelp } from "../BindingEditor/eventTokens";
+import { actionsStatus, keyStatus, type CardStatus } from "./cardStatus";
 import { ReadOnlyValueHint } from "./ReadOnlyValueHint";
 import { SelectChangeEditor } from "../BindingEditor/SelectChangeEditor";
 import { SelectFeedbackEditor } from "../BindingEditor/SelectFeedbackEditor";
@@ -28,6 +28,42 @@ interface BindingPropertiesProps {
   element: UIElement;
   project: ProjectConfig;
   onChange: (patch: Partial<UIElement>) => void;
+}
+
+/**
+ * What the platform says each chosen command still needs. Only the platform
+ * knows, so it is asked: until it was, a card's badge cleared the moment a
+ * command was picked and said the action was finished while the required fields
+ * two inches below it were still empty and red.
+ *
+ * Keyed on the commands themselves, not on the element: renaming a control or
+ * dragging it cannot change the answer, and this is on the path of somebody
+ * typing. Debounced for the case it CAN change -- typing a parameter value.
+ */
+function useUnrunnable(element: UIElement): CommandIssues {
+  const [unrunnable, setUnrunnable] = useState<CommandIssues>(new Map());
+  const commandActions = elementCommandActions(element);
+  const commandSignature = JSON.stringify(
+    commandActions.map((a) => [a.device, a.command, a.params ?? null]),
+  );
+  useEffect(() => {
+    if (!commandActions.length) {
+      setUnrunnable(new Map());
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      commandIssues(commandActions).then((found) => {
+        if (!cancelled) setUnrunnable(found);
+      });
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commandSignature]);
+  return unrunnable;
 }
 
 export function BindingProperties({ element, project, onChange }: BindingPropertiesProps) {
@@ -61,83 +97,25 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
     commit(show, nextDo);
   };
 
-  // Whether each chosen command has the parameters its driver requires. Only
-  // the platform knows, so it is asked -- and until it was, this badge cleared
-  // the moment a command was picked and said the action was finished while the
-  // required fields two inches below it were still empty and red.
-  //
-  // Keyed on the commands themselves, not on the element: renaming a control or
-  // dragging it cannot change the answer, and this is on the path of somebody
-  // typing. Debounced for the case it CAN change -- typing a parameter value.
-  const [unrunnable, setUnrunnable] = useState<CommandIssues>(new Map());
-  const commandActions = elementCommandActions(element);
-  const commandSignature = JSON.stringify(
-    commandActions.map((a) => [a.device, a.command, a.params ?? null]),
-  );
-  useEffect(() => {
-    if (!commandActions.length) {
-      setUnrunnable(new Map());
-      return;
-    }
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      commandIssues(commandActions).then((found) => {
-        if (!cancelled) setUnrunnable(found);
-      });
-    }, 400);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [commandSignature]);
-
-  // --- status helpers (inline broken/incomplete badges, matching the old panel) ---
-  const actionsStatus = (raw: unknown): CardStatus | null => {
-    const actions = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? [raw] : [];
-    for (const a of actions as Record<string, unknown>[]) {
-      const d = actionDanglingRef(a, refIds);
-      if (d) return { kind: "broken", text: d };
-    }
-    if ((actions as Record<string, unknown>[]).some(actionIncompleteCheck)) return { kind: "incomplete", text: "Incomplete" };
-    for (const a of actions as Record<string, unknown>[]) {
-      const missing = unrunnable.get(a);
-      if (missing?.length) {
-        return { kind: "incomplete", text: "Incomplete", detail: missing.join(" ") };
-      }
-    }
-    return null;
-  };
-  const keyStatus = (binding: Record<string, unknown> | undefined): CardStatus | null => {
-    const key = binding?.key as string | undefined;
-    const deviceId = stateKeyDevice(key);
-    if (deviceId !== null && !refIds.deviceIds.has(deviceId)) return { kind: "broken", text: `Device "${deviceId}" not found` };
-    // Bound to nothing. Worth saying here rather than only in Validate,
-    // because this is the half-second a binding spends between "state" being
-    // chosen and a key being picked -- and a control left in it goes blank on
-    // the canvas with nothing on screen to explain why.
-    if (binding && !key?.trim() && binding.source !== "macro_progress") {
-      return { kind: "incomplete", text: "No state key" };
-    }
-    return null;
-  };
+  const unrunnable = useUnrunnable(element);
 
   // --- SHOWS cards ---
   const showCards: ReactNode[] = [];
 
+  /** A command for the device a reading is from, to be chosen on the card of `interaction`. */
+  const addDeviceCommand = (interaction: string, binding: Record<string, unknown> | null) => {
+    const deviceId = String(binding?.key || "").split(".")[1] || "";
+    setDoKey(interaction, [...slotActions(doMap, interaction), { action: "device.command", device: deviceId, command: "", params: {} }]);
+  };
+
   // The card for what the control reads into one slot, whose number or choice
   // goes back out through that slot's own interaction.
   const readingCard = (slot: ShownSlot, reads: ValueCapability): ReactNode => {
-    const binding = (show[slot] as Record<string, unknown>) || null;
+    const binding = (show[slot] as Record<string, unknown> | undefined) ?? null;
     const [sends] = sentFrom(cap, slot);
-    const sent = sends?.interaction;
-    const addDeviceCommand = () => {
-      if (!sent) return;
-      const deviceId = String(binding?.key || "").split(".")[1] || "";
-      setDoKey(sent, [...slotActions(doMap, sent), { action: "device.command", device: deviceId, command: "", params: {} }]);
-    };
+    const actions = sends ? slotActions(doMap, sends.interaction) : [];
     return (
-      <Card key={slot} title={reads.label || "Value"} status={keyStatus(binding ?? undefined)}>
+      <Card key={slot} title={reads.label ?? "Value"} status={keyStatus(binding, refIds)}>
         <ValueSourceEditor
           key={element.id}
           binding={binding}
@@ -145,14 +123,14 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
           element={element}
           slot={slot}
           link={!!reads.link}
-          hasDeviceCommand={!!sent && actionsCommandDevice(slotActions(doMap, sent))}
+          hasDeviceCommand={actionsCommandDevice(actions)}
           // A select drives its device through the per-option value_map in its
           // "On change" editor, not a single appended command — so for it we
           // point at that editor instead of offering an "add a command" button
           // (which the value_map editor would overwrite).
           valueMapDriven={sends?.editor === "select_change"}
           onChange={(v) => setShowKey(slot, v)}
-          onAddCommand={addDeviceCommand}
+          onAddCommand={() => sends && addDeviceCommand(sends.interaction, binding)}
           onElementPatch={onChange}
         />
       </Card>
@@ -162,7 +140,7 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
   if (cap.value?.editor === "text") {
     const valueBinding = (show.value as Record<string, unknown>) || null;
     showCards.push(
-      <Card key="value" title={cap.value.label || "Text"} status={keyStatus(valueBinding ?? undefined)}>
+      <Card key="value" title={cap.value.label || "Text"} status={keyStatus(valueBinding, refIds)}>
         <TextBindingEditor
           value={valueBinding}
           project={project}
@@ -230,7 +208,7 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
       );
     }
     showCards.push(
-      <Card key="look" title="Appearance" help="Change the element's look based on a state value." status={keyStatus(lookBinding ?? undefined)}>
+      <Card key="look" title="Appearance" help="Change the element's look based on a state value." status={keyStatus(lookBinding, refIds)}>
         {body}
       </Card>,
     );
@@ -310,7 +288,7 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
           key={interaction.interaction}
           title={interaction.label}
           help={interactionHelp(element.type, interaction.interaction)}
-          status={actionsStatus(doMap[interaction.interaction])}
+          status={actionsStatus(doMap, interaction.interaction, refIds, unrunnable)}
         >
           {body}
         </Card>,
@@ -318,17 +296,7 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
     }
   }
 
-  // Interactive control with nothing wired — nudge the user.
-  const hasAnyAction = (cap.does ?? []).some((d) => {
-    const v = doMap[d.interaction];
-    return Array.isArray(v) ? v.length > 0 : !!v;
-  }) || (cap.buttonStyle && (!!doMap.press || !!doMap.release || !!doMap.hold));
-  const hasTwoWay = !!(show.value as Record<string, unknown> | undefined)?.write_back;
-  const isInteractive = !!cap.buttonStyle || (cap.does?.length ?? 0) > 0;
-  const unbound = element.type === "color_picker"
-    ? !sendsAColor(element) && "Picking a color does nothing yet. Choose the light under Basic, or its command below."
-    : isInteractive && !hasAnyAction && !hasTwoWay
-      && `This ${element.type.replace(/_/g, " ")} has no action yet, so touching it does nothing.`;
+  const unbound = nothingHappens(element, cap);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-md)" }}>
@@ -352,11 +320,29 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
   );
 }
 
+/** What to say about an interactive control with nothing wired, or undefined for one that does something. */
+function nothingHappens(element: UIElement, cap: BindingCapability): string | undefined {
+  if (element.type === "color_picker") {
+    return sendsAColor(element) ? undefined : "Picking a color does nothing yet. Choose the light under Basic, or its command below.";
+  }
+  const interactions = cap.buttonStyle ? ["press", "release", "hold"] : (cap.does ?? []).map((one) => one.interaction);
+  if (!interactions.length || touchDoesSomething(element, interactions)) return undefined;
+  return `This ${element.type.replace(/_/g, " ")} has no action yet, so touching it does nothing.`;
+}
+
+/** Whether one of the interactions runs an action, or moves a two-way value. */
+function touchDoesSomething(element: UIElement, interactions: string[]): boolean {
+  const { show, do: does } = (element.bindings ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  const shown = show?.value as { write_back?: boolean } | undefined;
+  return !!shown?.write_back || interactions.some((interaction) => slotActions(does, interaction).length > 0);
+}
+
 /** The cards the control draws now: a Color Picker's brightness ones only while
  *  it has a brightness bar, or something is still bound to one. */
 function drawnCapability(element: UIElement): BindingCapability {
   const cap: BindingCapability = BINDING_CAPABILITIES[element.type] || {};
-  if (!cap.brightness || element.show_brightness === true || holdsDimmer(element)) return cap;
+  const drawn = element.show_brightness === true || holdsDimmer(element);
+  if (drawn || !cap.brightness) return cap;
   return { ...cap, brightness: undefined, does: cap.does?.filter((does) => does.interaction !== "brightness") };
 }
 
@@ -521,13 +507,6 @@ function VisibleWhenEditor({
 }
 
 // --- Layout primitives ---
-
-interface CardStatus {
-  kind: "broken" | "incomplete";
-  text: string;
-  /** The whole reason, when the chip is too small to carry it. */
-  detail?: string;
-}
 
 function Bucket({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
   return (

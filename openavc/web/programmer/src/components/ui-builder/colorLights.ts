@@ -31,7 +31,7 @@ const slotsOf = (element: UIElement, half: "show" | "do"): Slots =>
 
 /** Whether `action` sends what the light's own does: the same command, to the same light. */
 function sameAction(action: Action, own: Action): boolean {
-  if (action.action !== own.action || action.device !== own.device || action.command !== own.command) return false;
+  if (["action", "device", "command"].some((part) => action[part] !== own[part])) return false;
   const params = (action.params ?? {}) as Slots;
   const aimed = Object.entries(own.params as Slots).filter(([, value]) => value !== PICKED);
   return aimed.every(([name, value]) => String(params[name]) === String(value));
@@ -98,11 +98,23 @@ function bound(show: Slots, does: Slots, element: UIElement): Patch {
   return { bindings: { ...rest, ...halves } as UIElement["bindings"] };
 }
 
-/** The brightness bar's half of a connection. */
-function dimmed(show: Slots, does: Slots, was: LightDimmer | null | undefined, now: LightDimmer | null | undefined): [Slots, Slots] {
-  const actions = swapped(slotActions(does, "brightness"), was?.action, now?.action);
-  return [withSlot(show, "brightness", shown(now?.reading)), withSlot(does, "brightness", actions)];
+/** What one slot of the picker is connected to: a light, for its color, or a light's dimmer. */
+type Connection = Pick<LightDimmer, "action" | "reading"> | null | undefined;
+
+/** Connect one slot, its reading and its action, to `now` in place of `was`. */
+function reconnected(
+  [show, does]: [Slots, Slots],
+  [shows, sends]: [string, string],
+  was: Connection,
+  now: Connection,
+): [Slots, Slots] {
+  const actions = swapped(slotActions(does, sends), was?.action, now?.action);
+  return [withSlot(show, shows, shown(now?.reading)), withSlot(does, sends, actions)];
 }
+
+const COLOR: [string, string] = ["value", "change"];
+const BRIGHTNESS: [string, string] = ["brightness", "brightness"];
+const halvesOf = (element: UIElement): [Slots, Slots] => [slotsOf(element, "show"), slotsOf(element, "do")];
 
 const rangeOf = (dimmer: LightDimmer | null | undefined): Patch => ({ min: dimmer?.min, max: dimmer?.max });
 
@@ -112,22 +124,18 @@ const rangeOf = (dimmer: LightDimmer | null | undefined): Patch => ({ min: dimme
  * brightness bar on, since that is the light's other half.
  */
 export function connect(element: UIElement, was: ColorLight | undefined, now: ColorLight | undefined): Patch {
-  const actions = swapped(slotActions(slotsOf(element, "do"), "change"), was?.action, now?.action);
-  const [show, does] = dimmed(
-    withSlot(slotsOf(element, "show"), "value", shown(now?.reading)),
-    withSlot(slotsOf(element, "do"), "change", actions),
-    was?.dimmer, now?.dimmer,
-  );
-  return { ...bound(show, does, element), ...rangeOf(now?.dimmer), ...(now?.dimmer ? { show_brightness: true } : {}) };
+  const dimmer = now?.dimmer;
+  const colored = reconnected(halvesOf(element), COLOR, was, now);
+  const [show, does] = reconnected(colored, BRIGHTNESS, was?.dimmer, dimmer);
+  return { ...bound(show, does, element), ...rangeOf(dimmer), ...(dimmer ? { show_brightness: true } : {}) };
 }
 
 /** Turn the brightness bar on, running `light`'s dimmer when it has one, or
  *  off, with whatever dimmer it ran let go. */
 export function turnBrightness(on: boolean, element: UIElement, light: ColorLight | undefined): Patch {
   if (on && holdsDimmer(element)) return { show_brightness: true };
-  const { show, do: does } = { show: slotsOf(element, "show"), do: slotsOf(element, "do") };
-  const [nextShow, nextDo] = on
-    ? dimmed(show, does, undefined, light?.dimmer)
-    : [withSlot(show, "brightness", undefined), withSlot(does, "brightness", undefined)];
-  return { ...bound(nextShow, nextDo, element), ...rangeOf(on ? light?.dimmer : undefined), show_brightness: on };
+  const dimmer = on ? light?.dimmer : undefined;
+  const [show, does] = halvesOf(element).map((slots) => withSlot(slots, "brightness", undefined));
+  const [nextShow, nextDo] = reconnected([show, does], BRIGHTNESS, undefined, dimmer);
+  return { ...bound(nextShow, nextDo, element), ...rangeOf(dimmer), show_brightness: on };
 }

@@ -24,6 +24,23 @@ export type TestParamsResult =
   | { ok: true; params: Record<string, unknown>; example?: string }
   | { ok: false; param: string; token: string; reason: "event" | "no_value" };
 
+type Sent = { value: unknown; isExample?: boolean };
+type Refused = { reason: "event" | "no_value" };
+
+/** What a test sends for one written value, or why it can send nothing. */
+function valueToTest(
+  written: unknown,
+  examples: ReadonlyMap<string, unknown>,
+  liveState: Record<string, unknown>,
+): Sent | Refused {
+  if (typeof written !== "string" || !written.startsWith("$")) return { value: written };
+  const example = examples.get(written);
+  if (example !== undefined) return { value: example, isExample: true };
+  if (EVENT_TOKENS.has(written)) return { reason: "event" };
+  const live = liveState[written.slice(1)];
+  return live === undefined ? { reason: "no_value" } : { value: live };
+}
+
 export function resolveTestParams(
   params: Record<string, unknown>,
   liveState: Record<string, unknown>,
@@ -31,29 +48,15 @@ export function resolveTestParams(
 ): TestParamsResult {
   const resolved: Record<string, unknown> = {};
   const examples = new Map(eventTokens.map((token) => [`$${token.key}`, token.example]));
-  const exampleWords = eventTokens.find((token) => token.exampleWords)?.exampleWords;
-  let said: string | undefined;
-  for (const [name, value] of Object.entries(params)) {
-    if (typeof value !== "string" || !value.startsWith("$")) {
-      resolved[name] = value;
-      continue;
-    }
-    const example = examples.get(value);
-    if (example !== undefined) {
-      resolved[name] = example;
-      said = exampleWords;
-      continue;
-    }
-    if (EVENT_TOKENS.has(value)) {
-      return { ok: false, param: name, token: value, reason: "event" };
-    }
-    const key = value.slice(1);
-    if (!(key in liveState) || liveState[key] === undefined) {
-      return { ok: false, param: name, token: value, reason: "no_value" };
-    }
-    resolved[name] = liveState[key];
+  let sentExample = false;
+  for (const [name, written] of Object.entries(params)) {
+    const sent = valueToTest(written, examples, liveState);
+    if ("reason" in sent) return { ok: false, param: name, token: String(written), reason: sent.reason };
+    resolved[name] = sent.value;
+    sentExample ||= !!sent.isExample;
   }
-  return { ok: true, params: resolved, ...(said ? { example: said } : {}) };
+  const example = eventTokens.find((token) => token.exampleWords)?.exampleWords;
+  return { ok: true, params: resolved, ...(sentExample && example ? { example } : {}) };
 }
 
 /** Human message for a refused test, naming the param and the fix. `name` is
