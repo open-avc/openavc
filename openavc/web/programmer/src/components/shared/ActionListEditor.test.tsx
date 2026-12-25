@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ActionTestButton } from "./ActionListEditor";
+import { eventTokensFor } from "../ui-builder/BindingEditor/eventTokens";
 import { ApiError, SERVER_NOT_ANSWERING } from "../../api/errors";
 
 /**
@@ -13,6 +14,7 @@ import { ApiError, SERVER_NOT_ANSWERING } from "../../api/errors";
 vi.mock("../../api/restClient", () => ({
   sendCommand: vi.fn(),
   executeMacro: vi.fn(),
+  getDevice: vi.fn(),
 }));
 
 vi.mock("../../store/toastStore", () => ({
@@ -53,6 +55,28 @@ describe("the Test button on an action", () => {
     expect(shown).not.toContain("ApiError");
     expect(shown).not.toContain("API 400");
     expect(shown).not.toContain("detail");
+  });
+
+  it("sends a real color for a picked one, and says which", async () => {
+    vi.mocked(api.sendCommand).mockResolvedValue({ success: true } as never);
+    const picked = { ...action, command: "set_color", params: { red: "$red", green: "$green", blue: "$blue" } };
+
+    render(<ActionTestButton action={picked} eventTokens={eventTokensFor("color_picker", "change")} />);
+    await userEvent.click(screen.getByRole("button", { name: /Test/ }));
+
+    expect(api.sendCommand).toHaveBeenCalledWith("dsp1", "set_color", { red: 255, green: 128, blue: 0 }, []);
+    expect(showSuccess).toHaveBeenCalledWith("Command sent, with orange as the picked color");
+    expect(showError).not.toHaveBeenCalled();
+  });
+
+  it("sends no made-up value for a control that is not a Color Picker", async () => {
+    vi.mocked(api.getDevice).mockResolvedValue({ commands: {} } as never);
+
+    render(<ActionTestButton action={{ ...action, params: { level: "$value" } }} eventTokens={eventTokensFor("slider", "change")} />);
+    await userEvent.click(screen.getByRole("button", { name: /Test/ }));
+
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    expect(vi.mocked(showError).mock.calls[0][0]).toContain('uses $value, which only has a value when the panel control fires');
   });
 
   it("still says something useful when the failure is not an API error", async () => {

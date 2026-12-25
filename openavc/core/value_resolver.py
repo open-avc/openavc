@@ -110,6 +110,7 @@ FIRING_CONTEXTS: dict[str, FiringContext] = {
         ContextField("output", "The routed or muted output number, on a matrix route or mute"),
         ContextField("mute", "true when muting, false when unmuting, on a matrix mute"),
         # A Color Picker's color in the other forms (``core/picked_color.py``).
+        ContextField("hex", "The picked color's code without the #, like FF8000"),
         ContextField("red", "How much red is in the picked color, 0 to 255"),
         ContextField("green", "How much green is in the picked color, 0 to 255"),
         ContextField("blue", "How much blue is in the picked color, 0 to 255"),
@@ -117,6 +118,8 @@ FIRING_CONTEXTS: dict[str, FiringContext] = {
         ContextField("green_fraction", "How much green is in the picked color, 0 to 1"),
         ContextField("blue_fraction", "How much blue is in the picked color, 0 to 1"),
         ContextField("rgb", "The picked color's red, green and blue in one text, like 255,128,0"),
+        ContextField("cie_x", "The picked color's x on the CIE color chart, 0 to 1"),
+        ContextField("cie_y", "The picked color's y on the CIE color chart, 0 to 1"),
         ContextField("tag", "The Tag you gave the control in the UI Builder"),
         ContextField("element", "The control's ID"),
     )),

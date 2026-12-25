@@ -2,6 +2,7 @@
  * Searchable state key picker with grouped dropdown, live values, and inline variable creation.
  * Used in macro editors, UI Builder binding editors, and anywhere a state key is selected.
  */
+import type { EventToken } from "../ui-builder/BindingEditor/eventTokens";
 import { useState, useEffect, useMemo } from "react";
 import { CornerDownLeft, Plus } from "lucide-react";
 import { useProjectStore } from "../../store/projectStore";
@@ -50,7 +51,7 @@ interface VariableKeyPickerProps {
    *  control" group. Only meaningful on UI Builder bindings, where a UI press
    *  carries an event value. The stored value is the bare token (e.g. "value"),
    *  resolved against the event context at runtime. */
-  eventContext?: { key: string; label: string }[];
+  eventContext?: EventToken[];
   /** Key prefixes the picked key is refused under, where it is written to:
    *  live keys under them are not offered. From the server's table of what
    *  each step takes (STEP_FIELDS), never a copy kept here. */
@@ -68,7 +69,7 @@ interface VariableKeyPickerProps {
 /** Stable empty default for eventContext, so callers that omit it keep a
  *  constant reference (a fresh `[]` per render would defeat the allEntries
  *  memo for every existing caller). */
-const NO_EVENT_CONTEXT: { key: string; label: string }[] = [];
+const NO_EVENT_CONTEXT: EventToken[] = [];
 /** Stable empty default for refusedPrefixes, for the same reason. */
 const NO_REFUSED_PREFIXES: readonly string[] = [];
 
@@ -90,6 +91,17 @@ interface KeyEntry {
   groupDesc: string;
   deviceName?: string;
   description?: string;
+  /** What the value would be for one real use of the control. */
+  example?: string | number;
+}
+
+const CONTROL_DESC = "The value the user just touched on this control.";
+const CONTROL_EXAMPLE_DESC = "What the user just set on this control, with an example of each.";
+
+/** What a closed picker says for the key it holds: a control's value that comes
+ *  with an example has a name worth reading, every other key is its own name. */
+function closedText(entry: KeyEntry): string {
+  return entry.example === undefined ? entry.key : entry.label;
 }
 
 /** The row for a field of an event's own payload, which is named by typing it:
@@ -194,7 +206,8 @@ export function VariableKeyPicker({
         key: t.key,
         label: t.label,
         group: "control",
-        groupDesc: "The value the user just touched on this control.",
+        groupDesc: t.example === undefined ? CONTROL_DESC : CONTROL_EXAMPLE_DESC,
+        example: t.example,
       });
     }
 
@@ -286,7 +299,7 @@ export function VariableKeyPicker({
   // Display text for collapsed state
   const selectedEntry = allEntries.find((e) => e.key === value);
   const displayText = selectedEntry
-    ? selectedEntry.key
+    ? closedText(selectedEntry)
     : value || placeholder;
   const liveValue = value ? liveState[value] : undefined;
 
@@ -442,7 +455,7 @@ export function VariableKeyPicker({
                   </span>
                 </div>
                 {group.entries.map((entry) => {
-                  const entryLive = liveState[entry.key];
+                  const entryLive = entry.example ?? liveState[entry.key];
                   const liveType: string = entryLive === null ? "null"
                     : entryLive === undefined ? ""
                     : typeof entryLive;

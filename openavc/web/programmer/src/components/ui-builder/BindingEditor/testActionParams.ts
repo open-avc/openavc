@@ -10,26 +10,36 @@
 // live state mirror, and refuse to send when a param needs an event token
 // (no value exists to send) or names a state key with no current value
 // (the runtime would send None) — with a message saying which param and
-// why.
+// why. A control whose values come with an example (a Color Picker's color)
+// sends that instead: a test shows the command works, and says what it sent.
 
 import { readableKey } from "../../shared/paramLabel";
-import { COLOR_FIELDS } from "./eventTokens";
+import { COLOR_FIELDS, type EventToken } from "./eventTokens";
 
 /** The interaction-scoped tokens resolve_ref takes from the UI event. */
 const EVENT_TOKENS = new Set(["value", "input", "output", "mute", ...COLOR_FIELDS].map((name) => `$${name}`));
 
 export type TestParamsResult =
-  | { ok: true; params: Record<string, unknown> }
+  | { ok: true; params: Record<string, unknown>; usedExample: boolean }
   | { ok: false; param: string; token: string; reason: "event" | "no_value" };
 
 export function resolveTestParams(
   params: Record<string, unknown>,
   liveState: Record<string, unknown>,
+  eventTokens: readonly EventToken[] = [],
 ): TestParamsResult {
   const resolved: Record<string, unknown> = {};
+  const examples = new Map(eventTokens.map((token) => [`$${token.key}`, token.example]));
+  let usedExample = false;
   for (const [name, value] of Object.entries(params)) {
     if (typeof value !== "string" || !value.startsWith("$")) {
       resolved[name] = value;
+      continue;
+    }
+    const example = examples.get(value);
+    if (example !== undefined) {
+      resolved[name] = example;
+      usedExample = true;
       continue;
     }
     if (EVENT_TOKENS.has(value)) {
@@ -41,7 +51,7 @@ export function resolveTestParams(
     }
     resolved[name] = liveState[key];
   }
-  return { ok: true, params: resolved };
+  return { ok: true, params: resolved, usedExample };
 }
 
 /** Human message for a refused test, naming the param and the fix. `name` is

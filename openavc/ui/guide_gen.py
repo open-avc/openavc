@@ -732,9 +732,10 @@ color to the device, and `show.value` reads the color the device reports, so
 the picker shows the light's real color.
 
 - **The action** reads the color as `$value`, a code like `#FF8000`. For a
-  command that takes it another way, the same color is also `$red`, `$green`
-  and `$blue` (0 to 255), `$red_fraction`, `$green_fraction` and
-  `$blue_fraction` (0 to 1), and `$rgb` (`255,128,0`). Read the command's
+  command that takes it another way, the same color is also `$hex`
+  (`FF8000`), `$red`, `$green` and `$blue` (0 to 255), `$red_fraction`,
+  `$green_fraction` and `$blue_fraction` (0 to 1), `$rgb` (`255,128,0`), and
+  `$cie_x` and `$cie_y` (its place on the CIE chart). Read the command's
   parameters and choose the form they take. A device with a separate level for
   each color takes three actions, one for each. In a macro the picker runs, they
   are `$trigger.value`, `$trigger.red` and so on.

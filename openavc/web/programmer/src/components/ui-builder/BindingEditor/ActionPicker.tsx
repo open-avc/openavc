@@ -25,6 +25,8 @@ import { PRESENCE_LABEL, presenceWord } from "../../shared/devicePresence";
 import { PanelsPicker } from "../../shared/PanelsPicker";
 import { panelChoice } from "../../shared/panelTargets";
 import { RequiredMark } from "../../shared/RequiredMark";
+import type { EventToken } from "./eventTokens";
+import { colorCommandGroups, handsOverAColor, pickedColorParams, tokensFirstFor } from "./pickedColorParams";
 
 interface ActionPickerProps {
   value: Record<string, unknown> | null;
@@ -40,7 +42,7 @@ interface ActionPickerProps {
   // The UI-event tokens this binding slot can deliver ($value/$input/...),
   // scoped per slot by the parent. Threaded into each command param's "$"
   // picker as its "This control" group.
-  eventTokens?: { key: string; label: string }[];
+  eventTokens?: EventToken[];
   // A control surface writes a user variable (or its own plugin state) and
   // never a panel control's override, so it offers variables only and words
   // the action for them.
@@ -187,7 +189,7 @@ function DeviceCommandConfig({
   value: Record<string, unknown> | null;
   project: ProjectConfig;
   onChange: (v: Record<string, unknown>) => void;
-  eventTokens?: { key: string; label: string }[];
+  eventTokens?: EventToken[];
 }) {
   const [deviceInfo, setDeviceInfo] = useState<DeviceInfo | null>(null);
   const selectedDevice = String(value?.device || "");
@@ -220,6 +222,11 @@ function DeviceCommandConfig({
   );
 
   const currentParams = (value?.params as Record<string, unknown>) ?? {};
+  // On a control that sets a color, the parameters each command takes it in.
+  const colorParams = (command: string): Record<string, string> =>
+    handsOverAColor(eventTokens) ? pickedColorParams(command, commands[command]) : {};
+  const colorForms = colorParams(selectedCommand);
+  const colorGroups = handsOverAColor(eventTokens) ? colorCommandGroups(commands) : undefined;
 
   return (
     <>
@@ -264,10 +271,11 @@ function DeviceCommandConfig({
                 action: "device.command",
                 device: selectedDevice,
                 command,
-                params: {},
+                params: colorParams(command),
               })
             }
             options={commandOptions(commands)}
+            groups={colorGroups}
             placeholder="Select command..."
             searchPlaceholder="Search commands..."
             emptyHint="This device's driver declares no commands."
@@ -338,7 +346,7 @@ function DeviceCommandConfig({
                     values={currentParams}
                     params={commandDef?.params as Record<string, Partial<DriverParamDef>> | undefined}
                     allowDynamic
-                    eventContext={eventTokens}
+                    eventContext={tokensFirstFor(colorForms[param], eventTokens)}
                     placeholder={paramHelp || `Enter ${shown}...`}
                     style={{ flex: 1 }}
                   />
@@ -362,7 +370,7 @@ function StateSetConfig({
   value: Record<string, unknown> | null;
   onChange: (v: Record<string, unknown>) => void;
   forChangeBinding?: boolean;
-  eventTokens?: { key: string; label: string }[];
+  eventTokens?: EventToken[];
   variablesOnly?: boolean;
 }) {
   const useElementValue = value?.value_from === "element";
@@ -684,7 +692,7 @@ function NamedValueRows({
 }: {
   values: Record<string, unknown>;
   onChange: (next: Record<string, unknown>) => void;
-  eventTokens?: { key: string; label: string }[];
+  eventTokens?: EventToken[];
   keyPlaceholder: string;
   addLabel: string;
 }) {
@@ -763,7 +771,7 @@ function EmitEventConfig({
 }: {
   value: Record<string, unknown> | null;
   onChange: (v: Record<string, unknown>) => void;
-  eventTokens?: { key: string; label: string }[];
+  eventTokens?: EventToken[];
 }) {
   const eventName = String(value?.event || "");
   const payload = (value?.payload as Record<string, unknown>) ?? {};
@@ -803,7 +811,7 @@ function ScriptCallConfig({
 }: {
   value: Record<string, unknown> | null;
   onChange: (v: Record<string, unknown>) => void;
-  eventTokens?: { key: string; label: string }[];
+  eventTokens?: EventToken[];
 }) {
   const [functions, setFunctions] = useState<api.ScriptFunction[]>([]);
   const [loaded, setLoaded] = useState(false);

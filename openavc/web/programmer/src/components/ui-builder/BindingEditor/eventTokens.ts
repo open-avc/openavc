@@ -6,14 +6,17 @@
  * $value is the value the user set, $input and $output a matrix route's, $mute
  * a mute's. Press, release and hold carry no value, so they offer none. A Color
  * Picker's change also carries its color in the other forms a light may take
- * (core/picked_color.py), described in the firing context's own words.
+ * (core/picked_color.py); pickedColorParams.ts chooses the one a command wants.
  */
 
-import { FIRING_CONTEXTS } from "../../../api/firingContext.gen";
+import type { FIRING_CONTEXTS } from "../../../api/firingContext.gen";
 
 export interface EventToken {
   key: string;
   label: string;
+  /** What the value is for one real pick, shown beside it in the list. The Test
+   *  button sends it, since a test has no finger on the control. */
+  example?: string | number;
 }
 
 const VALUE_TOKEN: EventToken[] = [
@@ -41,19 +44,30 @@ type PressField = (typeof FIRING_CONTEXTS.press.fields)[number]["name"];
 
 /** The forms a picked color comes in beside its code: COLOR_FIELDS in core/picked_color.py. */
 export const COLOR_FIELDS: readonly PressField[] = [
-  "red", "green", "blue", "red_fraction", "green_fraction", "blue_fraction", "rgb",
+  "hex", "red", "green", "blue", "red_fraction", "green_fraction", "blue_fraction", "rgb", "cie_x", "cie_y",
 ];
 
-const COLOR_TOKENS: EventToken[] = [
-  { key: "value", label: "value: the picked color as a code, like #FF8000" },
-  ...FIRING_CONTEXTS.press.fields
-    .filter((field) => COLOR_FIELDS.includes(field.name))
-    .map((field) => ({ key: field.name, label: `${field.name}: ${field.description}` })),
+/** What a picked color is called in each form, and what it is for EXAMPLE_COLOR. */
+export const COLOR_TOKENS: readonly EventToken[] = [
+  { key: "value", label: "Picked color", example: "#FF8000" },
+  { key: "hex", label: "Picked color, no #", example: "FF8000" },
+  { key: "red", label: "Picked red, 0 to 255", example: 255 },
+  { key: "green", label: "Picked green, 0 to 255", example: 128 },
+  { key: "blue", label: "Picked blue, 0 to 255", example: 0 },
+  { key: "red_fraction", label: "Picked red, 0 to 1", example: 1 },
+  { key: "green_fraction", label: "Picked green, 0 to 1", example: 0.502 },
+  { key: "blue_fraction", label: "Picked blue, 0 to 1", example: 0 },
+  { key: "rgb", label: "Picked red, green, blue", example: "255,128,0" },
+  { key: "cie_x", label: "Picked color, CIE x", example: 0.543 },
+  { key: "cie_y", label: "Picked color, CIE y", example: 0.407 },
 ];
+
+/** The color the examples above are. */
+export const EXAMPLE_COLOR = "orange";
 
 /** What `interaction` on a control of this type hands its actions, or undefined for nothing. */
 export function eventTokensFor(type: string, interaction: string): EventToken[] | undefined {
-  if (type === "color_picker" && interaction === "change") return COLOR_TOKENS;
+  if (type === "color_picker" && interaction === "change") return [...COLOR_TOKENS];
   return BY_INTERACTION[interaction];
 }
 
@@ -71,7 +85,7 @@ const INTERACTION_HELP: Record<string, string> = {
 /** The line under an interaction's heading: when it runs, and the values it hands over. */
 export function interactionHelp(type: string, interaction: string): string | undefined {
   if (type === "color_picker" && interaction === "change") {
-    return "Runs when a color is picked. Use $value for the color as a code like #FF8000, or $red, $green and $blue for its parts.";
+    return "Runs when a color is picked. Choose the command that sets the light's color, and the picked color is filled in.";
   }
   return INTERACTION_HELP[interaction];
 }

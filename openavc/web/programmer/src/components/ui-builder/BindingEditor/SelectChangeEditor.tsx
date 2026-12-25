@@ -1,5 +1,6 @@
 import type { ProjectConfig, UIElementOption } from "../../../api/types";
 import { ActionPicker } from "./ActionPicker";
+import type { EventToken } from "./eventTokens";
 
 interface SelectChangeEditorProps {
   value: Record<string, unknown> | null;
@@ -9,7 +10,7 @@ interface SelectChangeEditorProps {
   onClear: () => void;
   /** UI-event tokens this binding delivers (the selected option's value), shown
    *  as the "This control" group in each command param's "$" picker. */
-  eventTokens?: { key: string; label: string }[];
+  eventTokens?: EventToken[];
 }
 
 export function SelectChangeEditor({

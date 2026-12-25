@@ -455,8 +455,9 @@ function ValueSourceEditor({
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <div style={hintStyle}>
-              A device value is read-only here. To let this control change the device, add a command
-              that uses <strong>$value</strong>.
+              A device value is read-only here. To let this control change the device, add{" "}
+              {element.type === "color_picker" ? "the command that sets its color." : <>a command
+              that uses <strong>$value</strong>.</>}
             </div>
             <button onClick={onAddCommand} style={linkBtnStyle}>+ Add a change command</button>
           </div>

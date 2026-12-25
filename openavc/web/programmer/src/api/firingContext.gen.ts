@@ -100,6 +100,10 @@ export const FIRING_CONTEXTS = {
         "description": "true when muting, false when unmuting, on a matrix mute"
       },
       {
+        "name": "hex",
+        "description": "The picked color's code without the #, like FF8000"
+      },
+      {
         "name": "red",
         "description": "How much red is in the picked color, 0 to 255"
       },
@@ -126,6 +130,14 @@ export const FIRING_CONTEXTS = {
       {
         "name": "rgb",
         "description": "The picked color's red, green and blue in one text, like 255,128,0"
+      },
+      {
+        "name": "cie_x",
+        "description": "The picked color's x on the CIE color chart, 0 to 1"
+      },
+      {
+        "name": "cie_y",
+        "description": "The picked color's y on the CIE color chart, 0 to 1"
       },
       {
         "name": "tag",

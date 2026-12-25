@@ -84,6 +84,8 @@ interface Displays {
   heading: string;
   fits: (type: string, def: DeviceStateVarDef, suffix: string) => boolean;
   live: "number" | "string" | null;
+  /** What to say about a device with no reading that fits. */
+  none?: string;
 }
 
 const LEVELS: Displays = { heading: "Levels & values", fits: isNumericVarType, live: "number" };
@@ -101,6 +103,7 @@ const DISPLAYS = new Map<string, Displays>([
     heading: "Colors",
     fits: (type, def, suffix) => STRING_TYPES.has(type) && !isEnumDef(def) && COLOR_NAME.test(`${suffix} ${def.label ?? ""}`),
     live: "string",
+    none: "This device reports no color. Leave Value empty, and the picker shows the last color picked on that panel.",
   }],
 ]);
 
@@ -110,6 +113,15 @@ function displaysOf(elementType: string): Displays {
 
 function fitsLive(shown: Displays, value: unknown): boolean {
   return shown.live === null || typeof value === shown.live;
+}
+
+/** What to say when none of the device's readings suits this kind of control,
+ *  or undefined while one does or there is nothing to judge yet. */
+function noneFits(shown: Displays, entries: PropEntry[]): string | undefined {
+  if (!shown.none || entries.length === 0) return undefined;
+  const suits = (e: PropEntry) =>
+    e.group === "match" || (!!e.def && !e.dim && shown.fits((e.def.type || "").toLowerCase(), e.def, e.suffix));
+  return entries.some(suits) ? undefined : shown.none;
 }
 
 interface PropEntry {
@@ -328,6 +340,8 @@ export function DeviceValuePicker({
         childVarDefForSuffix(childData, boundSuffix) ??
         undefined
       : undefined;
+  // The chosen reading's own help, or that this device has none to choose.
+  const about = boundDef?.help ?? noneFits(displaysOf(element.type), entries);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
@@ -365,10 +379,10 @@ export function DeviceValuePicker({
             deviceId={selectedDevice}
             onPick={(suffix) => onKeyChange(`device.${selectedDevice}.${suffix}`)}
           />
-          {boundDef?.help && (
+          {about && (
             <div style={{ ...helpBoxStyle, marginTop: 4 }}>
               <Info size={13} style={{ flexShrink: 0, marginTop: 1, color: "var(--accent)" }} />
-              {boundDef.help}
+              {about}
             </div>
           )}
         </div>

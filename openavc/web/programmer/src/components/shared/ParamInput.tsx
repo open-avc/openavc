@@ -26,6 +26,7 @@ import { SavedParamField } from "./SavedParamField";
 import { drawsAsSaved } from "./savedParams";
 import { maskedInputType } from "./secretSetting";
 import { isNumericType } from "./valueTypeTraits";
+import type { EventToken } from "../ui-builder/BindingEditor/eventTokens";
 
 /** The widget for a single command/action parameter — the part that varies by
  *  the param's declared type. One shared control so every authoring surface
@@ -90,7 +91,7 @@ export interface ParamInputProps {
    *  as a "This control" group in the picker. When non-empty, toggling "$" on
    *  seeds the first token (e.g. $value) instead of $var. UI Builder bindings
    *  only — a macro step has no UI event. */
-  eventContext?: { key: string; label: string }[];
+  eventContext?: EventToken[];
   /** Placeholder for free-text inputs (defaults handled per-type). */
   placeholder?: string;
   /** Style for the widget row (e.g. { flex: 1 }). */

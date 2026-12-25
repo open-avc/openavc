@@ -16,14 +16,33 @@ EVENT_TOKENS_TS = ROOT / "openavc/web/programmer/src/components/ui-builder/Bindi
 
 def test_a_color_in_every_form():
     assert color_fields("#FF8000") == {
+        "hex": "FF8000",
         "red": 255, "green": 128, "blue": 0,
         "red_fraction": 1.0, "green_fraction": 0.502, "blue_fraction": 0.0,
         "rgb": "255,128,0",
+        "cie_x": 0.543, "cie_y": 0.407,
     }
 
 
 def test_a_code_is_read_in_either_case():
-    assert color_fields("#c0ffee") == color_fields("#C0FFEE")
+    assert {**color_fields("#c0ffee"), "hex": "C0FFEE"} == color_fields("#C0FFEE")
+
+
+@pytest.mark.parametrize(("code", "place"), [
+    # The corners and the white that define the sRGB color space.
+    ("#FF0000", (0.64, 0.33)),
+    ("#00FF00", (0.30, 0.60)),
+    ("#0000FF", (0.15, 0.06)),
+    ("#FFFFFF", (0.3127, 0.3290)),
+])
+def test_a_color_has_its_place_on_the_chart(code, place):
+    fields = color_fields(code)
+    assert (fields["cie_x"], fields["cie_y"]) == pytest.approx(place, abs=0.0002)
+
+
+def test_how_bright_a_color_is_does_not_move_it_on_the_chart():
+    place = [color_fields(gray)["cie_x"] for gray in ("#000000", "#010101", "#808080", "#FFFFFF")]
+    assert place == [0.3127] * 4
 
 
 @pytest.mark.parametrize("value", [

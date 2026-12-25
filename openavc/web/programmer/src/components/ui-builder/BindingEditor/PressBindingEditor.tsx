@@ -1,5 +1,6 @@
 import type { ProjectConfig } from "../../../api/types";
 import { ActionPicker } from "./ActionPicker";
+import type { EventToken } from "./eventTokens";
 import { ActionListEditor } from "../../shared/ActionListEditor";
 
 interface PressBindingEditorProps {
@@ -10,7 +11,7 @@ interface PressBindingEditorProps {
   forChangeBinding?: boolean;
   // UI-event tokens this binding slot can deliver ($value/$input/...), passed
   // through to each command param's "$" picker.
-  eventTokens?: { key: string; label: string }[];
+  eventTokens?: EventToken[];
 }
 
 /**

@@ -27,6 +27,7 @@ import {
   resolveTestParams,
   testBlockedMessage,
 } from "../ui-builder/BindingEditor/testActionParams";
+import { EXAMPLE_COLOR, type EventToken } from "../ui-builder/BindingEditor/eventTokens";
 import { isSavedParam } from "./savedParams";
 import { runTrouble } from "../macros/runAnswer";
 
@@ -47,7 +48,7 @@ async function testMacroAction(macroId: string): Promise<void> {
   else showSuccess("Macro triggered");
 }
 
-async function runTestAction(action: Record<string, unknown>) {
+async function runTestAction(action: Record<string, unknown>, eventTokens?: EventToken[]) {
   try {
     if (action.action === "device.command" && action.device && action.command) {
       // Params can hold $-references; a raw send would put the literal
@@ -56,6 +57,7 @@ async function runTestAction(action: Record<string, unknown>) {
       const result = resolveTestParams(
         (action.params as Record<string, unknown>) ?? {},
         useConnectionStore.getState().liveState,
+        eventTokens,
       );
       if (!result.ok) {
         // Name the field as its form does, the driver's label included.
@@ -69,7 +71,7 @@ async function runTestAction(action: Record<string, unknown>) {
       // A value the action saved on this system is filled in by the server.
       const saved = Object.keys(result.params).filter((name) => isSavedParam(result.params[name]));
       await api.sendCommand(String(action.device), String(action.command), result.params, saved);
-      showSuccess("Command sent");
+      showSuccess(result.usedExample ? `Command sent, with ${EXAMPLE_COLOR} as the picked color` : "Command sent");
     } else if (action.action === "macro" && action.macro) {
       await testMacroAction(String(action.macro));
     } else {
@@ -87,15 +89,18 @@ async function runTestAction(action: Record<string, unknown>) {
 export function ActionTestButton({
   action,
   size = "sm",
+  eventTokens,
 }: {
   action: Record<string, unknown> | null | undefined;
   size?: "sm" | "md";
+  /** The values the control hands over: one with an example is sent as it. */
+  eventTokens?: EventToken[];
 }) {
   if (!isTestableAction(action)) return null;
   return (
     <button
       type="button"
-      onClick={() => runTestAction(action as Record<string, unknown>)}
+      onClick={() => runTestAction(action as Record<string, unknown>, eventTokens)}
       title="Test this action now"
       style={size === "md" ? testBtnMdStyle : testBtnSmStyle}
     >
@@ -122,7 +127,7 @@ export interface ActionListEditorProps {
   footer?: ReactNode;
   /* ── passed straight through to each ActionPicker ── */
   forChangeBinding?: boolean;
-  eventTokens?: { key: string; label: string }[];
+  eventTokens?: EventToken[];
   allowedActions?: string[];
   navigateOptions?: { value: string; label: string }[];
   variablesOnly?: boolean;
@@ -172,7 +177,7 @@ export function ActionListEditor({
               {showCaption ? `Action ${numberFrom + i + 1}` : ""}
             </span>
             <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-              <ActionTestButton action={action} />
+              <ActionTestButton action={action} eventTokens={eventTokens} />
               {i > 0 && (
                 <button
                   type="button"

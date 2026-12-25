@@ -189,8 +189,8 @@ The small box at the top right is the color showing now. The swatch that matches
 ### Connecting it to a light
 
 1. Drag **Color Picker** onto the page.
-2. Under **Does > On change**, add a **Device Command**: the light, and the command that sets its color.
-3. Click **$** beside the command's color parameter and choose **value**. That sends the color as a code like `#FF8000`.
+2. Under **Does > On change**, choose **Device Command**, the light, and the command that sets its color. Commands that take a color are at the top of the list. The picked color is filled in for you, in the form that light takes. Fill in anything else the command needs, such as which light.
+3. Press **Test**. The light turns orange.
 4. Under **Shows > Value**, choose the light and its color reading. The picker then shows the color the light has, including one set from another panel or by a macro.
 
 Some lights report no color. Leave Value empty for those, and the picker shows the last color picked on that panel.
@@ -199,14 +199,16 @@ To keep the color in a variable instead, set **Value** to the variable and check
 
 ### The color an action gets
 
-Lights do not all take a color the same way, so the **$** button offers the picked color in each form:
+Lights do not all take a color the same way. Choosing a command fills in the form it takes. To choose another, or for a command that was not filled in, click **$** beside the parameter and open the list. Each form is there with what orange looks like in it:
 
 | Value | What it is | For the color orange |
 |-------|------------|----------------------|
 | `$value` | A code | `#FF8000` |
+| `$hex` | The code without the # | `FF8000` |
 | `$red`, `$green`, `$blue` | Three numbers from 0 to 255 | `255`, `128`, `0` |
 | `$red_fraction`, `$green_fraction`, `$blue_fraction` | Three numbers from 0 to 1 | `1`, `0.502`, `0` |
 | `$rgb` | The three numbers together | `255,128,0` |
+| `$cie_x`, `$cie_y` | The color's place on the CIE color chart, as Philips Hue takes it | `0.543`, `0.407` |
 
 A light with a separate level for each color can take three commands, one each for `$red`, `$green` and `$blue`. A macro the picker runs reads the same values as `$trigger.value`, `$trigger.red` and so on.
 
@@ -409,7 +411,7 @@ A Value binding is **read-only by default**: the control mirrors the state, but 
 
 This is the one rule to remember: **to drive a device, add a command -- never write `device.*` state.** Because the editor will not let you mark a device value two-way, the old footgun (a slider that *looks* wired to a device but silently does nothing) is now impossible to author.
 
-**Example -- a color for LED lighting:** set a Color Picker's **Value** to the light's color reading, then under **Does > On change** add the Device Command that sets the color, with **$value** as its color. See [Color Picker](#color-picker).
+**Example -- a color for LED lighting:** set a Color Picker's **Value** to the light's color reading, then under **Does > On change** add the Device Command that sets the color, and the picked color is filled in. See [Color Picker](#color-picker).
 
 **Example -- a two-way volume slider:** set the slider's **Value** to `device.dsp_1.output_level`, then under **Does > On change** add a Device Command `dsp_1.set_level(level=$value)`. The slider reflects the level the DSP reports and commands the DSP when you drag it.
 
