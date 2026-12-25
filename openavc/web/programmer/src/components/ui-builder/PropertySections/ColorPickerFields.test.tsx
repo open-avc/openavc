@@ -41,7 +41,7 @@ const lamp = (id: number, more: Partial<ColorLight> = {}): ColorLight => ({
   action: command("set_color", { light: id, color: "$value" }), command_label: "Set Color", reading: null, needs: [],
   dimmer: {
     action: command("set_level", { light: id, level: "$value" }), command_label: "Set Level",
-    reading: { key: `device.bridge.light.${id}.level`, label: "Level" }, min: 1, max: 254,
+    reading: { key: `device.bridge.light.${id}.level`, label: "Level" }, min: 1, max: 254, needs: [],
   },
   ...more,
 });
@@ -85,10 +85,15 @@ describe("the light a Color Picker runs", () => {
     expect([screen.getByText("Lamp"), screen.getByText("Room")]).toHaveLength(2);
   });
 
-  it("says what only the author can fill in", async () => {
-    answer([lamp(1, { needs: [{ param: "a", label: "First Channel" }, { param: "b", label: "Universe" }] })]);
-    await onLight(lamp(1));
-    expect(screen.getByText("Fill in First Channel and Universe under Bindings.")).toBeTruthy();
+  it("asks for what only the author knows, and says when that is all of it", async () => {
+    const channel = { param: "a", label: "First Channel", def: { type: "integer" as const } };
+    answer([lamp(1, { needs: [channel, { param: "b", label: "Universe", def: { type: "integer" } }] })]);
+    const now = await onLight(lamp(1));
+    expect(screen.getByText("Fill in First Channel and Universe to connect this light.")).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText("Enter First Channel..."), { target: { value: "5" } });
+    fireEvent.change(screen.getByPlaceholderText("Enter Universe..."), { target: { value: "2" } });
+    expect(now.element.bindings).toEqual({ do: { change: [command("set_color", { light: 1, color: "$value", a: "5", b: "2" })] } });
+    expect(screen.getByText("Color: Set Color")).toBeTruthy();
   });
 
   it("says a picker connected by hand is", async () => {

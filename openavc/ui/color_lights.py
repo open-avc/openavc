@@ -14,6 +14,9 @@ device whose driver says nothing about color is connected by hand.
   of one. A command that takes brightness and no other part is a dimmer.
 - A command with a required ``child_id`` parameter sets one light, zone or
   group of the device, so each one registered is a row of its own.
+- What a command needs that nobody but the author knows, such as a channel
+  number, is asked once: a dimmer that takes the same parameter gets the same
+  answer, and one that needs anything else is left to the author.
 - A reading is the one the command's ``sets`` names; without that, the only one
   the light has while only one command sets it. Two readings with nothing to
   tell them apart connect neither.
@@ -162,22 +165,25 @@ def _label(name: str, command: Mapping[str, Any]) -> str:
     return str(command.get("label") or name)
 
 
-def _unfilled(command: Mapping[str, Any], action: Mapping[str, Any]) -> list[dict[str, str]]:
-    """What the command still needs that nobody but the author knows."""
+def _unfilled(command: Mapping[str, Any], action: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """What the command still needs that nobody but the author knows, each with
+    how its driver declares it (``def``), for the box it is typed in."""
     return [
-        {"param": name, "label": _label(name, pdef)} for name, pdef in _params(command).items()
+        {"param": name, "label": _label(name, pdef), "def": dict(pdef)} for name, pdef in _params(command).items()
         if pdef.get("required") and pdef.get("default") is None and name not in action["params"]
     ]
 
 
-def _dimmer(light: _Light, commands: Mapping[str, Mapping[str, Any]]) -> dict[str, Any] | None:
-    """The light's own dimmer: its command, the range it takes and the reading
-    that follows it. None for a light whose driver declares none, and for one of
-    a kind that reports a brightness when this one does not."""
+def _dimmer(light: _Light, commands: Mapping[str, Mapping[str, Any]], asked: set[str]) -> dict[str, Any] | None:
+    """The light's own dimmer: its command, the range it takes, the reading
+    that follows it and which of the parameters the color command asks for
+    (``asked``) it needs too. None for a light whose driver declares none, and
+    for one of a kind that reports a brightness when this one does not."""
     dimmers = {name: cmd for name, cmd in commands.items() if _parts(cmd) == {COLOR_BRIGHTNESS}}
     for name, command in dimmers.items():
         action = _action(light, name, command)
-        if _unfilled(command, action):
+        needs = [need["param"] for need in _unfilled(command, action)]
+        if not asked.issuperset(needs):
             continue
         level = next(pdef for pdef in _params(command).values() if pdef.get("color_form"))
         reading = _set_by(command, light.readings([COLOR_BRIGHTNESS]), alone=len(dimmers) == 1)
@@ -185,7 +191,7 @@ def _dimmer(light: _Light, commands: Mapping[str, Mapping[str, Any]]) -> dict[st
             reading = None
         return {
             "action": action, "command_label": _label(name, command), "reading": _reading(light, reading),
-            "min": number_value(level.get("min")), "max": number_value(level.get("max")),
+            "min": number_value(level.get("min")), "max": number_value(level.get("max")), "needs": needs,
         }
     return None
 
@@ -210,27 +216,33 @@ def _targets(device: ColorDevice, child_type: str) -> list[_Light]:
     return [_Light(device, _mapping(child.get("schema")), child_type, child) for child in children]
 
 
-def _rows(device: ColorDevice, child_type: str) -> Iterator[dict[str, Any]]:
+def _rows(device: ColorDevice, child_type: str, one_kind: bool) -> Iterator[dict[str, Any]]:
+    """A row for each light of one kind, listed under its device's name. A light
+    goes by its own name while that says which command it is: not with two colors
+    to set, nor for a device's own command beside those of its children
+    (``one_kind`` false). The device's own command then goes by its label."""
     commands = _commands_for(device, child_type)
     colors = _color_commands(commands)
     lights = _targets(device, child_type)
     dimmable = _reporting(lights, [COLOR_BRIGHTNESS])
+    named = len(colors) == 1 and (one_kind or bool(child_type))
     for light in _reporting(lights, COLOR_TEXT_FORMS):
-        dimmer = _dimmer(light, commands) if light in dimmable else None
         for name, command in colors.items():
             action = _action(light, name, command)
+            needs = _unfilled(command, action)
+            asked = {need["param"] for need in needs}
             reading = _set_by(command, light.readings(COLOR_TEXT_FORMS), alone=len(colors) == 1)
             yield {
                 "id": ":".join((light.place, name)),
                 "device_id": device.device_id,
                 "device_name": device.name,
-                "label": light.name if len(colors) == 1 else f"{light.name} · {_label(name, command)}",
+                "label": light.name if named else " · ".join([light.name] * bool(child_type) + [_label(name, command)]),
                 "kind": light.kind,
                 "action": action,
                 "command_label": _label(name, command),
                 "reading": _reading(light, reading),
-                "needs": _unfilled(command, action),
-                "dimmer": dimmer,
+                "needs": needs,
+                "dimmer": _dimmer(light, commands, asked) if light in dimmable else None,
             }
 
 
@@ -248,8 +260,9 @@ def color_lights(devices: Iterable[ColorDevice]) -> dict[str, list[dict[str, Any
     waiting: list[dict[str, Any]] = []
     for device in devices:
         types = _color_child_types(device)
-        found = [row for child_type in types for row in _rows(device, child_type)]
-        lights += found
-        if types and not found:
+        found = {child_type: list(_rows(device, child_type, len(types) == 1)) for child_type in types}
+        lights += [row for rows in found.values() for row in rows]
+        listed = [rows for child_type, rows in found.items() if child_type]
+        if listed and not any(listed):
             waiting.append({"device_id": device.device_id, "device_name": device.name})
     return {"lights": lights, "waiting": waiting}

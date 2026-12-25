@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { ColorLight } from "../../api/colorLights";
 import type { UIElement } from "../../api/types";
-import { connect, connectedLight, holdsDimmer, runsDimmer, sendsAColor, stillNeeded, turnBrightness } from "./colorLights";
+import { answer, connect, connectedLight, holdsDimmer, runsDimmer, sendsAColor, stillNeeded, turnBrightness } from "./colorLights";
 
 const command = (name: string, params: Record<string, unknown>) =>
   ({ action: "device.command", device: "bridge", command: name, params });
@@ -14,13 +14,22 @@ function lamp(id: number, more: Partial<ColorLight> = {}): ColorLight {
     reading: { key: `device.bridge.light.${id}.color`, label: "Color" }, needs: [],
     dimmer: {
       action: command("set_level", { light: id, level: "$value" }), command_label: "Set Level",
-      reading: { key: `device.bridge.light.${id}.level`, label: "Level" }, min: 1, max: 254,
+      reading: { key: `device.bridge.light.${id}.level`, label: "Level" }, min: 1, max: 254, needs: [],
     },
     ...more,
   };
 }
 
-const lights = [lamp(1), lamp(2, { dimmer: null }), lamp(3, { reading: null, needs: [{ param: "start", label: "First Channel" }] })];
+const start = { param: "start", label: "First Channel", def: { type: "integer" } };
+const lights = [lamp(1), lamp(2, { dimmer: null }), lamp(3, { reading: null, needs: [start] })];
+/** A lighting desk: its color and its dimmer both say which channel they are for. */
+const desk = lamp(4, {
+  needs: [{ param: "channel", label: "Channel", def: { type: "integer" } }], reading: null,
+  action: command("set_chan_color", { color: "$value" }),
+  dimmer: {
+    action: command("set_chan_level", { level: "$value" }), command_label: "Set Level", reading: null, min: 0, max: 100, needs: ["channel"],
+  },
+});
 const picker = (more: Partial<UIElement> = {}) => ({ id: "wall", type: "color_picker", ...more }) as UIElement;
 const after = (element: UIElement, patch: Partial<UIElement>) => ({ ...element, ...patch }) as UIElement;
 
@@ -97,6 +106,35 @@ describe("reading the light back from the bindings", () => {
     expect(stillNeeded(now, lights[2])).toEqual(["First Channel"]);
     const filled = picker({ bindings: { do: { change: [command("set_color", { light: 3, color: "$value", start: 0 })] } } });
     expect(stillNeeded(filled, lights[2])).toEqual([]);
+  });
+});
+
+describe("what only the author knows", () => {
+  const chosen = after(picker(), connect(picker(), undefined, desk));
+  const on = (channel: string) => after(chosen, answer(chosen, desk, "channel", channel));
+
+  it("is typed once, for the color and the dimmer", () => {
+    expect(stillNeeded(chosen, desk)).toEqual(["Channel"]);
+    expect(on("5").bindings).toEqual({ do: {
+      change: [command("set_chan_color", { color: "$value", channel: "5" })],
+      brightness: [command("set_chan_level", { level: "$value", channel: "5" })],
+    } });
+    expect(stillNeeded(on("5"), desk)).toEqual([]);
+    expect(connectedLight(on("5"), [desk])).toBe(desk);
+  });
+
+  it("goes to a dimmer connected afterwards", () => {
+    const off = after(on("5"), turnBrightness(false, on("5"), desk));
+    expect(after(off, turnBrightness(true, off, desk)).bindings).toEqual(on("5").bindings);
+  });
+
+  it("stays off a dimmer that does not take it, and off anything else a pick runs", () => {
+    const own = [command("log", { text: "picked" }), desk.action];
+    const plain = lamp(4, { ...desk, dimmer: { ...desk.dimmer!, needs: [] } });
+    const element = picker({ bindings: { do: { change: own, brightness: [desk.dimmer!.action] } } } as Partial<UIElement>);
+    expect(answer(element, plain, "channel", "7").bindings).toEqual({ do: {
+      change: [own[0], command("set_chan_color", { color: "$value", channel: "7" })], brightness: [desk.dimmer!.action],
+    } });
   });
 });
 

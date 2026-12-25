@@ -7,6 +7,9 @@
  * for a light with a dimmer, the same two for the brightness bar. So there is
  * nothing here to go stale: the light is read back from the bindings.
  *
+ * What a light needs that only the author knows, such as a channel number, is
+ * asked once (`answer`) and written to every command that takes it.
+ *
  * A picker has one light, so choosing one replaces the one it had: the
  * connection's own action, or for a picker connected by hand, the commands
  * that sent its color to a device. Anything else on it, such as a macro or a
@@ -46,10 +49,26 @@ export function connectedLight(element: UIElement, lights: readonly ColorLight[]
   return lights.find((light) => actionFor(element, light));
 }
 
-/** What `light` still needs before a pick reaches it, that only the author knows. */
-export function stillNeeded(element: UIElement, light: ColorLight): string[] {
+const isAnswered = (value: unknown) => value !== undefined && value !== "";
+
+/** What the author has answered of the light's `needs`, by parameter. */
+export function answers(element: UIElement, light: ColorLight): Slots {
   const params = (actionFor(element, light)?.params ?? {}) as Slots;
-  return light.needs.filter(({ param }) => params[param] === undefined || params[param] === "").map(({ label }) => label);
+  return Object.fromEntries(light.needs.map(({ param }) => [param, params[param]]).filter(([, value]) => isAnswered(value)));
+}
+
+/** What `light` still needs before a pick reaches it. */
+export function stillNeeded(element: UIElement, light: ColorLight): string[] {
+  const given = answers(element, light);
+  return light.needs.filter(({ param }) => !(param in given)).map(({ label }) => label);
+}
+
+/** The light's dimmer, with the answers the color's command was given. */
+function answeredDimmer(element: UIElement, light: ColorLight | undefined): LightDimmer | null | undefined {
+  if (!light?.dimmer) return light?.dimmer;
+  const { action, needs } = light.dimmer;
+  const given = Object.fromEntries(Object.entries(answers(element, light)).filter(([param]) => needs.includes(param)));
+  return { ...light.dimmer, action: { ...action, params: { ...(action.params as Slots), ...given } } };
 }
 
 /** Whether the picker does anything with a color yet. */
@@ -114,6 +133,7 @@ function reconnected(
 
 const COLOR: [string, string] = ["value", "change"];
 const BRIGHTNESS: [string, string] = ["brightness", "brightness"];
+const COLOR_AND_DIMMER = [COLOR[1], BRIGHTNESS[1]] as const;
 const halvesOf = (element: UIElement): [Slots, Slots] => [slotsOf(element, "show"), slotsOf(element, "do")];
 
 const rangeOf = (dimmer: LightDimmer | null | undefined): Patch => ({ min: dimmer?.min, max: dimmer?.max });
@@ -134,8 +154,21 @@ export function connect(element: UIElement, was: ColorLight | undefined, now: Co
  *  off, with whatever dimmer it ran let go. */
 export function turnBrightness(on: boolean, element: UIElement, light: ColorLight | undefined): Patch {
   if (on && holdsDimmer(element)) return { show_brightness: true };
-  const dimmer = on ? light?.dimmer : undefined;
+  const dimmer = on ? answeredDimmer(element, light) : undefined;
   const [show, does] = halvesOf(element).map((slots) => withSlot(slots, "brightness", undefined));
   const [nextShow, nextDo] = reconnected([show, does], BRIGHTNESS, undefined, dimmer);
   return { ...bound(nextShow, nextDo, element), ...rangeOf(dimmer), show_brightness: on };
+}
+
+/** Write one of `light`'s `needs` to the picker's color command, and to its
+ *  dimmer's when that takes it too. */
+export function answer(element: UIElement, light: ColorLight, param: string, value: string): Patch {
+  const [show, does] = halvesOf(element);
+  const written = (slot: string, own: Action | undefined) =>
+    slotActions(does, slot).map((action) =>
+      own && sameAction(action, own) ? { ...action, params: { ...(action.params as Slots), [param]: value } } : action);
+  const [change, brightness] = COLOR_AND_DIMMER;
+  const dimmer = light.dimmer?.needs.includes(param) ? light.dimmer.action : undefined;
+  const next = withSlot(withSlot(does, change, written(change, light.action)), brightness, written(brightness, dimmer));
+  return bound(show, next, element);
 }

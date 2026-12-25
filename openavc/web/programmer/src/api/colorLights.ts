@@ -1,4 +1,5 @@
 import { request } from "./base";
+import type { DriverParamDef } from "./types";
 
 /**
  * The lights a Color Picker can run, each with the actions and readings that
@@ -23,6 +24,15 @@ export interface LightDimmer {
   reading: LightReading | null;
   min: number;
   max: number;
+  /** Which of the light's `needs` its command takes too: one answer fills both. */
+  needs: string[];
+}
+
+/** A parameter of the light's command that only the author can fill in. */
+export interface LightNeed {
+  param: string;
+  label: string;
+  def: Partial<DriverParamDef>;
 }
 
 export interface ColorLight {
@@ -36,8 +46,7 @@ export interface ColorLight {
   action: Record<string, unknown>;
   command_label: string;
   reading: LightReading | null;
-  /** The command's parameters only the author can fill in. */
-  needs: { param: string; label: string }[];
+  needs: LightNeed[];
   dimmer: LightDimmer | null;
 }
 

@@ -74,6 +74,7 @@ def test_a_light_is_connected_whole() -> None:
             "reading": {"key": "device.wall.intensity", "label": "Intensity"},
             "min": 0,
             "max": 100,
+            "needs": [],
         },
     }]}
 
@@ -101,9 +102,10 @@ def test_a_command_that_can_be_sent_without_its_color_does_not_set_one() -> None
 
 
 def test_what_only_the_author_knows_is_named() -> None:
-    commands = {"set_color": {"params": {"start": {"type": "integer", "label": "First Channel", "required": True}, "color": COLOR}}}
+    start = {"type": "integer", "label": "First Channel", "required": True, "max": 510}
+    commands = {"set_color": {"params": {"start": start, "color": COLOR}}}
     [light] = _found({"commands": commands})["lights"]
-    assert light["needs"] == [{"param": "start", "label": "First Channel"}]
+    assert light["needs"] == [{"param": "start", "label": "First Channel", "def": start}]
     assert light["reading"] is None
 
 
@@ -113,6 +115,28 @@ def test_a_dimmer_that_needs_more_is_left_to_the_author() -> None:
         "set_level": {"params": {"start": {"type": "integer", "required": True}, "level": LEVEL}},
     }
     assert _found({"commands": commands})["lights"][0]["dimmer"] is None
+
+
+def _console(**level_params: Any) -> dict[str, Any]:
+    """A lighting desk: each command says which channel it is for."""
+    channel = {"type": "integer", "label": "Channel", "required": True}
+    return {"commands": {
+        "set_color": {"params": {"channel": channel, "color": COLOR}},
+        "set_level": {"params": {"channel": channel, "level": LEVEL, **level_params}},
+    }}
+
+
+def test_a_dimmer_that_needs_what_the_color_does_is_connected_with_it() -> None:
+    """The channel is typed once, and both commands get it."""
+    [light] = _found(_console())["lights"]
+    assert [need["param"] for need in light["needs"]] == ["channel"]
+    assert light["dimmer"]["needs"] == ["channel"]
+    assert light["dimmer"]["action"]["params"] == {"level": "$value"}
+
+
+def test_a_dimmer_that_needs_one_thing_more_than_the_color_is_not() -> None:
+    [light] = _found(_console(fader={"type": "integer", "required": True}))["lights"]
+    assert light["dimmer"] is None
 
 
 def test_a_reading_over_another_range_is_not_the_dimmers() -> None:
@@ -145,8 +169,8 @@ def _two_colors(**sets: dict[str, str]) -> dict[str, Any]:
 def test_two_colors_on_one_device_are_two_rows_each_with_its_own_reading() -> None:
     lights = _found(_two_colors(set_on={"on_color": "{color}"}, set_off={"off_color": "{color}"}))["lights"]
     assert [(light["label"], light["reading"]["key"]) for light in lights] == [
-        ("Wall Pixels · Set On Color", "device.wall.on_color"),
-        ("Wall Pixels · Set Off Color", "device.wall.off_color"),
+        ("Set On Color", "device.wall.on_color"),
+        ("Set Off Color", "device.wall.off_color"),
     ]
 
 
@@ -188,6 +212,19 @@ def test_lamps_that_report_no_color_are_all_offered() -> None:
     lights = _found(_bridge(), {"lamp": [_lamp(1, "Desk"), _lamp(2, "Hall")]})["lights"]
     assert [light["label"] for light in lights] == ["Desk", "Hall"]
     assert [light["reading"] for light in lights] == [None, None]
+
+
+def test_a_command_beside_a_devices_lights_is_not_named_as_the_device() -> None:
+    """A device's own name over its lamps would read as all of them at once."""
+    info = _bridge()
+    info["commands"]["set_address"] = {
+        "label": "Set Color by Address", "params": {"address": {"type": "integer", "required": True}, "color": COLOR},
+    }
+    found = _found(info, {"lamp": [_lamp(1, "Desk", color=COLOR_READING)]})
+    assert [light["label"] for light in found["lights"]] == ["Desk", "Set Color by Address"]
+    assert found["waiting"] == []
+    # Before the lamps are in, the command beside them is not all there is.
+    assert [device["device_id"] for device in _found(info)["waiting"]] == ["wall"]
 
 
 def test_a_bridge_that_has_listed_nothing_yet_is_waited_for() -> None:

@@ -1359,6 +1359,8 @@ commands:
 
 Declare the reading that follows the command: the level the light was set to, not one that moves by itself while a scene plays. A device whose lights are child entities declares both the same way on the child type, and the command takes a required `child_id`. The picker then lists each light by its name.
 
+A light with no list to choose from, such as a channel on a lighting console, takes its number as a required parameter. Give that parameter the same name in the color command and the dimmer's. The Color Picker shows one box for it under **Light**, and both commands get the number.
+
 Declare the color the device reports too, on its [state variable](#state_variables-entry), so the picker shows the color the light has. `color_form` takes effect on OpenAVC 0.43.0. Earlier versions ignore it and run the driver as before, so it does not raise the driver's minimum version.
 
 The Driver Builder and `python -m openavc.drivers.check` warn about a text parameter whose name ends in `color`, `colour` or `rgb`, and about a command that requires `red`, `green` and `blue` numbers, when they declare no `color_form`. The driver still works. If the device takes only names such as `red`, list them as an `enum`. If it takes a form that is not in the table, give the parameter a `pattern` for that form. Neither draws the warning.

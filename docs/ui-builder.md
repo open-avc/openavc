@@ -191,7 +191,9 @@ The small box at the top right is the color showing now, and with a brightness b
 1. Drag **Color Picker** onto the page.
 2. In its settings, open **Light** and choose the light.
 
-That connects everything the light can do. Its color goes to the light when someone picks one, and the picker shows the color the light has, including one set from another panel or by a macro. If the light has a dimmer, a brightness bar appears and runs it. The lines under **Light** name the commands it uses, and an orange line says if one of them needs something only you know, such as a DMX channel.
+That connects everything the light can do. Its color goes to the light when someone picks one. If the light reports its color, the picker shows it, including one set from another panel or by a macro. If it does not, each panel shows the last color picked on it. If the light has a dimmer, a brightness bar appears and runs it. The lines under **Light** name the commands it uses.
+
+Some lights need something only you know, such as a channel number. A box for it appears under **Light**. Fill it in once, and both the color and the brightness use it.
 
 The list holds every light in the project whose driver says how it takes a color. The lights behind a bridge or a gateway are under its name, once it has connected and listed them. A picker runs one light: choosing another replaces the first. To run several together, choose a group or a zone, or have the picker run a macro.
 

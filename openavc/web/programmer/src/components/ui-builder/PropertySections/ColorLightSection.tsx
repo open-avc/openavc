@@ -1,6 +1,7 @@
 /**
  * The light a Color Picker runs: one list to choose it from, and what the
- * choice connected.
+ * choice connected. What the light needs that only the author knows, such as a
+ * channel number, is typed here too, once for its color and its dimmer.
  *
  * Choosing a light writes the same bindings the cards under Bindings hold
  * (`colorLights.ts`), so nothing has to be known about commands or readings to
@@ -8,10 +9,13 @@
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { AlertTriangle, Check } from "lucide-react";
-import { getColorLights, type ColorLight, type ColorLights } from "../../../api/colorLights";
+import { getColorLights, type ColorLight, type ColorLights, type LightNeed } from "../../../api/colorLights";
 import type { UIElement } from "../../../api/types";
+import { ParamInput } from "../../shared/ParamInput";
 import { SearchableSelect, type SelectGroup } from "../../shared/SearchableSelect";
-import { connect, connectedLight, holdsDimmer, runsDimmer, sendsAColor, stillNeeded, turnBrightness } from "../colorLights";
+import {
+  answer, answers, connect, connectedLight, holdsDimmer, runsDimmer, sendsAColor, stillNeeded, turnBrightness,
+} from "../colorLights";
 import { FieldHint, FieldRow, type FieldProps } from "./FieldRow";
 
 const NONE: ColorLights = { lights: [], waiting: [] };
@@ -73,14 +77,47 @@ function Line({ done, children }: { done: boolean; children: ReactNode }) {
   );
 }
 
-/** What the choice connected, and what is left to do. */
-function Connected({ element, light }: { element: UIElement; light: ColorLight }) {
+/** A box for each thing the light needs that only the author knows. */
+function Needs({ element, light, onChange }: FieldProps & { light: ColorLight }) {
+  const given = answers(element, light);
+  const params = Object.fromEntries(light.needs.map(({ param, def }) => [param, def]));
+  const box = ({ param, label, def }: LightNeed) => (
+    <FieldRow key={param} label={label}>
+      <ParamInput
+        def={def}
+        value={String(given[param] ?? "")}
+        onChange={(value) => onChange(answer(element, light, param, value))}
+        savedParamKey={param}
+        deviceId={light.device_id}
+        values={given}
+        params={params}
+        allowDynamic
+        placeholder={def.help || `Enter ${label}...`}
+        style={{ flex: 1, minWidth: 0 }}
+      />
+    </FieldRow>
+  );
+  return <>{light.needs.map(box)}</>;
+}
+
+/** What the choice connected, or what is left to fill in. */
+function Outcome({ element, light }: { element: UIElement; light: ColorLight }) {
   const needs = stillNeeded(element, light);
-  if (needs.length) return <Line done={false}>Fill in {listed(needs)} under Bindings.</Line>;
+  if (needs.length) return <Line done={false}>Fill in {listed(needs)} to connect this light.</Line>;
   return (
     <>
       <Line done>Color: {light.command_label}</Line>
       {light.dimmer && runsDimmer(element) && <Line done>Brightness: {light.dimmer.command_label}</Line>}
+    </>
+  );
+}
+
+/** The light that was chosen: what it needs, and what came of it. */
+function Chosen(props: FieldProps & { light: ColorLight }) {
+  return (
+    <>
+      <Needs {...props} />
+      <Outcome element={props.element} light={props.light} />
     </>
   );
 }
@@ -105,7 +142,7 @@ export function ColorLightSection({ element, found, onChange }: FieldProps & { f
           style={{ flex: 1, minWidth: 0 }}
         />
       </FieldRow>
-      {light && <Connected element={element} light={light} />}
+      {light && <Chosen element={element} light={light} onChange={onChange} />}
       {!byHand && !found.lights.length && <FieldHint tone="warning">{whyNone(found)}</FieldHint>}
     </>
   );
@@ -122,7 +159,7 @@ export function BrightnessNote({ element, light, onChange }: FieldProps & { ligh
   const useDimmer = () => onChange(turnBrightness(true, element, light));
   if (element.show_brightness !== true) {
     return light?.dimmer
-      ? <>{light.label} has a dimmer. <button type="button" onClick={useDimmer} style={LINK}>Add a brightness bar</button> to control it here.</>
+      ? <>This light has a dimmer. <button type="button" onClick={useDimmer} style={LINK}>Add a brightness bar</button> to control it here.</>
       : <>Without Brightness, the color area picks colors at full brightness.</>;
   }
   if (holdsDimmer(element)) return <>The brightness bar runs the light&rsquo;s dimmer, from Min to Max.</>;
