@@ -105,14 +105,17 @@ def _verify_failure_error(
     why in a line of its own (ssh's "Connection refused" for a closed port):
     then that line, so the log's "Failed to connect" names the reason the
     device card shows. The line has to say that reason by itself (an HTTP
-    refusal lives in the exception's chain, not in httpx's words). When none
+    refusal lives in the exception's chain, not in httpx's words), and the
+    class name a transport keeps for an error with no words is not one. When none
     does, or the card's reason is ``no_response`` or a plain drop, "is not
     responding" stays: that sentence is what makes the card say
     ``no_response``. ``said`` is the transport's ``last_error``.
     """
     not_responding = ConnectionError(f"Device at {host}:{port} is not responding")
     not_responding.__cause__ = cause
-    lines = [line.strip() for line in (said or "").splitlines() if line.strip()]
+    wordless = ("", type(cause).__name__)
+    lines = [line.strip() for line in (said or "").splitlines()]
+    lines = [line for line in lines if line not in wordless]
     if not lines:
         return not_responding
     fault = classify_connection_fault(

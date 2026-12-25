@@ -9,8 +9,8 @@ plugin's own connection to a device asks it
 through holds no 169.254 address to reach (``link_local_fault``), which the
 device card says too. The classifier's fallbacks describe a connection that
 dropped while in use, which this one never had, and an unanswered connect
-lands in them, so all three can be that device; any other fallback is
-nothing known beyond the error itself (None).
+that says no more than "timed out" lands in them, so all three can be that
+device; any other fallback is nothing known beyond the error itself (None).
 """
 
 from __future__ import annotations

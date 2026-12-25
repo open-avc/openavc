@@ -28,6 +28,10 @@ LINK_LOCAL = "169.254.10.1"
 ROUTED = "192.0.2.10"
 
 
+def _cant_reach(host: str) -> str:
+    return f"Can't reach {host}:8080. Check the IP address and network."
+
+
 def _api() -> PluginAPI:
     """A real PluginAPI for a plugin that declares no capabilities."""
     state, events = StateStore(), EventBus()
@@ -91,11 +95,18 @@ def test_a_refused_connection_is_read_as_the_device_card_reads_it():
     assert said["message"].startswith(f"Connection refused on {ROUTED}:8080.")
 
 
-def test_a_connection_that_went_unanswered_with_nothing_more_known_is_none(
+def test_a_connection_that_went_unanswered_is_read_as_the_device_card_reads_it(
     no_link_local_on_the_adapter,
 ):
-    assert _api().describe_connection_failure(ROUTED, 8080, httpx.ConnectTimeout("")) is None
+    said = _api().describe_connection_failure(ROUTED, 8080, httpx.ConnectTimeout(""))
 
+    assert said == {"code": "unreachable", "message": _cant_reach(ROUTED)}
+
+
+def test_a_failure_with_nothing_known_beyond_the_error_is_none(no_link_local_on_the_adapter):
+    dropped = httpx.RemoteProtocolError("Server disconnected without sending a response.")
+
+    assert _api().describe_connection_failure(ROUTED, 8080, dropped) is None
 
 
 async def test_the_test_harness_answers_from_what_the_test_set_not_this_computer():
@@ -117,7 +128,8 @@ async def test_the_test_harness_answers_from_what_the_test_set_not_this_computer
     harness = PluginTestHarness()
     api = await harness.start_plugin(AcmeEncoderPlugin())
     timeout = httpx.ConnectTimeout("")
-    assert api.describe_connection_failure(LINK_LOCAL, 8080, timeout) is None
+    plain = {"code": "unreachable", "message": _cant_reach(LINK_LOCAL)}
+    assert api.describe_connection_failure(LINK_LOCAL, 8080, timeout) == plain
 
     harness.reach_devices_address = "192.168.1.78"
     said = api.describe_connection_failure(LINK_LOCAL, 8080, timeout)
@@ -127,4 +139,4 @@ async def test_the_test_harness_answers_from_what_the_test_set_not_this_computer
         "Reach devices through has no 169.254 address to reach it from.")
 
     harness.reach_devices_link_local_address = "169.254.7.7"
-    assert api.describe_connection_failure(LINK_LOCAL, 8080, timeout) is None
+    assert api.describe_connection_failure(LINK_LOCAL, 8080, timeout) == plain

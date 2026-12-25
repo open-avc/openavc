@@ -469,8 +469,8 @@ class TestWhatTheCardSays:
         timeout = httpx.ConnectTimeout("")
         assert _in_words(timeout, DEVICE, 8080, "http") == SENTENCE
         choose(ETHERNET.identity(), [ETHERNET_LL])
-        assert _in_words(timeout, DEVICE, 8080, "http").startswith(
-            f"Could not connect to {DEVICE}:8080"
+        assert _in_words(timeout, DEVICE, 8080, "http") == (
+            f"Can't reach {DEVICE}:8080. Check the IP address and network."
         )
 
     async def test_a_connection_test_that_times_out_says_it_too(self, choose, monkeypatch):

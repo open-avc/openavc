@@ -18,8 +18,9 @@ a wedged endpoint from an absent one; the one exception is `parent_offline`,
 which only the platform writes: when the connection to the parent drops there
 is nothing the driver can still see.
 
-This is the single place that owns both taxonomies: pure / stdlib, no I/O, and
-no driver- or transport-specific branching beyond the small amount the taxonomy
+This is the single place that owns both taxonomies: pure, no I/O, stdlib apart
+from httpx's exception types (a web timeout has no words to match), and no
+driver- or transport-specific branching beyond the small amount the taxonomy
 itself needs (serial has no auth / route / host-key semantics). Adding a new
 failure signature means adding it here, not in a driver, a transport, or the
 frontend.
@@ -679,15 +680,22 @@ def _exc_chain(exc: BaseException | None) -> list[BaseException]:
     """Flatten an exception and its ``__cause__`` / ``__context__`` chain.
 
     Transports wrap the original OSError in a ConnectionError, so the errno /
-    timeout signal lives a level or two down.
+    timeout signal lives a level or two down. A web client that tried each
+    address of a name keeps what every one said in an exception group, whose
+    members are read too.
     """
     out: list[BaseException] = []
     seen: set[int] = set()
-    cur = exc
-    while cur is not None and id(cur) not in seen:
+    pending = [exc]
+    while pending:
+        cur = pending.pop(0)
+        if cur is None or id(cur) in seen:
+            continue
         seen.add(id(cur))
         out.append(cur)
-        cur = cur.__cause__ or cur.__context__
+        pending.append(cur.__cause__ or cur.__context__)
+        if isinstance(cur, BaseExceptionGroup):
+            pending.extend(cur.exceptions)
     return out
 
 
@@ -699,9 +707,13 @@ def _errno_of(chain: list[BaseException]) -> int | None:
     return None
 
 
+_UNREACHABLE_ERRNOS = (
+    errno.EHOSTUNREACH, errno.ENETUNREACH, errno.ETIMEDOUT, errno.EHOSTDOWN,
+)
+
 # ERROR_NETWORK_UNREACHABLE and ERROR_HOST_UNREACHABLE. Windows raises these
 # from an overlapped connect (asyncio's proactor loop) with errno EINVAL, so
-# the errno check below never sees them, and the message ("The network
+# the errnos above never match them, and the message ("The network
 # location cannot be reached") is translated on a non-English system. A
 # socket bound to an adapter that has no route to the device (Settings >
 # Network > Reach devices through set to another network) fails this way.
@@ -720,6 +732,37 @@ def _has_timeout(chain: list[BaseException]) -> bool:
     # asyncio.TimeoutError is an alias of TimeoutError on 3.11+, a distinct
     # class before — check both so connect timeouts classify on every runtime.
     return any(isinstance(n, (TimeoutError, asyncio.TimeoutError)) for n in chain)
+
+
+def _web_timeout_code(chain: list[BaseException]) -> str | None:
+    """What a web request that timed out says about the device, or None.
+
+    httpx's timeouts carry no text, so the type is all there is: waiting to
+    connect (nothing answered at the address) or waiting for the answer (the
+    device took the connection and said nothing). Only the outermost httpx
+    error counts. One further down is an earlier try the driver moved on from.
+    """
+    import httpx
+
+    ended = next((n for n in chain if isinstance(n, httpx.HTTPError)), None)
+    if isinstance(ended, httpx.ConnectTimeout):
+        return UNREACHABLE
+    if isinstance(ended, httpx.ReadTimeout):
+        return NO_RESPONSE
+    return None
+
+
+def _never_reached(hay: str, chain: list[BaseException]) -> bool:
+    """True on a strong sign that no connection was made: no route, no such
+    name, host down, or a timeout while connecting. A connect-level timeout
+    shows up as a TimeoutError in the chain paired with a transport connect
+    wrapper, distinct from a protocol read-timeout (no_response)."""
+    return (
+        _errno_of(chain) in _UNREACHABLE_ERRNOS
+        or _winerror_of(chain) in _UNREACHABLE_WINERRORS
+        or _has_any(hay, _UNREACHABLE_STRONG_SIGS)
+        or (_has_timeout(chain) and _has_any(hay, _CONNECT_WRAPPERS))
+    )
 
 
 def _has_refused(chain: list[BaseException]) -> bool:
@@ -927,15 +970,9 @@ def classify_connection_fault(
         )
 
     # 6. Unreachable — strong signals (route, DNS, host down, connect-phase
-    #    timeout). A connect-level timeout shows up as a TimeoutError in the
-    #    exception chain paired with a transport connect wrapper, distinct from
-    #    a protocol read-timeout (handled as no_response below).
-    if (
-        err_no in (errno.EHOSTUNREACH, errno.ENETUNREACH, errno.ETIMEDOUT, errno.EHOSTDOWN)
-        or _winerror_of(chain) in _UNREACHABLE_WINERRORS
-        or _has_any(hay, _UNREACHABLE_STRONG_SIGS)
-        or (_has_timeout(chain) and _has_any(hay, _CONNECT_WRAPPERS))
-    ):
+    #    timeout).
+    web_timeout = _web_timeout_code(chain)
+    if web_timeout == UNREACHABLE or _never_reached(hay, chain):
         return ConnectionFault(
             UNREACHABLE,
             f"Can't reach {where}. Check the IP address and network.",
@@ -958,7 +995,7 @@ def classify_connection_fault(
         )
 
     # 7. Authed/opened but no usable response (wrong transport or protocol).
-    if _has_any(hay, _NO_RESPONSE_SIGS):
+    if web_timeout == NO_RESPONSE or _has_any(hay, _NO_RESPONSE_SIGS):
         return ConnectionFault(
             NO_RESPONSE,
             "The device didn't respond as expected. Check that the driver, "
