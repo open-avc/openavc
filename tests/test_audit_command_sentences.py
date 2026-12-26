@@ -82,6 +82,12 @@ CASES = [
     ("exactly as many moved as it names",
      {"moved": [_moved(k, k.upper(), 0, 1) for k in "abc"]},
      "A went from 0 to 1, B went from 0 to 1, C went from 0 to 1."),
+    ("a value left with nothing in it",
+     {"effects": [{"state": "title", "state_key": "title", "label": "Title", "expected": "",
+                   "value": "", "outcome": "confirmed"}],
+      "moved": [_moved("scene", "Scene", "Lobby", ""), _moved("item", "Item", "", "Red")]},
+     "Title is now blank, as the driver says it should be; "
+     "Scene went from Lobby to blank, Item went from blank to Red."),
     ("a restart that came back",
      {"restart": {"back_after": 12.5, "went_away_after": 2.0, "declared_seconds": 30}},
      "the device came back 12.5 s after the command (the driver says up to 30 s)."),
@@ -138,6 +144,7 @@ def test_a_commands_parameters_as_a_line_reads_them():
         {"level": 40, "input_id": "hdmi1", "on": True}, {"level": {"label": "Level"}},
     ) == " (Level 40, Input ID hdmi1, On Yes)"
     assert params_text({"x": None}, "not a dict") == " (X None)"
+    assert params_text({"message": "", "size": 2}) == " (Message blank, Size 2)"
 
 
 def test_the_parameter_line_the_wizard_draws_is_the_one_in_the_brackets():

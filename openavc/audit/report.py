@@ -306,7 +306,7 @@ from openavc.audit.session import footprint_of
 from openavc.audit.signal_text import signal_text
 from openavc.support.report_contract import report_version
 from openavc.utils.backup_zip import new_zip
-from openavc.utils.boolean_words import value_text
+from openavc.utils.boolean_words import BLANK, spoken_value
 from openavc.utils.model_key import same_model
 
 if TYPE_CHECKING:
@@ -1264,7 +1264,7 @@ def _status_rows(table: dict[str, Any]) -> list[str]:
     for var in table.get("variables", []):
         if (var.get("reported") or var.get("set_by_driver")) and var.get("value") is not None:
             value = var["value"]
-            cell = f"<code>{_e(value_text(value))}</code>"
+            cell = _value_cell(value)
             if not var.get("reported"):
                 cell += " set by the driver, not reported by the device"
         else:
@@ -1729,8 +1729,15 @@ def _changing_on_its_own(moving: list[dict[str, Any]]) -> list[str]:
     ) + "</p>"]
 
 
+def _value_cell(value: Any) -> str:
+    """A status value in its table: the device's own text as it sent it, and
+    a blank one as the word, which is not text the device sent."""
+    said = _value_text(value)
+    return said if said == BLANK != value else f"<code>{_e(said)}</code>"
+
+
 def _value_text(value: Any) -> str:
-    return value_text(value, "not reported")
+    return spoken_value(value, "not reported")
 
 
 # README.txt in every report: what the fields of report.json mean where the

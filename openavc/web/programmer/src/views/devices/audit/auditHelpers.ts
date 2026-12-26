@@ -30,7 +30,7 @@ import type {
   AuditWebPage,
 } from "../../../api/auditClient";
 import type { DiscoveryEvidence } from "../../../api/discoveryClient";
-import { valueText } from "../../../components/shared/booleanWords";
+import { spokenValue } from "../../../components/shared/booleanWords";
 import { CONFIDENCE_WORDS } from "../../../components/shared/confidenceLevels";
 
 export type AuditStep =
@@ -287,7 +287,7 @@ export function autoPassTag(trial: AuditCommandTrial): string {
 /** A changed value as a line reads it: "Input: not reported before, hdmi2
  *  now (after 3. Set Input)". */
 export function changedText(item: AuditChangedValue): string {
-  const show = (v: unknown) => valueText(v, "not reported");
+  const show = (v: unknown) => spokenValue(v, "not reported");
   const by = item.by ? ` (after ${item.by.number}. ${item.by.label})` : "";
   return `${item.label}: ${show(item.before)} before, ${show(item.now)} now${by}`;
 }
@@ -316,7 +316,7 @@ export function firstReportedText(items: AuditChangedValue[]): string {
   for (const item of items) {
     const key = item.by ? item.by.number : null;
     const group = groups.get(key) ?? { by: item.by, values: [] };
-    group.values.push(`${item.label}: ${valueText(item.now, "not reported")}`);
+    group.values.push(`${item.label}: ${spokenValue(item.now, "not reported")}`);
     groups.set(key, group);
   }
   return [...groups.values()]
@@ -624,7 +624,7 @@ export function nowReading(
   const [childParam, childDef] = childParams.length === 1 ? childParams[0] : ["", undefined];
   const child = childParam ? String(values[childParam] ?? "").trim() : "";
   const childType = childDef?.child_type;
-  const shown = (v: unknown) => valueText(v);
+  const shown = (v: unknown) => spokenValue(v, "not reported");
   const parts: string[] = [];
   for (const state of Object.keys(command.sets ?? {})) {
     const v = vars.get(state);
@@ -651,7 +651,7 @@ export function statusValue(v: AuditStatusVariable): string {
   if ((!v.reported && !v.set_by_driver) || v.value === null || v.value === undefined) {
     return "Not reported";
   }
-  const shown = valueText(v.value);
+  const shown = spokenValue(v.value, "not reported");
   return v.reported ? shown : `${shown} (set by the driver, not reported by the device)`;
 }
 
@@ -1142,7 +1142,7 @@ export function movedParts(trial: AuditCommandTrial): {
 
 /** A value a command moved, as a line reads it: "Mute: No to Yes". */
 export function movedText(m: AuditMovedValue): string {
-  const show = (v: unknown) => valueText(v, "not reported");
+  const show = (v: unknown) => spokenValue(v, "not reported");
   return `${m.label}: ${show(m.first)} to ${show(m.last)}`;
 }
 

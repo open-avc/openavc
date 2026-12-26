@@ -8,13 +8,13 @@ import { ParamInput } from "../../../../components/shared/ParamInput";
 import { settingsCount, suggestedSetting } from "../auditHelpers";
 import { ErrorLine } from "../auditParts";
 import { buttonStyle, hintStyle, labelStyle, panelStyle, spinStyle } from "../auditStyles";
-import { valueText } from "../../../../components/shared/booleanWords";
+import { spokenValue } from "../../../../components/shared/booleanWords";
 
 /** Where "Go to the device settings" on the Commands step scrolls to. */
 export const SETTINGS_ANCHOR = "audit-device-settings";
 
 function settingText(value: unknown): string {
-  return valueText(value, "not reported");
+  return spokenValue(value, "not reported");
 }
 
 /**

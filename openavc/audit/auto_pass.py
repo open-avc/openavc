@@ -38,7 +38,7 @@ from openavc.audit.auto_plan import preview as planned
 from openavc.audit.session import AuditError
 from openavc.audit.setting_reading import shown_status_value, status_mask
 from openavc.ui.matrix_inference import propose_matrices
-from openavc.utils.boolean_words import value_text
+from openavc.utils.boolean_words import spoken_value
 from openavc.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -373,4 +373,4 @@ def _moving_seconds() -> float:
 
 
 def _shown(value: Any) -> str:
-    return value_text(None if value == "" else value, "nothing")
+    return spoken_value(value, "nothing")

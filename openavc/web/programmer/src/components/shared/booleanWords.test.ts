@@ -4,6 +4,7 @@ import {
   BOOLEAN_OPTIONS,
   booleanWord,
   booleanWordFor,
+  spokenValue,
   valueText,
 } from "./booleanWords";
 import { settingValueText } from "./paramOptions";
@@ -50,6 +51,20 @@ describe("a value in a readout", () => {
     expect(valueText(41.5)).toBe("41.5");
     expect(valueText(null)).toBe("");
     expect(valueText(undefined, "—")).toBe("—");
+  });
+});
+
+describe("a value inside a sentence", () => {
+  it("has a word for text with nothing in it, apart from no value", () => {
+    expect(spokenValue("", "not reported")).toBe("blank");
+    expect(spokenValue("  ", "not reported")).toBe("blank");
+    expect(spokenValue(null, "not reported")).toBe("not reported");
+  });
+
+  it("reads anything else as a readout does", () => {
+    expect(spokenValue("Lobby", "not reported")).toBe("Lobby");
+    expect(spokenValue(false, "not reported")).toBe("No");
+    expect(spokenValue(0, "not reported")).toBe("0");
   });
 });
 

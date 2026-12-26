@@ -263,6 +263,7 @@ describe("before a command is sent", () => {
     const level = { key: "level", label: "Level", first: 3, last: 9, times: 7, already_moving: true };
     expect(movedText(mute)).toBe("Mute: No to Yes");
     expect(movedText({ ...mute, first: null, last: "hdmi1" })).toBe("Mute: not reported to hdmi1");
+    expect(movedText({ ...mute, first: "Lobby", last: "" })).toBe("Mute: Lobby to blank");
     expect(movingText(level)).toBe("Level (7 times)");
     expect(movingText({ ...level, times: 1 })).toBe("Level");
     // What the command moved, apart from what was already changing.

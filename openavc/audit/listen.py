@@ -62,7 +62,7 @@ from openavc.audit.session import AuditError, error_sentence
 from openavc.core.connection_fault import is_permanent_fault
 from openavc.core.device_traffic import RX, TX, TrafficEntry, serialize_entry
 from openavc.core.setting_readback import readback_state_key
-from openavc.utils.boolean_words import value_text
+from openavc.utils.boolean_words import spoken_value
 from openavc.audit.setting_reading import (
     StatusMask, shown_child_values, shown_status_records, shown_status_value, status_mask,
 )
@@ -650,7 +650,7 @@ class ListenPass:
         (``setting_reading.shown_status_value``)."""
         if secret or shown_status_value(self._status_mask(), prop, new) == REDACTED:
             return REDACTED
-        return value_text(new)[:80]
+        return spoken_value(new, "not reported")[:80]
 
     def _learn_secret(self, prop: str, new: Any) -> bool:
         """Whether ``prop`` holds a setting the driver marks secret; if so,
@@ -665,7 +665,6 @@ class ListenPass:
 
     def _note_reported(self, prop: str, shown: str, now: float) -> None:
         """The timeline's line for a declared value's first report."""
-        shown = shown or "an empty value"
         if self.first_rx_seq is not None:
             text = f"{self._label(prop)} reported: {shown}"
         elif self.first_tx_at is not None:

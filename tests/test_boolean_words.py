@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 from openavc.core import monitors
-from openavc.utils.boolean_words import NO, YES, boolean_word, value_text
+from openavc.utils.boolean_words import BLANK, NO, YES, boolean_word, spoken_value, value_text
 
 ROOT = Path(__file__).resolve().parent.parent
 BOOLEAN_WORDS_TS = (
@@ -49,10 +49,21 @@ def test_no_value_reads_as_the_callers_word():
     assert value_text(None) == "None"
 
 
+def test_text_with_nothing_in_it_reads_as_a_word_inside_a_sentence():
+    """A blank value would leave a gap ("went from Lobby to "); no value at
+    all still reads as the caller's own word."""
+    assert spoken_value("", "not reported") == "blank"
+    assert spoken_value("  ", "not reported") == "blank"
+    assert spoken_value(None, "not reported") == "not reported"
+    assert spoken_value("Lobby", "not reported") == "Lobby"
+    assert spoken_value(False, "not reported") == "No"
+    assert spoken_value(0, "not reported") == "0"
+
+
 def test_the_programmer_uses_the_same_words():
     src = BOOLEAN_WORDS_TS.read_text(encoding="utf-8")
-    words = dict(re.findall(r'export const (YES|NO) = "([^"]*)";', src))
-    assert words == {"YES": YES, "NO": NO}
+    words = dict(re.findall(r'export const (YES|NO|BLANK) = "([^"]*)";', src))
+    assert words == {"YES": YES, "NO": NO, "BLANK": BLANK}
 
 
 def test_the_monitor_rule_uses_the_same_words():

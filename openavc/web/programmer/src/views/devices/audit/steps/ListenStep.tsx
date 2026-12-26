@@ -14,7 +14,7 @@ import {
 import { ErrorLine } from "../auditParts";
 import { ContractSummary } from "./ContractSummary";
 import { buttonStyle, headingStyle, hintStyle, labelStyle, panelStyle, spinStyle } from "../auditStyles";
-import { valueText } from "../../../../components/shared/booleanWords";
+import { spokenValue } from "../../../../components/shared/booleanWords";
 
 /** Step 5: connect as adding the device to a space would, and listen. */
 export function ListenStep() {
@@ -308,7 +308,7 @@ function StatusTable({ listen }: { listen: audit.AuditListen }) {
                 )}
               </td>
               <td style={cell}>Setting: {s.label}</td>
-              <td style={cell}>{s.populated ? valueText(s.value, "null") : "Not read back"}</td>
+              <td style={cell}>{s.populated ? spokenValue(s.value, "not reported") : "Not read back"}</td>
             </tr>
           ))}
         </tbody>

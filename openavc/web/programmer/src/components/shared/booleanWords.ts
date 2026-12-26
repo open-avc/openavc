@@ -19,6 +19,9 @@
 export const YES = "Yes";
 export const NO = "No";
 
+/** The word for a text value with nothing in it, inside a sentence. */
+export const BLANK = "blank";
+
 /** One row of a boolean picker: the stored value and its word. */
 export interface BooleanOption {
   value: "true" | "false";
@@ -61,6 +64,17 @@ export function valueText(value: unknown, empty = ""): string {
   if (value === null || value === undefined) return empty;
   if (typeof value === "boolean") return booleanWord(value);
   return String(value);
+}
+
+/**
+ * A value in the middle of a sentence or a line: as `valueText`, with a word
+ * for text that holds nothing to read, so the line has no gap in it.
+ * `missing` is the caller's word for no value at all, which is not the same
+ * thing. The server's twin is `spoken_value` in `utils/boolean_words.py`.
+ */
+export function spokenValue(value: unknown, missing: string): string {
+  if (typeof value === "string" && value.trim() === "") return BLANK;
+  return valueText(value, missing);
 }
 
 /**

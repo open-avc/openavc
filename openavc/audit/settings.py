@@ -62,7 +62,7 @@ from openavc.audit.session import AuditError, error_sentence
 from openavc.core.setting_readback import readback_confirms, readback_state_key
 from openavc.drivers.base import validate_device_setting_value
 from openavc.drivers.secret_params import is_secret_device_setting
-from openavc.utils.boolean_words import value_text
+from openavc.utils.boolean_words import spoken_value
 from openavc.utils.log_redaction import REDACTED, secret_text
 from openavc.utils.logger import get_logger
 
@@ -101,7 +101,7 @@ _NOT_FOR_THE_FIELD = frozenset({"write", "label", "help", "state_key", "setup"})
 
 
 def _value_text(value: Any) -> str:
-    return value_text(value, "nothing")
+    return spoken_value(value, "nothing")
 
 
 def _shown(secret: bool, value: Any) -> Any:

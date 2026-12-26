@@ -21,7 +21,7 @@ from __future__ import annotations
 from typing import Any
 
 from openavc.drivers.param_labels import param_label
-from openavc.utils.boolean_words import value_text
+from openavc.utils.boolean_words import spoken_value
 
 # The person's answers to "Did it happen?", in words for the timeline.
 ANSWERS = {
@@ -46,8 +46,8 @@ EFFECT_TEXT = {
 
 def effect_sentence(effect: dict[str, Any]) -> str:
     return EFFECT_TEXT[effect["outcome"]].format(
-        state=effect.get("label") or effect["state"], expected=value_text(effect["expected"]),
-        value=value_text(effect.get("value")),
+        state=effect.get("label") or effect["state"], expected=_reads(effect["expected"]),
+        value=_reads(effect.get("value")),
     )
 
 
@@ -78,7 +78,7 @@ def params_line(params: dict[str, Any], defs: Any = None) -> str:
     "Level 40, Input ID hdmi1"; "" for none. The wizard draws it as each
     trial's live record carries it."""
     defs = defs if isinstance(defs, dict) else {}
-    return ", ".join(f"{param_label(k, defs.get(k))} {value_text(v)}" for k, v in params.items())
+    return ", ".join(f"{param_label(k, defs.get(k))} {spoken_value(v, 'None')}" for k, v in params.items())
 
 
 def params_text(params: dict[str, Any], defs: Any = None) -> str:
@@ -115,7 +115,7 @@ def _query(trial: dict[str, Any]) -> list[str]:
         return []
     name = query.get("label") or query["state"]
     if query["outcome"] == "reported":
-        return [f"it reported {name} as {value_text(query['value'])}"]
+        return [f"it reported {name} as {_reads(query['value'])}"]
     if query["outcome"] == "no_reply":
         return ["nothing came back to it"]
     return [f"a reply came, but {name} was not reported"]
@@ -243,4 +243,4 @@ def _later_refusal_text(later: dict[str, Any]) -> str:
 
 def _reads(value: Any) -> str:
     """A value as a sentence says it ("not reported" for none)."""
-    return "not reported" if value is None else value_text(value)
+    return spoken_value(value, "not reported")
