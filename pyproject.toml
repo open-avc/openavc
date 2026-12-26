@@ -10,7 +10,7 @@ authors = [
 
 dependencies = [
     "fastapi==0.168.3",          # MIT - Web framework + WebSocket support
-    "python-multipart==0.0.36",  # Apache-2.0 - Required by FastAPI for file uploads
+    "python-multipart==0.0.37",  # Apache-2.0 - Required by FastAPI for file uploads
     "uvicorn[standard]==0.58.0", # BSD-3 - ASGI server
     "websockets==17.4",          # BSD-3 - WebSocket library
     "pyserial==3.5",             # BSD-3 - RS-232 serial communication
@@ -22,7 +22,7 @@ dependencies = [
     "httpx==0.29.0",             # BSD-3 - Async HTTP client (for HTTP transport)
     "sniffio==1.3.1",            # MIT/Apache-2.0 - httpx tries to import it several times a request; pure Python
     "gmqtt==0.10.0",              # MIT - Async MQTT client (for MQTT transport; pure Python, asyncio-native)
-    "bacpypes3==0.2.0",          # MIT - BACnet/IP protocol stack; pure Python, no required extras
+    "bacpypes3==0.2.1",          # MIT - BACnet/IP protocol stack; pure Python, no required extras
     "xknx==4.1.1",              # MIT - KNXnet/IP and KNX Secure protocol stack
     "pyzipper==0.4.0",          # MIT/PSF - password-protected project imports
     "pycryptodomex==3.24.2",     # BSD-2/Public Domain - AES ZIP support for pyzipper
