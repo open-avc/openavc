@@ -106,6 +106,17 @@ export function lookPictures(look) {
 }
 
 /**
+ * Whether a look names any words: a state's label, or on the two-state form a
+ * half's or its own `label_active` or `label_inactive`.
+ */
+export function lookNamesWords(look) {
+    const named = look.states
+        ? Object.values(look.states).map((entry) => entry?.label)
+        : [look.style_active?.label, look.style_inactive?.label, look.label_active, look.label_inactive];
+    return named.some(Boolean);
+}
+
+/**
  * A label's or page nav's two-state words: `label_active` or
  * `label_inactive`, whenever it is set (an empty one included), over the
  * entry's own label. A button takes them only when they have words, and

@@ -11,7 +11,7 @@ import { assetUrl, basePath } from './modules/base_path.js';
 import { ASK_AGAIN_SOON, NOT_READY_CLOSE, SHOW_SERVER_PAGE, STARTING_RETRY_MS } from './modules/not_ready.js';
 import { afterClose, sayDropped, sayServed, secureAddress } from './modules/moved.js';
 import { PanelCode } from './modules/panel_code.js';
-import { lookPictures, mapColor, pickLook, withTwoStateWords } from './modules/looks.js';
+import { lookNamesWords, lookPictures, mapColor, pickLook, withTwoStateWords } from './modules/looks.js';
 import { applyStyle, clearStateColours, dropFadedBackground } from './modules/paint.js';
 import { clearMatrixOverlays, createMatrix } from './modules/matrix.js';
 import { ColorPicker } from './modules/color_picker.js';
@@ -46,7 +46,7 @@ import {
 } from './modules/button.js';
 import { toggleLit, toggleNamesWords, toggleWords } from './modules/toggle.js';
 import { litStyle } from './modules/lit.js';
-import { richText, valueWords } from './modules/label.js';
+import { richText, valueWords, wordsWhileAway } from './modules/label.js';
 import { showPicture } from './modules/image.js';
 import {
     drawNavFace, markCurrent, navLook, navWords, showsItsPage,
@@ -2765,8 +2765,8 @@ class PanelApp {
             // here would clobber it a moment after it arrived.
             clearStateColours(element, baseStyle);
             applyStyle(element, this.theme.styleFor(elementDef.type, baseStyle));
-            if (!elementDef.bindings?.show?.value && elementDef.text !== undefined) {
-                this._setLabelText(element, String(elementDef.text), ['text']);
+            if (!elementDef.bindings?.show?.value) {
+                this._setLabelText(element, ...wordsWhileAway(elementDef.text, lookNamesWords(binding)));
             }
             return;
         }

@@ -227,6 +227,8 @@ SCENARIOS = [
     "q213_the_controls_that_report_the_fault_keep_working",
     "q213_a_state_look_asserts_nothing_while_the_device_is_gone",
     "q213_a_bound_label_keeps_its_sentence_and_loses_its_number",
+    "a_label_with_only_a_look_says_nothing_of_a_device_that_is_away",
+    "a_lit_list_row_is_readable_on_its_fill",
     "q213_every_value_renderer_has_an_unknown_form",
     "q213_a_matrix_is_marked_one_destination_at_a_time",
     "q213_no_connected_key_is_not_a_claim_that_the_device_is_down",

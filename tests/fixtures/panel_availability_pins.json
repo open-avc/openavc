@@ -253,7 +253,7 @@
       "r.0@class": "list-scroll",
       "r.0.0@": "div class style data-value",
       "r.0.0@class": "list-item active",
-      "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(66, 165, 245);",
+      "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(66, 165, 245); color: rgb(17, 17, 17);",
       "r.0.0@data-value": "1",
       "r.0.0#": "Laptop",
       "r.0.1@": "div class style data-value",
@@ -623,7 +623,7 @@
       "r@class": "panel-element panel-list",
       "r@data-presence": null,
       "r.0.0@class": "list-item active",
-      "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(66, 165, 245);"
+      "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(66, 165, 245); color: rgb(17, 17, 17);"
      },
      "r_image": {
       "r@": "div class data-element-id data-element-type style",
@@ -1918,7 +1918,7 @@
       "r.0@class": "list-scroll",
       "r.0.0@": "div class style data-value",
       "r.0.0@class": "list-item active",
-      "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(66, 165, 245);",
+      "r.0.0@style": "min-height: 3.142857142857143rem; background-color: rgb(66, 165, 245); color: rgb(17, 17, 17);",
       "r.0.0@data-value": "1",
       "r.0.0#": "Laptop",
       "r.0.1@": "div class style data-value",

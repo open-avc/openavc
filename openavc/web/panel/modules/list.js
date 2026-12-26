@@ -26,6 +26,7 @@
  */
 
 import { pickKey } from './compare.js';
+import { readableTextOn } from './lit.js';
 import { nothingToShow } from './readings.js';
 
 /** A row's value as the text its pick is kept by: a missing one is blank, 0 is "0". */
@@ -45,6 +46,9 @@ export class ListControl {
         this.itemHeight = element.item_height || 44 / host.remBasePx;
         this.itemBg = style.item_bg || DEFAULT_ITEM_BG;
         this.itemActiveBg = style.item_active_bg || DEFAULT_ITEM_ACTIVE_BG;
+        // The words on a lit row read on its fill, whatever the theme's accent
+        // (modules/lit.js); '' leaves the list's own text colour.
+        this.itemActiveText = readableTextOn(this.itemActiveBg) || '';
         this.selectedValues = new Set();
         // Whether the last reading of the selection found its device away.
         this.offline = false;
@@ -95,13 +99,9 @@ export class ListControl {
         const row = document.createElement('div');
         row.className = 'list-item';
         row.style.minHeight = this.itemHeight + 'rem';
-        row.style.backgroundColor = this.itemBg;
         row.textContent = item.label || item.value || '';
         row.dataset.value = rowKey(item.value);
-        if (this.selectedValues.has(rowKey(item.value))) {
-            row.style.backgroundColor = this.itemActiveBg;
-            row.classList.add('active');
-        }
+        paintRow(this, row, this.selectedValues.has(rowKey(item.value)));
         if (this.listStyle !== 'static') row.addEventListener('click', () => this.tap(item));
         return row;
     }
@@ -166,10 +166,14 @@ export function showListSelection(list, value, offline) {
 
 /** Each drawn row lit or not as the list's picks say. */
 function paintPicks(list) {
-    const { scrollArea, itemBg, itemActiveBg, selectedValues } = list;
-    for (const row of scrollArea.querySelectorAll('.list-item')) {
-        const isActive = selectedValues.has(row.dataset.value);
-        row.style.backgroundColor = isActive ? itemActiveBg : itemBg;
-        row.classList.toggle('active', isActive);
+    for (const row of list.scrollArea.querySelectorAll('.list-item')) {
+        paintRow(list, row, list.selectedValues.has(row.dataset.value));
     }
+}
+
+/** One row lit or not: its fill, words that read on it, and the class. */
+function paintRow(list, row, isActive) {
+    row.style.backgroundColor = isActive ? list.itemActiveBg : list.itemBg;
+    row.style.color = isActive ? list.itemActiveText : '';
+    row.classList.toggle('active', isActive);
 }

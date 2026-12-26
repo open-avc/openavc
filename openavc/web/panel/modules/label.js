@@ -43,6 +43,16 @@ export function valueWords(binding, value, offline, { decimals = null, unreporte
     return binding.format ? [filled(binding.format, shown), FORMAT] : [shown, null];
 }
 
+/**
+ * The words of a label that only has a look, while its device is away, as
+ * [text, the field an edit of them writes]: its own, and "--" where its
+ * words are all the look's (`fromLook`), since no state is claimed then.
+ */
+export function wordsWhileAway(ownText, fromLook) {
+    const own = ownText ?? '';
+    return own === '' && fromLook ? [NO_READING, null] : [String(own), ['text']];
+}
+
 /** The sentence without its number, or "--" where there is no sentence. */
 function withoutReading(binding, word = NO_READING) {
     return binding.format ? [filled(binding.format, word), FORMAT] : [word, null];

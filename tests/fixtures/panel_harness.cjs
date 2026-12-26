@@ -230,6 +230,11 @@ function nodeSnapshot(node) {
 const frameLine = ({ type, element_id: id, value, ...rest }) =>
     `${type} ${id} ${JSON.stringify(value)}${Object.keys(rest).length ? ` ${JSON.stringify(rest)}` : ''}`;
 
+/** Two drawn lists compared whole, in order. */
+function sameWords(got, want, what) {
+    assert(JSON.stringify(got) === JSON.stringify(want), `${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+}
+
 /**
  * A level control on a page of its own, live unless `edit`, with a recorder:
  * `look()` notes what changed on its nodes since the last look (`c`:
@@ -3360,6 +3365,55 @@ const tests = {
         app.state['device.amp.connected'] = false; app.state['device.amp.presence'] = 'offline';
         app.evaluateAllBindings(['device.amp.connected', 'device.amp.presence']);
         assert(el.textContent === 'Amp draw: -- A', `offline, got "${el.textContent}"`);
+    },
+
+    // A label whose words are its look's, and which has none of its own: the
+    // server sends that as `text: null`, and it was drawn as the word "null".
+    a_label_with_only_a_look_says_nothing_of_a_device_that_is_away() {
+        const away = (over, look) => {
+            const app = mkApp();
+            app.state = { 'device.amp.connected': true, 'device.amp.presence': 'online', 'device.amp.fuse': 'good' };
+            renderProject(app, project({
+                elements: [{ id: 'fuse', type: 'label', ...over, bindings: { show: { look: { key: 'device.amp.fuse', ...look } } } }],
+                placements: { fuse: { x: 5, y: 5, w: 30, h: 8 } },
+            }));
+            const node = app.root.querySelector('[data-element-id="fuse"]');
+            const drawn = [node.textContent];
+            app.state['device.amp.connected'] = false; app.state['device.amp.presence'] = 'offline';
+            app.evaluateAllBindings(['device.amp.connected', 'device.amp.presence']);
+            drawn.push(node.textContent);
+            app.state['device.amp.connected'] = true; app.state['device.amp.presence'] = 'online';
+            app.evaluateAllBindings(['device.amp.connected', 'device.amp.presence']);
+            drawn.push(node.textContent);
+            return drawn;
+        };
+        const words = { states: { good: { label: 'Good' }, blown: { label: 'Blown' } } };
+        const halves = { condition: { equals: 'good' }, label_active: 'Good', label_inactive: 'Check' };
+        const colours = { states: { good: { bg_color: '#00ff00' } } };
+        sameWords(away({ text: null }, words), ['Good', '--', 'Good'], 'a state names the words');
+        sameWords(away({}, words), ['Good', '--', 'Good'], 'no text at all');
+        sameWords(away({ text: null }, halves), ['Good', '--', 'Good'], 'the two-state form');
+        sameWords(away({ text: 'Fuse' }, words), ['Good', 'Fuse', 'Good'], 'its own words come back');
+        sameWords(away({ text: null }, colours), ['', '', ''], 'a look that only colours leaves it blank');
+    },
+
+    // The words on a lit row, picked to read on its fill as a lit button's
+    // are: the built-in accents run from dark blue to amber.
+    a_lit_list_row_is_readable_on_its_fill() {
+        const rows = (m) => [...m.node().querySelectorAll('.list-item')].map((row) => row.style.color);
+        const list = (style) => levelMount({ id: 'x', type: 'list', items: [{ value: 'a' }, { value: 'b' }], style }, { state: {} });
+        const amber = list({ item_active_bg: '#ffa726' });
+        sameWords(rows(amber), ['', ''], 'nothing lit: the list\'s own colour');
+        amber.node().querySelectorAll('.list-item')[1].click();
+        sameWords(rows(amber), ['', 'rgb(17, 17, 17)'], 'dark words on amber');
+        amber.node().querySelectorAll('.list-item')[0].click();
+        sameWords(rows(amber), ['rgb(17, 17, 17)', ''], 'and a row no longer lit goes back');
+        const navy = list({ item_active_bg: '#0d47a1' });
+        navy.node().querySelectorAll('.list-item')[0].click();
+        sameWords(rows(navy), ['rgb(255, 255, 255)', ''], 'white words on navy');
+        const named = list({ item_active_bg: 'tomato' });
+        named.node().querySelectorAll('.list-item')[0].click();
+        sameWords(rows(named), ['', ''], 'a fill that cannot be read keeps the list\'s own colour');
     },
 
     // Every other value renderer. Each of these printed something before: the
@@ -8854,7 +8908,8 @@ function frameMount(def, { edit, answer, before, page } = {}) {
 // choiceReadings and then its own gestures, and compared with
 // panel_choice_pins.json, recorded from the code before they moved, and
 // recorded again (PAINT_PINS_RECORD) when a tapped list row came to light at
-// once and a static list to light the row it reports.
+// once and a static list to light the row it reports, and when a lit row's
+// words came to be picked to read on its fill.
 const CHOICE_PINS = JSON.parse(fs.readFileSync(path.join(__dirname, 'panel_choice_pins.json'), 'utf8'));
 const CHOICE_KEY = 'device.d.v';
 
