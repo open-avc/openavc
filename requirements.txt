@@ -3,7 +3,7 @@
 
 # Web framework
 fastapi==0.168.3             # MIT
-python-multipart==0.0.36     # Apache-2.0 (required by FastAPI for file uploads)
+python-multipart==0.0.37     # Apache-2.0 (required by FastAPI for file uploads)
 uvicorn[standard]==0.58.0    # BSD-3-Clause
 websockets==17.4             # BSD-3-Clause
 
@@ -24,7 +24,7 @@ truststore==0.10.5           # MIT - pure Python; OS certificate store for inter
 
 # MQTT client (for MQTT transport — pub/sub devices, BMS/IoT bridges)
 gmqtt==0.10.0                 # MIT - pure Python, asyncio-native
-bacpypes3==0.2.0             # MIT - BACnet/IP; no optional extras
+bacpypes3==0.2.1             # MIT - BACnet/IP; no optional extras
 xknx==4.1.1                  # MIT - KNXnet/IP and KNX Secure
 pyzipper==0.4.0              # MIT/PSF - password-protected project imports
 pycryptodomex==3.24.2         # BSD-2/Public Domain - AES ZIP support
