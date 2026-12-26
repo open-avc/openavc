@@ -94,7 +94,7 @@ class _Run:
         self.scanned.append((ip, list(ports)))
         return list(self.open_ports.get(ip, []))
 
-    async def _probes(self, scope, control_ip, max_tcp_jobs=None):
+    async def _probes(self, scope, control_ip, tcp_seconds=None):
         if self.probe_warning:
             self.engine.scan_status.warnings.append(self.probe_warning)
 

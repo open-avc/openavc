@@ -637,8 +637,8 @@ class _FakeUDPSocket:
 
 
 class TestTcpProbeRateLimiting:
-    """The TCP active probe must honor the shared RateLimiter so the
-    documented global 10/sec send cap actually bounds the SYN rate."""
+    """The TCP active probe must honor the RateLimiter it is handed so the
+    documented 10/sec cap per device actually bounds the SYN rate."""
 
     @pytest.mark.asyncio
     async def test_tcp_probe_acquires_rate_limiter_before_connect(self):
@@ -654,7 +654,7 @@ class TestTcpProbeRateLimiting:
             source_ip="127.0.0.1", stagger_ms=0, rate_limiter=rl,
         )
         assert ev is not None
-        # The runner drew exactly one slot from the shared limiter for its SYN.
+        # The runner drew exactly one slot from the limiter for its SYN.
         assert rl.acquired == 1
 
     @pytest.mark.asyncio

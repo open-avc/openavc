@@ -17,10 +17,12 @@ refuses to send if it can't bind. The one exception is a UDP probe's
 broadcast at all (``_ReplyPortListener``) and so keeps only the replies
 its scan's scope covers.
 
-A shared ``RateLimiter`` caps custom probes at 10 sends/sec globally
-so a single scan can't flood the network — the UDP broadcast runner
-acquires before each ``sendto`` and the TCP active runner before each
-connect, so both send paths honor the one global limit. The runner
+A ``RateLimiter`` paces the sends at 10 a second: the UDP broadcast
+runner acquires before each ``sendto`` and the TCP active runner before
+each connect. A scan hands every UDP probe one limiter, because a
+broadcast reaches the whole subnet, and each device's TCP probes one of
+their own, because a connection reaches only that device; how many ports
+it probes at once is ``scan_budget.PROBE_PORTS_AT_ONCE``. The runner
 does not retry — a missed reply is silently a missed reply, which is
 the right behavior for a discovery probe.
 
@@ -235,9 +237,9 @@ class ProbeObservation:
 class RateLimiter:
     """Async token-bucket-style limiter, ``rate`` calls per second.
 
-    A single ``RateLimiter`` instance shared across all custom probes
-    in a scan keeps the global send rate bounded even when many
-    drivers contribute custom probes.
+    One instance shared by every probe that reaches the same place (the
+    subnet for UDP, one device for TCP) keeps the send rate there bounded
+    even when many drivers contribute custom probes.
     """
 
     def __init__(self, rate_per_sec: float) -> None:
@@ -807,11 +809,10 @@ async def run_tcp_active_probe(
     ``stagger_ms`` is a pre-connection delay (port_scanner pattern):
     the engine spreads a batch of probes by passing increasing
     stagger values so embedded AV devices aren't hit with a SYN
-    burst. ``rate_limiter``, when supplied, is the same shared
-    ``RateLimiter`` the UDP probes use: this runner acquires a slot
-    from it immediately before connecting, so the documented global
-    10/sec send cap actually bounds the TCP SYN rate too (a batch of
-    matching hosts across many drivers can't burst past it).
+    burst. ``rate_limiter``, when supplied, is the device's own: this
+    runner acquires a slot from it immediately before connecting, so the
+    documented 10/sec cap bounds the TCP SYNs one device gets, however
+    many drivers probe it.
 
     ``observe_tcp_active_probe`` is the same run with the whole exchange
     kept, matched or not; ``guard`` is as it describes.
@@ -956,8 +957,8 @@ async def _exchange(
     rate_limiter: RateLimiter | None,
 ) -> ProbeObservation:
     """One TCP check's connection: connect, send, read, judge, close."""
-    # Global send-rate cap: acquire a slot before the SYN so a scan with many
-    # TCP-probe drivers and many matching hosts stays under the shared limit.
+    # Send-rate cap: acquire a slot before the SYN, so a device many drivers
+    # probe is not sent their connections faster than its limit.
     if rate_limiter is not None:
         await rate_limiter.acquire()
 

@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import Callable, Sequence
 
 # --- Measured per-item costs -------------------------------------------
 #
@@ -49,7 +49,8 @@ HOSTNAME_CONCURRENCY: int = 20             # _resolve_hostnames default
 NETBIOS_CONCURRENCY: int = 30              # netbios_sweep(concurrency=30)
 ARP_HARVEST_SECONDS: float = 5.0           # one exec + parse, cold cache
 SNMP_COLLECT_SECONDS: float = 5.0          # _collect_snmp_results wait
-PROBE_RATE_PER_SECOND: float = 10.0        # the scan-wide probe RateLimiter
+PROBE_RATE_PER_SECOND: float = 10.0        # UDP probe sends, and TCP probes to one device
+PROBE_PORT_STAGGER_SECONDS: float = 0.020  # between two ports' first TCP probes
 COMPANION_SECONDS: float = 10.0            # companion.DEFAULT_PROBE_TIMEOUT
 
 # The passive-only follow-up port scan and the late ARP harvest sit inside
@@ -58,11 +59,18 @@ COMPANION_SECONDS: float = 10.0            # companion.DEFAULT_PROBE_TIMEOUT
 # reading as free.
 PASSIVE_FOLLOWUP_SECONDS: float = 10.0
 
+# How many ports, across every device, have a driver's TCP probes under way at
+# once. The load a scan puts on a network is how much is open at one time, and
+# this is far below the port scan just before it (host concurrency x the ports
+# of one host); no one device is hurried by it, because each has a send limit
+# of its own (PROBE_RATE_PER_SECOND) and each port gets one probe at a time.
+PROBE_PORTS_AT_ONCE: int = 64
+
 # --- Budget keys -------------------------------------------------------
 #
 # One key per budgeted chunk of work. The first three match the engine's
 # phase names; phase 7 splits in two because its halves narrow
-# differently — collection shortens a wait, probing drops jobs.
+# differently — collection shortens a wait, probing cuts its TCP stage.
 
 PHASE_PING = "ping_sweep"
 PHASE_ARP = "arp_harvest"
@@ -140,6 +148,7 @@ class DepthPolicy:
     netbios: bool
     snmp_entity_mib: bool
     passive_collect_seconds: float
+    probe_ports_at_once: int = PROBE_PORTS_AT_ONCE
 
 
 _POLICIES: dict[str, DepthPolicy] = {
@@ -183,6 +192,7 @@ _POLICIES: dict[str, DepthPolicy] = {
 # match automatically instead of needing a second set of numbers.
 GENTLE_PING_CONCURRENCY: int = 10
 GENTLE_PORT_HOST_CONCURRENCY: int = 3
+GENTLE_PROBE_PORTS_AT_ONCE: int = 12
 
 
 def resolve_policy(depth: str, gentle: bool = False) -> DepthPolicy:
@@ -207,6 +217,9 @@ def resolve_policy(depth: str, gentle: bool = False) -> DepthPolicy:
         netbios=policy.netbios,
         snmp_entity_mib=policy.snmp_entity_mib,
         passive_collect_seconds=policy.passive_collect_seconds,
+        probe_ports_at_once=min(
+            policy.probe_ports_at_once, GENTLE_PROBE_PORTS_AT_ONCE
+        ),
     )
 
 
@@ -256,28 +269,46 @@ def project_port_scan(alive: int, ports: int, host_concurrency: int) -> float:
     return alive / max(1, host_concurrency) * project_port_scan_host(ports)
 
 
+def project_tcp_probes(
+    port_seconds: Sequence[float], most_on_one_device: int, ports_at_once: int,
+) -> float:
+    """Longest the TCP probes can take: ``port_seconds`` is what each port's
+    probes may need, one after another (``probe_runner.port_probe_seconds``),
+    and ``most_on_one_device`` the probes the busiest device is sent.
+
+    With a place for every port they all run together, so the slowest sets the
+    cost. Past that a port waits its turn: the last one starts, at the latest,
+    once the others have been worked off ``ports_at_once`` at a time. A device
+    is never sent more than ``PROBE_RATE_PER_SECOND``, which can outlast its
+    slowest port when it has many ports that answer quickly.
+    """
+    if not port_seconds:
+        return 0.0
+    slowest = max(max(port_seconds), most_on_one_device / PROBE_RATE_PER_SECOND)
+    seconds = (len(port_seconds) - 1) * PROBE_PORT_STAGGER_SECONDS + slowest
+    if len(port_seconds) > ports_at_once:
+        seconds += (sum(port_seconds) - max(port_seconds)) / max(1, ports_at_once)
+    return seconds
+
+
 def project_probes(
-    tcp_jobs: int, udp_sends: int, companions: int,
-    *, udp_listen: float, tcp_wait: float,
+    udp_sends: int, companions: int, *, udp_listen: float, tcp_stage: float,
 ) -> float:
     """The phase runs in three stages, one after another.
 
     UDP: the sends at the scan-wide rate, then the longest probe's listen
     window (``udp_listen``), which always runs in full because every
-    responder is collected. TCP: the jobs start at the same rate, then the
-    last one started still takes up to ``tcp_wait``, the longest one probe
-    can take. Companions run concurrently under their own hard timeout.
+    responder is collected. TCP: ``tcp_stage``, from ``project_tcp_probes``.
+    Companions run concurrently under their own hard timeout.
 
-    Counting only the sends left both waits out: measured on a /24 with
+    Counting only the sends left the waits out: measured on a /24 with
     120 TCP probes and 3 UDP sends, the projection was 12.3s against 14.2s
     of real work, so the slack meant for a slow network was spent on time
     the projection already knew about, and the phase was cut every scan.
     """
-    seconds = 0.0
+    seconds = max(0.0, tcp_stage)
     if udp_sends > 0:
         seconds += udp_sends / PROBE_RATE_PER_SECOND + max(0.0, udp_listen)
-    if tcp_jobs > 0:
-        seconds += tcp_jobs / PROBE_RATE_PER_SECOND + max(0.0, tcp_wait)
     if companions > 0:
         seconds += COMPANION_SECONDS
     return seconds
@@ -356,7 +387,8 @@ class ScanBudget:
 # Each planner returns the narrowed parameters for its phase plus the
 # deadline to run it under. ``warnings`` is empty when nothing was dropped;
 # a non-empty list means the phase covers less than the user asked for and
-# the scan must report itself ``partial``.
+# the scan must report itself ``partial``. The probe plan carries none: what
+# its TCP stage had no time for is counted, and said, once the stage ends.
 
 
 @dataclass(frozen=True)
@@ -393,9 +425,8 @@ class PassiveCollectPlan:
 
 @dataclass(frozen=True)
 class ProbePlan:
-    max_tcp_jobs: int | None  # None = run every declared probe
+    tcp_seconds: float | None  # None = the TCP probes need no deadline of their own
     budget: float
-    warnings: list[str] = field(default_factory=list)
 
 
 def plan_ping_sweep(
@@ -545,31 +576,31 @@ def plan_passive_collect(budget: ScanBudget) -> PassiveCollectPlan:
 
 
 def plan_probes(
-    budget: ScanBudget, tcp_jobs: int, udp_sends: int, companions: int,
-    *, udp_listen: float, tcp_wait: float,
+    budget: ScanBudget, udp_sends: int, companions: int,
+    *, udp_listen: float, tcp_stage: float,
 ) -> ProbePlan:
-    """Budget phase 7's probe half from the job count, known once the port
-    scan says which hosts have a driver's port open, and the declared
-    timeouts of the probes that will run (``project_probes``)."""
+    """Budget phase 7's probe half from the probes that will run, known once
+    the port scan says which hosts have a driver's port open.
+
+    ``tcp_stage`` is a worst case (every probe waiting out its whole reply
+    allowance), so a stage that may not fit is given a deadline rather than
+    fewer probes: how many it had time for is known when it ends, and leaving
+    some out beforehand would drop probes there was time to run.
+    """
     projected = project_probes(
-        tcp_jobs, udp_sends, companions,
-        udp_listen=udp_listen, tcp_wait=tcp_wait,
+        udp_sends, companions, udp_listen=udp_listen, tcp_stage=tcp_stage,
     )
     # Terminal: nothing budgeted follows (the matcher runs outside the
     # deadline entirely), so this phase inherits whatever the earlier ones
     # left rather than being held to its share.
     allowed = budget.grant(PHASE_PROBE, projected, terminal=True)
 
-    if tcp_jobs <= 0 or projected <= allowed:
+    if tcp_stage <= 0 or projected <= allowed:
         return ProbePlan(None, allowed)
 
     # UDP broadcasts are kept whole: one send covers a whole subnet, so they
     # are the cheapest identification per packet. The TCP probes are per-host
     # and are what actually scales, so they take the cut.
-    # The UDP stage, listen window included, ends before the first TCP probe
-    # starts. The last TCP probe's own wait is not held back: a probe still
-    # waiting at the deadline loses only itself, since the phase keeps every
-    # probe that already answered, so reserving it would only start fewer.
     spare = allowed - udp_sends / PROBE_RATE_PER_SECOND
     if udp_sends > 0:
         spare -= max(0.0, udp_listen)
@@ -581,15 +612,4 @@ def plan_probes(
         # from identified to possible. Companions may claim at most half, so
         # the cheaper, more targeted work always keeps a share.
         spare -= min(COMPANION_SECONDS, allowed * 0.5)
-    max_jobs = max(0, int(max(0.0, spare) * PROBE_RATE_PER_SECOND))
-    if max_jobs >= tcp_jobs:
-        return ProbePlan(None, allowed)
-    return ProbePlan(
-        max_jobs,
-        allowed,
-        [
-            f"Ran {max_jobs:,} of {tcp_jobs:,} driver probes. Devices whose "
-            "probe did not run are reported from their other evidence, so "
-            "some may show as possible rather than identified."
-        ],
-    )
+    return ProbePlan(max(0.0, spare), allowed)

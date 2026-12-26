@@ -15,6 +15,8 @@ work is dropped it is named."
 
 from __future__ import annotations
 
+import pytest
+
 from openavc.discovery.scan_budget import (
     PHASE_ARP,
     PHASE_PING,
@@ -32,6 +34,7 @@ from openavc.discovery.scan_budget import (
     project_ping_sweep,
     project_port_scan,
     project_probes,
+    project_tcp_probes,
     resolve_policy,
 )
 
@@ -158,43 +161,50 @@ class TestProjections:
         assert project_port_scan(10, 100, host_concurrency=10) > one
         assert project_port_scan(10, 50, host_concurrency=20) < one
 
-    def test_probe_cost_is_set_by_the_send_rate_limit(self):
+    def test_udp_sends_cost_the_send_rate_limit_and_the_listen_window(self):
         # 100 sends at the scan-wide 10/sec limiter is 10s.
         assert project_probes(
-            tcp_jobs=100, udp_sends=0, companions=0, udp_listen=0.0, tcp_wait=0.0,
+            udp_sends=100, companions=0, udp_listen=0.0, tcp_stage=0.0,
         ) == 10.0
-        assert project_probes(
-            tcp_jobs=0, udp_sends=100, companions=0, udp_listen=0.0, tcp_wait=0.0,
-        ) == 10.0
-
-    def test_the_waits_count_as_well_as_the_sends(self):
         # The UDP stage listens out its window after the last send, and the
-        # last TCP probe started still takes its own wait.
+        # TCP stage follows it.
         assert project_probes(
-            tcp_jobs=100, udp_sends=3, companions=0, udp_listen=2.0, tcp_wait=4.0,
-        ) == 0.3 + 2.0 + 10.0 + 4.0
+            udp_sends=3, companions=0, udp_listen=2.0, tcp_stage=4.0,
+        ) == 0.3 + 2.0 + 4.0
         # A stage with nothing to run waits for nothing.
         assert project_probes(
-            tcp_jobs=0, udp_sends=0, companions=0, udp_listen=2.0, tcp_wait=4.0,
+            udp_sends=0, companions=0, udp_listen=2.0, tcp_stage=0.0,
         ) == 0.0
 
-    def test_the_measured_bench_phase_fits_its_projection(self):
-        """Measured on a /24 with 26 hosts: 120 TCP probes and 3 UDP sends
-        took 14.2s with no deadline. Counting the sends alone projected 12.3s,
-        and the 15.4s that left after slack cut the phase every scan.
-        The waits are the catalog's then: a UDP listen of 2s and a 4s TCP
-        probe (8s with its connect)."""
-        projected = project_probes(
-            tcp_jobs=120, udp_sends=3, companions=0, udp_listen=2.0, tcp_wait=8.0,
-        )
-        assert projected >= 14.2
-        budget, _ = _budget("standard")
-        plan = plan_probes(
-            budget, tcp_jobs=120, udp_sends=3, companions=0,
-            udp_listen=2.0, tcp_wait=8.0,
-        )
-        assert plan.warnings == [] and plan.max_tcp_jobs is None
-        assert plan.budget >= projected
+
+# --- The TCP probes: many ports at once, one device never rushed ---------
+
+
+class TestTcpStageProjection:
+    def test_ports_that_all_fit_cost_the_slowest_one(self):
+        # Ten ports, all under way together: the last starts 180 ms in and
+        # takes its own 6s, however many devices they are spread over.
+        assert project_tcp_probes([6.0] * 10, 1, ports_at_once=64) == pytest.approx(6.18)
+
+    def test_more_ports_than_fit_wait_for_a_place(self):
+        fits = project_tcp_probes([6.0] * 64, 1, ports_at_once=64)
+        twice = project_tcp_probes([6.0] * 128, 1, ports_at_once=64)
+        assert twice > fits + 5.0
+        assert project_tcp_probes([6.0] * 128, 1, ports_at_once=12) > twice
+
+    def test_one_device_is_never_projected_faster_than_its_own_pace(self):
+        # 90 quick checks on one device, over six ports: at 10 a second the
+        # device takes 9s, though no one port would.
+        assert project_tcp_probes([1.5] * 6, 90, ports_at_once=64) >= 9.0
+
+    def test_no_ports_cost_nothing(self):
+        assert project_tcp_probes([], 0, ports_at_once=64) == 0.0
+
+    def test_gentle_mode_probes_fewer_ports_at_once(self):
+        for depth in ("quick", "standard", "thorough"):
+            normal = resolve_policy(depth).probe_ports_at_once
+            gentle = resolve_policy(depth, gentle=True).probe_ports_at_once
+            assert 1 <= gentle < normal
 
 
 # --- Grants ------------------------------------------------------------
@@ -276,13 +286,12 @@ class TestTerminalPhasesSurvive:
         collect = plan_passive_collect(budget)
         clock.advance(collect.wait_seconds + 15.0)
         probe = plan_probes(
-            budget, tcp_jobs=40, udp_sends=6, companions=0,
-            udp_listen=2.0, tcp_wait=6.0,
+            budget, udp_sends=6, companions=0, udp_listen=2.0,
+            tcp_stage=project_tcp_probes([6.0] * 40, 4, budget.policy.probe_ports_at_once),
         )
 
         assert arp.warnings == [] and port.warnings == []
-        assert collect.warnings == [] and probe.warnings == []
-        assert probe.max_tcp_jobs is None
+        assert collect.warnings == [] and probe.tcp_seconds is None
         assert probe.budget > 0
         # And the whole thing still fits inside the depth's ceiling.
         assert budget.elapsed < budget.total_seconds
@@ -402,38 +411,24 @@ class TestPassiveCollectNarrowing:
 
 
 class TestProbeNarrowing:
-    def test_no_cap_when_the_probes_fit(self):
+    def test_no_stage_deadline_when_the_probes_fit(self):
         budget, _ = _budget()
         plan = plan_probes(
-            budget, tcp_jobs=40, udp_sends=6, companions=0,
-            udp_listen=2.0, tcp_wait=6.0,
+            budget, udp_sends=6, companions=0, udp_listen=2.0, tcp_stage=10.0,
         )
-        assert plan.max_tcp_jobs is None
-        assert plan.warnings == []
+        assert plan.tcp_seconds is None
+        assert plan.budget >= 0.6 + 2.0 + 10.0
 
-    def test_caps_per_host_probes_and_names_the_shortfall(self):
+    def test_a_stage_that_may_not_fit_is_given_what_the_other_stages_leave(self):
+        """The TCP probes are the stage that scales, so they take the cut: the
+        UDP sends and their listen window come out of the time first."""
         budget, _ = _budget()
         plan = plan_probes(
-            budget, tcp_jobs=100_000, udp_sends=4, companions=0,
-            udp_listen=2.0, tcp_wait=6.0,
+            budget, udp_sends=4, companions=0, udp_listen=2.0, tcp_stage=100_000.0,
         )
-        assert plan.max_tcp_jobs is not None
-        assert plan.max_tcp_jobs < 100_000
-        assert plan.warnings
-        assert "100,000" in plan.warnings[0]
+        assert plan.tcp_seconds == pytest.approx(plan.budget - 0.4 - 2.0)
 
-    def test_broadcast_probes_are_kept_when_per_host_probes_are_cut(self):
-        # One UDP send covers a whole subnet, so it is the cheapest
-        # identification per packet — the per-host TCP probes take the cut.
-        budget, _ = _budget()
-        plan = plan_probes(
-            budget, tcp_jobs=100_000, udp_sends=4, companions=0,
-            udp_listen=2.0, tcp_wait=6.0,
-        )
-        udp_cost = 4 / 10.0 + 2.0
-        assert plan.budget > udp_cost
-
-    def test_a_companion_cannot_crowd_out_every_per_host_probe(self):
+    def test_the_companions_keep_their_share_and_never_more_than_half(self):
         """Measured live on a 45s /20: the companion's fixed 10s worst-case
         allowance consumed a 5.4s probe budget whole, so the plan ran 0 of 26
         TCP probes and the bench switcher fell from identified to possible.
@@ -441,29 +436,23 @@ class TestProbeNarrowing:
         A companion's allowance is a timeout, not an expected cost. It may
         claim at most half the phase, so the cheaper targeted probes survive.
         """
+        budget, _ = _budget()
+        roomy = plan_probes(
+            budget, udp_sends=0, companions=1, udp_listen=0.0, tcp_stage=100_000.0,
+        )
+        assert roomy.tcp_seconds == pytest.approx(roomy.budget - 10.0)
+
         budget, clock = _budget(total=45.0)
         clock.advance(39.0)  # what was left when the phase was planned live
-        plan = plan_probes(
-            budget, tcp_jobs=26, udp_sends=1, companions=1,
-            udp_listen=0.0, tcp_wait=0.0,
+        tight = plan_probes(
+            budget, udp_sends=0, companions=1, udp_listen=0.0, tcp_stage=26.0,
         )
-        assert plan.max_tcp_jobs is None or plan.max_tcp_jobs > 0
+        assert tight.tcp_seconds == pytest.approx(tight.budget / 2)
 
-    def test_a_cut_leaves_time_for_the_udp_listen_but_not_the_last_wait(self):
-        """The UDP stage finishes before the first TCP probe starts, so its
-        listen window comes out of the time to start TCP probes in. The last
-        TCP probe's own wait does not: a probe still waiting at the deadline
-        loses only itself, because the phase keeps every probe that already
-        answered, so reserving it would only start fewer."""
-        def cap(udp_listen: float, tcp_wait: float) -> int:
-            budget, clock = _budget(total=45.0)
-            clock.advance(30.0)
-            plan = plan_probes(
-                budget, tcp_jobs=100_000, udp_sends=3, companions=0,
-                udp_listen=udp_listen, tcp_wait=tcp_wait,
-            )
-            assert plan.max_tcp_jobs is not None
-            return plan.max_tcp_jobs
-
-        assert abs((cap(0.0, 0.0) - cap(2.0, 0.0)) - 20) <= 1
-        assert cap(2.0, 8.0) == cap(2.0, 0.0)
+    def test_a_scan_with_no_time_left_starts_no_probe(self):
+        budget, clock = _budget(total=45.0)
+        clock.advance(45.0)
+        plan = plan_probes(
+            budget, udp_sends=4, companions=1, udp_listen=2.0, tcp_stage=26.0,
+        )
+        assert plan.tcp_seconds == 0.0

@@ -8,10 +8,13 @@ its ``*_discovery.py`` companion:
   address (unicast to each address of a /31 or /32, which have none), sharing
   one 10-a-second ``RateLimiter``.
 * **TCP probes** run against every host whose port scan found the probe's
-  port open, one port at a time (``probe_runner.observe_port_probes``: the
-  greeting read first, a login prompt sent only the checks that expect it,
-  then each check in turn). The ports start 20 ms apart and share the UDP
-  probes' ``RateLimiter``, so the global send cap bounds the connect rate too.
+  port open. A port's own probes run one at a time
+  (``probe_runner.observe_port_probes``: the greeting read first, a login
+  prompt sent only the checks that expect it, then each check in turn). The
+  ports start 20 ms apart, the ones with the least to ask first, and at most
+  ``DepthPolicy.probe_ports_at_once`` are under way together. Each device has
+  a 10-a-second ``RateLimiter`` of its own, so a large network is probed many
+  devices at a time while no one device is hurried.
 * **Python companions** get a ``ProbeContext`` carrying the scan's open-port
   map, so they reuse the hosts already found instead of sweeping the subnets
   again, and the scan's port guard behind ``ctx.hold_port``.
@@ -27,7 +30,9 @@ The rules worth knowing before changing anything here:
   rule it then runs its TCP probes by (``_tcp_probe_jobs``: driver by driver,
   every scanned host with the port open), so the projection and the
   execution agree about what the phase is about to do. The phase reads the
-  drivers once, as it begins.
+  drivers once, as it begins. A TCP stage that may outlast the scan runs
+  under a deadline of its own, which leaves the companions their turn, and
+  the scan's warning says how many of its probes ran.
 * A probe enriches the device's empty fields and never replaces what the
   passive listeners or SNMP already said (``result.SOURCE_TRUST``).
 * What the phase contacts, and which answers it keeps, is what the scan's
@@ -48,7 +53,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 from typing import Any
 
 from openavc.discovery import scan_budget as budgeting
@@ -71,16 +77,30 @@ from openavc.discovery.scan_scope import ScanScope
 log = logging.getLogger("discovery")
 
 # How far apart the TCP probe ports' first connects start.
-_PORT_STAGGER_SECONDS = 0.020
+_PORT_STAGGER_SECONDS = budgeting.PROBE_PORT_STAGGER_SECONDS
+
+
+def _send_limit() -> RateLimiter:
+    return RateLimiter(rate_per_sec=budgeting.PROBE_RATE_PER_SECOND)
 
 
 @dataclass
 class _ProbeRun:
-    """What every probe in one run of the phase shares."""
+    """What the probes in one run of the phase share."""
 
     scope: ScanScope
     control_ip: str
-    rate_limiter: RateLimiter
+    # How many ports may have TCP probes under way at once.
+    ports_at_once: asyncio.Semaphore
+    # Every UDP probe's sends.
+    udp_limiter: RateLimiter = field(default_factory=_send_limit)
+    # Each device's own TCP probes, whichever of its ports they are for.
+    device_limiters: dict[str, RateLimiter] = field(default_factory=dict)
+    # How many TCP probes have finished, matched or not.
+    tcp_finished: int = 0
+
+    def device_limiter(self, host: str) -> RateLimiter:
+        return self.device_limiters.setdefault(host, _send_limit())
 
 
 def _runner_failed(outcome: object) -> bool:
@@ -107,13 +127,13 @@ class DriverProbes:
         """
         scope = self._scope
         (
-            tcp_jobs, udp_sends, companions, udp_listen, tcp_wait,
+            tcp_jobs, udp_sends, companions, udp_listen, tcp_stage,
         ) = self._count_probe_jobs(scope)
         probe_plan = budgeting.plan_probes(
-            self._budget, tcp_jobs, udp_sends, companions,
-            udp_listen=udp_listen, tcp_wait=tcp_wait,
+            self._budget, udp_sends, companions,
+            udp_listen=udp_listen, tcp_stage=tcp_stage,
         )
-        self._apply_plan(budgeting.PHASE_PROBE, probe_plan.warnings)
+        self._apply_plan(budgeting.PHASE_PROBE, [])
         log.info(
             "Driver probes: %d TCP, %d UDP send(s), %d companion(s); %.1fs allowed",
             tcp_jobs, udp_sends, companions, probe_plan.budget,
@@ -122,7 +142,7 @@ class DriverProbes:
         await self._run_budgeted(
             budgeting.PHASE_PROBE, probe_plan.budget,
             self._run_custom_probes(
-                scope, control_ip, max_tcp_jobs=probe_plan.max_tcp_jobs,
+                scope, control_ip, tcp_seconds=probe_plan.tcp_seconds,
             ),
             "Driver probes ran out of their share of the scan time. Some "
             "devices may show as possible rather than identified.",
@@ -163,13 +183,14 @@ class DriverProbes:
         self, scope: ScanScope,
     ) -> tuple[int, int, int, float, float]:
         """(tcp probe jobs, udp broadcast sends, companions, udp listen
-        seconds, tcp wait seconds) for this scan.
+        seconds, tcp stage seconds) for this scan.
 
         Counted before ``_run_custom_probes`` runs so the phase can be budgeted
         from real work rather than a guess.
 
-        The two waits come from the probes that will run: the longest UDP
-        listen window, and the longest one port's TCP checks can take
+        The seconds come from the probes that will run: the longest UDP
+        listen window, and the longest the TCP stage can take
+        (``scan_budget.project_tcp_probes``) from what each port's checks can
         (``probe_runner.port_probe_seconds``): a port's checks run one after
         another, so a port many drivers probe is the slowest. Writing the few
         bytes a probe sends never waits on a fresh connection, so the drains
@@ -184,37 +205,44 @@ class DriverProbes:
         by_port: dict[tuple[str, int], list] = {}
         for spec, ip in jobs:
             by_port.setdefault((ip, spec.port), []).append(spec)
-        tcp_wait = max((port_probe_seconds(specs) for specs in by_port.values()), default=0.0)
+        tcp_stage = budgeting.project_tcp_probes(
+            [port_probe_seconds(specs) for specs in by_port.values()],
+            max(Counter(ip for _, ip in jobs).values(), default=0),
+            self._budget.policy.probe_ports_at_once,
+        )
         return (
             len(jobs), udp_sends, len(self._discovery_companions),
-            udp_listen, tcp_wait,
+            udp_listen, tcp_stage,
         )
 
     async def _run_custom_probes(
         self,
         scope: ScanScope,
         control_ip: str,
-        max_tcp_jobs: int | None = None,
+        tcp_seconds: float | None = None,
     ) -> None:
         """Run every driver-declared probe: the UDP probes, then the TCP
         probes, then the Python companions. Their evidence lands in each
         device's ``evidence_log`` for the matcher in phase 8.
 
-        ``max_tcp_jobs`` caps the per-host TCP probes when the scan budget
-        could not afford them all (the UDP broadcasts and companions are kept
+        ``tcp_seconds`` is the TCP probes' own deadline when the scan budget
+        may not afford them all (the UDP broadcasts and companions are kept
         — one send each covers a whole subnet, so they are the cheapest
-        identification per packet). The caller warns about the shortfall.
+        identification per packet). A shortfall is a scan warning.
         """
         # The drivers are read once, as the phase begins: one installed or
         # removed while the UDP probes wait for answers changes nothing here.
         udp_specs = self._udp_probe_specs()
         tcp_specs = self._tcp_probe_specs()
-        run = _ProbeRun(scope, control_ip, RateLimiter(rate_per_sec=10.0))
+        run = _ProbeRun(
+            scope, control_ip,
+            asyncio.Semaphore(max(1, self._budget.policy.probe_ports_at_once)),
+        )
         position = 0
         if udp_specs:
             position = await self._run_udp_probes(run, udp_specs)
         if tcp_specs:
-            await self._run_tcp_probes(run, tcp_specs, position, max_tcp_jobs)
+            await self._run_tcp_probes(run, tcp_specs, position, tcp_seconds)
         if self._discovery_companions:
             await self._run_companions(run)
 
@@ -242,7 +270,7 @@ class DriverProbes:
             spec,
             targets=targets,
             source_ip=run.control_ip,
-            rate_limiter=run.rate_limiter,
+            rate_limiter=run.udp_limiter,
             accept_from=run.scope.covers,
         )
         if isinstance(result, dict) and result:
@@ -284,28 +312,39 @@ class DriverProbes:
 
     async def _run_tcp_probes(
         self, run: _ProbeRun, tcp_specs: list[Any], first: int,
-        max_tcp_jobs: int | None,
+        seconds: float | None,
     ) -> None:
-        """Run the TCP probes, port by port, numbering them from ``first``;
-        the budget's cap cuts the job list before it is grouped by port."""
-        jobs = [
-            (first + i, spec, ip)
-            for i, (spec, ip) in enumerate(self._tcp_probe_jobs(tcp_specs, run.scope))
-        ]
-        if max_tcp_jobs is not None:
-            jobs = jobs[:max_tcp_jobs]
+        """Run the TCP probes, port by port, numbering them from ``first``,
+        for at most ``seconds`` when given. The ports with the least to ask
+        go first, so a stage cut short has reached the most devices."""
+        jobs = self._tcp_probe_jobs(tcp_specs, run.scope)
         by_port: dict[tuple[str, int], list[tuple[int, Any]]] = {}
-        for at, spec, ip in jobs:
-            by_port.setdefault((ip, spec.port), []).append((at, spec))
+        for i, (spec, ip) in enumerate(jobs):
+            by_port.setdefault((ip, spec.port), []).append((first + i, spec))
         if not by_port:
             return
-        outcomes = await asyncio.gather(
-            *(
-                self._probe_port(run, idx, host_port, entries)
-                for idx, (host_port, entries) in enumerate(by_port.items())
-            ),
-            return_exceptions=True,
+        ports = sorted(
+            by_port.items(),
+            key=lambda item: port_probe_seconds([spec for _, spec in item[1]]),
         )
+        try:
+            outcomes = await asyncio.wait_for(
+                asyncio.gather(
+                    *(
+                        self._probe_port(run, idx, host_port, entries)
+                        for idx, (host_port, entries) in enumerate(ports)
+                    ),
+                    return_exceptions=True,
+                ),
+                timeout=seconds,
+            )
+        except asyncio.TimeoutError:
+            outcomes = []
+            self._apply_plan(budgeting.PHASE_PROBE, [
+                f"Ran {run.tcp_finished:,} of {len(jobs):,} driver probes. "
+                "Devices whose probe did not run are reported from their other "
+                "evidence, so some may show as possible rather than identified."
+            ])
         for outcome in outcomes:
             if isinstance(outcome, BaseException):
                 log.debug("Custom TCP probe failed", exc_info=outcome)
@@ -315,22 +354,25 @@ class DriverProbes:
         self, run: _ProbeRun, idx: int, host_port: tuple[str, int],
         entries: list[tuple[int, Any]],
     ) -> None:
-        """Every TCP probe for one host's port, after its place in the stagger."""
+        """Every TCP probe for one host's port, after its place in the stagger
+        and once one of the places for a port is free."""
         host, port = host_port
         if idx:
             await asyncio.sleep(idx * _PORT_STAGGER_SECONDS)
 
         def _answered(i: int, obs) -> None:
+            run.tcp_finished += 1
             if obs.evidence is not None:
                 self._probe_finished[entries[i][0]] = [
                     (host, obs.evidence, "protocol_probe"),
                 ]
 
-        await observe_port_probes(
-            host, port, [spec for _, spec in entries],
-            source_ip=run.control_ip, guard=self._guard,
-            rate_limiter=run.rate_limiter, on_observation=_answered,
-        )
+        async with run.ports_at_once:
+            await observe_port_probes(
+                host, port, [spec for _, spec in entries],
+                source_ip=run.control_ip, guard=self._guard,
+                rate_limiter=run.device_limiter(host), on_observation=_answered,
+            )
 
     # --- Python companions ---
 

@@ -11,6 +11,8 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
 from openavc.discovery.scan_scope import ScanRequest
 from openavc.discovery import scan_budget as budgeting
 from openavc.discovery.engine import DiscoveryEngine
@@ -89,10 +91,8 @@ class _Pipeline:
             self.inflight -= 1
         return []
 
-    async def _fake_probes(self, scope, control_ip, max_tcp_jobs=None):
-        self.probe_calls.append(
-            {"scope": scope, "max_tcp_jobs": max_tcp_jobs}
-        )
+    async def _fake_probes(self, scope, control_ip, tcp_seconds=None):
+        self.probe_calls.append({"scope": scope, "tcp_seconds": tcp_seconds})
 
     async def run(self, subnets=("10.77.0.0/24",)):
         mdns_cls, ssdp_cls, amx_cls, snmp_cls = _mock_passive_scanners()
@@ -226,14 +226,14 @@ class TestPlansReachTheScanners:
         assert pipeline.max_inflight > 1
         assert pipeline.max_inflight <= engine._budget.policy.port_host_concurrency
 
-    async def test_probe_phase_is_planned_with_a_job_cap(self):
+    async def test_probe_phase_is_planned_with_a_stage_deadline(self):
         engine = _engine()
         pipeline = _Pipeline(engine)
         pipeline.alive = ["10.77.0.5"]
         await pipeline.run()
         assert len(pipeline.probe_calls) == 1
-        # No hints loaded, so nothing to cap.
-        assert pipeline.probe_calls[0]["max_tcp_jobs"] is None
+        # No hints loaded, so there is no TCP stage to hold to a deadline.
+        assert pipeline.probe_calls[0]["tcp_seconds"] is None
 
 
 class TestOverrunIsContained:
@@ -309,7 +309,7 @@ class TestTheProbeWaitsAreCounted:
 
     def test_the_waits_come_from_the_probes_that_will_run(self):
         engine = self._engine()
-        tcp_jobs, udp_sends, companions, udp_listen, tcp_wait = (
+        tcp_jobs, udp_sends, companions, udp_listen, tcp_stage = (
             engine._count_probe_jobs(ScanScope(("10.77.0.0/24",)))
         )
         assert (tcp_jobs, udp_sends, companions) == (2, 2, 0)
@@ -317,8 +317,9 @@ class TestTheProbeWaitsAreCounted:
         assert udp_listen == 2.0
         # The port's connect allowance (2 s) and greeting read (1.5 s), then
         # the probe: 500 ms for the reply, 2000 ms for the then: step.
-        # acme_slow's 9s is not counted: no host has its port open.
-        assert tcp_wait == 6.0
+        # acme_slow's 9s is not counted: no host has its port open. The
+        # second host's port starts 20 ms after the first.
+        assert tcp_stage == pytest.approx(6.02)
 
     def test_checks_on_one_port_add_up_and_hosts_do_not(self):
         engine = self._engine()
@@ -341,10 +342,10 @@ class TestTheProbeWaitsAreCounted:
                  "timeout_ms": 1000,
              }}},
         ])
-        tcp_jobs, _, _, _, tcp_wait = engine._count_probe_jobs(ScanScope(("10.77.0.0/24",)))
+        tcp_jobs, _, _, _, tcp_stage = engine._count_probe_jobs(ScanScope(("10.77.0.0/24",)))
         assert tcp_jobs == 4
         # Two hosts run side by side; on each, acme_dsp's 1 s follows the rest.
-        assert tcp_wait == one_port + 1.0
+        assert tcp_stage == pytest.approx(one_port + 1.0)
 
     def test_no_probes_to_run_means_no_waits(self):
         engine = _engine()

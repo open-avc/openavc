@@ -4,8 +4,9 @@ declare and their Python companions.
 test_discovery_engine_hardening.py, test_discovery_budget_engine.py and
 test_discovery_udp_reply_port.py drive the phase's main paths. These pin the
 rest: probe evidence that names the device, UDP probes with nowhere to go, a
-probe or a companion runner that fails, the budget's cap on TCP probes, the
-stagger between ports, and what a companion is handed. All network I/O is
+probe or a companion runner that fails, how many ports are probed at once and
+how fast one device is, a TCP stage that runs out of time, the stagger between
+ports, and what a companion is handed. All network I/O is
 faked; invented addresses and devices only.
 """
 
@@ -23,6 +24,7 @@ from openavc.discovery.engine import DiscoveryEngine
 from openavc.discovery.hints import parse_driver_discovery
 from openavc.discovery.probe_runner import ReplyPortUnavailable
 from openavc.discovery.result import Evidence, SignalTier
+from openavc.discovery.scan_budget import ScanBudget, resolve_policy
 from openavc.discovery.scan_scope import ScanScope
 
 _LOGGER = "discovery"
@@ -188,18 +190,109 @@ async def test_a_failed_udp_probe_is_a_debug_line_and_a_busy_port_a_warning(capl
 # --- TCP probes ---
 
 
-async def test_the_budget_cap_keeps_the_first_tcp_probes_in_order() -> None:
-    engine = _engine(_hint("acme_ctl", tcp_probe=_tcp()),
-                     hosts=("10.77.0.5", "10.77.0.6", "10.77.0.7"))
-    probed: list[str] = []
+async def test_only_so_many_ports_are_probed_at_once() -> None:
+    hosts = tuple(f"10.77.0.{n}" for n in range(1, 31))
+    engine = _engine(_hint("acme_ctl", tcp_probe=_tcp()), hosts=hosts)
+    engine._budget = ScanBudget(resolve_policy("standard", gentle=True), 300.0)
+    now, most, probed = 0, 0, []
 
     async def fake_port_probes(host, port, specs, **kwargs):
+        nonlocal now, most
+        now += 1
+        most = max(most, now)
         probed.append(host)
+        await asyncio.sleep(0.05)
+        now -= 1
 
-    assert engine._count_probe_jobs(ScanScope(("10.77.0.0/24",)))[0] == 3
+    with patch.object(probes_mod, "observe_port_probes", fake_port_probes), \
+            patch.object(probes_mod, "_PORT_STAGGER_SECONDS", 0.0):
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
+    assert most == engine._budget.policy.probe_ports_at_once
+    assert sorted(probed) == sorted(hosts)
+
+
+async def test_each_device_has_a_send_limit_of_its_own() -> None:
+    """Many devices at once, and no one device faster than 10 a second: a
+    device's ports share one limiter, and two devices never do."""
+    engine = _engine(_hint("acme_a", tcp_probe=_tcp(4321)), _hint("acme_b", tcp_probe=_tcp(4322)),
+                     hosts=("10.77.0.5", "10.77.0.6"))
+    for device in engine.results.values():
+        device.open_ports = [4321, 4322]
+    limiters: dict[str, set[int]] = {}
+    intervals: set[float] = set()
+
+    async def fake_port_probes(host, port, specs, *, rate_limiter, **kwargs):
+        limiters.setdefault(host, set()).add(id(rate_limiter))
+        intervals.add(rate_limiter._interval)
+        await asyncio.sleep(0.05)
+
     with patch.object(probes_mod, "observe_port_probes", fake_port_probes):
-        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "", max_tcp_jobs=2)
-    assert sorted(probed) == ["10.77.0.5", "10.77.0.6"]
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
+    assert [len(ids) for ids in limiters.values()] == [1, 1]
+    assert limiters["10.77.0.5"] != limiters["10.77.0.6"]
+    assert intervals == {0.1}
+
+
+async def test_a_tcp_stage_out_of_time_says_what_ran_and_the_companions_still_run() -> None:
+    """The probes that finished are counted, not estimated, and the stage is
+    cut on its own so the companions after it keep their turn."""
+    engine = _engine(_hint("acme_ctl", tcp_probe=_tcp()),
+                     hosts=("10.77.0.5", "10.77.0.6", "10.77.0.7"))
+    companions: list[str] = []
+
+    async def fake_port_probes(host, port, specs, *, on_observation, **kwargs):
+        if host == "10.77.0.7":
+            await asyncio.sleep(30)
+        on_observation(0, type("Obs", (), {"evidence": _evidence(model="Seen")})())
+
+    async def fake_companion(driver_id, probe_fn, ctx):
+        companions.append(driver_id)
+
+    engine._discovery_companions = {"acme_py": object()}
+    with patch.object(probes_mod, "observe_port_probes", fake_port_probes), \
+            patch.object(probes_mod, "run_companion", fake_companion):
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "", tcp_seconds=0.3)
+    assert engine.scan_status.warnings == [
+        "Ran 2 of 3 driver probes. Devices whose probe did not run are "
+        "reported from their other evidence, so some may show as possible "
+        "rather than identified."
+    ]
+    assert engine._narrowed is True
+    assert engine.results["10.77.0.5"].model == "Seen"
+    assert companions == ["acme_py"]
+
+
+async def test_a_tcp_stage_that_beats_its_deadline_warns_of_nothing() -> None:
+    engine = _engine(_hint("acme_ctl", tcp_probe=_tcp()), hosts=("10.77.0.5",))
+
+    async def fake_port_probes(host, port, specs, *, on_observation, **kwargs):
+        on_observation(0, type("Obs", (), {"evidence": None})())
+
+    with patch.object(probes_mod, "observe_port_probes", fake_port_probes):
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "", tcp_seconds=5.0)
+    assert engine.scan_status.warnings == []
+
+
+async def test_the_quickest_ports_are_probed_first() -> None:
+    """When not every port can be probed at once, the ports with the least to
+    ask go first, so running out of time costs the fewest devices."""
+    engine = _engine(
+        _hint("acme_a", tcp_probe=_tcp(80)), _hint("acme_b", tcp_probe=_tcp(80)),
+        _hint("acme_ctl", tcp_probe=_tcp(4321)),
+        hosts=("10.77.0.5", "10.77.0.6"),
+    )
+    for device in engine.results.values():
+        device.open_ports = [80, 4321]
+    asked: list[tuple[int, str]] = []
+
+    async def fake_port_probes(host, port, specs, **kwargs):
+        asked.append((port, host))
+
+    with patch.object(probes_mod, "observe_port_probes", fake_port_probes):
+        await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "")
+    assert asked == [
+        (4321, "10.77.0.5"), (4321, "10.77.0.6"), (80, "10.77.0.5"), (80, "10.77.0.6"),
+    ]
 
 
 async def test_a_port_two_drivers_probe_runs_their_checks_together() -> None:

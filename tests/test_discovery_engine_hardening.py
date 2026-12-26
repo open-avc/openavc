@@ -575,14 +575,13 @@ class TestMergePriority:
         assert d.category == "projector"
 
 
-# --- TCP active probes honor the shared send-rate limiter ------------
+# --- TCP active probes are paced per device ---------------------------
 
 
 class TestTcpProbeRateLimit:
-    """The engine documents a global 10/sec send cap for custom probes, but
-    only the UDP path used to receive the shared RateLimiter — the TCP path
-    fired connects via gather() with no limiter. The engine must pass the same
-    limiter to the TCP active probe."""
+    """The engine documents that no device gets more than 10 probe connections
+    a second. The TCP path once fired its connects via gather() with no
+    limiter at all, so the engine must pass one to every TCP probe."""
 
     async def test_engine_hands_rate_limiter_to_tcp_probe(self):
         from openavc.discovery.hints import parse_driver_discovery
@@ -611,8 +610,7 @@ class TestTcpProbeRateLimit:
         with patch.object(probe_phase, "observe_port_probes", fake_port_probes):
             await engine._run_custom_probes(ScanScope(("10.77.0.0/24",)), "10.77.0.1")
 
-        # Before the fix this was None (no limiter threaded through the TCP
-        # path); the shared cap only applied to UDP.
+        # Before the fix this was None: the cap only applied to UDP.
         assert isinstance(captured.get("rate_limiter"), RateLimiter)
 
 

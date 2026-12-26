@@ -297,7 +297,7 @@ During a discovery scan, OpenAVC will:
 
 All discovery traffic is confined to the local subnet(s) of the host's connected network interfaces (an interface with no link is skipped), or of the one adapter chosen under **Reach devices through** in Settings > Network. It does not scan remote subnets, public IP ranges, or addresses outside the host's directly-connected networks. Virtual and VPN adapters are left out, except a Windows virtual machine's own network adapter (on Hyper-V or Azure) and a Hyper-V External switch, which are scanned.
 
-Driver-declared probes, UDP sends and TCP connections alike, are rate-limited to 10 per second across the whole scan. With an adapter chosen under Reach devices through, everything a scan sends (ping, the port scan, SNMP, NetBIOS and the probes) leaves through it. Each probe is sent once per scan, with no retries.
+Driver-declared UDP probes are limited to 10 sends per second across the whole scan. Driver-declared TCP probes are limited to 10 connections per second to any one device, and run on at most 64 ports at a time across the whole scan (12 with Gentle mode). With an adapter chosen under Reach devices through, everything a scan sends (ping, the port scan, SNMP, NetBIOS and the probes) leaves through it. Each probe is sent once per scan, with no retries.
 
 **Devices already in the project are left alone.** A scan reads where each connected device in the project is connected when it starts, and leaves those devices alone: none of their ports is scanned or probed, and they are sent no SNMP query. A small device can stop answering the connection it already has while its other ports are scanned.
 
@@ -316,11 +316,12 @@ How hard a scan hits the network is set by two controls in Discovery Settings: t
 | Time cap | 120 s | 300 s | 600 s | unchanged |
 | Concurrent pings | 50 | 50 | 50 | 10 |
 | Hosts port-scanned at once | 24 | 16 | 12 | 3 |
+| Ports sent driver TCP probes at once | 64 | 64 | 64 | 12 |
 | TCP ports per host | ~55 | ~55 | ~63 | unchanged |
 | NetBIOS sweep | no | yes | yes | unchanged |
 | SNMP ENTITY-MIB detail | no | yes | yes | unchanged |
 
-Within a single host, port connections are started 20 ms apart, so one host under scan produces about 50 TCP SYNs per second. Multiplied by the concurrent-host figure above, peak SYN rate is roughly 1200/s at Quick depth, 800/s at Standard, 600/s at Thorough, and about 150/s with Gentle mode on.
+Within a single host, port connections are started 20 ms apart, so one host under scan produces about 50 TCP SYNs per second. Multiplied by the concurrent-host figure above, peak SYN rate is roughly 1200/s at Quick depth, 800/s at Standard, 600/s at Thorough, and about 150/s with Gentle mode on. The driver TCP probes run after the port scan has finished, open fewer connections at a time than it does, and connect only to ports it found open.
 
 Gentle mode lowers the rate, not the scope. The time caps are unchanged, so a gentle scan of a large range may not get all the way through it; when that happens the scan reports what it skipped rather than running longer.
 
