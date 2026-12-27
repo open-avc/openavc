@@ -21,6 +21,19 @@ const FILLS_ROW = { flex: 1, minWidth: 0 };
 /** As tall as the field beside it, whatever that comes to. */
 const FIELD_SWATCH = { alignSelf: "stretch", width: 36, borderRadius: "var(--border-radius)" };
 
+/** How each part is drawn. A box that fills its row takes no look of its own,
+ *  so it has the one every other field has. */
+function shapes(size: "sm" | "md", wide: boolean) {
+  const { swatch, box, wheel } = SIZES[size];
+  if (wide) return { row: FILLS_ROW, swatch: FIELD_SWATCH, box: FILLS_ROW, wheel };
+  return {
+    row: {},
+    swatch: { width: swatch, height: swatch, borderRadius: 4 },
+    box: { ...box, borderRadius: 3, border: "1px solid var(--border-color)" },
+    wheel,
+  };
+}
+
 /** The color as the swatch and the wheel read it: a device may write one its
  *  own way (255,128,0), and it is drawn as its code. Blank is none. */
 const drawable = (written: string) => colorCodeOf(written) ?? written;
@@ -35,10 +48,7 @@ export function InlineColorPicker({
 }: InlineColorPickerProps) {
   const drawn = drawable(value || placeholder || "");
   const isInherited = !value && !!placeholder;
-  const { swatch, box, wheel } = SIZES[size];
-  const swatchShape = wide ? FIELD_SWATCH : { width: swatch, height: swatch, borderRadius: 4 };
-  // A box that fills its row keeps the look every other field has.
-  const boxShape = wide ? FILLS_ROW : { ...box, borderRadius: 3, border: "1px solid var(--border-color)" };
+  const { row, swatch, box, wheel } = shapes(size, wide);
   // Unlike the list dropdowns this popover is exactly as big as the colour
   // wheel inside it, so it takes no width from the shared panel and is measured
   // instead. `wheel.height` is the wheel's own declared height, which is all the
@@ -50,12 +60,12 @@ export function InlineColorPicker({
   const { open } = panel;
 
   return (
-    <div ref={panel.containerRef} style={{ position: "relative", display: "flex", alignItems: "center", gap: 4, ...(wide && FILLS_ROW) }}>
+    <div ref={panel.containerRef} style={{ position: "relative", display: "flex", alignItems: "center", gap: 4, ...row }}>
       <div
         ref={panel.triggerRef}
         onClick={panel.toggle}
         style={{
-          ...swatchShape, flexShrink: 0,
+          ...swatch, flexShrink: 0,
           backgroundColor: drawn || "transparent",
           border: isInherited ? "1px dashed var(--border-color)" : "1px solid var(--border-color)",
           cursor: "pointer",
@@ -66,7 +76,7 @@ export function InlineColorPicker({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder || ""}
-        style={boxShape}
+        style={box}
       />
       {clearable && value && (
         <button
