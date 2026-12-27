@@ -8,7 +8,8 @@ interface InlineColorPickerProps {
   placeholder?: string;
   clearable?: boolean;
   size?: "sm" | "md";
-  /** Fill the row it is in, as a command's value boxes do. */
+  /** Fill the row it is in and be as tall as the fields around it, as a
+   *  command's value boxes are. */
   wide?: boolean;
 }
 
@@ -17,6 +18,8 @@ const SIZES = {
   md: { swatch: 24, box: { width: 80, padding: "4px 6px", fontSize: "var(--font-size-sm)" }, wheel: { width: 180, height: 150 } },
 };
 const FILLS_ROW = { flex: 1, minWidth: 0 };
+/** As tall as the field beside it, whatever that comes to. */
+const FIELD_SWATCH = { alignSelf: "stretch", width: 36, borderRadius: "var(--border-radius)" };
 
 /** The color as the swatch and the wheel read it: a device may write one its
  *  own way (255,128,0), and it is drawn as its code. Blank is none. */
@@ -33,6 +36,9 @@ export function InlineColorPicker({
   const drawn = drawable(value || placeholder || "");
   const isInherited = !value && !!placeholder;
   const { swatch, box, wheel } = SIZES[size];
+  const swatchShape = wide ? FIELD_SWATCH : { width: swatch, height: swatch, borderRadius: 4 };
+  // A box that fills its row keeps the look every other field has.
+  const boxShape = wide ? FILLS_ROW : { ...box, borderRadius: 3, border: "1px solid var(--border-color)" };
   // Unlike the list dropdowns this popover is exactly as big as the colour
   // wheel inside it, so it takes no width from the shared panel and is measured
   // instead. `wheel.height` is the wheel's own declared height, which is all the
@@ -49,7 +55,7 @@ export function InlineColorPicker({
         ref={panel.triggerRef}
         onClick={panel.toggle}
         style={{
-          width: swatch, height: swatch, borderRadius: 4, flexShrink: 0,
+          ...swatchShape, flexShrink: 0,
           backgroundColor: drawn || "transparent",
           border: isInherited ? "1px dashed var(--border-color)" : "1px solid var(--border-color)",
           cursor: "pointer",
@@ -60,10 +66,7 @@ export function InlineColorPicker({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder || ""}
-        style={{
-          ...box, ...(wide && FILLS_ROW),
-          borderRadius: 3, border: "1px solid var(--border-color)",
-        }}
+        style={boxShape}
       />
       {clearable && value && (
         <button
