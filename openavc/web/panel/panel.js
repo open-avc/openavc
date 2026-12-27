@@ -10,6 +10,7 @@ import { PERSON_HERE, PERSON_HERE_TO_BUILDER, watchForPerson } from './modules/p
 import { assetUrl, basePath } from './modules/base_path.js';
 import { ASK_AGAIN_SOON, NOT_READY_CLOSE, SHOW_SERVER_PAGE, STARTING_RETRY_MS } from './modules/not_ready.js';
 import { afterClose, sayDropped, sayServed, secureAddress } from './modules/moved.js';
+import { afterCertificate } from './modules/certificate.js';
 import { PanelCode } from './modules/panel_code.js';
 import { lookNamesWords, lookPictures, mapColor, pickLook, withTwoStateWords } from './modules/looks.js';
 import { applyStyle, clearStateColours, dropFadedBackground } from './modules/paint.js';
@@ -657,7 +658,8 @@ class PanelApp {
      *  for it, or an address that moved to HTTPS, shows its page or is asked
      *  again soon (modules/moved.js, modules/not_ready.js); an address that
      *  now serves only HTTPS says where the panel is served while it keeps
-     *  asking; and anything else reconnects, a little later each time. */
+     *  asking; and anything else reconnects, a little later each time, once
+     *  the certificate has been met (modules/certificate.js). */
     _socketClosed(event) {
         if (this.access.ended) return;
         const code = event.code;
@@ -690,7 +692,7 @@ class PanelApp {
             setTimeout(() => this.connect(), STARTING_RETRY_MS);
             return;
         }
-        setTimeout(() => this.connect(), this.reconnectDelay);
+        setTimeout(() => afterCertificate(() => this.connect()), this.reconnectDelay);
         this.reconnectDelay = Math.min(this.reconnectDelay * 1.5, this.maxReconnectDelay);
     }
 

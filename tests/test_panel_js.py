@@ -317,6 +317,8 @@ SCENARIOS = [
     "reconnect_a_failed_start_shows_the_servers_page",
     "reconnect_a_moved_address_loads_the_page_again",
     "reconnect_https_on_says_where_the_panel_is_served_now",
+    "reconnect_over_https_asks_the_server_before_the_socket",
+    "reconnect_over_https_goes_on_without_an_answer",
     "panel_code_another_loads_the_page_again",
     "access_requests_ask_the_server_not_a_cache",
     "access_a_refusing_close_says_why_and_offers_try_again",

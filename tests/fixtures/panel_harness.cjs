@@ -714,6 +714,50 @@ function dropSocket(app, code, reason = '') {
     return scheduled;
 }
 
+/** A connected panel at `address`. `drop()` closes its socket and runs the
+ *  reconnect that schedules; `calls` is what the page then opened, in order;
+ *  `answer`, `refuse` and `limit` settle the request it is waiting on. */
+function reconnectRig(address) {
+    const previous = window.location.href;
+    const saved = { fetch: window.fetch, WS: window.WebSocket, set: window.setTimeout };
+    const calls = [];
+    let waiting = null;
+    let limit = null;
+    dom.reconfigure({ url: address });
+    window.fetch = (url, init) => new Promise((resolve, reject) => {
+        calls.push(String(url));
+        waiting = { resolve, reject };
+        init.signal.addEventListener('abort', () => { calls.push('given up'); reject(new Error('aborted')); });
+    });
+    window.WebSocket = class extends FakeWS { constructor() { super(); calls.push('socket'); } };
+    window.WebSocket.OPEN = 1;
+    const app = mkApp();
+    app.connect();
+    calls.length = 0;
+    return {
+        calls,
+        drop() {
+            const scheduled = [];
+            window.setTimeout = (fn) => { scheduled.push(fn); return 0; };
+            app.ws.onclose({ code: 1006, reason: '' });
+            scheduled.shift()();
+            limit = scheduled.shift();
+            window.setTimeout = saved.set;
+        },
+        answer: (response) => waiting.resolve(response),
+        refuse: () => waiting.reject(new TypeError('Failed to fetch')),
+        limit: () => limit(),
+        settle: async () => { for (let i = 0; i < 8; i++) await new Promise((r) => saved.set.call(window, r, 0)); },
+        restore() {
+            window.fetch = saved.fetch;
+            window.WebSocket = saved.WS;
+            window.setTimeout = saved.set;
+            resetAfterDrop(app);
+            dom.reconfigure({ url: previous });
+        },
+    };
+}
+
 /** A dropped socket leaves the shared document offline; the scenarios after
  *  this one expect it as the document started. */
 /** The server serves the panel's socket: its first message, the snapshot. */
@@ -6024,6 +6068,58 @@ const tests = {
         } finally {
             overlay.innerHTML = savedOverlay;
             resetAfterDrop(app);
+            rig.restore();
+        }
+    },
+
+    // The panel app answers for the system's own certificate when a request
+    // meets it, never when the socket does, so over HTTPS a panel left open
+    // through a certificate signed again could not reconnect. Each reconnect
+    // there asks the server something first and opens the socket once that is
+    // answered, whatever the answer. A plain address has no certificate.
+    async reconnect_over_https_asks_the_server_before_the_socket() {
+        const secure = reconnectRig('https://localhost:8443/panel');
+        try {
+            secure.drop();
+            assert(JSON.stringify(secure.calls) === '["/api/health"]',
+                `the request goes first, got ${JSON.stringify(secure.calls)}`);
+            secure.answer({ ok: false, status: 503 });
+            await secure.settle();
+            assert(JSON.stringify(secure.calls) === '["/api/health","socket"]',
+                `an answer of any kind opens the socket, once, got ${JSON.stringify(secure.calls)}`);
+
+            secure.drop();
+            secure.refuse();
+            await secure.settle();
+            assert(JSON.stringify(secure.calls) === '["/api/health","socket","/api/health","socket"]',
+                `and so does a server not reached, got ${JSON.stringify(secure.calls)}`);
+        } finally {
+            secure.restore();
+        }
+        const plain = reconnectRig('http://localhost/panel');
+        try {
+            plain.drop();
+            assert(JSON.stringify(plain.calls) === '["socket"]',
+                `a plain address opens the socket at once, got ${JSON.stringify(plain.calls)}`);
+        } finally {
+            plain.restore();
+        }
+    },
+
+    // A network that swallows the request must not hold the socket back: past
+    // its limit the request is given up and the socket opens.
+    async reconnect_over_https_goes_on_without_an_answer() {
+        const rig = reconnectRig('https://localhost:8443/panel');
+        try {
+            rig.drop();
+            await rig.settle();
+            assert(JSON.stringify(rig.calls) === '["/api/health"]',
+                `the socket waits for the answer, got ${JSON.stringify(rig.calls)}`);
+            rig.limit();
+            await rig.settle();
+            assert(JSON.stringify(rig.calls) === '["/api/health","given up","socket"]',
+                `got ${JSON.stringify(rig.calls)}`);
+        } finally {
             rig.restore();
         }
     },
