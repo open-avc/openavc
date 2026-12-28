@@ -225,7 +225,7 @@ You can also read and modify system configuration through the REST API:
 
 ## Updates
 
-OpenAVC checks for updates automatically (once a day by default) via the GitHub Releases API. No data is sent to GitHub.
+OpenAVC checks for updates automatically (once a day by default) via the GitHub Releases API. The request carries only the OpenAVC version.
 
 **Check for updates:** `GET /api/system/updates/check`
 
@@ -264,6 +264,7 @@ WorkingDirectory=/opt/openavc
 ExecStartPre=-+/opt/openavc/update-helper.sh /var/lib/openavc
 ExecStartPre=-+/opt/openavc/firewall-sync.sh /var/lib/openavc
 ExecStart=/opt/openavc/venv/bin/python -m openavc.main
+TimeoutStartSec=30min
 Restart=always
 RestartSec=5
 KillMode=mixed
@@ -623,13 +624,13 @@ Or edit `{data_dir}/system.json`:
 }
 ```
 
-Then restart the server. On first start with TLS on, OpenAVC generates a self-signed CA and server cert under `{data_dir}/tls/`. The cert is valid for 10 years and covers `localhost`, `127.0.0.1`, the OS hostname (plus its `.local` mDNS form — the name the setup screen prints and panels are told to type), and every LAN IPv4 the host has at generation time. It is regenerated automatically if the primary local IP changes later.
+Then restart the server. On first start with TLS on, OpenAVC generates a self-signed CA and server cert under `{data_dir}/tls/`. The server certificate is valid for 397 days and the CA for ten years. The certificate covers `localhost`, `127.0.0.1`, the computer's name (and its `.local` form, the name the setup screen shows) and its network addresses. The server signs it again by itself, with no restart, when an address or name changes and before it expires.
 
 ### Providing your own certificate
 
 If your organization has an internal CA and you'd rather use a cert signed by it, switch to **Use my own certificate** in the IDE (or set `tls.auto_generate` to false in `system.json`) and point `tls.cert_file` / `tls.key_file` at the PEM files. Both must be absolute paths on the server's filesystem. Wildcard certs work as long as the SAN matches the hostname clients use.
 
-If the cert is missing, unreadable, malformed, or expired, OpenAVC refuses to start the TLS listener and writes a precise error to the startup log. It does **not** silently fall back to HTTP. Fix the cert configuration and restart.
+If the cert is missing, unreadable, or malformed, OpenAVC refuses to start the TLS listener and writes a precise error to the startup log. It does **not** silently fall back to HTTP. Fix the cert configuration and restart. An expired certificate is still served, with a warning in the log.
 
 ### HTTP-to-HTTPS redirect
 
@@ -653,7 +654,7 @@ Each device needs this once. When the server's address or name changes, it signs
 
 The server makes a new CA, which every device then needs installed, in these cases:
 
-- Its certificate was made by OpenAVC 0.42 or earlier. The next address change makes a new CA one last time.
+- Its certificate was made by OpenAVC 0.42 or earlier. The first restart after an address change makes a new CA one last time.
 - It moves to a public address it did not have when the CA was made. A fixed address or a DHCP reservation prevents this.
 - The `tls` folder in its data folder is deleted, or the server is installed again without it.
 
@@ -669,7 +670,7 @@ If the system is paired with OpenAVC Cloud, you can skip CA installs entirely: *
 
 ### Reverse-proxy deployments
 
-If you front OpenAVC with nginx, Caddy, or another reverse proxy that terminates TLS for you, leave OpenAVC's `tls.enabled` at false and let the proxy do the work. Set `tls.redirect_http` to false if you want OpenAVC to skip its own redirect listener (the proxy will handle that too). For the client addresses OpenAVC sees behind it, see [Behind a reverse proxy](hardened-deployment.md#behind-a-reverse-proxy).
+If you front OpenAVC with nginx, Caddy, or another reverse proxy that terminates TLS for you, leave OpenAVC's `tls.enabled` at false and let the proxy do the work. Set `tls.redirect_http` to false if you want OpenAVC to skip its own redirect listener (the proxy will handle that too). The proxy must pass on the address the browser opened, or panels and first-run setup are refused. For that and the client addresses OpenAVC sees behind it, see [Behind a reverse proxy](hardened-deployment.md#behind-a-reverse-proxy).
 
 ## Short URLs (port 80 redirect)
 

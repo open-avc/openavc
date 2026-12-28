@@ -28,7 +28,7 @@ The same PC that presents content can also control the projector, switch inputs,
 
 For spaces where there is no existing PC, or where a dedicated appliance is preferred, OpenAVC runs on a small-form-factor PC (Intel NUC, Lenovo Tiny, HP Mini, etc.) or a Raspberry Pi. The Pi image can optionally drive a touch panel display directly via HDMI.
 
-**Network impact:** One new device on the room's network segment. Communicates only with AV devices on its local subnet and serves a web interface to touch panels or browsers in that room. No traffic leaves the room unless the optional cloud service is enabled.
+**Network impact:** One new device on the room's network segment. Communicates only with AV devices on its local subnet and serves a web interface to touch panels or browsers in that room. Unless the optional cloud service is enabled, the only traffic that leaves the network is an update check, once a day by default, which can be turned off.
 
 ### Server or VM on the building network
 
@@ -808,7 +808,7 @@ You can evaluate OpenAVC on a spare Windows or Linux machine in a few minutes, w
 
 Two things matter for a network review:
 
-- **Zero traffic until you connect devices.** A fresh install generates no network traffic of its own. You can explore the full interface and test against the built-in device simulator entirely offline.
+- **No device traffic until you add devices.** A fresh install announces itself on the local network (mDNS) and checks for updates once a day. Both can be turned off. You can explore the full interface and test against the built-in device simulator entirely offline.
 - **Reachability is explicit.** A from-source run accepts connections from this computer only. The packaged installers accept them from any network so panels can reach the host (Settings > Network > Accept connections from narrows it), and require you to set an admin password the first time you open the Programmer.
 
 To point it at real equipment, add devices by IP in the Programmer; OpenAVC then opens outbound connections to just those devices (no inbound change needed, since device control is outbound).
@@ -821,7 +821,7 @@ To point it at real equipment, add devices by IP in the Programmer; OpenAVC then
 No. OpenAVC uses a simple password for the configuration interface and optional API keys for automation. There is no user database or directory integration.
 
 **Does it phone home?**
-Not by default. Update checks (to GitHub's public API, and on appliance hardware to OpenAVC Cloud for panel software) can be enabled or disabled. Cloud connectivity is a separate opt-in feature that is off by default.
+Only to check for updates, once a day by default (GitHub's public API, and on appliance hardware OpenAVC Cloud for panel software). You can turn this off. Cloud connectivity is a separate opt-in feature that is off by default.
 
 **Does it need a database server?**
 No. All data is stored in JSON files on the local filesystem. There is no PostgreSQL, MySQL, Redis, or any external data store.
