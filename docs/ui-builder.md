@@ -344,7 +344,7 @@ A whole page can be yours, the same way one control can. In the page's propertie
 - **Can reach** works exactly as it does on a custom control, and covers everything the page does.
 - Controls already on the page stay in the project and are not drawn. Switch **Contents** back and they return.
 - Master elements still draw over your page, so a nav bar you put on every page is on this one too. That is usually how somebody leaves the page.
-- Overlays, the lock screen and the offline notice all still appear over it.
+- Overlays, the lock screen and the offline notice all still appear over it. The offline notice does not if **Connection lost** is turned off under **Panel Settings > Automatic behavior**.
 
 The page tab shows a `</>` mark so a custom page is recognizable in the strip, and the canvas draws it as you build the rest of the project around it.
 

@@ -203,7 +203,7 @@ Two things worth knowing when you write against a grant:
 
 Refused messages are logged to the browser console (`[panel] custom control 'room_map' attempted ...`), which is where to look when a button does nothing.
 
-Peer instance state (`isc.*`), system state (`system.*`) and panel state (`ui.*`) cannot be granted to a control.
+Peer instance state (`isc.*`) and panel state (`ui.*`) cannot be granted to a control. Of the system state, a control sees only `system.panel_connected` and, with **Run macros** ticked, `system.macro.*`.
 
 Everything a control reaches goes through the panel it sits in. A connection a control opens to the system itself, such as a WebSocket to `/ws`, is closed at once, on the system's own screen as on a tablet.
 
@@ -300,7 +300,7 @@ Everything above is the same: same folder, same messages, same grant, same rules
 
 Controls already placed on the page stay in the project and are not drawn. Switch **Contents** back and they return, so the change is reversible.
 
-The panel is still the panel underneath: overlays and sidebars open over your page, the lock screen covers it, and *System Offline* appears over it when the room is unreachable. Your page cannot suppress any of those, which is what makes it safe to hand a whole screen over.
+The panel is still the panel underneath: overlays and sidebars open over your page, the lock screen covers it, and *System Offline* appears over it when the panel loses its connection to OpenAVC. Your page cannot suppress any of those. The project can turn the *System Offline* cover off, with **Connection lost** under **Panel Settings > Automatic behavior**. If it does, watch `system.panel_connected` and show the lost connection yourself.
 
 ## Pointing your own web app at OpenAVC instead
 
