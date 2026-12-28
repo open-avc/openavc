@@ -70,7 +70,7 @@ unexpectedly, send the update from **Update Systems** with **Auto-restart after 
 
 - A newer update sent to the same system replaces the one that is waiting.
 - A system is sent one update at a time. The next goes out when the first has finished.
-- **Cancel Operation** on the update's page under **Activity** ends the wait.
+- **Cancel** on the update's page under **Activity** ends the wait.
 - An update that has waited 90 days is dropped.
 
 ## What happens on the system
