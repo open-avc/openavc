@@ -46,9 +46,8 @@ too.
 
 | Reason | What to do |
 |--------|------------|
-| "Cannot reach OpenAVC Cloud." | The system cannot connect. Check its internet connection and DNS, and that the firewall allows outbound connections to `cloud.openavc.com` on port 443. |
+| "Cannot reach OpenAVC Cloud." | The system cannot connect. Check its internet connection and DNS, and that the firewall allows outbound connections to `cloud.openavc.com` on port 443. Also check its date and time: a clock that is far wrong stops the secure connection. |
 | "Lost the connection to OpenAVC Cloud." | The connection dropped. If it happens often, check the site's internet connection. |
-| "OpenAVC Cloud refused this system's clock, which is too far from the right time. Set the clock, or turn on network time." | Set the system's date and time, or turn on network time. |
 | "OpenAVC Cloud refused the connection." | Wait a few minutes. If it continues, open a support request. |
 | "The connection to OpenAVC Cloud stopped on an error. The server log has the details." | Check the server log. |
 
@@ -98,10 +97,12 @@ not update from the portal; the **System Update** card has how to update it.
   reason and what to do. Signing in and **Billing** still work, and the spaces keep running on site.
   A payment that did not go through does not disconnect anything
   ([When a payment does not go through](cloud-billing.md#when-a-payment-does-not-go-through)).
-- **A tool on a system's page.** **Remote Access**, **System Update**, **Restart System**, **Network
-  Diagnostics** and device **Commands** need the system online. People at an organization see only
-  the tools its **Permissions** switch on, and on an AV Integrator account the page ends with "(your
-  company) chooses which tools appear on this page."
+- **A tool on a system's page.** **Remote Access**, **Restart System**, **Network Diagnostics** and
+  device **Commands** need the system online. **System Update** can be used while it is offline: the
+  update is sent when the system next connects. An organization's admins see only the tools its
+  **Permissions** switch on, and on an AV Integrator account the page ends with "(your company)
+  chooses which tools appear on this page." A **Viewer** gets **Remote Panel** only, and the page
+  ends with "Your access is view only. An administrator at your organization can give you more."
   ([What a client's people can do](cloud-organizations.md#what-a-clients-people-can-do))
 - **Organizations, Billing or Alert Rules.** People at an organization do not have these, and
   a person's role decides what else they can open
@@ -115,7 +116,7 @@ not update from the portal; the **System Update** card has how to update it.
 
 ## Look into a problem from the portal
 
-These tools are on a system's page while it is online. People at an organization have
+These tools are on a system's page while it is online. An organization's admins have
 **Network Diagnostics** when its **Device Diagnostics** permission is on, and **Commands** and
 **Restart the system** when **Send Commands** is on.
 

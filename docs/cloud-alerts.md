@@ -192,6 +192,10 @@ rule's row shows how many spaces do, such as "7 spaces match exact text. Update 
 one that had not changed. A device that is asleep, restarting or turned off in the project does not
 raise the alert, nor does one paused for less than an hour. Deleting a device clears it.
 
+This needs OpenAVC 0.43.0 on the system. On an earlier release only a reading that changes counts,
+so a device that keeps giving the same answer raises the alert, and so does one that is turned off
+in the project or deleted. Set a longer **Timeout (s)**, or update the system.
+
 A Threshold, Pattern or Absence rule is checked on the system itself. On OpenAVC 0.42.0 or later,
 an alert raised while the space is offline is sent once it is back online, with the time it was
 raised.
