@@ -20,6 +20,7 @@ from collections.abc import Callable, Collection as Names, Iterable, Iterator, M
 from dataclasses import dataclass, field
 from typing import Any
 
+from openavc.core.collection_elsewhere import elsewhere
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import unpack
 from openavc.core.collection_match import Choice, Match, child_key, device_key, outside_key
@@ -131,10 +132,13 @@ class _Names:
         walk = References(names.visit)
         for page in project.ui.pages:
             walk.page(page.model_dump(mode="json"))
-        for master in project.ui.master_elements:
-            walk.control(master.model_dump(mode="json"))
+        for other in elsewhere(project):
+            names.used[PAGE] |= other.pages
+            other.read(walk)
         for macro in project.macros:
             walk.macro(macro.model_dump(mode="json"))
+        for variable in project.variables:
+            walk.variable(variable.model_dump(mode="json"))
         for script in project.scripts:
             names._in_script(room.source(script.id))
         return names

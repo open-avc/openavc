@@ -223,6 +223,14 @@ def test_a_whole_page_comes_as_a_page_of_its_own():
     assert page_issues(room.ui.pages) == []
 
 
+def test_a_page_never_takes_a_name_the_project_already_uses_for_one_it_does_not_have():
+    """Panel Settings says which page the panel goes back to, and a page group
+    lists its pages: neither may come to mean a page that was just added."""
+    ui = {"settings": {"idle_page": "main"}, "page_groups": [{"name": "Evening", "pages": ["main_2"]}]}
+    room = project(page("home"), devices=(device("display", "acme_display"),), ui=ui)
+    assert added(saved(project(page("main", control("go")))).collection, room).pages == ["main_3"]
+
+
 def test_a_link_goes_to_the_page_of_that_name_or_is_asked():
     link = control("go", "page_nav", target_page="presets")
     piece = saved(project(page("main", link), page("presets")), "go").collection

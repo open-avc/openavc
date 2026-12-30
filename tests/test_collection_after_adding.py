@@ -10,7 +10,7 @@ from openavc.core.collection_record import parts_of, record_of
 from openavc.core.collection_refs import IMAGE, SCRIPT
 from openavc.core.collection_room import Room
 from openavc.core.collection_take_out import plan, take_out
-from openavc.core.project_loader import ProjectConfig
+from openavc.core.project_loader import PageGroup, ProjectConfig
 from tests.collection_helpers import (
     INSTALLED, control, device, element, files, page, press, project, saved, send, shows,
 )
@@ -163,6 +163,17 @@ def test_a_page_that_is_the_home_page_stays():
     place.project.ui.settings.idle_page = "main_2"
     assert "Main 2" in {stay.name for stay in place.take_out(record).stays}
     assert place.project.macros and place.scripts and place.images
+
+
+@pytest.mark.parametrize("named, who", [
+    (lambda ui: ui.page_groups.append(PageGroup(name="Evening", pages=["main_2"])), "Page group Evening uses it."),
+    (lambda ui: setattr(ui.settings, "idle_page", "main_2"), "Panel Settings uses it."),
+])
+def test_what_keeps_a_page_is_named(named, who):
+    held, place = _whole(), _empty()
+    record = place.add(saved(held.project, held=held.room.files).collection)
+    named(place.project.ui)
+    assert ("Main 2", who) in place.take_out(record).stays
 
 
 def test_somebodys_own_control_put_in_an_added_container_keeps_the_container():

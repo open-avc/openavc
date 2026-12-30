@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
 from openavc.core.asset_references import asset_users
+from openavc.core.collection_elsewhere import elsewhere
 from openavc.core.collection_record import Part, content, drop, is_changed, parts_of, words
 from openavc.core.collection_refs import (
     CONTROL, EVENT, IMAGE, LISTEN, MACRO, PAGE, SCRIPT, VARIABLE, Ref, References, in_words,
@@ -110,7 +111,7 @@ def _owners(room: Room, whole: set[str]) -> Iterator[_Owner]:
         if page.id in whole:
             on_whole |= {Part(CONTROL, element.id): Part(PAGE, page.id) for element in page.elements}
         yield from _on_page(page.model_dump(mode="json"), page.id in whole)
-    for owner in _elsewhere(room):
+    for owner in _off_pages(room):
         owner.uses |= {on_whole[used] for used in owner.uses if used in on_whole}
         yield owner
 
@@ -127,11 +128,10 @@ def _on_page(page: dict[str, Any], whole: bool) -> Iterator[_Owner]:
         yield owner.read(lambda walk, held=element: walk.control(held))
 
 
-def _elsewhere(room: Room) -> Iterator[_Owner]:
+def _off_pages(room: Room) -> Iterator[_Owner]:
     project = room.project
-    for master in project.ui.master_elements:
-        held = master.model_dump(mode="json")
-        yield _Owner(None, in_words(held)).read(lambda walk, held=held: walk.control(held))
+    for other in elsewhere(project):
+        yield _Owner(None, other.name, {Part(PAGE, id_) for id_ in other.pages}).read(other.read)
     for macro in project.macros:
         held = macro.model_dump(mode="json")
         yield _Owner(Part(MACRO, macro.id), macro.name).read(lambda walk, held=held: walk.macro(held))
@@ -140,7 +140,6 @@ def _elsewhere(room: Room) -> Iterator[_Owner]:
         yield _Owner(Part(VARIABLE, variable.id), variable.label or variable.id).read(lambda walk, held=held: walk.variable(held))
     for script in project.scripts:
         yield _Owner(Part(SCRIPT, script.id), f"{script.id}.py").read(lambda walk, id_=script.id: _read_script(room, id_, walk))
-    yield _Owner(None, "The project", _named_pages(room)).read(lambda walk: walk.control(_settings(room)))
 
 
 def _read_script(room: Room, script: str, walk: References) -> None:
@@ -148,20 +147,3 @@ def _read_script(room: Room, script: str, walk: References) -> None:
         ScriptNames(room.source(script), walk, room.is_device, "").rewritten()
     except ScriptUnreadable:
         pass  # it does not run either
-
-
-def _named_pages(room: Room) -> set[Part]:
-    ui = room.project.ui
-    return {Part(PAGE, id_) for id_ in (ui.settings.idle_page, *(id_ for group in ui.page_groups for id_ in group.pages))}
-
-
-def _settings(room: Room) -> dict[str, Any]:
-    """The rest of the project: its settings, monitors, plugins and shared
-    state. Read broadly, so what might be used stays."""
-    project = room.project
-    return {
-        "id": "project", "settings": project.ui.settings.model_dump(mode="json"),
-        "monitors": [monitor.model_dump(mode="json") for monitor in project.monitors],
-        "plugins": {id_: plugin.model_dump(mode="json") for id_, plugin in project.plugins.items()},
-        "shared": project.isc.model_dump(mode="json"),
-    }
