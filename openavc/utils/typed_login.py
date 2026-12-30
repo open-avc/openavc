@@ -1,6 +1,6 @@
 """A login written into an address: in a URL (``scheme://user:password@host``)
 or typed into a device's host (``admin:secret@10.0.0.5``). Where its password
-stands, and the address with the password hidden. ``log_redaction`` collects
+stands, and the address with the password hidden or the login left out. ``log_redaction`` collects
 these passwords with the device's other secrets.
 """
 
@@ -17,6 +17,9 @@ URL_PASSWORD = re.compile(
     r"(?P<head>\b[a-z][a-z0-9+.\-]*://[^\s/@:]*:)(?P<password>[^\s/@]+)(?=@)",
     re.IGNORECASE,
 )
+
+# The whole login of such a URL, with the scheme before it and the @ after.
+_URL_LOGIN = re.compile(r"(?P<scheme>\b[a-z][a-z0-9+.\-]*://)[^\s/@:]*:[^\s/@]+@", re.IGNORECASE)
 
 # The scheme typed in front of an address (``http://``), when there is one.
 _SCHEME = re.compile(r"\s*[a-z][a-z0-9+.\-]*://", re.IGNORECASE)
@@ -40,6 +43,12 @@ def mask_typed_login(host: str) -> str:
     HTTP device dials such a host with that login."""
     span = _typed_password_span(host)
     return host if span is None else host[:span[0]] + REDACTED + host[span[1]:]
+
+
+def without_url_login(text: str) -> str:
+    """``text`` with the login of any URL in it left out:
+    ``http://admin:secret@cam.local/live`` reads ``http://cam.local/live``."""
+    return _URL_LOGIN.sub(r"\g<scheme>", text)
 
 
 # The connection field an address is typed into, with or without a scheme.

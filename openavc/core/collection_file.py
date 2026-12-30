@@ -36,13 +36,19 @@ from openavc.core.collection_script_part import ScriptUnreadable, parse
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS
 from openavc.core.project_loader import MacroConfig, MacroStep, UIPage, VariableConfig
 from openavc.core.project_migration import CURRENT_VERSION, MIGRATIONS, migrate_project
+from openavc.ui.matrix_model import crosspoints
 from openavc.ui.page_structure import page_issues, refusal
+from openavc.utils.paths import is_safe_script_filename
 from openavc.version import __version__
 
 FORMAT_VERSION = 1
 MAX_FILE = 4 * 1024 * 1024
 MAX_COLLECTIONS = 32
 MAX_CONTROLS = 512
+#: The most of each other kind.
+MAX_OF_EACH = 512
+#: Every matrix's sources times its outputs, together: one of 128 by 128.
+MAX_CROSSPOINTS = 128 * 128
 MAX_SCRIPT = 128 * 1024
 _MAX_DEPTH = 64
 
@@ -270,12 +276,32 @@ def problem_in(collection: Collection) -> str | None:
     door asks: saving, opening, a driver's file and the catalog."""
     if not any((collection.all_pages(), collection.macros, collection.scripts)):
         return "There is nothing in it."
-    if sum(len(page.elements) for page in collection.all_pages()) > MAX_CONTROLS:
-        return f"It holds more than {MAX_CONTROLS} controls."
     return (
-        _repeated_name(collection) or _unknown_step(collection)
+        _too_much(collection) or _repeated_name(collection) or _bad_script_name(collection) or _unknown_step(collection)
         or refusal(page_issues(collection.all_pages())) or _file_problem(collection)
     )
+
+
+def _too_much(collection: Collection) -> str | None:
+    controls = [element for page in collection.all_pages() for element in page.elements]
+    if len(controls) > MAX_CONTROLS:
+        return f"It holds more than {MAX_CONTROLS} controls."
+    counts = {
+        "pages": collection.pages, "macros": collection.macros, "variables": collection.variables,
+        "scripts": collection.scripts, "images": collection.images,
+        "triggers": [trigger for macro in collection.macros for trigger in macro.triggers],
+    }
+    most = next((kind for kind, held in counts.items() if len(held) > MAX_OF_EACH), None)
+    if most:
+        return f"It holds more than {MAX_OF_EACH} {most}."
+    if sum(crosspoints(element.matrix_config) for element in controls) > MAX_CROSSPOINTS:
+        return "Its matrices have more sources and outputs than a panel can draw."
+    return None
+
+
+def _bad_script_name(collection: Collection) -> str | None:
+    bad = next((name for name in collection.scripts if not is_safe_script_filename(f"{name}.py")), None)
+    return f"Its script {bad} has a name OpenAVC cannot use." if bad is not None else None
 
 
 def _repeated_name(collection: Collection) -> str | None:

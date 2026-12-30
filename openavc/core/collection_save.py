@@ -16,8 +16,8 @@ What comes along by itself:
   schedule, or another trigger that has nothing to do with it, is offered. A
   macro picked by name brings its triggers.
 
-What stays behind: plugin and custom HTML controls, a private parameter, and
-the project's theme, master elements and CSS.
+What stays behind: plugin and custom HTML controls, private values
+(``core/collection_private``), and the project's theme, master elements and CSS.
 """
 
 from __future__ import annotations
@@ -32,19 +32,18 @@ from openavc.core.collection_file import (
 )
 from openavc.core.collection_images import image_problem, pack
 from openavc.core.collection_page import lifted, with_contents, without
+from openavc.core.collection_private import take_private_out
 from openavc.core.collection_refs import (
-    CHILD, COMMAND, CONTROL, DEVICE, EVENT, GROUP, IMAGE, MACRO, PAGE, PICK, READ, READING, SCRIPT, SEND, VARIABLE, WRITE,
-    Ref, References, closed_name, in_words,
+    CHILD, COMMAND, CONTROL, DEVICE, EVENT, FOREIGN, GROUP, IMAGE, MACRO, PAGE, PICK, READ, READING, SCRIPT,
+    SEND, VARIABLE, WRITE,    Ref, References, closed_name, in_words,
 )
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames, call_roles
 from openavc.core.collection_script_part import ScriptUnreadable, part_of
 from openavc.core.collection_starts import Here, Logic, Start, logic_in, what_starts
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS, STEP_FIELDS
-from openavc.core.project_loader import MacroConfig, MacroStep, UIElement, UIPage, VariableConfig
-from openavc.core.saved_markers import ANY, is_marker
+from openavc.core.project_loader import MacroConfig, MacroStep, PageBackground, UIElement, UIPage, VariableConfig
 from openavc.core.ui_events import DISPATCHED_ACTIONS
-from openavc.drivers.secret_params import secret_params
 
 #: Controls that are drawn by something outside the project's own content.
 _DRAWN_ELSEWHERE = {"plugin": "a plugin draws it", "custom": "it is custom HTML"}
@@ -169,6 +168,7 @@ class _Follower:
             self.left_out.append(LeftOut(where, "This page is custom HTML, which a collection cannot hold."))
             return
         self.pages[page.id] = self._usable(page.model_copy(deep=True))
+        self.here.pages.add(page.id)
         self._walk_page(self.pages[page.id])
 
     def _usable(self, page: UIPage) -> UIPage:
@@ -191,10 +191,17 @@ class _Follower:
         data = page.model_dump(mode="json")
         for element in data["elements"]:
             self._tidy(element.get("bindings"), in_words(element))
+            self._keep_private(element, in_words(element))
+        self._keep_private(data, page.name)
         self._drawing = True
         self.references.page(data)
         self._drawing = False
         page.elements = [UIElement.model_validate(element) for element in data["elements"]]
+        if page.background is not None:
+            page.background = PageBackground.model_validate(data["background"])
+
+    def _keep_private(self, node: Any, where: str) -> None:
+        self.left_out += [LeftOut(where, why) for why in take_private_out(self.room, node)]
 
     def _tidy(self, node: Any, where: str) -> None:
         """What an action holds that cannot travel, taken out; a script call
@@ -218,16 +225,6 @@ class _Follower:
             node["script"] = self._script_with(str(node.get("function"))) or ""
         if node.get("action") and node.get("panel_names"):
             self.left_out.append(LeftOut(where, f"It moves only these panels: {', '.join(node['panel_names'])}. Check them after adding."))
-        params = node.get("params")
-        if isinstance(params, dict):
-            for name in self._private(node, params):
-                del params[name]
-                self.left_out.append(LeftOut(where, f"The private value of {name} is not saved. Enter it after adding."))
-
-    def _private(self, node: Mapping[str, Any], params: Mapping[str, Any]) -> list[str]:
-        commands = self.room.info(node.get("device") or "").get("commands") or {}
-        secret = secret_params(commands, node.get("command"), params) if node.get("command") else ()
-        return [name for name, value in params.items() if name in secret or is_marker(value, ANY)]
 
     # --- What each name brings ---
 
@@ -303,6 +300,7 @@ class _Follower:
         if found is None or ref.name in self.variables:
             return
         self.variables[ref.name] = found.model_dump(mode="json")
+        self._keep_private(self.variables[ref.name], found.label or found.id)
         self._quietly(self.references.variable, self.variables[ref.name])
 
     def _macro(self, ref: Ref, where: str) -> None:
@@ -312,8 +310,10 @@ class _Follower:
             return
         macro = {**found.model_dump(mode="json"), "triggers": []}
         self.macros[ref.name] = macro
+        self.here.macros.add(ref.name)
         _keep_known_fields(macro["steps"])
         self._tidy(macro["steps"], found.name)
+        self._keep_private(macro["steps"], found.name)
         self._quietly(self.references.macro, macro)
 
     def _quietly(self, walk: Callable[[dict[str, Any]], None], node: dict[str, Any]) -> None:
@@ -349,6 +349,9 @@ class _Follower:
     def _event(self, ref: Ref, where: str) -> None:
         if ref.use == SEND:
             self.here.sends.add(f"custom.{ref.name}")
+
+    def _foreign(self, ref: Ref, where: str) -> None:
+        self.left_out.append(LeftOut(where, _FROM_ELSEWHERE[ref.device].format(key=ref.name)))
 
     # --- Scripts ---
 
@@ -387,12 +390,18 @@ class _Follower:
 
     def follow(self) -> None:
         """Take what belongs with what is here, until nothing more does, and
-        offer the rest of what sets a value shown here."""
+        offer the rest of what sets a value shown here. What hears several
+        controls by one pattern is said: with it, two adds would hear each other."""
         logic = logic_in(self.room)
         while (found := self._next(logic)) is not None:
             self._take(*found)
         for piece in logic:
             self._offer_rest(piece)
+            for pattern in self.here.heard_by_pattern(piece):
+                self.left_out.append(LeftOut(piece.name, (
+                    f"It starts on {pattern}, which covers controls that are saved here. "
+                    "To save it with them, start it on each control by name."
+                )))
 
     def _next(self, logic: list[Logic]) -> tuple[Logic, Start] | None:
         return next((
@@ -521,6 +530,12 @@ _TAKERS: dict[str, Callable[[_Follower, Ref, str], None]] = {
     DEVICE: _Follower._device, GROUP: _Follower._group, CHILD: _Follower._child,
     READING: _Follower._reading, COMMAND: _Follower._command, VARIABLE: _Follower._variable,
     MACRO: _Follower._macro, PAGE: _Follower._page, IMAGE: _Follower._image, SCRIPT: _Follower._script,
-    EVENT: _Follower._event, CONTROL: _used_control,
+    EVENT: _Follower._event, CONTROL: _used_control, FOREIGN: _Follower._foreign,
+}
+
+#: What a state key that is not the project's own is said to need.
+_FROM_ELSEWHERE = {
+    "plugin": "It uses {key}, which comes from a plugin. Set up that plugin where you add this.",
+    "isc": "It uses {key}, which comes from another system. Check it after adding.",
 }
 

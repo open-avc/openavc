@@ -1,6 +1,7 @@
 """The collections file: brought up to date, refused when newer, judged one by one."""
 
 import json
+import time
 
 import pytest
 
@@ -76,3 +77,31 @@ def test_a_picture_that_is_not_one_is_refused():
 
 def test_the_file_says_what_format_its_content_is_in():
     assert _file()["project_format_version"] == CURRENT_VERSION
+
+
+@pytest.mark.parametrize("kind, held", [
+    ("macros", [{"id": f"m{n}", "name": "M", "steps": []} for n in range(600)]),
+    ("variables", [{"id": f"v{n}", "type": "string"} for n in range(600)]),
+    ("images", {f"i{n}.png": "AAAA" for n in range(600)}),
+    ("triggers", [{"id": "m", "name": "M", "steps": [], "triggers": [{"id": f"t{n}", "type": "startup"} for n in range(600)]}]),
+])
+def test_more_of_one_kind_than_a_system_can_take_is_refused(kind, held):
+    data = _file()
+    data["collections"][0]["macros" if kind == "triggers" else kind] = held
+    assert open_file(_raw(data)).unusable[0][1] == f"It holds more than 512 {kind}."
+
+
+@pytest.mark.parametrize("axis", [{"from": {"count": 1_500_000}}, {"from": {"count": "1500000"}}, list(range(20_000))])
+def test_a_matrix_no_panel_can_draw_is_refused_without_working_it_out(axis):
+    data = _file()
+    data["collections"][0]["controls"]["elements"].append(
+        {"id": "routes", "type": "matrix", "matrix_config": {"sources": [1], "destinations": axis}})
+    started = time.perf_counter()
+    assert "matrices" in open_file(_raw(data)).unusable[0][1]
+    assert time.perf_counter() - started < 1
+
+
+def test_a_script_whose_name_no_file_can_have_is_refused():
+    data = _file()
+    data["collections"][0]["scripts"] = {"my room": {"source": "x = 1\n"}}
+    assert "my room" in open_file(_raw(data)).unusable[0][1]

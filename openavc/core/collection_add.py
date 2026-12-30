@@ -132,8 +132,10 @@ class _Names:
         walk = References(names.visit)
         for page in project.ui.pages:
             walk.page(page.model_dump(mode="json"))
-        for other in elsewhere(project):
+        for other in elsewhere(room):
             names.used[PAGE] |= other.pages
+            for kind in (PAGE, CONTROL, MACRO, VARIABLE):
+                names.used[kind] |= other.words
             other.read(walk)
         for macro in project.macros:
             walk.macro(macro.model_dump(mode="json"))
@@ -226,6 +228,8 @@ class _Adder:
             stem, dot, suffix = name.rpartition(".")
             for candidate in (f"{numbered}{dot}{suffix}" for numbered in _numbered(stem)):
                 there = self.room.files.image(candidate)
+                if there is None and self.room.files.in_the_way(candidate):
+                    continue
                 if there is None:
                     self.added.images[candidate] = data
                 if there in (None, data):
@@ -286,8 +290,11 @@ class _Adder:
                 self.project.scripts.append(ScriptConfig(id=name, file=f"{name}.py", description=script.description))
 
     def _is_free(self, name: str, source: str) -> bool:
-        """Whether a script can have this name: no other file is in its place."""
-        return self.room.files.beside(f"{name}.py") in (None, source)
+        """Whether a script can have this name: no other file is in its place,
+        nor one another script of the project runs from."""
+        file = f"{name}.py"
+        run = {script.file.casefold() for script in self.project.scripts}
+        return file.casefold() not in run and self.room.files.beside(file) in (None, source)
 
     def content(self) -> dict[str, Any]:
         """The pages, macros and variables with every name in them the project's."""

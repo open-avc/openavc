@@ -390,6 +390,23 @@ def resolve_axis(config: Mapping[str, Any] | None, axis: str) -> list[dict[str, 
     return []
 
 
+def crosspoints(config: Any) -> int:
+    """How many crosspoints a matrix would draw at most, counted without
+    working its rows out: a count of a million is answered as fast as one of 8."""
+    return _axis_most(config, "sources") * _axis_most(config, "destinations") if isinstance(config, Mapping) else 0
+
+
+def _axis_most(config: Mapping[str, Any], axis: str) -> int:
+    spec = config.get(axis)
+    source = spec.get("from") if isinstance(spec, Mapping) else {"values": spec}
+    if not isinstance(source, Mapping):
+        return 0
+    values = source.get("values")
+    if isinstance(values, Sequence) and not isinstance(values, str | bytes):
+        return len(values)
+    return max(whole_count(source.get("count")), 0)
+
+
 def axis_count(config: Mapping[str, Any] | None, axis: str) -> int:
     """How many entries this axis draws.
 

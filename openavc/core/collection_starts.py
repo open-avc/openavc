@@ -5,8 +5,8 @@ sets, whether it does more than that, and what starts it with nobody pressing
 anything (:class:`Start`: a macro's trigger, a script's listener).
 :class:`Here` is what a collection holds so far, and answers for each start:
 
-- it listens to a control here, to a variable something here changes, or to an
-  event something here sends: it belongs;
+- it listens to a control, a macro or a page here, to a variable something here
+  changes, or to an event something here sends: it belongs;
 - all it does is set variables, and one is shown here: it belongs, since what
   is shown would go stale without it;
 - anything else starts by itself on something that is not here. It is never
@@ -19,7 +19,9 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-from openavc.core.collection_refs import COMMAND, MACRO, SCRIPT, SEND, VARIABLE, WRITE, Ref, References
+from openavc.core.collection_refs import (
+    COMMAND, CONTROL, MACRO, PAGE, SCRIPT, SEND, VARIABLE, WRITE, Ref, References,
+)
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames
 from openavc.core.collection_script_part import part_of
@@ -52,10 +54,13 @@ class Logic:
 
 @dataclass
 class Here:
-    """What a collection holds so far: its controls, the variables it changes,
-    the events it sends, and each variable shown with the control showing it."""
+    """What a collection holds so far: its controls, macros and pages, the
+    variables it changes, the events it sends, and each variable shown with
+    the control showing it."""
 
     controls: set[str] = field(default_factory=set)
+    macros: set[str] = field(default_factory=set)
+    pages: set[str] = field(default_factory=set)
     changes: set[str] = field(default_factory=set)
     sends: set[str] = field(default_factory=set)
     shows: dict[str, str] = field(default_factory=dict)
@@ -69,18 +74,35 @@ class Here:
     def _heard(self, call: str, pattern: str) -> bool:
         if call == _ON_EVENT and pattern != "*" and any(matches(event, pattern) for event in self.sends):
             return True
-        return not is_glob(pattern) and self._heard_exactly(call, pattern)
+        kind, name = _about(call, pattern)
+        return name in {VARIABLE: self.changes, CONTROL: self.controls, MACRO: self.macros, PAGE: self.pages}.get(kind, ())
 
-    def _heard_exactly(self, call: str, name: str) -> bool:
-        family, _, rest = name.partition(".")
-        if family == "ui":
-            return not self.controls.isdisjoint(rest.split("."))
-        return call == _ON_STATE and family == "var" and rest in self.changes
+    def heard_by_pattern(self, logic: Logic) -> list[str]:
+        """Each pattern of ``logic``'s that picks out some controls here by a
+        part of their names (``ui.press.source_*``)."""
+        abouts = ((pattern, *_about(call, pattern)) for start in logic.starts for call, pattern in start.listens)
+        return [
+            pattern for pattern, kind, name in abouts
+            if kind == CONTROL and is_glob(name) and name.strip("*") and any(matches(id_, name) for id_ in self.controls)
+        ]
 
     def shown_by(self, logic: Logic) -> str | None:
         """A variable shown here that ``logic`` sets, and might be wanted for:
         any when it starts by itself, else one nothing here changes."""
         return next((v for v in self.shows if v in logic.sets and (logic.starts or v not in self.changes)), None)
+
+
+def _about(call: str, pattern: str) -> tuple[str, str]:
+    """What a key or an event listened for is about: a kind, and a name or a pattern of one."""
+    family, _, rest = pattern.partition(".")
+    word, _, last = rest.partition(".")
+    if call == _ON_STATE:
+        return {"ui": (CONTROL, word), "var": (VARIABLE, rest)}.get(family, ("", ""))
+    if family == "state":
+        return _about(_ON_STATE, last)
+    if family == "ui":
+        return (PAGE if word == "page" else CONTROL), last
+    return (MACRO, last) if family == "macro" else ("", "")
 
 
 def logic_in(room: Room) -> list[Logic]:

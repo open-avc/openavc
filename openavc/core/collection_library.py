@@ -17,6 +17,7 @@ import hashlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from threading import RLock
 from uuid import uuid4
 
 from openavc.core.collection_file import Collection, CollectionUnusable, open_one, write_file
@@ -64,6 +65,8 @@ class Library:
     def __init__(self, data_dir: Path) -> None:
         self.folder = data_dir / FOLDER
         self._read: dict[Path, tuple[tuple[int, int], Kept | Broken]] = {}
+        #: Held while a name is found free and taken, so that two asked for at once are two.
+        self._changing = RLock()
 
     # --- Reading ---
 
@@ -114,27 +117,29 @@ class Library:
         """Save one that is not here yet. ``clash`` is what to do about another
         of its name: ``REPLACE`` it or ``KEEP_BOTH``; without it, that raises
         :class:`NameTaken`."""
-        other = self._named(collection.name)
-        if other is None:
-            id_ = uuid4().hex
-        elif clash == REPLACE:
-            id_ = other.id
-        elif clash == KEEP_BOTH:
-            id_, collection = uuid4().hex, collection.model_copy(update={"name": self._free(collection.name)})
-        else:
-            raise NameTaken(other.id, other.name)
-        return self._write(collection.model_copy(update={"id": id_}), unread)
+        with self._changing:
+            other = self._named(collection.name)
+            if other is None:
+                id_ = uuid4().hex
+            elif clash == REPLACE:
+                id_ = other.id
+            elif clash == KEEP_BOTH:
+                id_, collection = uuid4().hex, collection.model_copy(update={"name": self._free(collection.name)})
+            else:
+                raise NameTaken(other.id, other.name)
+            return self._write(collection.model_copy(update={"id": id_}), unread)
 
     def describe(self, id_: str, name: str | None = None, description: str | None = None) -> Kept:
         """Give one another name or description."""
-        kept = self.get(id_)
-        name = kept.collection.name if name is None else name
-        other = self._named(name)
-        if other is not None and other.id != id_:
-            raise NameTaken(other.id, other.name)
-        given = {"name": name} | ({} if description is None else {"description": description})
-        collection = Collection.model_validate({**kept.collection.model_dump(), **given})
-        return self._write(collection, kept.unread)
+        with self._changing:
+            kept = self.get(id_)
+            name = kept.collection.name if name is None else name
+            other = self._named(name)
+            if other is not None and other.id != id_:
+                raise NameTaken(other.id, other.name)
+            given = {"name": name} | ({} if description is None else {"description": description})
+            collection = Collection.model_validate({**kept.collection.model_dump(), **given})
+            return self._write(collection, kept.unread)
 
     def read(self, id_: str) -> None:
         """Somebody has been shown the scripts of one that came from elsewhere."""

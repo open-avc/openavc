@@ -10,8 +10,10 @@ answered with what it did.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -29,6 +31,8 @@ from openavc.core.collection_refs import IMAGE, SCRIPT
 from openavc.core.collection_room import Files, Installed, Room
 from openavc.core.collection_save import Picked, Saved, save
 from openavc.core.collection_take_out import TakeOut, plan, take_out
+from openavc.core.custom_ui import UI_DIR_NAME
+from openavc.core.custom_ui_review import control_text_reader
 from openavc.core.project_loader import AddedCollection, DeviceConfig, ProjectConfig
 from openavc.core.project_revision import ProjectRevisionConflictError
 from openavc.core.saved_params import commands_of
@@ -36,6 +40,10 @@ from openavc.core.themes import all_themes, project_themes_dir
 from openavc.drivers.child_ids import child_display_name
 from openavc.system_config import get_data_dir
 from openavc.utils.paths import is_safe_script_filename, safe_path_within
+
+
+#: What a script file that cannot be read reads as: nothing Python can.
+_NO_SCRIPT = "\udcff"
 
 
 class NotInProject(LookupError):
@@ -98,6 +106,8 @@ class ProjectCollections:
                 lambda id_: _script(folder, files.get(id_, "")),
                 lambda name: read_image(folder / asset_tree.ASSETS_DIR_NAME, name),
                 lambda name: _script(folder, name),
+                _code_in(folder / UI_DIR_NAME),
+                lambda name: os.path.lexists(folder / asset_tree.ASSETS_DIR_NAME / name),
             ),
         )
 
@@ -235,10 +245,19 @@ class ProjectCollections:
             files.remove(self._folder(asset_tree.ASSETS_DIR_NAME) / name)
 
 
+def _code_in(ui: Path) -> Callable[[str], str]:
+    """A custom control's code by the file it opens, the folder read when first asked."""
+    code = cache(lambda: control_text_reader(ui))
+    return lambda file: code()(file)
+
+
 def _script(folder: Path, name: str) -> str | None:
-    """A script file's source, None when there is no such file to read."""
-    path = safe_path_within(folder / "scripts", name) if is_safe_script_filename(name) else None
-    try:
-        return path.read_text(encoding="utf-8") if path else None
-    except (OSError, UnicodeDecodeError):
+    """A script file's source, None when there is no such file. One that is not
+    UTF-8 text, or cannot be read, is there all the same: it reads as no script."""
+    if not is_safe_script_filename(name) or not os.path.lexists(folder / "scripts" / name):
         return None
+    path = safe_path_within(folder / "scripts", name)
+    try:
+        return path.read_bytes().decode("utf-8", "surrogateescape") if path else _NO_SCRIPT
+    except OSError:
+        return _NO_SCRIPT

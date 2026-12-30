@@ -89,8 +89,8 @@ def project(*pages: dict[str, Any], devices: tuple = (), **parts: Any) -> Projec
     })
 
 
-def files(scripts: dict[str, str] | None = None, images: dict[str, bytes] | None = None) -> Files:
-    return Files((scripts or {}).get, (images or {}).get)
+def files(scripts: dict[str, str] | None = None, images: dict[str, bytes] | None = None, code: str = "") -> Files:
+    return Files((scripts or {}).get, (images or {}).get, code=lambda file: code)
 
 
 NO_FILES = files()

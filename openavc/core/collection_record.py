@@ -13,6 +13,8 @@ import json
 from collections.abc import Set
 from typing import Any, NamedTuple
 
+from pydantic import BaseModel
+
 from openavc.core.collection_add import Added
 from openavc.core.collection_page import without
 from openavc.core.collection_refs import CONTROL, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, in_words
@@ -29,7 +31,7 @@ def record_of(room: Room, id_: str, name: str, added: Added) -> AddedCollection:
     """The record of an add that is in the room's project now."""
     in_project = {PAGE: added.pages, CONTROL: _apart(room, added), MACRO: added.macros, VARIABLE: added.variables}
     marks = {
-        **{kind: {id_: mark(content(room, Part(kind, id_))) for id_ in ids} for kind, ids in in_project.items()},
+        **{kind: {id_: mark(set_in(room, Part(kind, id_))) for id_ in ids} for kind, ids in in_project.items()},
         SCRIPT: {file.removesuffix(".py"): mark(source) for file, source in added.scripts.items()},
         IMAGE: {file: mark(data) for file, data in added.images.items()},
     }
@@ -49,16 +51,36 @@ def parts_of(record: AddedCollection) -> list[Part]:
 
 def is_changed(room: Room, record: AddedCollection, part: Part) -> bool:
     """Whether somebody has changed a part that is still here since it came in."""
-    return mark(content(room, part)) != record.parts[part.kind][part.id]
+    return mark(set_in(room, part)) != record.parts[part.kind][part.id]
 
 
 def mark(held: Any) -> str:
     """A short word for some content, another one for any other content."""
     if isinstance(held, str):
-        held = held.replace("\r\n", "\n").encode()
+        held = held.replace("\r\n", "\n").encode("utf-8", "surrogateescape")
     if not isinstance(held, bytes):
         held = json.dumps(held, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(held).hexdigest()[:16]
+
+
+def set_in(room: Room, part: Part) -> Any:
+    """A part as :func:`content` has it, with nothing that was left out of it:
+    a later version's new setting, at its default, is no change of anybody's."""
+    if part.kind in (SCRIPT, IMAGE):
+        return content(room, part)
+    held = _found(room, part)
+    return None if held is None else what_is_set(held)
+
+
+def what_is_set(held: BaseModel) -> Any:
+    return _without_empty(held.model_dump(mode="json", exclude_defaults=True))
+
+
+def _without_empty(held: Any) -> Any:
+    """Some content with no field in it that is empty, which says no more than one left out."""
+    if isinstance(held, dict):
+        return {name: _without_empty(inner) for name, inner in held.items() if inner not in (None, "", [], {})}
+    return [_without_empty(inner) for inner in held] if isinstance(held, list) else held
 
 
 def content(room: Room, part: Part) -> Any:
@@ -67,8 +89,12 @@ def content(room: Room, part: Part) -> Any:
         return room.files.script(part.id)
     if part.kind == IMAGE:
         return room.files.image(part.id)
-    found = next((held for held in _held(room, part.kind) if held.id == part.id), None)
+    found = _found(room, part)
     return found.model_dump(mode="json") if found is not None else None
+
+
+def _found(room: Room, part: Part) -> Any:
+    return next((held for held in _held(room, part.kind) if held.id == part.id), None)
 
 
 def _held(room: Room, kind: str) -> list[Any]:

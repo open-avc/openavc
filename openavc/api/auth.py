@@ -867,6 +867,18 @@ async def require_claimed_auth(
     access. An unclaimed instance returns 403 telling the caller to set an
     admin password first; a claimed instance enforces the credential normally.
     """
+    refuse_code_unclaimed()
+    authority = programmer_authority(request, credentials)
+    if authority is not None:
+        _bind_authority(request, authority)
+        return
+
+    raise _not_signed_in(request)
+
+
+def refuse_code_unclaimed() -> None:
+    """THE refusal of code on an instance nobody has claimed: 403 with how to
+    claim it. For a route signed in to already that may bring code with it."""
     if not is_claimed():
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -875,12 +887,6 @@ async def require_claimed_auth(
                 "in Settings > Access > Programmer login."
             ),
         )
-    authority = programmer_authority(request, credentials)
-    if authority is not None:
-        _bind_authority(request, authority)
-        return
-
-    raise _not_signed_in(request)
 
 
 async def authenticate_programmer_request(request: Request) -> None:

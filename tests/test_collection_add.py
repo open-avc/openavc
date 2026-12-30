@@ -3,7 +3,7 @@
 import pytest
 
 from openavc.core.collection_place import Spot, spans
-from openavc.core.collection_room import Installed
+from openavc.core.collection_room import Files, Installed
 from openavc.ui.page_geometry import absolute_placements
 from openavc.ui.page_structure import page_issues
 from tests.collection_helpers import (
@@ -331,3 +331,14 @@ def test_a_control_it_reads_and_does_not_hold_is_a_question():
     room = project(page("main", control("mode", "select")))
     assert [(q.key, q.chosen) for q in matched(piece, room).questions] == [("control:mode", "mode")]
     assert [c.key for c in added(piece, project()).waiting] == ["control:mode"]
+
+
+def test_a_script_never_runs_from_a_file_another_script_runs_from():
+    """Two of one file would be loaded twice, and hear everything twice."""
+    call = control("go", bindings=press({"action": "script.call", "script": "room", "function": "go"}))
+    source = "def go():\n    pass\n"
+    piece = saved(project(page("main", call), scripts=[{"id": "room", "file": "room.py"}]), "go", held=files({"room": source})).collection
+    room = project(scripts=[{"id": "mine", "file": "Room.py"}])
+    held = Files({"mine": source}.get, {}.get, beside={"room.py": source}.get)
+    added(piece, room, held)
+    assert [script.file for script in room.scripts] == ["Room.py", "room_2.py"]

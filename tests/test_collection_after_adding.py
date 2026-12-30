@@ -1,12 +1,13 @@
 """After an add: taking it out again, and connecting later what the project did not have."""
 
 import pytest
+from pydantic import BaseModel, Field
 
 from openavc.core.collection_add import add, outside
 from openavc.core.collection_connect import ChoiceGone, connect, waiting
 from openavc.core.collection_match import match
 from openavc.core.collection_place import Spot
-from openavc.core.collection_record import parts_of, record_of
+from openavc.core.collection_record import mark, parts_of, record_of, what_is_set
 from openavc.core.collection_refs import IMAGE, SCRIPT
 from openavc.core.collection_room import Room
 from openavc.core.collection_take_out import plan, take_out
@@ -29,11 +30,11 @@ class Place:
     """A project and the files beside it, added to and taken from as the server does."""
 
     def __init__(self, room: ProjectConfig, scripts=None, images=None):
-        self.project, self.scripts, self.images = room, dict(scripts or {}), dict(images or {})
+        self.project, self.scripts, self.images, self.code = room, dict(scripts or {}), dict(images or {}), ""
 
     @property
     def room(self) -> Room:
-        return Room(self.project, INSTALLED, files(self.scripts, self.images))
+        return Room(self.project, INSTALLED, files(self.scripts, self.images, self.code))
 
     def add(self, piece, id_: str = "one", spot: Spot | None = None, **answers: str):
         given = {key.replace("__", ":"): value for key, value in answers.items()}
@@ -226,6 +227,50 @@ def test_what_the_project_had_already_is_never_part_of_the_add():
     assert "image" not in record.parts
     held.take_out(record)
     assert held.images == images
+
+
+def _custom(project_, **grant):
+    held = project(page("own", control("board", "custom", custom_file="board.html", grant=grant))).ui.pages[0]
+    project_.ui.pages.append(held)
+
+
+@pytest.mark.parametrize("use, who", [
+    (lambda p: setattr(p.settings.display, "idle_dim_hold_state_key", "var.status"), "Settings uses it."),
+    (lambda p: _custom(p, variables=["status"]), "Board uses it."),
+])
+def test_a_variable_a_setting_or_a_custom_control_uses_stays(use, who):
+    place = _empty()
+    record = place.add(_piece())
+    use(place.project)
+    assert [tuple(stay) for stay in place.take_out(record).stays] == [("Status", who)]
+
+
+def test_a_macro_named_in_a_plugins_settings_or_a_custom_controls_code_stays():
+    for use in ("settings", "code"):
+        place = _empty()
+        record = place.add(_piece())
+        if use == "settings":
+            sip = {"config": {"inbound": [{"number": "1", "run_macro": "start"}]}}
+            place.project.plugins = project(plugins={"sip": sip}).plugins
+        else:
+            _custom(place.project, macros=True)
+            place.code = "send({type: 'openavc:macro', macro: 'start'})"
+        why = {stay.name: stay.why for stay in place.take_out(record).stays}
+        assert why["Start"] == ("Plugin sip uses it." if use == "settings" else "The code of element 'board' on page 'own' uses it.")
+        assert "Go" not in why
+
+
+def test_a_setting_a_later_version_adds_is_no_change_of_anybodys():
+    class Before(BaseModel):
+        id: str
+        label: str = ""
+
+    class After(Before):
+        look: str = "pulse"
+        rows: list[str] = Field(default_factory=list)
+
+    assert mark(what_is_set(Before(id="a"))) == mark(what_is_set(After(id="a")))
+    assert mark(what_is_set(After(id="a"))) != mark(what_is_set(After(id="a", look="off")))
 
 
 # --- Connecting later ---

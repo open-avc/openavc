@@ -41,6 +41,8 @@ from openavc.ui.matrix_inference import is_source_param
 DEVICE, GROUP, MACRO, VARIABLE = "device", "group", "macro", "variable"
 PAGE, CONTROL, SCRIPT, IMAGE = "page", "control", "script", "image"
 EVENT, CHILD, READING, COMMAND = "event", "child", "reading", "command"
+#: A whole key of a plugin's or of another system's, with which of the two as its ``device``.
+FOREIGN = "foreign"
 CANCEL_GROUP = "cancel_group"
 
 #: What is done with the name: read (or run), written, sent, listened for, or,
@@ -73,6 +75,7 @@ _EVENTS_ABOUT = {"ui": CONTROL, "device": DEVICE, "macro": MACRO}
 _PAGE_MOVES = ("$back", "$dismiss")
 
 _KEY = re.compile(r"^(\$?)(device|var|ui)\.([^\s]+)$")
+_FOREIGN_KEY = re.compile(r"^\$?((plugin|isc)\.[^\s]+)$")
 _EMBEDDED_KEY = re.compile(r"\$((?:device|var|ui)(?:\.[A-Za-z0-9_]+)+)")
 #: What an action sends that the control itself lists, and where it lists it.
 _LISTED = {"$value": ("options",), "$output": ("matrix_config", "destinations"), "$input": ("matrix_config", "sources")}
@@ -202,6 +205,9 @@ class References:
         """A state key, whole, or the text as it is when it is not one."""
         found = _KEY.match(value)
         if found is None:
+            foreign = _FOREIGN_KEY.match(value)
+            if foreign is not None:
+                self.visit(Ref(FOREIGN, foreign[1], use, foreign[2]), where)
             return value
         sigil, scope, rest = found.groups()
         parts = rest.split(".")
@@ -257,7 +263,8 @@ class References:
     # --- Pieces of a project ---
 
     def page(self, page: dict[str, Any]) -> None:
-        """A page's own images and every control on it."""
+        """A page's own images, what its own code is let use, and every control on it."""
+        self._granted(page, page.get("name") or page["id"])
         self._walk({k: v for k, v in page.items() if k == "background"}, page.get("name") or page["id"])
         for element in page.get("elements") or []:
             self.control(element)
@@ -266,7 +273,15 @@ class References:
         where = in_words(element)
         for token, path in _LISTED.items():
             self._listed(element, token, path, where)
+        self._granted(element, where)
         self._walk(element, where)
+
+    def _granted(self, holder: dict[str, Any], where: str) -> None:
+        """The devices and variables a custom control's code is let use."""
+        grant = _mapping(holder.get("grant"))
+        for name, kind in (("devices", DEVICE), ("variables", VARIABLE)):
+            for id_ in grant.get(name) or ():
+                self.visit(Ref(kind, id_), where)
 
     def _listed(self, element: dict[str, Any], token: str, path: tuple[str, ...], where: str) -> None:
         """The zones or channels a control lists for its actions to send: the

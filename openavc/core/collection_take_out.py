@@ -81,8 +81,8 @@ def take_out(room: Room, record: AddedCollection, themes: Any = None) -> TakeOut
 @dataclass
 class _Owner:
     """Something in the project with what it names: a part, or None for what
-    can never go. ``hears`` is what sets it off, an event or a control, and
-    ``sets_off`` the events it sends and the controls that are it."""
+    can never go. ``hears`` is what sets it off, an event, a control, a
+    macro or a page, and ``sets_off`` the events it sends and those that are it."""
 
     part: Part | None
     name: str
@@ -118,7 +118,7 @@ def _owners(room: Room, whole: set[str]) -> Iterator[_Owner]:
 
 def _on_page(page: dict[str, Any], whole: bool) -> Iterator[_Owner]:
     here = Part(PAGE, page["id"])
-    yield _Owner(here, page["name"]).read(lambda walk: walk.page({**page, "elements": []}))
+    yield _Owner(here, page["name"], sets_off={here}).read(lambda walk: walk.page({**page, "elements": []}))
     for element in page["elements"]:
         own = Part(CONTROL, element["id"])
         owner = _Owner(here, page["name"]) if whole else _Owner(own, in_words(element), {here})
@@ -130,11 +130,14 @@ def _on_page(page: dict[str, Any], whole: bool) -> Iterator[_Owner]:
 
 def _off_pages(room: Room) -> Iterator[_Owner]:
     project = room.project
-    for other in elsewhere(project):
-        yield _Owner(None, other.name, {Part(PAGE, id_) for id_ in other.pages}).read(other.read)
+    for other in elsewhere(room):
+        uses = {Part(PAGE, id_) for id_ in other.pages}
+        uses |= {Part(kind, word) for kind in (PAGE, CONTROL, MACRO, VARIABLE) for word in other.words}
+        yield _Owner(None, other.name, uses).read(other.read)
     for macro in project.macros:
         held = macro.model_dump(mode="json")
-        yield _Owner(Part(MACRO, macro.id), macro.name).read(lambda walk, held=held: walk.macro(held))
+        own = Part(MACRO, macro.id)
+        yield _Owner(own, macro.name, sets_off={own}).read(lambda walk, held=held: walk.macro(held))
     for variable in project.variables:
         held = variable.model_dump(mode="json")
         yield _Owner(Part(VARIABLE, variable.id), variable.label or variable.id).read(lambda walk, held=held: walk.variable(held))

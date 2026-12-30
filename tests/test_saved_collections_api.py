@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import errno
 import json
 from pathlib import Path
@@ -65,8 +66,10 @@ def engine(folder: Path, tmp_path: Path):
 
 
 @pytest.fixture
-def client(engine: Engine) -> TestClient:
-    return TestClient(app)
+def client(engine: Engine, isolated_auth_config) -> TestClient:
+    isolated_auth_config.set("auth", "programmer_password", "commission123")
+    login = base64.b64encode(b"admin:commission123").decode()
+    return TestClient(app, headers={"Authorization": f"Basic {login}"})
 
 
 def _ok(answer):
@@ -87,7 +90,7 @@ def _on_disk(folder: Path) -> dict:
     """The project and every file beside it, as they are on disk."""
     return {
         "project": json.loads((folder / "project.avc").read_text(encoding="utf-8")),
-        "files": {str(p.relative_to(folder)): p.read_bytes() for d in ("scripts", "assets") for p in (folder / d).glob("*")},
+        "files": {str(p.relative_to(folder)): p.read_bytes() for d in ("scripts", "assets") for p in (folder / d).glob("*") if p.is_file()},
     }
 
 
@@ -244,6 +247,35 @@ def test_controls_need_a_page(client):
     kept = _save(client, "go")
     answer = _add(client, kept, page="gone")
     assert answer.status_code == 422 and "page" in answer.json()["detail"]
+
+
+def test_a_script_is_new_code_and_needs_a_programmer_password(client, folder, isolated_auth_config):
+    with_script, without = _save(client, "go"), _save(client, "level", name="Level")
+    isolated_auth_config.set("auth", "programmer_password", "")
+    refused = _add(client, with_script)
+    assert refused.status_code == 403 and "Programmer password" in refused.json()["detail"]
+    assert _on_disk(folder)["project"]["added_collections"] == []
+    _ok(_add(client, without, answers={"child:mixer:zone:02": "03"}))
+
+
+@pytest.mark.parametrize("theirs", [b"# caf\xe9\n", "a folder"])
+def test_a_script_file_that_cannot_be_read_is_never_written_over(client, folder, theirs):
+    kept = _save(client, "go")
+    _ok(client.delete("/api/scripts/room"))
+    (folder / "scripts/room.py").mkdir() if theirs == "a folder" else (folder / "scripts/room.py").write_bytes(theirs)
+    _ok(_add(client, kept))
+    assert [s["file"] for s in _on_disk(folder)["project"]["scripts"]] == ["room_2.py"]
+    _ok(client.post(f"/api/project/collections/{ADD}/take-out"))
+    assert (folder / "scripts/room.py").is_dir() or (folder / "scripts/room.py").read_bytes() == theirs
+
+
+def test_a_link_among_the_images_is_never_written_over(client, folder, tmp_path):
+    kept, picture = _save(client, "go"), folder / "assets/go.png"
+    (tmp_path / "theirs.png").write_bytes(PNG)
+    picture.unlink()
+    picture.symlink_to(tmp_path / "theirs.png")
+    _ok(_add(client, kept))
+    assert picture.is_symlink() and (folder / "assets/go_2.png").read_bytes() == PNG
 
 
 def test_a_script_file_nothing_runs_from_is_never_written_over(client, engine, folder):

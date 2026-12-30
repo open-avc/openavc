@@ -17,6 +17,7 @@ from fastapi import APIRouter, Header, Request, Response
 from pydantic import ValidationError
 
 from openavc.api._engine import _get_engine
+from openavc.api.auth import refuse_code_unclaimed
 from openavc.api.collection_answers import (
     added_answer, choice_answer, kept_answer, listed_answer, preview_answer, summary, take_out_answer,
 )
@@ -216,7 +217,8 @@ async def add_collection(
 ) -> dict[str, Any]:
     """Add a collection to the project, all of it or none.
 
-    409 ``needs_answer`` when something only a person can say has no answer,
+    403 for one with a script while no Programmer password is set, as for any
+    other new code; 409 ``needs_answer`` when something only a person can say has no answer,
     with the ``questions``; 409 ``changed`` when the collection is no longer
     the ``version`` asked for; 409 ``conflict`` when the project has changed
     since the revision in ``If-Match``."""
@@ -226,6 +228,8 @@ async def add_collection(
     kept = await _asked(lambda: ours.library.get(collection_id))
     if body.version and body.version != kept.version:
         raise StructuredApiError(409, "This collection has been changed since. Add it again.", code="changed")
+    if kept.collection.scripts:
+        refuse_code_unclaimed()
     adding = Adding(body.id, Spot(body.page, body.x, body.y, body.container), body.under, body.answers)
     with _answered():
         try:

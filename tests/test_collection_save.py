@@ -103,6 +103,56 @@ def test_a_private_value_never_leaves_the_project():
     assert "pin" in result.left_out[0].why
 
 
+def test_a_private_value_sent_to_a_group_never_leaves_the_project():
+    unlock = {"action": "group.command", "group": "all", "command": "sign_in", "params": {"pin": "4821"}}
+    room = project(page("main", control("go", bindings=press({"action": "macro", "macro": "unlock"}))), devices=(MIXER,),
+                   device_groups=[{"id": "all", "name": "All", "device_ids": ["mixer"]}],
+                   macros=[{"id": "unlock", "name": "Unlock", "steps": [unlock]}])
+    result = saved(room, "go")
+    assert "4821" not in _text(result.collection) and [left.where for left in result.left_out] == ["Unlock"]
+
+
+def test_a_login_in_a_web_address_is_left_out_and_said():
+    room = project(page("main", control("cam", "image", src="http://admin:s3cret@cam.local/live?size=2"),
+                        background={"image": "https://a:b@cdn.local/x.png"}))
+    result = saved(room, "cam")
+    assert result.collection.controls.elements[0].src == "http://cam.local/live?size=2"
+    assert "s3cret" not in _text(result.collection) and "login" in result.left_out[0].why
+    assert saved(room).collection.pages[0].background.image == "https://cdn.local/x.png"
+
+
+@pytest.mark.parametrize("key, said", [("plugin.sip.state", "comes from a plugin"), ("isc.lobby.var.on", "comes from another system")])
+def test_a_value_from_a_plugin_or_another_system_is_said(key, said):
+    left, = saved(project(page("main", control("light", "status_led", bindings=shows(key)))), "light").left_out
+    assert left.where == "Light" and key in left.why and said in left.why
+
+
+def _started_by(pattern: str):
+    """A button that runs a macro, and another macro that starts on ``pattern``."""
+    return project(
+        page("main", control("source_1", bindings=press({"action": "macro", "macro": "start"}))), macros=[
+            {"id": "start", "name": "Start", "steps": []},
+            {"id": "after", "name": "After", "steps": [], "triggers": [{"id": "t", "type": "event", "event_pattern": pattern}]}])
+
+
+@pytest.mark.parametrize("pattern", ["macro.completed.start", "ui.press.source_1", "ui.*.source_1", "state.changed.ui.source_1.label"])
+def test_what_starts_on_a_macro_or_a_control_here_comes_with_it(pattern):
+    assert {m.id for m in saved(_started_by(pattern), "source_1").collection.macros} == {"start", "after"}
+
+
+def test_what_starts_on_several_controls_by_one_pattern_is_said():
+    """Taken along, it would hear the controls of every other add too."""
+    result = saved(_started_by("ui.press.source_*"), "source_1")
+    assert [m.id for m in result.collection.macros] == ["start"]
+    assert [left.where for left in result.left_out] == ["After"] and "ui.press.source_*" in result.left_out[0].why
+
+
+@pytest.mark.parametrize("pattern", ["ui.press.*", "*", "macro.completed.*", "custom.ready"])
+def test_what_listens_to_everything_has_nothing_to_do_with_it(pattern):
+    result = saved(_started_by(pattern), "source_1")
+    assert [m.id for m in result.collection.macros] == ["start"] and result.left_out == []
+
+
 def test_custom_html_and_plugin_controls_stay_behind_and_the_rest_is_saved():
     room = project(
         page("main", control("map", "custom"), control("tiles", "plugin"), control("go", css_class="hero"),

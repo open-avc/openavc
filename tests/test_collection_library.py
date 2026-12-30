@@ -1,5 +1,7 @@
 """The collections kept on this system: named, replaced, renamed, and never lost to a bad one."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 from openavc.core.collection_file import CollectionUnusable, open_one
@@ -102,3 +104,16 @@ def test_a_file_put_in_the_folder_by_hand_is_seen_and_other_files_are_not(librar
     (library.folder / "notes.json").write_text("mine", encoding="utf-8")
     held, unusable = library.all()
     assert {k.collection.id for k in held} == {kept.collection.id, "a" * 32} and unusable == []
+
+
+def test_kept_at_the_same_moment_only_one_gets_the_name(library):
+    def keep(_n) -> bool:
+        try:
+            library.keep(_piece())
+        except NameTaken:
+            return False
+        return True
+
+    with ThreadPoolExecutor(8) as pool:
+        assert list(pool.map(keep, range(8))).count(True) == 1
+    assert _names(library) == ["Volume"]

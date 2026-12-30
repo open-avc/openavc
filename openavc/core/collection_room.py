@@ -25,13 +25,16 @@ class Installed:
 @dataclass(frozen=True)
 class Files:
     """A script's source by its id, None when it cannot be read; an image's
-    bytes by its name, None when there is none; and the source of a ``.py`` in
-    the scripts folder by its file name, one no script of the project's runs
-    from included."""
+    bytes by its name, None when there is none; the source of a ``.py`` in the
+    scripts folder by its file name, one no script of the project's runs from
+    included; a custom control's code by the file it opens; and whether
+    something has an image's name that is no image to read."""
 
     script: Callable[[str], str | None]
     image: Callable[[str], bytes | None]
     beside: Callable[[str], str | None] = lambda name: None
+    code: Callable[[str], str] = lambda file: ""
+    in_the_way: Callable[[str], bool] = lambda name: False
 
 
 class Room:

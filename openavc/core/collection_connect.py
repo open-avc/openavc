@@ -14,7 +14,7 @@ from typing import Any
 from openavc.core.collection_add import CHOSEN
 from openavc.core.collection_file import Children, Collection, DeviceRole, GroupRole, OutsideRole
 from openavc.core.collection_match import Choice, Match, child_key, device_key, match, outside_key
-from openavc.core.collection_record import content, drop, is_changed, mark, parts_of
+from openavc.core.collection_record import drop, is_changed, mark, parts_of, set_in
 from openavc.core.collection_refs import (
     CHILD, CONTROL, DEVICE, GROUP, MACRO, PAGE, SCRIPT, VARIABLE, Ref, References, Shape, open_name,
 )
@@ -46,7 +46,7 @@ def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> 
     scripts = _rewrite(room, record, {key: choice.chosen for key, choice in done.items()})
     for part in untouched:
         held = scripts.get(part.id) if part.kind == SCRIPT else None
-        record.parts[part.kind][part.id] = mark(held if held is not None else content(room, part))
+        record.parts[part.kind][part.id] = mark(held if held is not None else set_in(room, part))
     record.waiting = _still(record, chosen, done)
     return scripts
 
