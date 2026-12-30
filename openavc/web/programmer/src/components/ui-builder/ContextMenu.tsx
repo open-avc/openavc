@@ -16,7 +16,7 @@ interface ContextMenuProps {
   onCopy: (elementIds: string[]) => void;
   onPaste: () => void;
   /** Save the control, or the selection, to use in any project. */
-  onSaveCollection: (elementId: string) => void;
+  onSaveCollection: () => void;
   onBringToFront: (elementId: string) => void;
   onSendToBack: (elementId: string) => void;
   onPromoteToMaster?: (elementId: string) => void;
@@ -54,7 +54,7 @@ function selectionItems(p: ContextMenuProps, count: number): MenuItem[] {
     { label: `Duplicate All (${count})`, icon: <CopyPlus size={14} />, act: () => p.onDuplicateAll?.() },
     { label: `Copy All (${count})`, icon: <Copy size={14} />, shortcut: "Ctrl+C", act: () => p.onCopy([p.elementId]) },
     { label: "Paste", icon: <Clipboard size={14} />, shortcut: "Ctrl+V", act: p.onPaste, disabled: !p.hasClipboard },
-    { label: `Save as Collection (${count})`, icon: <Save size={14} />, act: () => p.onSaveCollection(p.elementId) },
+    { label: `Save as Collection (${count})`, icon: <Save size={14} />, act: p.onSaveCollection },
     {
       label: `Delete All (${count})`, icon: <Trash2 size={14} />, shortcut: "Del",
       act: () => p.onDeleteAll?.(), danger: true,
@@ -71,7 +71,7 @@ function controlItems(p: ContextMenuProps): MenuItem[] {
     { label: "Paste", icon: <Clipboard size={14} />, shortcut: "Ctrl+V", act: p.onPaste, disabled: !p.hasClipboard },
     { label: "Bring to Front", icon: <ArrowUpToLine size={14} />, act: () => p.onBringToFront(id) },
     { label: "Send to Back", icon: <ArrowDownToLine size={14} />, act: () => p.onSendToBack(id) },
-    { label: "Save as Collection", icon: <Save size={14} />, act: () => p.onSaveCollection(id) },
+    { label: "Save as Collection", icon: <Save size={14} />, act: p.onSaveCollection },
     {
       label: "Make Master Element", icon: <Globe size={14} />, act: () => p.onPromoteToMaster?.(id),
       disabled: !!p.promoteRefusal, title: p.promoteRefusal, separator: true,

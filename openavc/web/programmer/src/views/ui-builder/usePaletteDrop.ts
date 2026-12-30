@@ -75,13 +75,19 @@ function publish(preview: ReturnType<typeof previewAt> | null) {
   else if (store.paletteDragPreview) store.setPaletteDragPreview(null);
 }
 
+/** The canvas, while the pointer is over it. */
+function rectUnder(pointer: Point): DOMRect | null {
+  const rect = canvasRect();
+  return rect && pointerInside(rect, pointer) ? rect : null;
+}
+
 /** The preview for where the pointer is now, or none off the canvas. */
 function previewNow(d: Drag, page: UIPage | null, layoutId: string | null) {
   const { pointer, what } = d;
   if (!pointer || !what?.size || !page) return null;
-  const rect = canvasRect();
-  if (!rect || !pointerInside(rect, pointer)) return null;
-  return previewAt(pointer, rect, what.size, { page, layoutId, bypass: d.alt, label: what.label, whole: "collection" in what.brings });
+  const rect = rectUnder(pointer);
+  if (!rect) return null;
+  return previewAt(pointer, rect, what.size, { page, layoutId, bypass: d.alt, label: what.label, whole: what.whole });
 }
 
 /** True when the drag brings something in, so the pointer is to be followed. */
@@ -132,6 +138,13 @@ interface Place {
   panelElements: PluginExtension[] | undefined;
 }
 
+type OnPage = Place & { page: UIPage };
+
+interface Landed {
+  what: Dragged;
+  at: Placement | null;
+}
+
 /**
  * Where a drop on the canvas lands: exactly where the live preview showed it,
  * else (a drop the preview never saw: nothing moved after entering the canvas)
@@ -142,15 +155,15 @@ function landing(
   d: Drag,
   event: DragEndEvent,
   last: { preview: ReturnType<typeof previewAt> | null; pointer: Point | null },
-  place: Place & { page: UIPage },
-): { what: Dragged; at: Placement | null } | null {
+  place: OnPage,
+): Landed | null {
   const drop = dropOnCanvas(event, d.start, place);
   if (!drop) return null;
   const { what, rect, start } = drop;
   if (last.preview) return { what, at: last.preview.placement };
   if (!what.size) return { what, at: null };
   const bypass = !!(event.activatorEvent as PointerEvent | undefined)?.altKey || d.alt;
-  return { what, at: landingAt(last.pointer ?? start, rect, what.size, { ...place, bypass, whole: "collection" in what.brings }).placement };
+  return { what, at: landingAt(last.pointer ?? start, rect, what.size, { ...place, bypass, whole: what.whole }).placement };
 }
 
 /** Something brought in that the canvas accepted, from a start that was seen,
@@ -162,14 +175,24 @@ function dropOnCanvas(event: DragEndEvent, start: Point | null, place: Place) {
   return what && rect ? { what, rect, start } : null;
 }
 
-export function usePaletteDrop(opts: {
-  page: UIPage | null;
-  layoutId: string | null;
-  panelElements: PluginExtension[] | undefined;
+interface Adders {
   /** Add a control of `type` on the page where it landed. */
   onAdd: (type: string, landing: Landing) => void;
   onAddCollection: (collection: CollectionSummary, spot: CollectionSpot) => void;
-}) {
+}
+
+/** Add what was dropped at `at`, in the container that is there. */
+function bringIn({ what, at }: Landed, { page, layoutId }: OnPage, { onAdd, onAddCollection }: Adders) {
+  const { brings } = what;
+  const into = at && dropLanding(page, at, layoutId);
+  if ("collection" in brings) {
+    onAddCollection(brings.collection, { page: page.id, x: at?.x, y: at?.y, container: into?.parentId ?? "" });
+  } else if (into) {
+    onAdd(brings.type, into);
+  }
+}
+
+export function usePaletteDrop(opts: Place & Adders) {
   const { page, layoutId, panelElements, onAdd, onAddCollection } = opts;
   const activeDragSource = useUIBuilderStore((s) => s.activeDragSource);
   const d = useRef<Drag>({
@@ -195,15 +218,11 @@ export function usePaletteDrop(opts: {
   const onDragEnd = useCallback((event: DragEndEvent) => {
     const preview = useUIBuilderStore.getState().paletteDragPreview;
     const pointer = finish(d);
-    const landed = page ? landing(d, event, { preview, pointer }, { page, layoutId, panelElements }) : null;
-    if (!landed || !page) return;
-    const { what: { brings }, at } = landed;
-    const into = at && dropLanding(page, at, layoutId);
-    if ("collection" in brings) {
-      onAddCollection(brings.collection, { page: page.id, x: at?.x, y: at?.y, container: into?.parentId ?? "" });
-    } else if (into) {
-      onAdd(brings.type, into);
-    }
+    if (!page) return;
+    const place = { page, layoutId, panelElements };
+    const landed = landing(d, event, { preview, pointer }, place);
+    if (!landed) return;
+    bringIn(landed, place, { onAdd, onAddCollection });
     d.start = null;
   }, [d, page, layoutId, panelElements, onAdd, onAddCollection]);
 

@@ -105,6 +105,7 @@ from openavc.core.project_reconcile import (
 )
 from openavc.core.project_replace import ProjectReplaceMixin, reread
 from openavc.core.project_revision import (  # noqa: F401 -- ProjectRevisionConflictError is imported from here
+    NamedSave,
     ProjectRevisionConflictError,
     ProjectRevisionMixin,
 )
@@ -197,15 +198,6 @@ class KeepReplaced:
             await _call(self.before)
         if self.backup is not None:
             await backup_manager.capture(project_path, self.backup, kind=backup_manager.KIND_CHANGE)
-
-
-@dataclass(frozen=True)
-class _NamedSave:
-    """The save that made the current revision, by the operation id its
-    sender gave it, and what it did."""
-
-    operation: str
-    outcome: ApplyOutcome
 
 
 @dataclass(frozen=True)
@@ -312,10 +304,6 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
 
     def _init_project_changes(self) -> None:
         self._init_project_revision()
-        # The last save that came with an operation id: one slot, in memory,
-        # so the same save sent again after its answer was lost is recognised
-        # while it is still the current revision (_resent_outcome).
-        self._last_named_save: _NamedSave | None = None
 
         # Reload serialization
         self._reload_lock = asyncio.Lock()
@@ -419,7 +407,7 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
                 return resent
             self._check_revision(expected_revision)
             outcome = await self._apply_project_locked(new_project, origin, persist=True)
-            self._last_named_save = _NamedSave(operation, outcome) if operation else None
+            self._last_named_save = NamedSave(operation, outcome) if operation else None
             return outcome
 
     async def apply_named_save(
@@ -428,19 +416,6 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         """The Programmer's whole-project save: an edit through
         :meth:`apply_project`, named by ``operation`` (its id for one save)."""
         return await self.apply_project(new_project, expected_revision=expected_revision, operation=operation)
-
-    def _resent_outcome(self, operation: str | None) -> ApplyOutcome | None:
-        """What the save named ``operation`` did, when it is the one that
-        made the current revision; ``None`` otherwise. Once anything else has
-        moved the revision, the resend is checked as any other save is: an
-        answer of "saved" with the newer revision would let its sender save
-        over that change without seeing it. Caller holds ``_reload_lock``."""
-        last = self._last_named_save
-        current = (operation, self._project_revision)
-        if last is None or (last.operation, last.outcome.revision) != current:
-            return None
-        log.info("A save sent again after its answer was lost was already applied")
-        return last.outcome
 
     async def replace_project(
         self, new_project: ProjectConfig, update_notes: MigrationNotes, *,

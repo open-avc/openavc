@@ -8,7 +8,8 @@ one before it back when the change does not run (the change door,
 ``core/project_changes.py``). A change sent with the revision it was built on
 is refused when the project has moved past it (``_check_revision``,
 ``ProjectRevisionConflictError``), checked under the same lock that mints
-the next one.
+the next one; a save sent again because its answer was lost is answered with
+what it did (``_resent_outcome``).
 
 THE read a change built elsewhere starts from is ``read_saved_project``: the
 project file and the revision it holds, read together under the lock (the
@@ -65,6 +66,15 @@ class SavedRead:
     scripts: dict[str, str] | None = None
 
 
+@dataclass(frozen=True)
+class NamedSave:
+    """The save that made the current revision, by the operation id its
+    sender gave it, and what it did (the change door's ``ApplyOutcome``)."""
+
+    operation: str
+    outcome: Any
+
+
 class ProjectRevisionMixin:
     """The revision token: minted, checked, and read with the file."""
 
@@ -84,6 +94,10 @@ class ProjectRevisionMixin:
         self._boot_id: str = secrets.token_hex(4)
         self._revision_counter: int = 0  # saves committed this run
         self._project_revision: str = f"{self._boot_id}-0"
+        # The last save that came with an operation id: one slot, in memory,
+        # so the same save sent again after its answer was lost is recognised
+        # while it is still the current revision (_resent_outcome).
+        self._last_named_save: NamedSave | None = None
 
     async def read_saved_project(self, *, with_scripts: bool = False) -> SavedRead:
         """THE read a change built elsewhere starts from (the cloud reads the
@@ -128,6 +142,19 @@ class ProjectRevisionMixin:
             "Reload to see the latest changes.",
             current=self._project_revision,
         )
+
+    def _resent_outcome(self, operation: str | None) -> Any:
+        """What the save named ``operation`` did, when it is the one that
+        made the current revision; ``None`` otherwise. Once anything else has
+        moved the revision, the resend is checked as any other save is: an
+        answer of "saved" with the newer revision would let its sender save
+        over that change without seeing it. Caller holds ``_reload_lock``."""
+        last = self._last_named_save
+        current = (operation, self._project_revision)
+        if last is None or (last.operation, last.outcome.revision) != current:
+            return None
+        log.info("A save sent again after its answer was lost was already applied")
+        return last.outcome
 
     def _new_revision(self) -> str:
         """Mint the next revision token: this run's id plus a save count."""

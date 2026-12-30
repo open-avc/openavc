@@ -173,22 +173,26 @@ class _Devices:
 
     def _choice(self, role_id: str, role: DeviceRole) -> Choice:
         fits, short, others = self._candidates(role)
-        kind = role.driver_name if role.driver_name != role.name else ""
-        choice = Choice(device_key(role_id), role.name, f"{role.name} ({kind})" if kind else role.name, [
+        choice = Choice(device_key(role_id), role.name, _role_words(role), [
             *(Option(d.id, d.name) for d in fits),
             *(Option(d.id, d.name, f"It has no {', '.join(self._lacks(d, role))}.") for d in short),
             *(Option(d.id, d.name, "It uses another driver.") for d in others),
         ])
-        free = [d for d in fits or others if d.id not in self.taken]
+        self._likeliest(choice, role_id, role, fits or others, asked=not fits)
+        return choice
+
+    def _likeliest(self, choice: Choice, role_id: str, role: DeviceRole, could: list[DeviceConfig], *, asked: bool) -> None:
+        """Choose the likeliest of the devices it could be that no other one
+        took, and whether a person has to look at it."""
+        free = [d for d in could if d.id not in self.taken]
         if any(d.id == self.under for d in free):
             choice.chosen = self.under
         elif free:
             found = _named(role_id, role.name, free)
             choice.chosen = (found or free[0]).id
-            choice.ask = not fits or not self._sure(role, free, found)
+            choice.ask = asked or not self._sure(role, free, found)
         else:
             choice.ask = bool(choice.options)
-        return choice
 
     def _candidates(self, role: DeviceRole) -> tuple[list[DeviceConfig], ...]:
         """The devices on its driver that can do all of it, those that cannot,
@@ -214,6 +218,11 @@ class _Devices:
             return [] if same else ["driver installed"]
         commands = [name for name in role.commands if name not in (info.get("commands") or {})]
         return commands + [name for name in role.readings if not same and not _has_reading(info, name)]
+
+
+def _role_words(role: DeviceRole) -> str:
+    """The device as it was called, with what it is when its name does not say."""
+    return role.name if role.driver_name in ("", role.name) else f"{role.name} ({role.driver_name})"
 
 
 def _named(id_: str, name: str, devices: list[DeviceConfig]) -> DeviceConfig | None:

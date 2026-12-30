@@ -46,18 +46,13 @@ export function SaveCollectionDialog({ saving, onClose }: { saving: SavingParts;
   const picked = useMemo(() => ({ ...saving.picked, also }), [saving, also]);
   const { preview, failure } = usePreview(picked);
 
-  const [typed, setTyped] = useState<string | null>(null);
+  const { name, setName } = useName(saving.name || nameFor(preview));
   const [description, setDescription] = useState("");
   const [wording, setWording] = useState<Wording>({ devices: {}, fixed: {} });
-  const name = typed ?? (saving.name || nameFor(preview));
-  // A suggested name that arrives after the window opened is typed over, as
-  // one that was there from the start is.
-  useEffect(() => {
-    if (typed === null && document.activeElement instanceof HTMLInputElement) document.activeElement.select();
-  }, [name, typed]);
   const { save, busy, refused, taken } = useSave(
     () => ({ picked, name: name.trim(), description: description.trim(), ...wording }), onClose,
   );
+  const ready = !!preview && !!name.trim();
 
   const showControl = (id: string) => {
     onClose();
@@ -67,19 +62,14 @@ export function SaveCollectionDialog({ saving, onClose }: { saving: SavingParts;
   return (
     <Modal onClose={onClose} label="Save as collection" closeOnBackdrop={false} initialFocus="input" selectOnFocus
       panelStyle={{ width: "min(720px, 92vw)", padding: "var(--space-xl)" }}>
-      <form className={styles.window} onSubmit={(e) => { e.preventDefault(); if (preview && name.trim()) save(""); }}>
+      <form className={styles.window} onSubmit={(e) => { e.preventDefault(); if (ready) save(""); }}>
         <h3 style={{ fontSize: "var(--font-size-lg)" }}>Save as collection</h3>
         <div className={styles.columns}>
           <div>
-            {preview && preview.pages.length > 0 && (
-              <div className={styles.pictureBox}>
-                <CollectionPicture drawing={preview} spans={preview.spans} height={PICTURE_HEIGHT} />
-              </div>
-            )}
-            {preview && <div className={styles.muted}>{whatIsIn(preview)}</div>}
+            {preview && <WhatIsIn preview={preview} />}
             {!preview && !failure && <div className={styles.muted}>Finding what comes along…</div>}
           </div>
-          <NameFields name={name} onName={setTyped} description={description} onDescription={setDescription} />
+          <NameFields name={name} onName={setName} description={description} onDescription={setDescription} />
         </div>
         {preview && (
           <SaveContents
@@ -93,12 +83,24 @@ export function SaveCollectionDialog({ saving, onClose }: { saving: SavingParts;
         ) : (
           <div className={styles.actions}>
             <button type="button" className={styles.button} onClick={onClose}>Cancel</button>
-            <button type="submit" className={styles.primary} disabled={!preview || !name.trim() || busy}>Save</button>
+            <button type="submit" className={styles.primary} disabled={!ready || busy}>Save</button>
           </div>
         )}
       </form>
     </Modal>
   );
+}
+
+/** The name: `suggested` until one is typed. */
+function useName(suggested: string) {
+  const [typed, setName] = useState<string | null>(null);
+  const name = typed ?? suggested;
+  // A suggestion that arrives after the window opened is typed over, as one
+  // that was there from the start is.
+  useEffect(() => {
+    if (typed === null && document.activeElement instanceof HTMLInputElement) document.activeElement.select();
+  }, [name, typed]);
+  return { name, setName };
 }
 
 /** Saving it, and what the server said against it. */
@@ -156,7 +158,17 @@ function nameFor(preview: CollectionPreview | null): string {
   return preview?.devices.length === 1 ? `${preview.devices[0].name} controls` : "";
 }
 
-function whatIsIn({ counts, devices }: CollectionPreview): string {
-  const drivers = driversOf(devices);
-  return `${holdsWords(counts)}.${drivers ? ` For ${drivers}.` : ""}`;
+/** Its picture, when it has something to draw, and what it holds in words. */
+function WhatIsIn({ preview }: { preview: CollectionPreview }) {
+  const drivers = driversOf(preview.devices);
+  return (
+    <>
+      {preview.pages.length > 0 && (
+        <div className={styles.pictureBox}>
+          <CollectionPicture drawing={preview} spans={preview.spans} height={PICTURE_HEIGHT} />
+        </div>
+      )}
+      <div className={styles.muted}>{holdsWords(preview.counts)}.{drivers && ` For ${drivers}.`}</div>
+    </>
+  );
 }

@@ -27,18 +27,20 @@ class Part(NamedTuple):
 
 def record_of(room: Room, id_: str, name: str, added: Added) -> AddedCollection:
     """The record of an add that is in the room's project now."""
-    on_whole = {element.id for page in room.project.ui.pages if page.id in added.pages for element in page.elements}
-    came = {
-        PAGE: added.pages, CONTROL: [id_ for id_ in added.controls if id_ not in on_whole], MACRO: added.macros, VARIABLE: added.variables,
-        SCRIPT: [file.removesuffix(".py") for file in added.scripts], IMAGE: list(added.images),
+    in_project = {PAGE: added.pages, CONTROL: _apart(room, added), MACRO: added.macros, VARIABLE: added.variables}
+    marks = {
+        **{kind: {id_: mark(content(room, Part(kind, id_))) for id_ in ids} for kind, ids in in_project.items()},
+        SCRIPT: {file.removesuffix(".py"): mark(source) for file, source in added.scripts.items()},
+        IMAGE: {file: mark(data) for file, data in added.images.items()},
     }
-    brought = {**{(SCRIPT, f.removesuffix(".py")): s for f, s in added.scripts.items()},
-               **{(IMAGE, name): data for name, data in added.images.items()}}
-    parts = {
-        kind: {id_: mark(brought.get((kind, id_)) or content(room, Part(kind, id_))) for id_ in ids}
-        for kind, ids in came.items() if ids
-    }
-    return AddedCollection(id=id_, name=name, parts=parts, waiting=added.wanted)
+    return AddedCollection(id=id_, name=name, parts={kind: held for kind, held in marks.items() if held}, waiting=added.wanted)
+
+
+def _apart(room: Room, added: Added) -> list[str]:
+    """The controls that came in by themselves, not on a page that came whole."""
+    whole = [page for page in room.project.ui.pages if page.id in added.pages]
+    on_whole = {element.id for page in whole for element in page.elements}
+    return [id_ for id_ in added.controls if id_ not in on_whole]
 
 
 def parts_of(record: AddedCollection) -> list[Part]:

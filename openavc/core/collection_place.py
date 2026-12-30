@@ -68,14 +68,20 @@ def place(page: UIPage, controls: UIPage, spot: Spot) -> None:
     """Give each control its box on the page. ``controls`` holds them under
     their new ids, and the page already has them among its elements."""
     tops = _tops(controls)
-    for element in page.elements:
-        if element.id in tops:
-            element.parent = spot.container or None
+    for element in (element for element in page.elements if element.id in tops):
+        element.parent = spot.container or None
+    for layout in _own_places(page):
+        _Landing(page, layout, tops, spot).take(_arrangement(controls, layout.orientation))
+
+
+def _own_places(page: UIPage) -> list[Layout]:
+    """The page's arrangements, but not one that takes its places from the main
+    one and is for a screen the same way round."""
     primary = primary_layout(page)
-    for layout in page.layouts:
-        inherits_it = layout is not primary and layout.inherits and layout.orientation == primary.orientation
-        if not inherits_it:
-            _Landing(page, layout, tops, spot).take(_arrangement(controls, layout.orientation))
+    return [
+        layout for layout in page.layouts
+        if layout is primary or not layout.inherits or layout.orientation != primary.orientation
+    ]
 
 
 def _tops(controls: UIPage) -> set[str]:

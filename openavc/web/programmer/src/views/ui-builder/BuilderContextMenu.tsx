@@ -48,7 +48,7 @@ export function BuilderContextMenu({ edits, page }: { edits: MenuEdits; page: UI
       onDuplicateAll={() => edits.duplicate(selected)}
       onCopy={(ids) => edits.copy(several ? selected : ids)}
       onPaste={edits.paste}
-      onSaveCollection={(id) => page && saveControls(page, several ? selected : [id])}
+      onSaveCollection={() => page && saveControls(page, several ? selected : [menu.elementId])}
       onBringToFront={edits.bringToFront}
       onSendToBack={edits.sendToBack}
       onPromoteToMaster={edits.promote}

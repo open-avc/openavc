@@ -807,9 +807,7 @@ export function ScriptView() {
               {saving ? "Saving..." : "Save"}
             </button>
 
-            {selectedType === "script" && (
-              <SaveScriptAsCollection id={selectedId} unsaved={isDirty} style={actionBtnStyle} />
-            )}
+            <SaveScriptAsCollection open={{ type: selectedType, id: selectedId }} unsaved={isDirty} style={actionBtnStyle} />
 
             {selectedType === "ui" ? null : selectedType === "driver" ? (
               <button

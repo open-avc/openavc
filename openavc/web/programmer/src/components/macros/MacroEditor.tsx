@@ -1,9 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
   Play,
-  FileCode,
   Plus,
-  Save,
   Trash2,
   Copy,
   Clipboard,
@@ -38,8 +36,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import type { DeviceGroup, MacroConfig, MacroStep, TriggerConfig } from "../../api/types";
 import { MacroCooldown } from "./MacroCooldown";
+import { MacroExports } from "./MacroExports";
 import { MacroOverlap } from "./MacroOverlap";
-import { saveMacro } from "../collections/startSaving";
 import { useLogStore } from "../../store/logStore";
 import { useProjectStore } from "../../store/projectStore";
 import { showError } from "../../store/toastStore";
@@ -693,14 +691,7 @@ export function MacroEditor({
         >
           <AlertTriangle size={14} /> {macro.stop_on_error ? "Stop on Error" : "Continue on Error"}
         </button>
-        <button onClick={onConvertToScript} style={btnStyle}>
-          <FileCode size={14} />
-          To Script
-        </button>
-        <button onClick={() => saveMacro(macro)} style={btnStyle} title="Save this macro as a collection, to use in any project">
-          <Save size={14} />
-          Save as Collection
-        </button>
+        <MacroExports macro={macro} onConvertToScript={onConvertToScript} style={btnStyle} />
       </div>
 
       {/* Circular dependency warning (8.7) */}

@@ -21,6 +21,8 @@ export interface Dragged {
   /** The box it lands at, in percent of the page; null for what takes no
    *  place on it: a whole page, a macro, a script. */
   size: Size | null;
+  /** It is kept whole on the page, or in the container it lands in. */
+  whole: boolean;
 }
 
 interface Place {
@@ -41,13 +43,14 @@ function ofType(type: string, panelElements: PluginExtension[] | undefined): Dra
     ghost: createDefaultElement(type, new Set()).type,
     label: type,
     size: defaultElementSize(type, panelElements),
+    whole: false,
   };
 }
 
 function ofCollection(collection: CollectionSummary, { page, layoutId }: Place): Dragged {
   const { spans, name } = collection;
-  const span = page && (spans[layoutOrientation(page, layoutId)]);
-  return { brings: { collection }, ghost: name, label: name, size: page && span ? sizeOn(page, span) : null };
+  const span = page && spans[layoutOrientation(page, layoutId)];
+  return { brings: { collection }, ghost: name, label: name, size: page && span ? sizeOn(page, span) : null, whole: true };
 }
 
 /** The size its controls take on a page. A collection keeps sizes of the whole

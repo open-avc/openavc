@@ -203,11 +203,10 @@ class ProjectCollections:
             names = {script.id: script.file for script in project.scripts}
             out = take_out(self.room(project), self.record(id_, project), themes)
             still_run = {script.file for script in project.scripts}
-            for part in out.goes:
-                if part.kind == SCRIPT and names[part.id] not in still_run:
-                    files.remove(self._folder("scripts") / names[part.id])
-                elif part.kind == IMAGE:
-                    files.remove(self._folder(asset_tree.ASSETS_DIR_NAME) / part.id)
+            for name in {names[part.id] for part in out.goes if part.kind == SCRIPT} - still_run:
+                files.remove(self._folder("scripts") / name)
+            for image in (part.id for part in out.goes if part.kind == IMAGE):
+                files.remove(self._folder(asset_tree.ASSETS_DIR_NAME) / image)
             done.append(out)
 
         outcome = await self._change(change, expected)

@@ -32,12 +32,8 @@ export function CollectionsTab({ page }: { page: UIPage | null }) {
   const loaded = useCollectionsStore((s) => s.loaded);
   const error = useCollectionsStore((s) => s.error);
   const addFailure = useCollectionsStore((s) => s.addFailure);
-  const [search, setSearch] = useState("");
   const added = useAdded();
   useEffect(() => { void useCollectionsStore.getState().load(); }, []);
-
-  const found = collections.filter((collection) => foundBy(collection, search));
-  const refusal = !page ? NO_PAGE : isCustomPage(page) ? CUSTOM_PAGE : undefined;
 
   return (
     <div className={styles.tab}>
@@ -49,17 +45,27 @@ export function CollectionsTab({ page }: { page: UIPage | null }) {
       <InlineError message={addFailure} onDismiss={() => useCollectionsStore.setState({ addFailure: null })} />
       <InlineError message={error} />
       {loaded && collections.length === 0 && <Empty />}
-      {collections.length > 0 && (
-        <input
-          className={styles.input}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search collections..."
-        />
-      )}
-      {collections.length > 0 && found.length === 0 && (
-        <div className={styles.muted}>No collections match &ldquo;{search}&rdquo;.</div>
-      )}
+      {collections.length > 0 && <Kept collections={collections} page={page} />}
+      {unusable.map((file) => <Unusable key={file.id} {...file} />)}
+      <AddedList added={added} />
+    </div>
+  );
+}
+
+/** The collections here, with a search over them. */
+function Kept({ collections, page }: { collections: CollectionSummary[]; page: UIPage | null }) {
+  const [search, setSearch] = useState("");
+  const found = collections.filter((collection) => foundBy(collection, search));
+  const refusal = refusalOn(page);
+  return (
+    <>
+      <input
+        className={styles.input}
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Search collections..."
+      />
+      {found.length === 0 && <div className={styles.muted}>No collections match &ldquo;{search}&rdquo;.</div>}
       {found.map((collection) => (
         <CollectionCard
           key={collection.id}
@@ -68,10 +74,14 @@ export function CollectionsTab({ page }: { page: UIPage | null }) {
           onAdd={() => void addCollection(collection, { page: page?.id ?? "", container: "" })}
         />
       ))}
-      {unusable.map((file) => <Unusable key={file.id} {...file} />)}
-      <AddedList added={added} />
-    </div>
+    </>
   );
+}
+
+/** Why controls cannot be added to the page that is open. */
+function refusalOn(page: UIPage | null): string | undefined {
+  if (!page) return NO_PAGE;
+  return isCustomPage(page) ? CUSTOM_PAGE : undefined;
 }
 
 /** Saves what is selected, or the page while nothing is. */
