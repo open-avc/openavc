@@ -1,0 +1,156 @@
+"""Where a collection's controls land on a page, in every arrangement the page has.
+
+The sizes in a collection are of the whole screen (``core/collection_page``),
+so a control taken off a page and put on a dialog keeps its size, and one too
+large for where it lands is made to fit, all of it together.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import NamedTuple
+
+from openavc.core.project_loader import Layout, Placement, UIPage
+from openavc.ui.page_geometry import PAGE_BOX, absolute_placements, primary_layout
+from openavc.ui.page_rules import opens_over, overlay_box
+
+_STEP = 2.5
+
+
+@dataclass(frozen=True)
+class Spot:
+    """Where to put the controls: a page, and on it a container, or a place for
+    the top left corner in percent of the page. With neither they go where
+    they were on their own page, or in the first open place."""
+
+    page: str
+    x: float | None = None
+    y: float | None = None
+    container: str = ""
+
+
+class Box(NamedTuple):
+    x: float
+    y: float
+    w: float
+    h: float
+
+    def meets(self, other: Box) -> bool:
+        return (self.x < other.x + other.w and other.x < self.x + self.w
+                and self.y < other.y + other.h and other.y < self.y + self.h)
+
+
+def screen_share(page: UIPage) -> tuple[float, float]:
+    """How much of the screen's width and height a page covers, 1 being all of it."""
+    if not opens_over(page):
+        return 1.0, 1.0
+    box = overlay_box(page)
+    return max(box["width"], 1.0) / 100, max(box["height"], 1.0) / 100
+
+
+def place(page: UIPage, controls: UIPage, spot: Spot) -> None:
+    """Give each control its box on the page. ``controls`` holds them under
+    their new ids, and the page already has them among its elements."""
+    held = {element.id for element in controls.elements}
+    tops = {element.id for element in controls.elements if element.parent not in held}
+    for element in page.elements:
+        if element.id in tops:
+            element.parent = spot.container or None
+    main = _arrangement(controls, primary_layout(page).orientation)
+    for layout in page.layouts:
+        source = _arrangement(controls, layout.orientation)
+        inherits_it = source is main and layout.inherits and not layout.primary
+        if not inherits_it:
+            _Landing(page, layout, tops, spot).take(source)
+
+
+def _arrangement(controls: UIPage, orientation: str) -> Layout:
+    same = (layout for layout in controls.layouts if layout.orientation == orientation)
+    return next(same, None) or primary_layout(controls)
+
+
+@dataclass(frozen=True)
+class _Landing:
+    """The controls going on a page in one of its arrangements. ``tops`` are
+    those that are in no other of them."""
+
+    page: UIPage
+    layout: Layout
+    tops: set[str]
+    spot: Spot
+
+    def take(self, source: Layout) -> None:
+        drawn = absolute_placements(self.page, self.layout.id)
+        inside = Box(**(drawn.get(self.spot.container) or PAGE_BOX))
+        boxes = _to_fit(self._in_page(source), inside)
+        whole = _around(boxes.values())
+        if whole is None:
+            return
+        taken = [Box(**box) for id_, box in drawn.items() if id_ != self.spot.container and id_ not in self.tops]
+        x, y = _corner(whole, inside, taken, self.spot)
+        for id_, box in boxes.items():
+            moved = Box(box.x + x - whole.x, box.y + y - whole.y, box.w, box.h)
+            self.layout.placements[id_] = _rounded(_within(moved, inside) if self.spot.container else moved)
+        self.layout.placements |= {id_: b.model_copy() for id_, b in source.placements.items() if id_ not in self.tops}
+        self.layout.hidden = [*self.layout.hidden, *source.hidden]
+
+    def _in_page(self, source: Layout) -> dict[str, Box]:
+        """The boxes in percent of this page, which may cover part of the screen."""
+        wide, high = screen_share(self.page)
+        return {
+            id_: Box(box.x / wide, box.y / high, box.w / wide, box.h / high)
+            for id_, box in source.placements.items() if id_ in self.tops
+        }
+
+
+def _around(boxes: Iterable[Box]) -> Box | None:
+    held = list(boxes)
+    if not held:
+        return None
+    x, y = min(b.x for b in held), min(b.y for b in held)
+    return Box(x, y, max(b.x + b.w for b in held) - x, max(b.y + b.h for b in held) - y)
+
+
+def _to_fit(boxes: dict[str, Box], inside: Box) -> dict[str, Box]:
+    """The boxes as they are, or all made smaller together when they are larger
+    than what they go in."""
+    whole = _around(boxes.values())
+    if whole is None:
+        return boxes
+    size = min(1.0, inside.w / max(whole.w, 1e-6), inside.h / max(whole.h, 1e-6))
+    return {id_: Box(b.x * size, b.y * size, b.w * size, b.h * size) for id_, b in boxes.items()}
+
+
+def _corner(whole: Box, inside: Box, taken: list[Box], spot: Spot) -> tuple[float, float]:
+    """Where the top left of the whole goes: where it was dropped, where it
+    was saved, or the first open place, never off the edge."""
+    if spot.x is not None and spot.y is not None:
+        return _kept_in(whole, inside, spot.x, spot.y)
+    x, y = _kept_in(whole, inside, whole.x, whole.y)
+    if not _meets_any(whole._replace(x=x, y=y), taken):
+        return x, y
+    return next((at for at in _corners(whole, inside) if not _meets_any(whole._replace(x=at[0], y=at[1]), taken)), (x, y))
+
+
+def _corners(whole: Box, inside: Box) -> Iterable[tuple[float, float]]:
+    down, across = int((inside.h - whole.h) / _STEP), int((inside.w - whole.w) / _STEP)
+    return ((inside.x + i * _STEP, inside.y + j * _STEP) for j in range(down + 1) for i in range(across + 1))
+
+
+def _meets_any(box: Box, taken: list[Box]) -> bool:
+    return any(box.meets(other) for other in taken)
+
+
+def _kept_in(whole: Box, inside: Box, x: float, y: float) -> tuple[float, float]:
+    return (min(max(x, inside.x), inside.x + inside.w - whole.w), min(max(y, inside.y), inside.y + inside.h - whole.h))
+
+
+def _within(box: Box, inside: Box) -> Box:
+    """A box of the page as percent of the container it is in."""
+    return Box((box.x - inside.x) / inside.w * 100, (box.y - inside.y) / inside.h * 100,
+               box.w / inside.w * 100, box.h / inside.h * 100)
+
+
+def _rounded(box: Box) -> Placement:
+    return Placement(**{side: round(value, 3) for side, value in box._asdict().items()})

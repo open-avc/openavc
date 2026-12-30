@@ -1,0 +1,102 @@
+"""An invented room to save collections from and add them to: an Acme mixer
+with zones, an Acme display, and the files a project keeps beside it."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from openavc.core.collection_add import Added, add, outside
+from openavc.core.collection_file import Collection
+from openavc.core.collection_match import Match, match
+from openavc.core.collection_place import Spot
+from openavc.core.collection_room import Files, Installed, Room
+from openavc.core.collection_save import Picked, Saved, save
+from openavc.core.project_loader import ProjectConfig
+
+ZONE = {"type": "child_id", "child_type": "zone"}
+MIXER = {
+    "name": "Acme Mixer",
+    "commands": {
+        "set_level": {"params": {"zone": ZONE, "level": {"type": "number"}}},
+        "set_mute": {"params": {"zone": ZONE, "muted": {"type": "boolean"}}},
+        "sign_in": {"params": {"pin": {"type": "string", "secret": True}}},
+    },
+    "state_variables": {"power": {"type": "boolean"}},
+    "child_entity_types": {"zone": {
+        "id_format": {"type": "integer", "pad_width": 2}, "instances": {"count_from": "zones"},
+        "state_variables": {"level": {"type": "number"}, "muted": {"type": "boolean"}},
+    }},
+}
+DISPLAY = {
+    "name": "Acme Display",
+    "commands": {"power_on": {}, "power_off": {}, "set_input": {"params": {"input": {"type": "string"}}}},
+    "state_variables": {"power": {"type": "string"}},
+}
+RIVAL = {**DISPLAY, "name": "Rival Display"}
+DRIVERS = {"acme_mixer": MIXER, "acme_display": DISPLAY, "rival_display": RIVAL}
+
+INSTALLED = Installed(lambda device: DRIVERS.get(device.driver, {}))
+
+
+def device(id_: str, driver: str, name: str = "", **config: Any) -> dict[str, Any]:
+    return {"id": id_, "driver": driver, "name": name or id_.title(), "config": config}
+
+
+def control(id_: str, type_: str = "button", **fields: Any) -> dict[str, Any]:
+    return {"id": id_, "type": type_, "label": id_.replace("_", " ").title(), **fields}
+
+
+def press(*actions: dict[str, Any], **show: Any) -> dict[str, Any]:
+    return {"do": {"press": list(actions)}, "show": show}
+
+
+def send(device_id: str, command: str, **params: Any) -> dict[str, Any]:
+    return {"action": "device.command", "device": device_id, "command": command, "params": params}
+
+
+def shows(key: str) -> dict[str, Any]:
+    return {"show": {"value": {"key": key}}}
+
+
+def page(id_: str, *controls: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    """A page with its controls in a column, in both arrangements."""
+    def column(width: int) -> dict[str, Any]:
+        return {c["id"]: {"x": 10, "y": 10 + 12 * n, "w": width, "h": 10} for n, c in enumerate(controls)}
+
+    return {"id": id_, "name": id_.title(), "elements": list(controls), "layouts": [
+        {"id": "wide", "orientation": "landscape", "primary": True, "placements": column(20)},
+        {"id": "tall", "orientation": "portrait", "placements": column(60)},
+    ], **fields}
+
+
+def project(*pages: dict[str, Any], devices: tuple = (), **parts: Any) -> ProjectConfig:
+    ui = {"pages": list(pages) or [page("main")], **parts.pop("ui", {})}
+    return ProjectConfig.model_validate({
+        "openavc_version": "0.19.0", "project": {"id": "room", "name": "Room"},
+        "devices": list(devices), "ui": ui, **parts,
+    })
+
+
+def files(scripts: dict[str, str] | None = None, images: dict[str, bytes] | None = None) -> Files:
+    return Files((scripts or {}).get, (images or {}).get)
+
+
+NO_FILES = files()
+
+
+def saved(room: ProjectConfig, *controls: str, page_id: str = "main", held: Files = NO_FILES, **picked: Any) -> Saved:
+    """The controls of a page, or the whole page when none are named."""
+    return save(Room(room, INSTALLED, held), Picked(page_id, controls or None, **picked), "Piece")
+
+
+def matched(piece: Collection, room: ProjectConfig, installed: Installed = INSTALLED, **how: Any) -> Match:
+    return match(piece, Room(room, installed, NO_FILES), outside=outside(piece), **how)
+
+
+def added(piece: Collection, room: ProjectConfig, held: Files = NO_FILES, spot: Spot | None = None, **how: Any) -> Added:
+    """The piece in ``room``, on its first page."""
+    return add(Room(room, INSTALLED, held), piece, matched(piece, room, **how), spot or Spot(room.ui.pages[0].id))
+
+
+def element(room: ProjectConfig, id_: str) -> Any:
+    return next(e for p in room.ui.pages for e in p.elements if e.id == id_)

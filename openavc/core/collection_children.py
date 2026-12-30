@@ -1,0 +1,87 @@
+"""Which zone or channel of the project's device each one a collection uses becomes.
+
+One a collection uses is one question however many places use it, and there is
+no question when the device has only one, or when every one of several is there
+and free. Added again, it starts at the next one nothing uses. A device whose
+zones are not known yet keeps the ones it was saved with, said to be unsure:
+one that may not exist is never offered.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection
+from typing import NamedTuple
+
+from openavc.core.collection_file import Children
+from openavc.core.collection_refs import CHILD, Ref, References
+from openavc.core.collection_room import Room
+from openavc.drivers.child_ids import declared_child_ids
+
+
+class Settled(NamedTuple):
+    """The one a used zone becomes, empty when it is not known, whether a
+    person has to look at it, and what to tell them."""
+
+    id: str
+    ask: bool = False
+    note: str = ""
+
+
+def children_of(room: Room, device: str, child_type: str) -> dict[str, str]:
+    """A device's zones or channels as state keys spell them, each with its
+    name: what it has now, what its driver declares, and what the project names."""
+    info, config = room.info(device), room.devices[device]
+    definition = (info.get("child_entity_types") or {}).get(child_type)
+    if definition is None:
+        return {}
+    labels = {id_: child.label for id_, child in (config.child_entities.get(child_type) or {}).items()}
+    declared = declared_child_ids(definition, {**(info.get("default_config") or {}), **config.config}) or ()
+    found: dict[str, str] = {}
+    for id_, label in [*((id_, "") for id_ in declared), *room.installed.children(device, child_type).items(), *labels.items()]:
+        text = room.shape(device).child_text(child_type, id_)
+        if text is not None:
+            found[text] = label or found.get(text, "")
+    return {id_: found[id_] or f"{child_type} {id_}" for id_ in sorted(found, key=_in_order)}
+
+
+def settle(room: Room, device: str, child_type: str, uses: Children) -> dict[str, Settled]:
+    """What each one in ``uses`` becomes on ``device``."""
+    used, has = sorted(uses.used), children_of(room, device, child_type)
+    if uses.fixed:
+        return {name: Settled(name, note=uses.fixed) for name in used}
+    if not has:
+        note = f"{room.devices[device].name} has not said which it has yet."
+        return {name: Settled(name, note=note) for name in used}
+    return dict(zip(used, _settled(used, list(has), _busy(room, device, child_type))))
+
+
+def _settled(used: list[str], has: list[str], busy: Collection[str]) -> list[Settled]:
+    if len(used) == len(has) == 1:
+        return [Settled(has[0])]
+    free = [id_ for id_ in has if id_ not in busy]
+    if set(used) <= set(free):
+        return [Settled(name, ask=len(used) == 1) for name in used]
+    if len(free) >= len(used):
+        return [Settled(id_, ask=True) for id_ in free[:len(used)]]
+    return [Settled(name if name in has else "", ask=True) for name in used]
+
+
+def _busy(room: Room, device: str, child_type: str) -> set[str]:
+    """The ones the project's pages and macros already use."""
+    refs: list[Ref] = []
+
+    def visit(ref: Ref, where: str) -> str:
+        refs.append(ref)
+        return ref.name
+
+    walk = References(visit, room.shape)
+    for page in room.project.ui.pages:
+        walk.page(page.model_dump(mode="json"))
+    for macro in room.project.macros:
+        walk.macro(macro.model_dump(mode="json"))
+    return {ref.name for ref in refs if (ref.kind, ref.device, ref.child_type) == (CHILD, device, child_type)}
+
+
+def _in_order(name: str) -> tuple[bool, int, str]:
+    return (not name.isdecimal(), int(name) if name.isdecimal() else 0, name)
+

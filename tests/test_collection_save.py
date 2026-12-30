@@ -1,0 +1,244 @@
+"""Saving a collection: what comes along, what is offered, and what stays behind."""
+
+import json
+
+import pytest
+
+from openavc.core.collection_file import open_one, write_file
+from openavc.core.collection_room import Room
+from openavc.core.collection_save import Picked, save
+from tests.collection_helpers import (
+    INSTALLED, control, device, files, page, press, project, saved, send, shows,
+)
+
+MIXER = device("mixer", "acme_mixer", zones=4)
+DISPLAY = device("display", "acme_display")
+
+
+def _text(piece) -> str:
+    return write_file([piece]).decode()
+
+
+def test_a_control_brings_everything_behind_it():
+    room = project(
+        page("main", control("go", icon="assets://go.svg", bindings=press({"action": "macro", "macro": "start"})),
+             control("other")),
+        devices=(MIXER, DISPLAY),
+        macros=[
+            {"id": "start", "name": "Start", "steps": [{"action": "macro", "macro": "route"}, send("display", "power_on")]},
+            {"id": "route", "name": "Route", "steps": [{"action": "state.set", "key": "var.source", "value": "pc"}]},
+            {"id": "unrelated", "name": "Unrelated", "steps": []},
+        ],
+        variables=[{"id": "source", "type": "string"}, {"id": "unused", "type": "string"}],
+    )
+    piece = saved(room, "go", held=files(images={"go.svg": b"<svg xmlns='http://www.w3.org/2000/svg'/>"})).collection
+    assert [e.id for e in piece.controls.elements] == ["go"]
+    assert {m.id for m in piece.macros} == {"start", "route"}
+    assert [v.id for v in piece.variables] == ["source"]
+    assert list(piece.images) == ["go.svg"]
+    assert piece.devices["display"].commands == ["power_on"]
+    assert "mixer" not in piece.devices
+
+
+@pytest.mark.parametrize("key, reading", [
+    ("device.display.connected", "connected"),
+    ("device.display.offline_reason", "offline_reason"),
+    ("device.mixer.zone.02.online", "zone.*.online"),
+])
+def test_a_value_openavc_gives_every_device_is_a_reading_like_any_other(key, reading):
+    room = project(page("main", control("light", "status_led", bindings=shows(key))), devices=(MIXER, DISPLAY))
+    result = saved(room, "light")
+    assert [role.readings for role in result.collection.devices.values()] == [[reading]]
+    assert result.left_out == []
+
+
+def test_what_a_step_does_not_read_is_not_saved():
+    room = project(
+        page("main", control("go", bindings=press({"action": "macro", "macro": "wait"}))), devices=(DISPLAY,),
+        macros=[{"id": "wait", "name": "Wait", "steps": [
+            {"action": "delay", "seconds": 1, "device": "display", "somebody_elses": "display"},
+        ]}],
+    )
+    piece = saved(room, "go").collection
+    assert piece.devices == {}
+    assert "display" not in _text(piece)
+
+
+def test_a_matrix_and_a_color_picker_come_with_their_devices():
+    matrix = control("routes", "matrix", matrix_config={
+        "sources": [{"value": 1, "label": "PC"}],
+        "destinations": [{"value": 1, "label": "Left", "route_key": "device.mixer.zone.01.level"}],
+    })
+    picker = control("color", "color_picker", bindings=shows("device.display.color"))
+    piece = saved(project(page("main", matrix, picker), devices=(MIXER, DISPLAY))).collection
+    assert set(piece.devices) == {"mixer", "display"}
+    assert set(piece.devices["mixer"].children["zone"].used) == {"01"}
+
+
+def test_a_device_group_is_something_to_match():
+    room = project(
+        page("main", control("off", bindings=press({"action": "macro", "macro": "off"}))), devices=(DISPLAY,),
+        device_groups=[{"id": "displays", "name": "Displays", "device_ids": ["display"]}],
+        macros=[{"id": "off", "name": "Off", "steps": [{"action": "group.command", "group": "displays", "command": "power_off"}]}],
+    )
+    piece = saved(room, "off").collection
+    assert (piece.groups["displays"].name, piece.groups["displays"].commands) == ("Displays", ["power_off"])
+
+
+def test_one_zone_in_any_form_is_one_zone():
+    room = project(
+        page("main", control("level", "fader", bindings={
+            "do": {"change": [send("mixer", "set_level", zone=2, level="$value")]},
+            "show": {"value": {"key": "device.mixer.zone.02.level"}},
+        }), control("mute", bindings=press(send("mixer", "set_mute", zone="2", muted=True)))),
+        devices=({**MIXER, "child_entities": {"zone": {"02": {"label": "Balcony"}}}},),
+    )
+    assert saved(room).collection.devices["mixer"].children["zone"].used == {"02": "Balcony"}
+
+
+def test_a_private_value_never_leaves_the_project():
+    room = project(page("main", control("sign_in", bindings=press(send("mixer", "sign_in", pin="4821")))), devices=(MIXER,))
+    result = saved(room, "sign_in")
+    assert "4821" not in _text(result.collection)
+    assert "pin" in result.left_out[0].why
+
+
+def test_custom_html_and_plugin_controls_stay_behind_and_the_rest_is_saved():
+    room = project(
+        page("main", control("map", "custom"), control("tiles", "plugin"), control("go", css_class="hero"),
+             custom_file="map/index.html", grant={"devices": ["display"]}),
+        devices=(DISPLAY,),
+    )
+    result = saved(room)
+    assert [e.id for e in result.collection.pages[0].elements] == ["go"]
+    assert {left.where for left in result.left_out} == {"Map", "Tiles", "Go"}
+    assert "display" not in _text(result.collection) and "map/index" not in _text(result.collection)
+
+
+def test_saving_changes_nothing_in_the_project():
+    room = project(
+        page("main", control("go", css_class="hero", bindings=press({"action": "macro", "macro": "a"}))), devices=(DISPLAY,),
+        macros=[{"id": "a", "name": "A", "steps": [send("display", "power_on")], "triggers": [{"id": "t", "type": "startup"}]}],
+    )
+    before = room.model_dump_json()
+    saved(room, "go")
+    assert room.model_dump_json() == before
+
+
+def test_a_dialog_comes_along_and_another_page_is_offered():
+    room = project(
+        page("main", control("ask", bindings=press({"action": "ui.navigate", "page": "sure"})),
+             control("more", bindings=press({"action": "ui.navigate", "page": "advanced"}))),
+        page("sure", control("yes"), page_type="overlay"), page("advanced", control("knob")),
+    )
+    result = saved(room, "ask", "more")
+    assert [p.id for p in result.collection.pages] == ["sure"]
+    assert [(o.kind, o.id) for o in result.offers] == [("page", "advanced")]
+    taken = saved(room, "ask", "more", also=(("page", "advanced"),))
+    assert {p.id for p in taken.collection.pages} == {"sure", "advanced"} and taken.offers == []
+
+
+def test_a_control_another_one_needs_is_offered():
+    room = project(page("main", control("mode", "select"), control("name", "label", bindings=shows("ui.mode.value"))))
+    assert [(o.kind, o.id) for o in saved(room, "name").offers] == [("control", "mode")]
+    assert saved(room, "name", also=(("control", "mode"),)).offers == []
+
+
+ROOM_SCRIPT = '''"""The room."""
+from openavc import devices, on_event, on_state_change, state
+
+STEP = 5
+NAMES = {"on": "Ready"}
+
+
+async def louder():
+    await devices.send("mixer", "set_level", {"zone": 2, "level": STEP})
+
+
+@on_event("ui.press.bell")
+async def ring(event):
+    await louder()
+
+
+# What the label says.
+@on_state_change("device.display.power")
+async def say(key, old, new):
+    state.set("var.status", NAMES.get(new, "Off"))
+
+
+@on_state_change("device.mixer.power")
+async def protect(key, old, new):
+    state.set("var.status", "Protecting")
+    await devices.send("display", "power_off")
+'''
+
+
+def _script_room(**parts):
+    return project(
+        page("main", control("up", bindings=press({"action": "script.call", "script": "room", "function": "louder"})),
+             control("bell"), control("status", "label", bindings=shows("var.status"))),
+        devices=(MIXER, DISPLAY), scripts=[{"id": "room", "file": "room.py"}],
+        variables=[{"id": "status", "type": "string"}], **parts,
+    )
+
+
+def test_a_script_brings_only_what_the_control_uses():
+    source = saved(_script_room(), "up", held=files({"room": ROOM_SCRIPT})).collection.scripts["room"].source
+    assert "STEP = 5" in source and "async def louder" in source
+    assert "ring" not in source and "NAMES" not in source
+
+
+def test_what_listens_to_a_control_comes_with_it():
+    source = saved(_script_room(), "bell", held=files({"room": ROOM_SCRIPT})).collection.scripts["room"].source
+    assert '@on_event("ui.press.bell")' in source and "async def louder" in source
+
+
+def test_what_keeps_a_value_right_comes_and_what_acts_by_itself_is_offered():
+    result = saved(_script_room(), "status", held=files({"room": ROOM_SCRIPT}))
+    source = result.collection.scripts["room"].source
+    assert "# What the label says." in source and "protect" not in source
+    assert [o.id for o in result.offers] == ["room:protect"]
+
+
+def test_a_macros_schedule_is_offered_and_one_picked_by_name_keeps_it():
+    room = project(
+        page("main", control("off", bindings=press({"action": "macro", "macro": "off"}))), devices=(DISPLAY,),
+        macros=[{"id": "off", "name": "Off", "steps": [send("display", "power_off")],
+                 "triggers": [{"id": "night", "type": "schedule", "cron": "0 22 * * *"}]}],
+    )
+    result = saved(room, "off")
+    assert result.collection.macros[0].triggers == []
+    assert [(o.kind, o.id) for o in result.offers] == [("macro", "off")]
+    alone = save(Room(room, INSTALLED, files()), Picked(macros=("off",)), "Off").collection
+    assert alone.controls is None and [t.id for t in alone.macros[0].triggers] == ["night"]
+
+
+def test_a_macro_that_follows_a_variable_the_control_changes_comes_with_its_trigger():
+    room = project(
+        page("main", control("level", "fader", bindings=shows("var.level") | {
+            "do": {"change": [{"action": "state.set", "key": "var.level", "value": "$value"}]}})),
+        devices=(MIXER,), variables=[{"id": "level", "type": "number"}],
+        macros=[{"id": "apply", "name": "Apply", "steps": [send("mixer", "set_level", zone=1, level="$var.level")],
+                 "triggers": [{"id": "t", "type": "state_change", "state_key": "var.level"}]}],
+    )
+    assert [t.id for t in saved(room, "level").collection.macros[0].triggers] == ["t"]
+
+
+def test_a_script_that_cannot_be_read_does_not_stop_the_save():
+    result = saved(_script_room(), "up", held=files({"room": "def louder(:"}))
+    assert [e.id for e in result.collection.controls.elements] == ["up"]
+    assert "louder" in result.left_out[0].why
+
+
+def test_an_image_that_cannot_come_is_said():
+    room = project(page("main", control("go", icon="assets://gone.png")))
+    assert "gone.png" in saved(room, "go").left_out[0].why
+
+
+def test_the_same_save_is_the_same_file():
+    room = _script_room()
+    held = files({"room": ROOM_SCRIPT})
+    pieces = [saved(room, held=held).collection for _ in range(2)]
+    pieces[1].id = pieces[0].id
+    assert write_file([pieces[0]]) == write_file([pieces[1]]) == write_file([open_one(write_file([pieces[0]]))])
+    assert json.loads(write_file([pieces[0]]))["format_version"] == 1
