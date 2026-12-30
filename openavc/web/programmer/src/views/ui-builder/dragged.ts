@@ -46,7 +46,7 @@ function ofType(type: string, panelElements: PluginExtension[] | undefined): Dra
 
 function ofCollection(collection: CollectionSummary, { page, layoutId }: Place): Dragged {
   const { spans, name } = collection;
-  const span = page && (spans[layoutOrientation(page, layoutId)] ?? Object.values(spans)[0]);
+  const span = page && (spans[layoutOrientation(page, layoutId)]);
   return { brings: { collection }, ghost: name, label: name, size: page && span ? sizeOn(page, span) : null };
 }
 

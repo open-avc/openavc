@@ -18,7 +18,7 @@ from pydantic import ValidationError
 
 from openavc.api._engine import _get_engine
 from openavc.api.collection_answers import (
-    added_answer, choice_answer, kept_answer, preview_answer, summary, take_out_answer,
+    added_answer, choice_answer, kept_answer, listed_answer, preview_answer, summary, take_out_answer,
 )
 from openavc.api.error_messages import describe_not_running
 from openavc.api.errors import StructuredApiError, api_error, change_failure_error, failed_write_answered
@@ -248,11 +248,8 @@ def _added_before(ours: ProjectCollections, add_id: str, response: Response) -> 
 async def list_added() -> dict[str, Any]:
     """What has been added to this project, each with what is still not connected."""
     ours = _ours()
-    held = _get_engine().project.added_collections
-    return {"added": [
-        {"id": record.id, "name": record.name, "waiting": [choice_answer(c) for c in ours.waiting(record.id)]}
-        for record in held
-    ]}
+    room = ours.room()
+    return {"added": [listed_answer(room, record, ours.waiting(record.id)) for record in room.project.added_collections]}
 
 
 @router.post("/project/collections/{add_id}/waiting")

@@ -32,9 +32,7 @@ export function ChoiceList({ choices, answers, onAnswer }: ChoiceListProps) {
               <SearchableSelect
                 value={value}
                 onChange={(picked) => onAnswer(choice.key, picked)}
-                options={choice.options.map(({ id, name, note: about }) => ({
-                  value: id, label: name || id, meta: name && name !== id ? id : undefined, hint: about || undefined,
-                }))}
+                options={optionsOf(choice)}
                 placeholder="Connect later"
                 testId={`choice-${choice.key}`}
               />
@@ -47,6 +45,17 @@ export function ChoiceList({ choices, answers, onAnswer }: ChoiceListProps) {
       })}
     </div>
   );
+}
+
+/** Its options by name, with the id beside two that share one. */
+function optionsOf({ options }: CollectionChoice) {
+  const names = options.map((option) => option.name);
+  return options.map(({ id, name, note }) => ({
+    value: id,
+    label: name || id,
+    meta: names.filter((other) => other === name).length > 1 ? id : undefined,
+    hint: note || undefined,
+  }));
 }
 
 /** What to do when the project has nothing a choice could be. */

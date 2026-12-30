@@ -22,6 +22,7 @@ import { saveControls, savePage } from "./startSaving";
 import { foundBy } from "./words";
 import styles from "./collections.module.css";
 
+const OWN_PAGE = "A page you wrote yourself cannot be saved as a collection.";
 const NO_PAGE = "Add a page first.";
 const CUSTOM_PAGE = "This page shows a page you wrote, so controls placed here are not drawn. Open another page to add this.";
 
@@ -77,12 +78,13 @@ export function CollectionsTab({ page }: { page: UIPage | null }) {
 function SaveButton({ page }: { page: UIPage | null }) {
   const selected = useUIBuilderStore((s) => s.selectedElementIds);
   const some = selected.length > 0;
+  const refusal = page && !some && isCustomPage(page) ? OWN_PAGE : undefined;
   return (
     <button
       className={styles.button}
-      disabled={!page}
+      disabled={!page || !!refusal}
       onClick={() => page && (some ? saveControls(page, selected) : savePage(page))}
-      title={some ? "Save the selected controls as a collection" : "Save this page as a collection"}
+      title={refusal ?? (some ? "Save the selected controls as a collection" : "Save this page as a collection")}
     >
       <Save size={14} /> {some ? "Save selection" : "Save this page"}
     </button>

@@ -2,7 +2,7 @@
 
 import pytest
 
-from openavc.core.collection_place import Spot
+from openavc.core.collection_place import Spot, spans
 from openavc.core.collection_room import Installed
 from openavc.ui.page_geometry import absolute_placements
 from openavc.ui.page_structure import page_issues
@@ -41,7 +41,7 @@ def test_the_only_device_on_the_driver_is_the_one():
 def test_several_on_the_driver_is_one_question_with_the_likeliest_first():
     room = project(devices=(device("left", "acme_display"), device("right", "acme_display", "Projector")))
     question, = matched(_one(), room).questions
-    assert (question.key, question.name, question.chosen) == ("device:display", "Projector", "right")
+    assert (question.key, question.name, question.chosen) == ("device:display", "Projector (Acme Display)", "right")
     assert matched(_one(), room, answers={"device:display": "left"}).questions == []
 
 
@@ -147,7 +147,7 @@ def test_a_device_that_has_not_said_its_zones_is_never_offered_a_made_up_one():
 def test_the_zones_a_device_has_now_are_the_ones_offered():
     live = Installed(lambda d: DRIVERS[d.driver], lambda id_, type_: {"05": "Balcony", "06": ""})
     choice = matched(_level(), project(devices=(device("mixer", "acme_mixer"),)), live).choices["child:mixer:zone:02"]
-    assert [(o.id, o.name) for o in choice.options] == [("05", "Balcony"), ("06", "zone 06")]
+    assert [(o.id, o.name) for o in choice.options] == [("05", "Balcony (zone 05)"), ("06", "Zone 06")]
 
 
 # --- Every add stands alone ---
@@ -245,6 +245,19 @@ def test_it_goes_where_it_is_dropped_and_stays_on_the_page():
     room = project(devices=(device("display", "acme_display"),))
     added(_one(), room, spot=Spot("main", 95, 40))
     assert _box(room, "go") == (80, 40, 20, 10) and _box(room, "go", "tall") == (40, 40, 60, 10)
+
+
+def test_with_no_portrait_arrangement_of_its_own_each_control_keeps_its_shape_there():
+    only_wide = page("main", control("box", "group"), control("go", parent="box"))
+    del only_wide["layouts"][1]
+    piece = saved(project(only_wide), "box").collection
+    room = project()
+    added(piece, room, spot=Spot("main", 10, 10))
+    # 20% by 10% of 1280 by 800 is 256 by 80, on 800 by 1280 the other way round.
+    assert _box(room, "box") == (10, 10, 20, 10) and _box(room, "box", "tall") == (10, 10, 32, 6.2)
+    inside = [layout.placements["go"].model_dump() for layout in room.ui.pages[0].layouts]
+    assert inside[0] == inside[1]
+    assert {way: (box["w"], box["h"]) for way, box in spans(piece.controls).items()} == {"landscape": (20, 10), "portrait": (32, 6.25)}
 
 
 def test_added_with_no_place_given_it_covers_nothing():

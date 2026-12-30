@@ -13,8 +13,8 @@ from collections.abc import Mapping
 from typing import Any
 
 from openavc.core.collection_add import CHOSEN
-from openavc.core.collection_file import Children, Collection, DeviceRole, GroupRole
-from openavc.core.collection_match import Choice, Match, device_key, match
+from openavc.core.collection_file import Children, Collection, DeviceRole, GroupRole, OutsideRole
+from openavc.core.collection_match import Choice, Match, device_key, match, outside_key
 from openavc.core.collection_record import content, drop, is_changed, mark, parts_of
 from openavc.core.collection_refs import (
     CHILD, CONTROL, DEVICE, GROUP, MACRO, PAGE, SCRIPT, VARIABLE, Ref, References, Shape,
@@ -72,8 +72,10 @@ def _role(about: dict[str, Any]) -> dict[str, Any]:
 def _match(room: Room, record: AddedCollection, answers: Mapping[str, str] | None) -> Match:
     roles, settled = _roles(room, record)
     groups = {name: GroupRole.model_validate(_role(about)) for name, about in _waits(record, GROUP)}
-    outside = [Ref(kind, name) for kind in (PAGE, CONTROL) for name, _about in _waits(record, kind)]
-    wants = Collection(name=record.name, devices=roles, groups=groups)
+    outside = {Ref(kind, name): about for kind in (PAGE, CONTROL) for name, about in _waits(record, kind)}
+    wants = Collection(name=record.name, devices=roles, groups=groups, outside={
+        outside_key(ref.kind, ref.name): OutsideRole.model_validate(_role(about)) for ref, about in outside.items()
+    })
     come = {key: key.partition(":")[2] for key in record.waiting}
     return match(wants, _without_its_own(room, record), outside=outside, answers={**come, **(answers or {}), **settled})
 
@@ -119,7 +121,7 @@ def _still(record: AddedCollection, chosen: Match, done: Mapping[str, Choice]) -
     for key in _zones_of(done, chosen.choices):
         _child, device, rest = key.split(":", 2)
         if key not in done:
-            still.setdefault(f"{CHILD}:{done[device_key(device)].chosen}:{rest}", {"name": chosen.choices[key].name})
+            still.setdefault(f"{CHILD}:{done[device_key(device)].chosen}:{rest}", {"name": chosen.choices[key].called})
     return still
 
 

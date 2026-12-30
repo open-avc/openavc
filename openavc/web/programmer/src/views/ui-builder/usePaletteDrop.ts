@@ -81,7 +81,7 @@ function previewNow(d: Drag, page: UIPage | null, layoutId: string | null) {
   if (!pointer || !what?.size || !page) return null;
   const rect = canvasRect();
   if (!rect || !pointerInside(rect, pointer)) return null;
-  return previewAt(pointer, rect, what.size, { page, layoutId, bypass: d.alt, label: what.label });
+  return previewAt(pointer, rect, what.size, { page, layoutId, bypass: d.alt, label: what.label, whole: "collection" in what.brings });
 }
 
 /** True when the drag brings something in, so the pointer is to be followed. */
@@ -150,7 +150,7 @@ function landing(
   if (last.preview) return { what, at: last.preview.placement };
   if (!what.size) return { what, at: null };
   const bypass = !!(event.activatorEvent as PointerEvent | undefined)?.altKey || d.alt;
-  return { what, at: landingAt(last.pointer ?? start, rect, what.size, { ...place, bypass }).placement };
+  return { what, at: landingAt(last.pointer ?? start, rect, what.size, { ...place, bypass, whole: "collection" in what.brings }).placement };
 }
 
 /** Something brought in that the canvas accepted, from a start that was seen,

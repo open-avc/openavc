@@ -7,7 +7,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import * as api from "../../api/collectionsClient";
 import type { AddedCollection, CollectionAnswers, CollectionChoice, TakeOut } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
-import { connectAdded, removeAdded } from "../../store/collectionChanges";
+import { connectAdded, removeAdded, showAdded } from "../../store/collectionChanges";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { useProjectStore } from "../../store/projectStore";
 import { InlineError } from "../shared/InlineError";
@@ -57,7 +57,9 @@ function Waiting({ one }: { one: AddedCollection }) {
 
   return (
     <div className={styles.stack}>
-      <div className={styles.muted}>{one.name}</div>
+      <button className={styles.show} onClick={() => showAdded(one)} title="Show it">
+        <div className={styles.muted}>{one.name}. {whereItIs(one)}</div>
+      </button>
       <ChoiceList choices={choices} answers={answers} onAnswer={answer} />
       <InlineError message={failure} />
       <div>
@@ -75,18 +77,27 @@ export function AddedList({ added }: { added: AddedCollection[] }) {
   const Arrow = open ? ChevronDown : ChevronRight;
   return (
     <div className={styles.stack}>
-      <button className={`${styles.link} ${styles.row}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-        <Arrow size={14} /> Added to this project ({added.length})
+      <button className={`${styles.link} ${styles.fold}`} onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Arrow size={14} style={{ flexShrink: 0 }} /> Added to this project ({added.length})
       </button>
       {open && added.map((one) => (
-        <div key={one.id} className={styles.row} style={{ justifyContent: "space-between" }}>
-          <span className={styles.name}>{one.name}</span>
+        <div key={one.id} className={styles.added}>
+          <button className={styles.show} onClick={() => showAdded(one)} title="Show it">
+            <div className={styles.name}>{one.name}</div>
+            <div className={styles.muted}>{whereItIs(one)}</div>
+          </button>
           <button className={styles.button} onClick={() => setRemoving(one)}>Remove</button>
         </div>
       ))}
       {removing && <RemoveDialog one={removing} onClose={() => setRemoving(null)} />}
     </div>
   );
+}
+
+/** "On Home. Uses East Mixer, Patio (zone 03)." tells one from another added
+ *  from the same collection. */
+function whereItIs({ pages, uses }: AddedCollection): string {
+  return [pages.length > 0 && `On ${pages.join(", ")}.`, uses.length > 0 && `Uses ${uses.join(", ")}.`].filter(Boolean).join(" ");
 }
 
 function RemoveDialog({ one, onClose }: { one: AddedCollection; onClose: () => void }) {
@@ -107,6 +118,7 @@ function RemoveDialog({ one, onClose }: { one: AddedCollection; onClose: () => v
       panelStyle={{ width: "min(460px, 92vw)", padding: "var(--space-xl)" }}>
       <div className={styles.window}>
         <h3 style={{ fontSize: "var(--font-size-lg)" }}>Remove {one.name}?</h3>
+        <div className={styles.muted}>{whereItIs(one)}</div>
         {plan && <Plan {...plan} />}
         <InlineError message={failure} />
         <div className={styles.actions}>

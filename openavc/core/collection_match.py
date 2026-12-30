@@ -20,8 +20,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
-from openavc.core.collection_children import children_of, settle
-from openavc.core.collection_file import Collection, DeviceRole
+from openavc.core.collection_children import child_words, children_of, settle
+from openavc.core.collection_file import Collection, DeviceRole, OutsideRole
 from openavc.core.collection_refs import CHILD, CONTROL, DEVICE, GROUP, PAGE, Ref, in_words
 from openavc.core.collection_room import Room
 from openavc.core.project_loader import DeviceConfig
@@ -39,9 +39,12 @@ class Option(NamedTuple):
 @dataclass
 class Choice:
     """One thing outside the collection it connects to. ``key`` is how an
-    answer names it (``device:projector``, ``child:dsp:zone:2``)."""
+    answer names it (``device:projector``, ``child:dsp:zone:2``), ``called``
+    what it was called where the collection was made, and ``name`` that and
+    what kind of thing it is."""
 
     key: str
+    called: str
     name: str
     options: list[Option]
     chosen: str = ""
@@ -98,12 +101,15 @@ def match(
     for role, uses in collection.devices.items():
         matcher.children(role, uses)
     for role, group in collection.groups.items():
-        matcher.named(GROUP, role, group.name, [(g.id, g.name) for g in room.project.device_groups])
+        matcher.named(outside_key(GROUP, role), group.name, "device group", [(g.id, g.name) for g in room.project.device_groups])
     for ref in outside:
+        key = outside_key(ref.kind, ref.name)
+        about = collection.outside.get(key) or OutsideRole(name=ref.name)
         if ref.kind == PAGE:
-            matcher.named(PAGE, ref.name, ref.name, [(p.id, p.name) for p in room.project.ui.pages])
+            choice = matcher.named(key, about.name, "page", [(p.id, p.name) for p in room.project.ui.pages])
         else:
-            matcher.control(ref.name)
+            choice = matcher.control(ref.name, about.name)
+        choice.note = f"Used by {', '.join(about.used_by)}." if about.used_by else ""
     return matcher.match
 
 
@@ -124,22 +130,29 @@ class _Matcher:
     def children(self, role_id: str, role: DeviceRole) -> None:
         device = self.match.chosen(device_key(role_id))
         for child_type, uses in role.children.items() if device else ():
-            options = [Option(*held) for held in children_of(self.room, device, child_type).items()]
+            held = children_of(self.room, device, child_type)
+            options = [Option(id_, child_words(child_type, id_, name)) for id_, name in held.items()]
             for name, settled in settle(self.room, device, child_type, uses).items():
-                words = uses.used[name] or f"{child_type} {name}"
-                self.add(Choice(child_key(role_id, child_type, name), words, options, *settled))
+                called = uses.used[name]
+                self.add(Choice(
+                    child_key(role_id, child_type, name), called, child_words(child_type, name, called), options, *settled,
+                ))
 
-    def named(self, kind: str, id_: str, name: str, held: list[tuple[str, str]]) -> None:
+    def named(self, key: str, called: str, kind: str, held: list[tuple[str, str]]) -> Choice:
         """One the project has under the same id or name is the one; any other is asked."""
-        found = next((h for h, _ in held if h == id_), None) or next((h for h, n in held if n == name), "")
-        self.add(Choice(outside_key(kind, id_), name, [Option(*h) for h in held], found, ask=not found and bool(held)))
+        id_ = key.partition(":")[2]
+        found = next((h for h, _ in held if h == id_), None) or next((h for h, n in held if n == called), "")
+        return self.add(Choice(
+            key, called, f"{called} ({kind})", [Option(*h) for h in held], found, ask=not found and bool(held),
+        ))
 
-    def control(self, id_: str) -> None:
+    def control(self, id_: str, called: str) -> Choice:
         """A control the collection reads or changes and does not hold: only a
         person knows whether the one here of that name is the one meant."""
         held = {e.id: in_words(e.model_dump()) for page in self.room.project.ui.pages for e in page.elements}
-        self.add(Choice(
-            outside_key(CONTROL, id_), id_, [Option(*h) for h in held.items()], id_ if id_ in held else "", ask=bool(held),
+        return self.add(Choice(
+            outside_key(CONTROL, id_), called, f"{called} (control)", [Option(*h) for h in held.items()],
+            id_ if id_ in held else "", ask=bool(held),
         ))
 
 
@@ -160,7 +173,8 @@ class _Devices:
 
     def _choice(self, role_id: str, role: DeviceRole) -> Choice:
         fits, short, others = self._candidates(role)
-        choice = Choice(device_key(role_id), role.name, [
+        kind = role.driver_name if role.driver_name != role.name else ""
+        choice = Choice(device_key(role_id), role.name, f"{role.name} ({kind})" if kind else role.name, [
             *(Option(d.id, d.name) for d in fits),
             *(Option(d.id, d.name, f"It has no {', '.join(self._lacks(d, role))}.") for d in short),
             *(Option(d.id, d.name, "It uses another driver.") for d in others),

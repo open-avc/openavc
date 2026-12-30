@@ -272,7 +272,7 @@ def test_the_zones_a_running_device_has_are_offered_by_their_own_names(client, e
     engine.devices._devices["mixer"] = Live()
     choice = _ok(client.post(f"/api/collections/{kept['id']}/questions", json={}))["choices"][1]
     del engine.devices._devices["mixer"]
-    assert [(o["id"], o["name"]) for o in choice["options"]][-2:] == [("07", "Balcony"), ("08", "zone 08")]
+    assert [(o["id"], o["name"]) for o in choice["options"]][-2:] == [("07", "Balcony (zone 07)"), ("08", "Zone 08")]
 
 
 # --- Connecting later ---
@@ -285,6 +285,7 @@ def test_what_was_not_here_is_listed_and_connected_when_it_is(client, engine, fo
     assert [w["key"] for w in _ok(_add(client, kept))["waiting"]] == ["device:display"]
     listed, = _ok(client.get("/api/project/collections"))["added"]
     assert (listed["id"], listed["name"], listed["waiting"][0]["options"]) == (ADD, "Piece", [])
+    assert (listed["pages"], listed["uses"]) == (["Other"], [])
     document = _on_disk(folder)["project"]
     document["devices"] = [device("lobby", "acme_display")]
     _ok(client.put("/api/project", json=document))
@@ -306,6 +307,24 @@ def _record(now: dict) -> dict:
 def test_one_that_is_no_longer_in_the_project(client, path, method):
     how = {"json": {}} if path != "take-out" else {}
     assert getattr(client, method)(f"/api/project/collections/gone/{path}", **how).status_code == 404
+
+
+def test_two_of_the_same_are_listed_by_where_each_is_and_what_it_controls(client):
+    kept = _save(client, "level")
+    _ok(_add(client, kept, "add-0001", answers={"child:mixer:zone:02": "03"}))
+    _ok(_add(client, kept, "add-0002", page="main", answers={"child:mixer:zone:02": "04"}))
+    listed = _ok(client.get("/api/project/collections"))["added"]
+    assert [(one["pages"], one["uses"]) for one in listed] == [
+        (["Other"], ["Mixer", "Zone 03"]), (["Main"], ["Mixer", "Zone 04"])]
+    assert listed[0]["parts"].keys() == {"control"}
+
+
+def test_zones_kept_without_a_device_to_check_them_against_are_said_on_adding(client, engine):
+    kept = _save(client, "level")
+    engine.project.devices[1].config = {}
+    added = _ok(_add(client, kept))
+    assert added["waiting"] == []
+    assert added["to_check"] == [{"name": "Zone 02", "note": "Kept as saved. Check it once Mixer is online."}]
 
 
 def test_taking_out_asked_again_after_a_lost_answer_says_it_is_gone_not_that_the_project_changed(client):

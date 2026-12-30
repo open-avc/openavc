@@ -9,7 +9,7 @@
  * and images included, and redo has it made again.
  */
 import * as api from "../api/collectionsClient";
-import type { CollectionAdd, CollectionAdded, CollectionAnswers, CollectionSummary, NotRunning, TakeOut } from "../api/collectionsClient";
+import type { AddedCollection, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionSummary, NotRunning, TakeOut } from "../api/collectionsClient";
 import { newClientId } from "../api/clientId";
 import { ApiError, apiErrorCode, isNoAnswerError, parseApiError } from "../api/errors";
 import type { ProjectConfig, UIPage } from "../api/types";
@@ -113,14 +113,16 @@ function failedToAdd(pending: PendingAdd, failure: string) {
 
 async function sendAdd({ collectionId, name, add }: AddRequest): Promise<CollectionAdded> {
   const added = await change(`Adding ${name}`, (etag) => asked(() => api.addCollectionToProject(collectionId, add, etag)));
-  select(added);
+  select(added.parts);
   sayNotRunning(added.not_running);
   return added;
 }
 
-/** Show what came: its page, or its controls, selected, each container
+type Parts = CollectionAdded["parts"];
+
+/** Show what one brought: its page, or its controls, selected, each container
  *  standing for what is in it. */
-function select({ parts }: CollectionAdded) {
+function select(parts: Parts) {
   const pages = project()?.ui.pages ?? [];
   const came = new Set(parts.control);
   const page = pages.find((p) => parts.control?.length ? p.elements.some((el) => came.has(el.id)) : p.id === parts.page?.[0]);
@@ -138,17 +140,28 @@ function outermost(page: UIPage, ids: Set<string>): string[] {
 function showWhatCame({ name, parts, waiting, to_check: toCheck }: CollectionAdded) {
   const { addToast } = useToastStore.getState();
   if (toCheck.length > 0) addToast(toCheck.map((c) => `${c.name}: ${c.note}`).join("\n"), "warning", 12000);
+  const elsewhere = notOnAPage(parts);
   if (waiting.length > 0) {
     addToast(`${name} was added. Not connected yet: ${waiting.map((w) => w.name).join(", ")}. Connect it on the Collections tab.`, "warning", 10000);
-  } else if (!parts.control?.length && !parts.page?.length) {
-    const [view, type, ids] = parts.macro?.length
-      ? (["macros", "macro", parts.macro] as const)
-      : (["scripts", "script", parts.script ?? []] as const);
-    addToast(`${name} was added to ${view === "macros" ? "Macros" : "Code"}.`, "success", 8000, {
-      label: "Show",
-      run: () => useNavigationStore.getState().navigateTo(view, { type, id: ids[0] ?? "" }),
-    });
+  } else if (elsewhere) {
+    addToast(`${name} was added to ${elsewhere.called}.`, "success", 8000, { label: "Show", run: elsewhere.show });
   }
+}
+
+/** The view a macro or a script alone goes to; null for what is on a page. */
+function notOnAPage(parts: Parts): { called: string; show: () => void } | null {
+  if (parts.control?.length || parts.page?.length) return null;
+  const { navigateTo } = useNavigationStore.getState();
+  const [macro] = parts.macro ?? [];
+  if (macro) return { called: "Macros", show: () => navigateTo("macros", { type: "macro", id: macro }) };
+  return { called: "Code", show: () => navigateTo("scripts", { type: "script", id: parts.script?.[0] ?? "" }) };
+}
+
+/** Show one that was added before. */
+export function showAdded({ parts }: AddedCollection) {
+  const elsewhere = notOnAPage(parts);
+  if (elsewhere) elsewhere.show();
+  else select(parts);
 }
 
 // --- Undo and redo ---

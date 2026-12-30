@@ -88,6 +88,14 @@ class GroupRole(_Strict):
     commands: list[str] = Field(default_factory=list)
 
 
+class OutsideRole(_Strict):
+    """One page or control a collection names and does not hold, and the
+    controls and macros in it that do."""
+
+    name: str
+    used_by: list[str] = Field(default_factory=list)
+
+
 class CollectionScript(_Strict):
     source: str = Field(max_length=MAX_SCRIPT)
     description: str = ""
@@ -107,6 +115,8 @@ class Collection(_Strict):
     images: dict[str, str] = Field(default_factory=dict)
     devices: dict[str, DeviceRole] = Field(default_factory=dict)
     groups: dict[str, GroupRole] = Field(default_factory=dict)
+    #: Each by its kind and id (``page:lobby``).
+    outside: dict[str, OutsideRole] = Field(default_factory=dict)
 
     def all_pages(self) -> list[UIPage]:
         return [*([self.controls] if self.controls else []), *self.pages]

@@ -348,3 +348,24 @@ def test_a_device_since_added_under_that_very_name_is_connected_already():
     record = place.add(_piece())
     _join(place, device("display", "acme_display"))
     assert waiting(place.room, record) == []
+
+
+def test_what_a_page_or_a_control_left_behind_was_called_is_said_until_it_is_connected():
+    go = control("go", bindings=press({"action": "ui.navigate", "page": "cam"}))
+    source = project(page("main", go), page("cam", name="Cameras"))
+    piece = saved(source, "go").collection
+    assert piece.outside["page:cam"].model_dump() == {"name": "Cameras", "used_by": ["Go"]}
+    place = Place(project(page("main"), page("two")))
+    record = place.add(piece)
+    choice, = waiting(place.room, record)
+    assert (choice.name, choice.note) == ("Cameras (page)", "Used by Go.")
+
+
+def test_a_zone_left_open_keeps_the_name_it_had():
+    piece = _fader()
+    piece.devices["mixer"].children["zone"].used["02"] = "Balcony"
+    place = Place(project())
+    record = place.add(piece)
+    _join(place, device("dsp", "acme_mixer", zones=3))
+    place.connect(record, device__mixer="dsp")
+    assert [choice.name for choice in waiting(place.room, record)] == ["Balcony (zone 02)"]

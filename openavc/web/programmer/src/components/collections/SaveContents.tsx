@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { CollectionPreview, CollectionSave, PickedParts, UsedChildren, UsedDevice } from "../../api/collectionsClient";
-import { KIND_TITLES, childWords } from "./words";
+import { KIND_TITLES } from "./words";
 import styles from "./collections.module.css";
 
 /** What a device is asked for as, and which of its zones are never asked about. */
@@ -32,8 +32,8 @@ export function SaveContents(props: SaveContentsProps) {
       {preview.left_out.length > 0 && <LeftOut {...props} />}
       {more && (
         <div className={styles.stack}>
-          <button type="button" className={`${styles.link} ${styles.row}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-            <Arrow size={14} /> What comes along
+          <button type="button" className={`${styles.link} ${styles.fold}`} onClick={() => setOpen(!open)} aria-expanded={open}>
+            <Arrow size={14} style={{ flexShrink: 0 }} /> What comes along
           </button>
           {open && <Included contents={preview.contents} />}
           {open && preview.devices.map((device) => <DeviceWording key={device.id} device={device} {...props} />)}
@@ -44,28 +44,33 @@ export function SaveContents(props: SaveContentsProps) {
   );
 }
 
-/** What could come too, as boxes to tick. One already ticked is in the preview
- *  and no longer offered, so it keeps its box here. */
+type Offer = CollectionPreview["offers"][number];
+
+const keyOf = ({ kind, id }: Pick<Offer, "kind" | "id">) => `${kind}:${id}`;
+
+/** What could come too, as boxes to tick, each staying where it first was. One
+ *  already ticked is in the preview and no longer offered, so it is kept here. */
 function Offers({ preview, also, onAlso }: SaveContentsProps) {
-  const [ticked, setTicked] = useState<CollectionPreview["offers"]>([]);
-  const isTaken = (kind: string, id: string) => also.some(([k, i]) => k === kind && i === id);
-  const offers = [
-    ...ticked.filter((offer) => isTaken(offer.kind, offer.id)),
-    ...preview.offers.filter((offer) => !isTaken(offer.kind, offer.id)),
-  ];
+  const [seen, setSeen] = useState<Offer[]>(preview.offers);
+  const known = new Set(seen.map(keyOf));
+  const fresh = preview.offers.filter((offer) => !known.has(keyOf(offer)));
+  if (fresh.length > 0) setSeen([...seen, ...fresh]);
+
+  const ticked = new Set(also.map(([kind, id]) => keyOf({ kind, id })));
+  const offered = new Set(preview.offers.map(keyOf));
+  const offers = seen.filter((offer) => ticked.has(keyOf(offer)) || offered.has(keyOf(offer)));
   if (offers.length === 0) return null;
 
-  const tick = (offer: CollectionPreview["offers"][number]) => {
-    const taken = isTaken(offer.kind, offer.id);
-    setTicked(taken ? ticked.filter((t) => t !== offer) : [...ticked, offer]);
-    onAlso(taken ? also.filter(([k, i]) => k !== offer.kind || i !== offer.id) : [...also, [offer.kind, offer.id]]);
-  };
+  const tick = (offer: Offer) =>
+    onAlso(ticked.has(keyOf(offer))
+      ? also.filter(([kind, id]) => keyOf({ kind, id }) !== keyOf(offer))
+      : [...also, [offer.kind, offer.id]]);
   return (
     <div className={styles.stack}>
       <div className={styles.heading}>Bring these too?</div>
       {offers.map((offer) => (
-        <label key={`${offer.kind}:${offer.id}`} className={styles.check}>
-          <input type="checkbox" checked={isTaken(offer.kind, offer.id)} onChange={() => tick(offer)} />
+        <label key={keyOf(offer)} className={styles.check}>
+          <input type="checkbox" checked={ticked.has(keyOf(offer))} onChange={() => tick(offer)} />
           <span>{offer.name} <span className={styles.muted}>{offer.why}</span></span>
         </label>
       ))}
@@ -123,7 +128,7 @@ function DeviceWording({ device, wording, onWording }: SaveContentsProps & { dev
   return (
     <div className={styles.stack}>
       <label>
-        <div className={styles.label}>Ask for this device as ({device.driver_name || device.driver})</div>
+        <div className={styles.label}>What to call the {device.driver_name || device.driver} when asking which device it is</div>
         <input
           className={styles.input}
           value={devices[device.id] ?? device.name}
@@ -146,6 +151,6 @@ function DeviceWording({ device, wording, onWording }: SaveContentsProps & { dev
   );
 }
 
-function alwaysWords({ type, names }: UsedChildren): string {
-  return `Always use ${childWords(type)} ${names.join(", ")}, without asking`;
+function alwaysWords({ names }: UsedChildren): string {
+  return `Always use ${names.join(", ")}, without asking`;
 }

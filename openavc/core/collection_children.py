@@ -29,9 +29,17 @@ class Settled(NamedTuple):
     unsure: bool = False
 
 
+def child_words(child_type: str, id_: str, name: str) -> str:
+    """What a zone or channel is called on screen: ``Bar (zone 02)``, or
+    ``Zone 02`` for one nobody has named."""
+    numbered = f"{child_type.replace('_', ' ')} {id_}"
+    return f"{name} ({numbered})" if name else numbered[:1].upper() + numbered[1:]
+
+
 def children_of(room: Room, device: str, child_type: str) -> dict[str, str]:
     """A device's zones or channels as state keys spell them, each with its
-    name: what it has now, what its driver declares, and what the project names."""
+    name, empty for one without: what it has now, what its driver declares,
+    and what the project names."""
     info, config = room.info(device), room.devices[device]
     definition = (info.get("child_entity_types") or {}).get(child_type)
     if definition is None:
@@ -43,7 +51,7 @@ def children_of(room: Room, device: str, child_type: str) -> dict[str, str]:
         text = room.shape(device).child_text(child_type, id_)
         if text is not None:
             found[text] = label or found.get(text, "")
-    return {id_: found[id_] or f"{child_type} {id_}" for id_ in sorted(found, key=_in_order)}
+    return {id_: found[id_] for id_ in sorted(found, key=_in_order)}
 
 
 def settle(room: Room, device: str, child_type: str, uses: Children) -> dict[str, Settled]:

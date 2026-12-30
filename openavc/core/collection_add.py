@@ -249,13 +249,15 @@ class _Adder:
         held: dict[str, dict[str, Any]] = {}
         for choice in self.match.waiting:
             kind, _, name = choice.key.partition(":")
-            about: dict[str, Any] = {"name": choice.name}
+            about: dict[str, Any] = {"name": choice.called}
             if kind == CHILD:
                 role, child_type, used = name.split(":", 2)
                 key = child_key(self.match.chosen(device_key(role)), child_type, used)
             else:
                 key = outside_key(kind, self._unconnected(Ref(kind, name)))
-                role_there = {DEVICE: self.collection.devices, GROUP: self.collection.groups}.get(kind, {}).get(name)
+                role_there = {
+                    DEVICE: self.collection.devices.get(name), GROUP: self.collection.groups.get(name),
+                }.get(kind, self.collection.outside.get(choice.key))
                 about |= {"role": role_there.model_dump(mode="json", exclude_defaults=True)} if role_there else {}
             held[key] = about
         return held

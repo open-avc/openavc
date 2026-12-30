@@ -1240,16 +1240,18 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
           >
             <Copy size={12} /> Duplicate
           </button>
-          <button
-            style={menuItemStyle}
-            {...menuHover}
-            onClick={() => {
-              savePage(menuPage);
-              setTabMenu(null);
-            }}
-          >
-            <Save size={12} /> Save as collection
-          </button>
+          {!isCustomPage(menuPage) && (
+            <button
+              style={menuItemStyle}
+              {...menuHover}
+              onClick={() => {
+                savePage(menuPage);
+                setTabMenu(null);
+              }}
+            >
+              <Save size={12} /> Save as collection
+            </button>
+          )}
           {pages[0]?.id !== menuPage.id && isRegularPage(menuPage) && (
             <button
               style={menuItemStyle}

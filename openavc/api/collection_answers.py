@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from openavc.core.collection_children import child_words
 from openavc.core.collection_file import Collection
 from openavc.core.collection_library import Kept
 from openavc.core.collection_match import Choice
@@ -14,6 +15,7 @@ from openavc.core.collection_refs import CHILD, CONTROL, DEVICE, GROUP, IMAGE, M
 from openavc.core.collection_room import Room
 from openavc.core.collection_save import Saved
 from openavc.core.collection_take_out import TakeOut
+from openavc.core.collection_whereabouts import pages_of, uses_of
 from openavc.core.project_loader import AddedCollection
 
 
@@ -36,7 +38,7 @@ def _holds(held: Collection) -> dict[str, Any]:
         },
         "devices": [
             {"id": id_, "name": role.name, "driver": role.driver, "driver_name": role.driver_name,
-             "children": [{"type": t, "names": [n or i for i, n in uses.used.items()], "fixed": bool(uses.fixed)}
+             "children": [{"type": t, "names": [child_words(t, i, n) for i, n in uses.used.items()], "fixed": bool(uses.fixed)}
                           for t, uses in role.children.items()]}
             for id_, role in held.devices.items()
         ],
@@ -100,6 +102,11 @@ def added_answer(record: AddedCollection, waiting: list[Choice], unsure: Iterabl
         "waiting": [choice_answer(choice) for choice in waiting],
         "to_check": [{"name": choice.name, "note": choice.note} for choice in unsure],
     }
+
+
+def listed_answer(room: Room, record: AddedCollection, waiting: list[Choice]) -> dict[str, Any]:
+    """One that has been added, as the list of them tells it from another of the same name."""
+    return {**added_answer(record, waiting), "pages": pages_of(room, record), "uses": uses_of(room, record)}
 
 
 def take_out_answer(done: TakeOut) -> dict[str, Any]:

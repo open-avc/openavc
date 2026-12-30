@@ -42,7 +42,7 @@ export interface UsedDevice {
 export interface CollectionHolds {
   counts: Record<PartKind, number>;
   devices: UsedDevice[];
-  /** The box round its loose controls, by the way the screen is turned; empty with none. */
+  /** The box round its loose controls, with the screen each way round; empty with none. */
   spans: Partial<Record<string, ScreenBox>>;
 }
 
@@ -150,7 +150,11 @@ export interface CollectionAdded {
 export interface AddedCollection {
   id: string;
   name: string;
+  parts: Partial<Record<PartKind, string[]>>;
   waiting: CollectionChoice[];
+  /** The names of the pages it is on, and of the devices and zones it uses. */
+  pages: string[];
+  uses: string[];
 }
 
 export interface TakeOut {

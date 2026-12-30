@@ -13,7 +13,9 @@
  * from the `Landing` alone, named past `takenIds`.
  */
 import type { MasterElement, Placement, UIPage } from "../../api/types";
+import type { SnapOutcome } from "../../components/ui-builder/gestureBoxes";
 import {
+  absolutePlacements,
   autoPlace,
   getPlacement,
   pageSnap,
@@ -63,23 +65,48 @@ export function pointerInside(rect: DOMRect, p: Point): boolean {
   return p.x >= rect.left && p.x <= rect.right && p.y >= rect.top && p.y <= rect.bottom;
 }
 
-/** Where a control of `size` lands with the pointer at `pointer`: centred
+/** Where something lands: the page, the arrangement on screen, and how. */
+interface Aim {
+  page: UIPage;
+  layoutId: string | null;
+  bypass: boolean;
+  /** It is kept whole on the page, or in the container it lands in, and made
+   *  smaller when it is larger than that. */
+  whole?: boolean;
+}
+
+/** Where something of `size` lands with the pointer at `pointer`: centred
  *  under it, snapped the way a drag snaps, Alt (`bypass`) setting snap aside. */
-export function landingAt(
-  pointer: Point,
-  rect: DOMRect,
-  size: Size,
-  place: { page: UIPage; layoutId: string | null; bypass: boolean },
-) {
+export function landingAt(pointer: Point, rect: DOMRect, size: Size, place: Aim) {
   const centre = {
     x: pointerToPercent(pointer.x, rect.left, rect.width),
     y: pointerToPercent(pointer.y, rect.top, rect.height),
   };
-  return paletteDragPlacement(centre, size, {
+  const outcome = paletteDragPlacement(centre, size, {
     snap: pageSnap(place.page),
     bypass: place.bypass,
     others: topLevelBoxes(place.page, place.layoutId),
   });
+  return place.whole ? keptWhole(outcome, place) : outcome;
+}
+
+const PAGE: Placement = { x: 0, y: 0, w: 100, h: 100 };
+
+/** The box as openavc/core/collection_place.py keeps it, without the guide of
+ *  a line it is no longer on. */
+function keptWhole(outcome: SnapOutcome, { page, layoutId }: Aim): SnapOutcome {
+  const box = outcome.placement;
+  const { parentId } = resolveDropParent(page, box, layoutId);
+  const inside = (parentId && absolutePlacements(page, layoutId)[parentId]) || PAGE;
+  const fit = Math.min(1, inside.w / box.w, inside.h / box.h);
+  const [w, h] = [box.w * fit, box.h * fit];
+  const x = Math.min(Math.max(box.x, inside.x), inside.x + inside.w - w);
+  const y = Math.min(Math.max(box.y, inside.y), inside.y + inside.h - h);
+  return {
+    placement: { x, y, w, h },
+    guidesX: x === box.x && fit === 1 ? outcome.guidesX : [],
+    guidesY: y === box.y && fit === 1 ? outcome.guidesY : [],
+  };
 }
 
 /** A drop at `placement`, in page terms. Inside a container the control
@@ -107,7 +134,7 @@ export function previewAt(
   pointer: Point,
   rect: DOMRect,
   size: Size,
-  place: { page: UIPage; layoutId: string | null; bypass: boolean; label: string },
+  place: Aim & { label: string },
 ) {
   const outcome = landingAt(pointer, rect, size, place);
   return {

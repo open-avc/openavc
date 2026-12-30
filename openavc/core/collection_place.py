@@ -2,7 +2,8 @@
 
 The sizes in a collection are of the whole screen (``core/collection_page``),
 so a control taken off a page and put on a dialog keeps its size, and one too
-large for where it lands is made to fit, all of it together.
+large for where it lands is made to fit, all of it together. An arrangement the
+collection does not have is its own turned, each control the shape it was.
 """
 
 from __future__ import annotations
@@ -12,9 +13,11 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 from openavc.core.project_loader import Layout, Placement, UIPage
+from openavc.ui.control_minimums import reference_box
 from openavc.ui.page_geometry import PAGE_BOX, absolute_placements, primary_layout
 from openavc.ui.page_rules import opens_over, overlay_box
 
+ORIENTATIONS = ("landscape", "portrait")
 _STEP = 2.5
 
 
@@ -50,35 +53,51 @@ def screen_share(page: UIPage) -> tuple[float, float]:
 
 
 def spans(controls: UIPage) -> dict[str, dict[str, float]]:
-    """The box round everything in a selection, by orientation, in percent of the screen."""
-    tops = {element.id for element in controls.elements if not element.parent}
+    """The box round everything in a selection, each way round, in percent of the screen."""
+    tops = _tops(controls)
     found: dict[str, dict[str, float]] = {}
-    for layout in controls.layouts:
-        whole = _around(Box(b.x, b.y, b.w, b.h) for id_, b in layout.placements.items() if id_ in tops)
+    for orientation in ORIENTATIONS:
+        placements = _arrangement(controls, orientation).placements
+        whole = _around(Box(b.x, b.y, b.w, b.h) for id_, b in placements.items() if id_ in tops)
         if whole is not None:
-            found.setdefault(layout.orientation, whole._asdict())
+            found[orientation] = whole._asdict()
     return found
 
 
 def place(page: UIPage, controls: UIPage, spot: Spot) -> None:
     """Give each control its box on the page. ``controls`` holds them under
     their new ids, and the page already has them among its elements."""
-    held = {element.id for element in controls.elements}
-    tops = {element.id for element in controls.elements if element.parent not in held}
+    tops = _tops(controls)
     for element in page.elements:
         if element.id in tops:
             element.parent = spot.container or None
-    main = _arrangement(controls, primary_layout(page).orientation)
+    primary = primary_layout(page)
     for layout in page.layouts:
-        source = _arrangement(controls, layout.orientation)
-        inherits_it = source is main and layout.inherits and not layout.primary
+        inherits_it = layout is not primary and layout.inherits and layout.orientation == primary.orientation
         if not inherits_it:
-            _Landing(page, layout, tops, spot).take(source)
+            _Landing(page, layout, tops, spot).take(_arrangement(controls, layout.orientation))
+
+
+def _tops(controls: UIPage) -> set[str]:
+    """The controls that are in no other of them."""
+    held = {element.id for element in controls.elements}
+    return {element.id for element in controls.elements if element.parent not in held}
 
 
 def _arrangement(controls: UIPage, orientation: str) -> Layout:
     same = (layout for layout in controls.layouts if layout.orientation == orientation)
-    return next(same, None) or primary_layout(controls)
+    return next(same, None) or _turned(primary_layout(controls), orientation, _tops(controls))
+
+
+def _turned(layout: Layout, orientation: str, tops: set[str]) -> Layout:
+    """An arrangement for the same screen the other way round, where the same
+    share of its width is another size."""
+    (was_wide, was_high), (wide, high) = reference_box(layout.orientation), reference_box(orientation)
+    across, down = was_wide / wide, was_high / high
+    return layout.model_copy(update={"placements": {
+        id_: Placement(x=b.x * across, y=b.y * down, w=b.w * across, h=b.h * down) if id_ in tops else b
+        for id_, b in layout.placements.items()
+    }})
 
 
 @dataclass(frozen=True)
@@ -164,4 +183,4 @@ def _within(box: Box, inside: Box) -> Box:
 
 
 def _rounded(box: Box) -> Placement:
-    return Placement(**{side: round(value, 3) for side, value in box._asdict().items()})
+    return Placement(**{side: round(value, 3) + 0.0 for side, value in box._asdict().items()})  # + 0.0: never "-0.0"

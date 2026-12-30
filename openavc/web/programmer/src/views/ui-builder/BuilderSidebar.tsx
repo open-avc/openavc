@@ -67,7 +67,7 @@ export function BuilderSidebar({ tab, onTab, page, masters, locked, hidden, onAd
         background: "var(--bg-surface)",
       }}
     >
-      <div style={{ display: "flex", borderBottom: "1px solid var(--border-color)", flexShrink: 0 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", borderBottom: "1px solid var(--border-color)", flexShrink: 0 }}>
         {TABS.map(({ tab: t, label }) => (
           <button
             key={t}

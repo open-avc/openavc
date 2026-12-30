@@ -36,8 +36,3 @@ export function foundBy(
   const devices = collection.devices.flatMap((d) => [d.name, d.driver_name, d.driver]);
   return matchesSearch([collection.name, collection.description, ...devices], query);
 }
-
-/** "Zone 1" for one kind of thing on a device: `zone` as a driver names it. */
-export function childWords(type: string): string {
-  return type.replace(/_/g, " ");
-}

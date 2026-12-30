@@ -26,8 +26,9 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
+from openavc.core.collection_children import children_of
 from openavc.core.collection_file import (
-    Children, Collection, CollectionScript, DeviceRole, GroupRole, problem_in, write_file,
+    Children, Collection, CollectionScript, DeviceRole, GroupRole, OutsideRole, problem_in, write_file,
 )
 from openavc.core.collection_images import image_problem, pack
 from openavc.core.collection_page import lifted, with_contents, without
@@ -291,14 +292,8 @@ class _Follower:
         children = self._role(ref.device).children.setdefault(
             ref.child_type, Children(id_format=dict(definition.get("id_format") or {})),
         )
-        children.used.setdefault(ref.name, self._child_label(ref))
-
-    def _child_label(self, ref: Ref) -> str:
-        config = self.room.devices.get(ref.device)
-        for id_, child in (config.child_entities.get(ref.child_type) or {}).items() if config else ():
-            if self.room.shape(ref.device).child_text(ref.child_type, id_) == ref.name:
-                return child.label
-        return ""
+        if ref.name not in children.used:
+            children.used[ref.name] = children_of(self.room, ref.device, ref.child_type).get(ref.name, "")
 
     def _variable(self, ref: Ref, where: str) -> None:
         self._use(VARIABLE, ref.name, where)
@@ -451,6 +446,7 @@ class _Follower:
             macros=[MacroConfig.model_validate(m) for m in self.macros.values()],
             variables=[VariableConfig.model_validate(v) for v in self.variables.values()],
             scripts=self._script_parts(), images=self.images, devices=self.devices, groups=self.groups,
+            outside=self._outside(),
         )
         problem = problem_in(collection)
         if problem:
@@ -458,6 +454,15 @@ class _Follower:
         write_file([collection])  # says when it is too large
         offers = [o for (kind, id_), o in self.offers.items() if kind != PAGE or id_ not in self.pages]
         return Saved(collection, list(dict.fromkeys(self.left_out)), offers, self.used_by)
+
+    def _outside(self) -> dict[str, OutsideRole]:
+        """What it names on the panel and leaves behind, as a person knows it."""
+        names = {(PAGE, page.id): page.name for page in self.project.ui.pages if page.id not in self.pages}
+        names |= {(CONTROL, e.id): _name(e) for page in self.project.ui.pages for e in page.elements if e.id not in self.here.controls}
+        return {
+            f"{kind}:{id_}": OutsideRole(name=names[kind, id_], used_by=uses)
+            for (kind, id_), uses in self.used_by.items() if (kind, id_) in names
+        }
 
     def _script_parts(self) -> dict[str, CollectionScript]:
         descriptions = {s.id: s.description for s in self.project.scripts}

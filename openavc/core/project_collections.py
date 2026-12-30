@@ -33,6 +33,7 @@ from openavc.core.project_loader import AddedCollection, DeviceConfig, ProjectCo
 from openavc.core.project_revision import ProjectRevisionConflictError
 from openavc.core.saved_params import commands_of
 from openavc.core.themes import all_themes, project_themes_dir
+from openavc.drivers.child_ids import child_display_name
 from openavc.system_config import get_data_dir
 from openavc.utils.paths import is_safe_script_filename, safe_path_within
 
@@ -109,12 +110,14 @@ class ProjectCollections:
         return {**cls.DRIVER_INFO, "commands": commands_of(device, project.connections.get(device.id))}
 
     def _children(self, device: str, child_type: str) -> dict[str, str]:
-        """The zones or channels a running device has now, by the id its driver gives them."""
+        """The zones or channels a running device has now, by the id its driver
+        gives them, each with the name the device or its driver gives it."""
         driver = self._engine.devices.get_driver(device)
-        if driver is None or child_type not in driver.get_child_entity_types():
+        definition = driver.get_child_entity_types().get(child_type) if driver else None
+        if definition is None:
             return {}
         return {
-            driver.format_child_id(child_type, id_): str(driver.get_child_state(child_type, id_).get("label") or "")
+            driver.format_child_id(child_type, id_): child_display_name("", driver.get_child_state(child_type, id_), definition)
             for id_ in driver.list_children(child_type)
         }
 
