@@ -36,6 +36,10 @@ class TakeOut:
     stays: list[Stays] = field(default_factory=list)
     names: list[str] = field(default_factory=list)
 
+    def ids(self, kind: str) -> list[str]:
+        """What goes of one kind."""
+        return [part.id for part in self.goes if part.kind == kind]
+
 
 def plan(room: Room, record: AddedCollection) -> TakeOut:
     """What taking an add out would do, with nothing changed."""

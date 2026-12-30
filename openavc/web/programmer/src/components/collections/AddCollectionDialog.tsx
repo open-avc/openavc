@@ -82,6 +82,9 @@ function Scripts({ pending: { collection } }: { pending: PendingAdd }) {
         {Object.entries(contents?.scripts ?? {}).map(([id, source]) => (
           <div key={id}>
             <div className={styles.label}>{id}.py</div>
+            {contents.runs[id].length > 0 && (
+              <ul className={styles.lines}>{contents.runs[id].map((line) => <li key={line}>{line}</li>)}</ul>
+            )}
             <pre className={styles.code}>{source}</pre>
           </div>
         ))}

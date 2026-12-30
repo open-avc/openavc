@@ -148,6 +148,7 @@ def test_downloaded_and_opened_it_is_the_same_and_its_scripts_are_new_here(clien
     assert client.post("/api/collections/file", content=download.content).json()["code"] == "name_taken"
     opened = _ok(client.post("/api/collections/file?clash=keep_both", content=download.content))
     assert (opened["name"], opened["unread"]) == ("Piece 2", True)
+    assert _ok(client.get(f"/api/collections/{opened['id']}"))["runs"] == {"room": ["hear runs by itself on the event custom.ready."]}
     _ok(_add(client, opened))
     assert _ok(client.get(f"/api/collections/{opened['id']}"))["unread"] is False
 

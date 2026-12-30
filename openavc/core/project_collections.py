@@ -10,7 +10,7 @@ answered with what it did.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -203,14 +203,11 @@ class ProjectCollections:
             names = {script.id: script.file for script in project.scripts}
             out = take_out(self.room(project), self.record(id_, project), themes)
             still_run = {script.file for script in project.scripts}
-            for name in {names[part.id] for part in out.goes if part.kind == SCRIPT} - still_run:
-                files.remove(self._folder("scripts") / name)
-            for image in (part.id for part in out.goes if part.kind == IMAGE):
-                files.remove(self._folder(asset_tree.ASSETS_DIR_NAME) / image)
+            self._remove(files, {names[id_] for id_ in out.ids(SCRIPT)} - still_run, out.ids(IMAGE))
             done.append(out)
 
         outcome = await self._change(change, expected)
-        if any(part.kind == IMAGE for part in done[0].goes):
+        if done[0].ids(IMAGE):
             await file_news.assets_changed(self._engine)
         return done[0], outcome
 
@@ -230,6 +227,12 @@ class ProjectCollections:
             files.write(self._folder("scripts") / name, source)
         for name, data in images.items():
             files.write(self._folder(asset_tree.ASSETS_DIR_NAME) / name, data, 0o644)
+
+    def _remove(self, files: ChangeFiles, scripts: Iterable[str], images: Iterable[str]) -> None:
+        for name in scripts:
+            files.remove(self._folder("scripts") / name)
+        for name in images:
+            files.remove(self._folder(asset_tree.ASSETS_DIR_NAME) / name)
 
 
 def _script(folder: Path, name: str) -> str | None:

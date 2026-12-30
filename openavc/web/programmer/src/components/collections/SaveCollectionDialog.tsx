@@ -54,11 +54,6 @@ export function SaveCollectionDialog({ saving, onClose }: { saving: SavingParts;
   );
   const ready = !!preview && !!name.trim();
 
-  const showControl = (id: string) => {
-    onClose();
-    useUIBuilderStore.getState().selectElement(id);
-  };
-
   return (
     <Modal onClose={onClose} label="Save as collection" closeOnBackdrop={false} initialFocus="input" selectOnFocus
       panelStyle={{ width: "min(720px, 92vw)", padding: "var(--space-xl)" }}>
@@ -66,15 +61,14 @@ export function SaveCollectionDialog({ saving, onClose }: { saving: SavingParts;
         <h3 style={{ fontSize: "var(--font-size-lg)" }}>Save as collection</h3>
         <div className={styles.columns}>
           <div>
-            {preview && <WhatIsIn preview={preview} />}
-            {!preview && !failure && <div className={styles.muted}>Finding what comes along…</div>}
+            <WhatIsIn preview={preview} waiting={!failure} />
           </div>
           <NameFields name={name} onName={setName} description={description} onDescription={setDescription} />
         </div>
         {preview && (
           <SaveContents
             preview={preview} also={also} onAlso={setAlso}
-            wording={wording} onWording={setWording} onShowControl={showControl}
+            wording={wording} onWording={setWording} onShowControl={(id) => { onClose(); useUIBuilderStore.getState().selectElement(id); }}
           />
         )}
         <InlineError message={failure ?? refused} />
@@ -159,7 +153,8 @@ function nameFor(preview: CollectionPreview | null): string {
 }
 
 /** Its picture, when it has something to draw, and what it holds in words. */
-function WhatIsIn({ preview }: { preview: CollectionPreview }) {
+function WhatIsIn({ preview, waiting }: { preview: CollectionPreview | null; waiting: boolean }) {
+  if (!preview) return waiting && <div className={styles.muted}>Finding what comes along…</div>;
   const drivers = driversOf(preview.devices);
   return (
     <>

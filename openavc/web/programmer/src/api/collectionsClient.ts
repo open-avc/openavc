@@ -65,7 +65,8 @@ export interface CollectionSummary extends CollectionHolds {
 
 export interface CollectionContents extends CollectionSummary, CollectionDrawing {
   scripts: Record<string, string>;
-  macros: string[];
+  /** What runs each script, a line for each: a control, a macro's step, or itself. */
+  runs: Record<string, string[]>;
 }
 
 export interface CollectionList {

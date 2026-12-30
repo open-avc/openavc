@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from openavc.core.collection_calls import runs_of
 from openavc.core.collection_children import child_words
 from openavc.core.collection_file import Collection
 from openavc.core.collection_library import Kept
@@ -55,7 +56,7 @@ def kept_answer(kept: Kept) -> dict[str, Any]:
     return {
         **summary(kept), **drawn(kept.collection),
         "scripts": {id_: script.source for id_, script in kept.collection.scripts.items()},
-        "macros": [macro.name for macro in kept.collection.macros],
+        "runs": runs_of(kept.collection),
     }
 
 

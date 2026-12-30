@@ -9,11 +9,11 @@ one that may not exist is never offered.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import Any, NamedTuple
 
 from openavc.core.collection_file import Children
-from openavc.core.collection_refs import CHILD, Ref, References
+from openavc.core.collection_refs import CHILD, Ref, References, Shape
 from openavc.core.collection_room import Room
 from openavc.drivers.child_ids import declared_child_ids
 
@@ -44,13 +44,19 @@ def children_of(room: Room, device: str, child_type: str) -> dict[str, str]:
     if definition is None:
         return {}
     named = room.devices[device].child_entities.get(child_type) or {}
-    found: dict[str, str] = {}
-    for id_, label in [
+    labels = [
         *((id_, "") for id_ in _declared(room, device, definition)),
         *room.installed.children(device, child_type).items(),
         *((id_, child.label) for id_, child in named.items()),
-    ]:
-        text = room.shape(device).child_text(child_type, id_)
+    ]
+    return _by_state_key(room.shape(device), child_type, labels)
+
+
+def _by_state_key(shape: Shape, child_type: str, labels: Iterable[tuple[Any, str]]) -> dict[str, str]:
+    """Each id as a state key spells it, in order, with the last name given it."""
+    found: dict[str, str] = {}
+    for id_, label in labels:
+        text = shape.child_text(child_type, id_)
         if text is not None:
             found[text] = label or found.get(text, "")
     return {id_: found[id_] for id_ in sorted(found, key=_in_order)}
