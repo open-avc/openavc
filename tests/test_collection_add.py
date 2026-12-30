@@ -140,7 +140,8 @@ def test_added_again_it_starts_at_the_next_zone_nothing_uses():
 def test_a_device_that_has_not_said_its_zones_is_never_offered_a_made_up_one():
     room = project(devices=(device("mixer", "acme_mixer"),))
     choice = matched(_level(), room).choices["child:mixer:zone:02"]
-    assert (choice.chosen, choice.options) == ("02", []) and "has not said" in choice.note
+    assert (choice.chosen, choice.options, choice.unsure) == ("02", [], True) and "Check it once Mixer is online" in choice.note
+    assert [c.key for c in added(_level(), room).unsure] == ["child:mixer:zone:02"]
 
 
 def test_the_zones_a_device_has_now_are_the_ones_offered():

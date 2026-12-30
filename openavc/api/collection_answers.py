@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from openavc.core.collection_file import Collection
@@ -91,12 +92,13 @@ def choice_answer(choice: Choice) -> dict[str, Any]:
     }
 
 
-def added_answer(record: AddedCollection, waiting: list[Choice]) -> dict[str, Any]:
-    """What an add brought, by kind, and what is still not connected."""
+def added_answer(record: AddedCollection, waiting: list[Choice], unsure: Iterable[Choice] = ()) -> dict[str, Any]:
+    """What an add brought, by kind, what is still not connected, and what to check."""
     return {
         "id": record.id, "name": record.name,
         "parts": {kind: list(ids) for kind, ids in record.parts.items()},
         "waiting": [choice_answer(choice) for choice in waiting],
+        "to_check": [{"name": choice.name, "note": choice.note} for choice in unsure],
     }
 
 

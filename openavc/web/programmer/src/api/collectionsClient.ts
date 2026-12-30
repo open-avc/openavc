@@ -1,0 +1,219 @@
+/**
+ * Collections: parts of a project (controls, pages, macros, scripts) kept on
+ * this system to add to any project, and the ones added to this one.
+ *
+ * A call that changes the project names the revision it was made against and
+ * is made through the project store (`changeOnServer`), which takes in the
+ * project it leaves. An add carries an id of the sender's, so the same add
+ * sent again after a lost answer is answered with what it did.
+ */
+import type { UIPage } from "./types";
+import { request } from "./base";
+import { downloadFromApi } from "./downloadFile";
+import { ApiError, apiErrorCode } from "./errors";
+
+export type PartKind = "control" | "page" | "macro" | "script" | "variable" | "image";
+
+/** A box in percent of the whole screen. */
+export interface ScreenBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The zones, channels or inputs of one kind that a device in a collection uses. */
+export interface UsedChildren {
+  type: string;
+  names: string[];
+  /** They are always the ones it was saved with, so nobody is asked. */
+  fixed: boolean;
+}
+
+export interface UsedDevice {
+  id: string;
+  name: string;
+  driver: string;
+  driver_name: string;
+  children: UsedChildren[];
+}
+
+/** What a collection holds. */
+export interface CollectionHolds {
+  counts: Record<PartKind, number>;
+  devices: UsedDevice[];
+  /** The box round its loose controls, by the way the screen is turned; empty with none. */
+  spans: Partial<Record<string, ScreenBox>>;
+}
+
+/** What draws it: its pages, the one holding the loose controls first, and its images as base64. */
+export interface CollectionDrawing {
+  pages: UIPage[];
+  images: Record<string, string>;
+}
+
+export interface CollectionSummary extends CollectionHolds {
+  id: string;
+  name: string;
+  description: string;
+  /** Another value whenever anything in it changes. */
+  version: string;
+  changed: string;
+  /** It came from a file and holds a script nobody here has been shown. */
+  unread: boolean;
+}
+
+export interface CollectionContents extends CollectionSummary, CollectionDrawing {
+  scripts: Record<string, string>;
+  macros: string[];
+}
+
+export interface CollectionList {
+  collections: CollectionSummary[];
+  /** Files in the folder that cannot be used, and why. */
+  unusable: { id: string; why: string }[];
+}
+
+/** What to save: controls on a page or all of it (`controls` null), or macros or scripts. */
+export interface PickedParts {
+  page: string;
+  controls: string[] | null;
+  macros: string[];
+  scripts: string[];
+  /** Each offer taken, as kind and id. */
+  also: [string, string][];
+}
+
+export interface CollectionPreview extends CollectionHolds, CollectionDrawing {
+  contents: { kind: PartKind; id: string; name: string; used_by: string[] }[];
+  /** What stays behind; `control` names one on the page being saved, or is empty. */
+  left_out: { where: string; why: string; control: string }[];
+  offers: { kind: string; id: string; name: string; why: string }[];
+}
+
+export interface CollectionSave {
+  picked: PickedParts;
+  name: string;
+  description: string;
+  clash: "" | "replace" | "keep_both";
+  /** What a device is asked for as, by its id in the preview. */
+  devices: Record<string, string>;
+  /** The kinds of zone or channel that always stay the same, by device. */
+  fixed: Record<string, string[]>;
+}
+
+/** One thing outside a collection that it connects to: a device, a zone, a page. */
+export interface CollectionChoice {
+  key: string;
+  kind: string;
+  name: string;
+  chosen: string;
+  /** Only a person can say, and nobody has. */
+  ask: boolean;
+  note: string;
+  options: { id: string; name: string; note: string }[];
+}
+
+/** What was chosen, by a choice's key. Empty leaves it to connect later. */
+export type CollectionAnswers = Record<string, string>;
+
+export interface CollectionAdd {
+  /** The sender's own name for this add. */
+  id: string;
+  page: string;
+  /** The top left corner in percent of the page; without one, the first open place. */
+  x?: number;
+  y?: number;
+  container: string;
+  answers: CollectionAnswers;
+  /** Only this version will do. */
+  version: string;
+}
+
+/** A part of the project that could not be started after a change, and why. */
+export interface NotRunning {
+  kind: string;
+  id: string;
+  detail: string;
+}
+
+export interface CollectionAdded {
+  id: string;
+  name: string;
+  parts: Partial<Record<PartKind, string[]>>;
+  waiting: CollectionChoice[];
+  /** Zones and channels kept as they were saved, with what to do about each. */
+  to_check: { name: string; note: string }[];
+  not_running: NotRunning[];
+}
+
+export interface AddedCollection {
+  id: string;
+  name: string;
+  waiting: CollectionChoice[];
+}
+
+export interface TakeOut {
+  goes: string[];
+  stays: { name: string; why: string }[];
+}
+
+const json = (method: string, body: unknown, etag?: string | null): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json", ...(etag ? { "If-Match": etag } : {}) },
+  body: JSON.stringify(body),
+});
+
+const kept = (id: string) => `/collections/${encodeURIComponent(id)}`;
+const added = (id: string) => `/project/collections/${encodeURIComponent(id)}`;
+
+export const listCollections = () => request<CollectionList>("/collections");
+
+export const getCollection = (id: string) => request<CollectionContents>(kept(id));
+
+export const previewCollection = (picked: PickedParts) =>
+  request<CollectionPreview>("/collections/preview", json("POST", { picked }));
+
+export const saveCollection = (save: CollectionSave) =>
+  request<CollectionSummary>("/collections", json("POST", save));
+
+/** Keep a downloaded collection on this system. */
+export const openCollectionFile = (file: Blob, clash: CollectionSave["clash"] = "") =>
+  request<CollectionSummary>(`/collections/file?clash=${clash}`, { method: "POST", body: file });
+
+export const describeCollection = (id: string, name: string, description: string) =>
+  request<CollectionSummary>(kept(id), json("PATCH", { name, description }));
+
+export const deleteCollection = (id: string) => request<unknown>(kept(id), { method: "DELETE" });
+
+export const downloadCollection = (id: string, name: string) =>
+  downloadFromApi(`${kept(id)}/file`, `${name}.json`);
+
+export const collectionQuestions = async (id: string, answers: CollectionAnswers) =>
+  (await request<{ choices: CollectionChoice[] }>(`${kept(id)}/questions`, json("POST", { answers }))).choices;
+
+export const addCollectionToProject = (id: string, add: CollectionAdd, etag: string | null) =>
+  request<CollectionAdded>(`${kept(id)}/add`, json("POST", add, etag));
+
+export const listAddedCollections = async () =>
+  (await request<{ added: AddedCollection[] }>("/project/collections")).added;
+
+/** What is still not connected once `answers` are given; nothing is changed. */
+export const addedCollectionWaiting = async (id: string, answers: CollectionAnswers) =>
+  (await request<{ waiting: CollectionChoice[] }>(`${added(id)}/waiting`, json("POST", { answers }))).waiting;
+
+export const connectAddedCollection = (id: string, answers: CollectionAnswers, etag: string | null) =>
+  request<{ waiting: CollectionChoice[]; not_running: NotRunning[] }>(`${added(id)}/connect`, json("POST", { answers }, etag));
+
+/** What taking it out would remove, and what would stay. */
+export const planTakeOut = (id: string) => request<TakeOut>(`${added(id)}/take-out`);
+
+export const takeOutAddedCollection = (id: string, etag: string | null) =>
+  request<TakeOut & { not_running: NotRunning[] }>(`${added(id)}/take-out`, json("POST", {}, etag));
+
+/** The questions an add was refused with, or null when it failed for another reason. */
+export function questionsAsked(e: unknown): CollectionChoice[] | null {
+  if (apiErrorCode(e) !== "needs_answer" || !(e instanceof ApiError)) return null;
+  const questions = JSON.parse(e.body).questions;
+  return Array.isArray(questions) ? questions : null;
+}

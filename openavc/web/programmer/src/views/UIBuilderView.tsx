@@ -3,6 +3,7 @@ import { DndContext } from "@dnd-kit/core";
 import { useProjectStore } from "../store/projectStore";
 import { useFlushBeforeUnload } from "../store/saveState";
 import { useUIBuilderStore } from "../store/uiBuilderStore";
+import { addCollection } from "../store/collectionChanges";
 import { usePluginStore } from "../store/pluginStore";
 import { CanvasToolbar } from "../components/ui-builder/CanvasToolbar";
 import { useEditRun } from "./ui-builder/useEditRun";
@@ -65,6 +66,7 @@ export function UIBuilderView() {
     layoutId: activeLayoutId,
     panelElements,
     onAdd: edits.add,
+    onAddCollection: addCollection,
   });
 
   useBuilderShortcuts({

@@ -8,3 +8,4 @@ export * from "./discoveryClient";
 export * from "./pluginClient";
 export * from "./systemClient";
 export * from "./panelDevicesClient";
+export * from "./collectionsClient";

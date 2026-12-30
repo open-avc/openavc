@@ -20,11 +20,13 @@ from openavc.drivers.child_ids import declared_child_ids
 
 class Settled(NamedTuple):
     """The one a used zone becomes, empty when it is not known, whether a
-    person has to look at it, and what to tell them."""
+    person has to look at it, what to tell them, and whether it was kept with
+    nothing to check it against."""
 
     id: str
     ask: bool = False
     note: str = ""
+    unsure: bool = False
 
 
 def children_of(room: Room, device: str, child_type: str) -> dict[str, str]:
@@ -50,8 +52,8 @@ def settle(room: Room, device: str, child_type: str, uses: Children) -> dict[str
     if uses.fixed:
         return {name: Settled(name, note=uses.fixed) for name in used}
     if not has:
-        note = f"{room.devices[device].name} has not said which it has yet."
-        return {name: Settled(name, note=note) for name in used}
+        note = f"Kept as saved. Check it once {room.devices[device].name} is online."
+        return {name: Settled(name, note=note, unsure=True) for name in used}
     return dict(zip(used, _settled(used, list(has), _busy(room, device, child_type))))
 
 

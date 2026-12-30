@@ -192,6 +192,7 @@ class ProjectCollections:
         return plan(self.room(), self.record(id_))
 
     async def take_out(self, id_: str, expected: str | None) -> tuple[TakeOut, Any]:
+        self.record(id_)  # one taken out already is said to be, also when that changed the project since
         done: list[TakeOut] = []
         themes = all_themes(project_themes_dir(self._engine.project_path))
 

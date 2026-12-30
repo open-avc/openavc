@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { Save, Play, FileCode, ChevronDown, RefreshCw } from "lucide-react";
 import { ViewContainer } from "../components/layout/ViewContainer";
+import { SaveScriptAsCollection } from "../components/collections/SaveScriptAsCollection";
 import { ScriptFileTree } from "../components/scripts/ScriptFileTree";
 import { ScriptEditor, type RuntimeError } from "../components/scripts/ScriptEditor";
 import { ScriptConsole } from "../components/scripts/ScriptConsole";
@@ -805,6 +806,10 @@ export function ScriptView() {
               <Save size={14} />
               {saving ? "Saving..." : "Save"}
             </button>
+
+            {selectedType === "script" && (
+              <SaveScriptAsCollection id={selectedId} unsaved={isDirty} style={actionBtnStyle} />
+            )}
 
             {selectedType === "ui" ? null : selectedType === "driver" ? (
               <button

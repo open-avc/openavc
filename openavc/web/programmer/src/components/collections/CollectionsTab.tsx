@@ -1,0 +1,165 @@
+/**
+ * The Collections tab of the UI Builder's left panel: what is not connected
+ * yet, the collections kept on this system to add to the page or the project,
+ * and what has been added.
+ */
+import { useEffect, useRef, useState } from "react";
+import { FolderOpen, Save } from "lucide-react";
+import * as api from "../../api/collectionsClient";
+import type { CollectionSave, CollectionSummary } from "../../api/collectionsClient";
+import type { UIPage } from "../../api/types";
+import { apiErrorCode, parseApiError } from "../../api/errors";
+import { addCollection } from "../../store/collectionChanges";
+import { useCollectionsStore } from "../../store/collectionsStore";
+import { showError, showSuccess } from "../../store/toastStore";
+import { useUIBuilderStore } from "../../store/uiBuilderStore";
+import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { InlineError } from "../shared/InlineError";
+import { isCustomPage } from "../ui-builder/customPage";
+import { AddedList, NotConnected, useAdded } from "./AddedCollections";
+import { CollectionCard } from "./CollectionCard";
+import { saveControls, savePage } from "./startSaving";
+import { foundBy } from "./words";
+import styles from "./collections.module.css";
+
+const NO_PAGE = "Add a page first.";
+const CUSTOM_PAGE = "This page shows a page you wrote, so controls placed here are not drawn. Open another page to add this.";
+
+export function CollectionsTab({ page }: { page: UIPage | null }) {
+  const collections = useCollectionsStore((s) => s.collections);
+  const unusable = useCollectionsStore((s) => s.unusable);
+  const loaded = useCollectionsStore((s) => s.loaded);
+  const error = useCollectionsStore((s) => s.error);
+  const addFailure = useCollectionsStore((s) => s.addFailure);
+  const [search, setSearch] = useState("");
+  const added = useAdded();
+  useEffect(() => { void useCollectionsStore.getState().load(); }, []);
+
+  const found = collections.filter((collection) => foundBy(collection, search));
+  const refusal = !page ? NO_PAGE : isCustomPage(page) ? CUSTOM_PAGE : undefined;
+
+  return (
+    <div className={styles.tab}>
+      <NotConnected added={added} />
+      <div className={styles.row}>
+        <SaveButton page={page} />
+        <OpenFileButton />
+      </div>
+      <InlineError message={addFailure} onDismiss={() => useCollectionsStore.setState({ addFailure: null })} />
+      <InlineError message={error} />
+      {loaded && collections.length === 0 && <Empty />}
+      {collections.length > 0 && (
+        <input
+          className={styles.input}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search collections..."
+        />
+      )}
+      {collections.length > 0 && found.length === 0 && (
+        <div className={styles.muted}>No collections match &ldquo;{search}&rdquo;.</div>
+      )}
+      {found.map((collection) => (
+        <CollectionCard
+          key={collection.id}
+          collection={collection}
+          refusal={collection.counts.control > 0 ? refusal : undefined}
+          onAdd={() => void addCollection(collection, { page: page?.id ?? "", container: "" })}
+        />
+      ))}
+      {unusable.map((file) => <Unusable key={file.id} {...file} />)}
+      <AddedList added={added} />
+    </div>
+  );
+}
+
+/** Saves what is selected, or the page while nothing is. */
+function SaveButton({ page }: { page: UIPage | null }) {
+  const selected = useUIBuilderStore((s) => s.selectedElementIds);
+  const some = selected.length > 0;
+  return (
+    <button
+      className={styles.button}
+      disabled={!page}
+      onClick={() => page && (some ? saveControls(page, selected) : savePage(page))}
+      title={some ? "Save the selected controls as a collection" : "Save this page as a collection"}
+    >
+      <Save size={14} /> {some ? "Save selection" : "Save this page"}
+    </button>
+  );
+}
+
+function Empty() {
+  return (
+    <div className={styles.muted}>
+      <p>
+        A collection is a set of controls, with the macros, scripts and images they use, that you can add to any
+        project. It can also be a whole page, a macro or a script.
+      </p>
+      <p>To make one, select controls on the page and choose Save selection.</p>
+    </div>
+  );
+}
+
+/** Opens a collection file saved from another system. */
+function OpenFileButton() {
+  const input = useRef<HTMLInputElement>(null);
+  /** A file whose collection has the name of one here. */
+  const [taken, setTaken] = useState<File | null>(null);
+
+  const open = async (file: File, clash: CollectionSave["clash"] = "") => {
+    setTaken(null);
+    try {
+      const { name } = await api.openCollectionFile(file, clash);
+      showSuccess(`${name} is in your collections.`);
+      await useCollectionsStore.getState().load();
+    } catch (e) {
+      if (apiErrorCode(e) === "name_taken") setTaken(file);
+      else showError(`${file.name} could not be opened: ${parseApiError(e)}`);
+    }
+  };
+
+  return (
+    <>
+      <button className={styles.button} onClick={() => input.current?.click()} title="Open a downloaded collection">
+        <FolderOpen size={14} /> Open a file
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        data-testid="collection-file"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void open(file);
+        }}
+      />
+      {taken && (
+        <ConfirmDialog
+          title="You already have a collection with this name"
+          message={`Replace it with the one in ${taken.name}, or keep both?`}
+          confirmLabel="Replace it"
+          extraActionLabel="Keep both"
+          onExtraAction={() => void open(taken, "keep_both")}
+          onConfirm={() => void open(taken, "replace")}
+          onCancel={() => setTaken(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function Unusable({ id, why }: { id: CollectionSummary["id"]; why: string }) {
+  const remove = () =>
+    api.deleteCollection(id)
+      .then(() => useCollectionsStore.getState().load())
+      .catch((e) => showError(parseApiError(e)));
+  return (
+    <div className={styles.notice}>
+      <div className={styles.muted}>A collection on this system cannot be used. {why}</div>
+      <div><button className={styles.button} onClick={() => void remove()}>Delete it</button></div>
+    </div>
+  );
+}

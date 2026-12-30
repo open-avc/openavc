@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { getTunnelPrefix, type ThemeDefinition } from "../../api/restClient";
-import { resolveProjectMatrices } from "../../api/matrixPreview";
+import type { ThemeDefinition } from "../../api/restClient";
 import type { ProjectConfig } from "../../api/types";
 import type { ShowAs } from "./automatic/behaviors";
+import { usePanelFrame } from "./usePanelFrame";
 
 /**
  * The real panel, in a box, at panel dimensions, scaled to fit the space it is
@@ -11,17 +11,7 @@ import type { ShowAs } from "./automatic/behaviors";
  * A dialog that changes how the panel looks -- the Theme Studio, the project
  * stylesheet editor -- covers the design canvas while it is open, so it has to
  * bring its own view of the panel or the author is editing blind. This is that
- * view: the same `/panel/?edit=1` document the canvas embeds, seeded and then
- * re-seeded over postMessage, so a change shows up in a frame without a save
- * and without a round trip to the server.
- *
- * `edit=1` is what keeps it honest as a preview rather than a live panel: the
- * panel opens no WebSocket in edit mode, so state is whatever `demoState`
- * carries and a control here cannot command a real room.
- *
- * With `showAs` it is a panel being tried out instead (`tryout=1`,
- * web/panel/modules/tryout.js): touched, it answers as a panel in a space
- * does, in the case named, and it is connected to nothing either.
+ * view (`usePanelFrame` is the frame in it).
  */
 export interface PanelPreviewFrameProps {
   /** The project as it stands in the editor, unsaved edits and all. */
@@ -51,18 +41,8 @@ export function PanelPreviewFrame({
   vmin,
   title = "Panel preview",
 }: PanelPreviewFrameProps) {
-  const iframeRef = useRef<HTMLIFrameElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
-
-  const projectRef = useRef(project);
-  const inlineThemeRef = useRef(inlineTheme);
-  const demoStateRef = useRef(demoState);
-  const showAsRef = useRef(showAs);
-  useEffect(() => { projectRef.current = project; }, [project]);
-  useEffect(() => { inlineThemeRef.current = inlineTheme; }, [inlineTheme]);
-  useEffect(() => { demoStateRef.current = demoState; }, [demoState]);
-  useEffect(() => { showAsRef.current = showAs; }, [showAs]);
 
   useEffect(() => {
     const update = () => {
@@ -81,53 +61,7 @@ export function PanelPreviewFrame({
     return () => ro.disconnect();
   }, [panelWidth, panelHeight]);
 
-  const mode = showAs === undefined ? "edit=1" : "preview=1&tryout=1";
-
-  const handleLoad = () => {
-    if (!pageId) return;
-    // The preview iframe is served from this same origin; target it explicitly
-    // rather than "*" so credential-bearing project config isn't broadcast.
-    // The panel reads a matrix as two finished lists and has no expander, so
-    // what goes over is the resolved copy (matrix plan D6). The post is a
-    // statement, never the arrow's value, for the reason Canvas gives.
-    void resolveProjectMatrices(projectRef.current).then((resolved) => {
-      iframeRef.current?.contentWindow?.postMessage(
-        {
-          type: "openavc:editor-init",
-          project: resolved,
-          pageId,
-          showGrid: false,
-          demoState: demoStateRef.current,
-          inlineTheme: inlineThemeRef.current,
-          showAs: showAsRef.current,
-        },
-        window.location.origin,
-      );
-    });
-  };
-
-  useEffect(() => {
-    if (!pageId) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      void resolveProjectMatrices(project).then((resolved) => {
-        if (!live) return;
-        iframeRef.current?.contentWindow?.postMessage(
-          {
-            type: "openavc:editor-project",
-            project: resolved,
-            pageId,
-            showGrid: false,
-            demoState,
-            inlineTheme,
-            showAs,
-          },
-          window.location.origin,
-        );
-      });
-    }, 40);
-    return () => { live = false; clearTimeout(timer); };
-  }, [project, pageId, demoState, inlineTheme, showAs]);
+  const frame = usePanelFrame({ project, pageId, inlineTheme, demoState, showAs }, vmin);
 
   return (
     <div
@@ -156,10 +90,10 @@ export function PanelPreviewFrame({
           }}
         >
           <iframe
-            key={`${pageId}:${mode}`}
-            ref={iframeRef}
-            src={`${getTunnelPrefix()}/panel/?page=${encodeURIComponent(pageId)}&${mode}${vmin ? `&vmin=${vmin}` : ""}`}
-            onLoad={handleLoad}
+            key={frame.key}
+            ref={frame.ref}
+            src={frame.src}
+            onLoad={frame.onLoad}
             title={title}
             style={{
               width: panelWidth,

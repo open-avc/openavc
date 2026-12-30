@@ -1,0 +1,87 @@
+/**
+ * What the picture of a collection shows: its first page, or the loose
+ * controls cut out of the screen they were on, drawn as this project's theme
+ * draws them.
+ *
+ * Only how it looks goes to the frame that draws it: no bindings, macros or
+ * scripts, and none of this project's devices.
+ */
+import type { CollectionDrawing, ScreenBox } from "../../api/collectionsClient";
+import type { ProjectConfig, UIPage } from "../../api/types";
+import { canvasBox, type ScreenSize } from "../ui-builder/canvasScreen";
+import { presetForOrientation } from "../ui-builder/uiBuilderHelpers";
+
+export interface Picture {
+  project: ProjectConfig;
+  pageId: string;
+  images: Record<string, string>;
+  /** The size the frame draws at. */
+  screen: ScreenSize;
+  /** The part of it to show, in percent. */
+  box: ScreenBox;
+}
+
+const WHOLE: ScreenBox = { x: 0, y: 0, w: 100, h: 100 };
+/** Room left round loose controls, in percent, so a shadow or a glow is not cut. */
+const MARGIN = 1;
+/** Where an image's file ending is not the name of its type. */
+const IMAGE_TYPES: Record<string, string> = { svg: "svg+xml", jpg: "jpeg", ico: "x-icon" };
+
+/** The picture, or null for a collection with nothing to see in it. */
+export function pictureOf(
+  { pages, images }: CollectionDrawing,
+  spans: Partial<Record<string, ScreenBox>>,
+  source: ProjectConfig,
+  chosen: ScreenSize | undefined,
+): Picture | null {
+  const page = pages[0];
+  if (!page) return null;
+  const orientation = drawnOrientation(page);
+  const screen = presetForOrientation(chosen, orientation);
+  const loose = spans[orientation];
+  return {
+    project: onlyLooks(page, source),
+    pageId: page.id,
+    images: addresses(images),
+    screen: loose ? screen : canvasBox(page, false, screen),
+    box: loose ? withMargin(loose) : WHOLE,
+  };
+}
+
+function drawnOrientation(page: UIPage): string {
+  const layouts = page.layouts ?? [];
+  const found = layouts.find((l) => l.orientation === "landscape") ?? layouts.find((l) => l.primary) ?? layouts[0];
+  return found?.orientation ?? "landscape";
+}
+
+function withMargin({ x, y, w, h }: ScreenBox): ScreenBox {
+  const left = Math.max(0, x - MARGIN);
+  const top = Math.max(0, y - MARGIN);
+  return { x: left, y: top, w: Math.min(100, x + w + MARGIN) - left, h: Math.min(100, y + h + MARGIN) - top };
+}
+
+function addresses(images: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(images).map(([name, data]) => {
+    const ending = name.split(".").pop()!.toLowerCase();
+    return [name, `data:image/${IMAGE_TYPES[ending] ?? ending};base64,${data}`];
+  }));
+}
+
+function onlyLooks(page: UIPage, source: ProjectConfig): ProjectConfig {
+  const still = { ...page, elements: page.elements.map((element) => ({ ...element, bindings: {} })) };
+  return {
+    openavc_version: source.openavc_version,
+    settings: source.settings,
+    project: { ...source.project, id: "collection", name: "Collection", description: "" },
+    ui: { pages: [still], settings: { ...source.ui.settings, idle_page: page.id } },
+    devices: [], device_groups: [], connections: {}, driver_dependencies: [], plugin_dependencies: [], plugins: {},
+    variables: [], monitors: [], macros: [], scripts: [],
+    isc: { enabled: false, shared_state: [], auth_key: "", peers: [], allowed_remote_commands: [] },
+  };
+}
+
+/** How large a picture is drawn: as wide as there is room for, never over
+ *  `height`, and never larger than on the screen. */
+export function pictureScale({ screen, box }: Picture, width: number, height: number): number {
+  return Math.min(1, width / ((box.w / 100) * screen.width), height / ((box.h / 100) * screen.height));
+}

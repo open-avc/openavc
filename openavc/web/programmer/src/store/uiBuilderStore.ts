@@ -5,11 +5,12 @@ import {
   computeRollbackPatch,
   selectionAfterRollback,
   undoHistoryIsStale,
+  type ServerStep,
   type UndoEntry,
   type UndoScope,
 } from "./uiBuilderStore.helpers";
 
-export type { UndoEntry, UndoScope } from "./uiBuilderStore.helpers";
+export type { ServerStep, StepOutcome, UndoEntry, UndoScope } from "./uiBuilderStore.helpers";
 
 /** How long after its last edit a run of quick edits ends. */
 export const RUN_IDLE_MS = 800;
@@ -49,6 +50,9 @@ interface UIBuilderStore {
    *  knowing about it: any entry pushed, undone or redone ends the run, and
    *  the next quick edit starts an entry of its own. */
   editRun: EditRunState | null;
+  /** An undo or redo the server is carrying out; until it answers, neither
+   *  runs again. */
+  stepping: boolean;
   lastMutationTime: number;
   activeDragSource: string | null;
   /** A palette drag over the canvas, snapped live: the footprint to draw, the
@@ -100,6 +104,9 @@ interface UIBuilderStore {
   ) => void;
   /** An undo entry of its own. Ends the run in progress. */
   pushUndo: (snapshot: UndoScope, description: string) => void;
+  /** An undo entry for a change the server made (a collection added), which
+   *  only the server can take back. */
+  pushStep: (step: ServerStep, description: string) => void;
   /** A quick edit: one undo entry for the whole run. The run's first edit
    *  pushes the entry; a later one joins it when it comes within RUN_IDLE_MS
    *  of the last and names only parts of the project that entry holds. An
@@ -153,6 +160,7 @@ export const useUIBuilderStore = create<UIBuilderStore>((set, get) => ({
   undoStack: [],
   redoStack: [],
   editRun: null,
+  stepping: false,
   lastMutationTime: 0,
   activeDragSource: null,
   paletteDragPreview: null,
@@ -228,6 +236,11 @@ export const useUIBuilderStore = create<UIBuilderStore>((set, get) => ({
     });
   },
 
+  pushStep: (step, description) => {
+    get().pushUndo({}, description);
+    set((s) => ({ undoStack: [...s.undoStack.slice(0, -1), { description, snapshot: {}, step }] }));
+  },
+
   joinUndo: (snapshot, description) => {
     const parts = Object.keys(snapshot);
     let run = get().editRun;
@@ -250,8 +263,9 @@ export const useUIBuilderStore = create<UIBuilderStore>((set, get) => ({
 
   undo: () => {
     get().endEditRun();
-    const { undoStack, redoStack } = get();
-    if (undoStack.length === 0) return;
+    const { undoStack, redoStack, stepping } = get();
+    if (undoStack.length === 0 || stepping) return;
+    if (undoStack[undoStack.length - 1].step) return void takeStep("undoStack", "redoStack");
     const projectStore = useProjectStore.getState();
     const project = projectStore.project;
     if (!project) return;
@@ -284,8 +298,9 @@ export const useUIBuilderStore = create<UIBuilderStore>((set, get) => ({
 
   redo: () => {
     get().endEditRun();
-    const { undoStack, redoStack } = get();
-    if (redoStack.length === 0) return;
+    const { undoStack, redoStack, stepping } = get();
+    if (redoStack.length === 0 || stepping) return;
+    if (redoStack[redoStack.length - 1].step) return void takeStep("redoStack", "undoStack");
     const projectStore = useProjectStore.getState();
     const project = projectStore.project;
     if (!project) return;
@@ -398,6 +413,22 @@ export const useUIBuilderStore = create<UIBuilderStore>((set, get) => ({
     })),
 
 }));
+
+/** Have the server take back, or make again, the last entry of `from`, and move
+ *  it to `to` once it is done. */
+async function takeStep(from: "undoStack" | "redoStack", to: "undoStack" | "redoStack"): Promise<void> {
+  const { getState, setState } = useUIBuilderStore;
+  const last = () => getState()[from][getState()[from].length - 1];
+  const entry = last();
+  setState({ stepping: true });
+  const outcome = await (from === "undoStack" ? entry.step!.back() : entry.step!.again()).finally(
+    () => setState({ stepping: false }),
+  );
+  if (outcome === "part") getState().clearUndoHistory();
+  // The history may have been dropped, or added to, while the server worked.
+  if (outcome !== "done" || last() !== entry) return;
+  setState((s) => ({ ...s, [from]: s[from].slice(0, -1), [to]: [...s[to], entry] }));
+}
 
 // A forced reload replaces the project this history was made on, and the
 // project store drops its own history with it; this one goes too, or its

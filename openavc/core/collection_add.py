@@ -46,6 +46,8 @@ class Added:
     scripts: dict[str, str] = field(default_factory=dict)
     images: dict[str, bytes] = field(default_factory=dict)
     waiting: list[Choice] = field(default_factory=list)
+    #: The zones and channels kept as they were saved, for a person to check.
+    unsure: list[Choice] = field(default_factory=list)
     #: The same, by the name written in its place, with what it has to be able to do.
     wanted: dict[str, dict[str, Any]] = field(default_factory=dict)
 
@@ -75,7 +77,7 @@ def add(room: Room, collection: Collection, match: Match, spot: Spot | None = No
     adder.whole_pages(content["pages"])
     if page is not None and content["controls"]:
         adder.controls(page, content["controls"], spot)
-    adder.added.waiting, adder.added.wanted = match.waiting, adder.wanted()
+    adder.added.waiting, adder.added.unsure, adder.added.wanted = match.waiting, match.unsure, adder.wanted()
     return adder.added
 
 

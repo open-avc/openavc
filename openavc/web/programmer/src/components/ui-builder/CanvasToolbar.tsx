@@ -33,6 +33,7 @@ import {
   Pencil,
   Code2,
   PictureInPicture2,
+  Save,
 } from "lucide-react";
 import type { MacroConfig, UIConfig, UIPage, PageGroup, SnapConfig } from "../../api/types";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
@@ -44,6 +45,7 @@ import { isCustomPage } from "./customPage";
 import { removePageFromGroups, settingsWithoutPage } from "./projectRewrites";
 import { sayWhatAPageDeleteLeft } from "./stillNamed";
 import { canvasScreen, useChosenScreen } from "./canvasScreen";
+import { savePage } from "../collections/startSaving";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { PromptDialog } from "../shared/PromptDialog";
 import { NumericInput } from "../shared/NumericInput";
@@ -1237,6 +1239,16 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
             }}
           >
             <Copy size={12} /> Duplicate
+          </button>
+          <button
+            style={menuItemStyle}
+            {...menuHover}
+            onClick={() => {
+              savePage(menuPage);
+              setTabMenu(null);
+            }}
+          >
+            <Save size={12} /> Save as collection
           </button>
           {pages[0]?.id !== menuPage.id && isRegularPage(menuPage) && (
             <button

@@ -227,12 +227,12 @@ async def add_collection(
     adding = Adding(body.id, Spot(body.page, body.x, body.y, body.container), body.under, body.answers)
     with _answered():
         try:
-            _added, outcome = await ours.add(kept.collection, adding, _revision(if_match))
+            added, outcome = await ours.add(kept.collection, adding, _revision(if_match))
         except AlreadyAdded:
             return _added_before(ours, body.id, response)
     if kept.unread:
         await _asked(lambda: ours.library.read(collection_id))
-    return {**added_answer(ours.record(body.id), ours.waiting(body.id)), **_applied(response, outcome)}
+    return {**added_answer(ours.record(body.id), ours.waiting(body.id), added.unsure), **_applied(response, outcome)}
 
 
 def _added_before(ours: ProjectCollections, add_id: str, response: Response) -> dict[str, Any]:

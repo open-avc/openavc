@@ -47,6 +47,8 @@ class Choice:
     chosen: str = ""
     ask: bool = False
     note: str = ""
+    #: Kept as it was saved, with nothing here to check it against yet.
+    unsure: bool = False
 
 
 @dataclass
@@ -62,6 +64,10 @@ class Match:
     @property
     def questions(self) -> list[Choice]:
         return [choice for choice in self.choices.values() if choice.ask]
+
+    @property
+    def unsure(self) -> list[Choice]:
+        return [choice for choice in self.choices.values() if choice.unsure]
 
     @property
     def waiting(self) -> list[Choice]:

@@ -1,6 +1,8 @@
 /**
- * The UI Builder's left panel: the Elements tab (the palette) and the Outline
- * tab (the page's controls and the masters as a tree), one shown at a time.
+ * The UI Builder's left panel: the Elements tab (the palette), the Outline
+ * tab (the page's controls and the masters as a tree) and the Collections tab
+ * (sets of controls, pages, macros and scripts kept to use again), one shown
+ * at a time.
  *
  * Which tab is shown is the page's to hold: the frame does not draw the panel
  * in preview or while Ctrl+E has it closed (`frameParts`, BuilderFrame.tsx), and
@@ -8,17 +10,19 @@
  * locked is the Builder store's.
  */
 import type { MasterElement, UIPage } from "../../api/types";
+import { CollectionsTab } from "../../components/collections/CollectionsTab";
 import { ElementPalette } from "../../components/ui-builder/ElementPalette";
 import { OutlinePanel } from "../../components/ui-builder/OutlinePanel";
 import { isCustomPage } from "../../components/ui-builder/customPage";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import type { ElementEdits } from "./useElementEdits";
 
-export type SidebarTab = "elements" | "outline";
+export type SidebarTab = "elements" | "outline" | "collections";
 
 const TABS: { tab: SidebarTab; label: string }[] = [
   { tab: "elements", label: "Elements" },
   { tab: "outline", label: "Outline" },
+  { tab: "collections", label: "Collections" },
 ];
 
 export interface BuilderSidebarProps {
@@ -69,7 +73,7 @@ export function BuilderSidebar({ tab, onTab, page, masters, locked, hidden, onAd
             key={t}
             onClick={() => onTab(t)}
             style={{
-              flex: 1, padding: "6px 0", fontSize: 11, fontWeight: 500,
+              flex: "1 1 auto", padding: "6px 4px", fontSize: 11, fontWeight: 500,
               background: "transparent", border: "none", cursor: "pointer",
               color: tab === t ? "var(--accent)" : "var(--text-muted)",
               borderBottom: tab === t ? "2px solid var(--accent)" : "2px solid transparent",
@@ -80,13 +84,15 @@ export function BuilderSidebar({ tab, onTab, page, masters, locked, hidden, onAd
         ))}
       </div>
       <div style={{ flex: 1, overflow: "auto" }}>
-        {tab === "elements" ? (
+        {tab === "collections" && <CollectionsTab page={page} />}
+        {tab === "elements" && (
           <ElementPalette
             disabled={custom}
             disabledNote={custom ? "This page shows a page you wrote, so controls placed here are not drawn." : undefined}
             onAdd={onAdd}
           />
-        ) : (
+        )}
+        {tab === "outline" && (
           <OutlinePanel
             page={page}
             masterElements={masters}

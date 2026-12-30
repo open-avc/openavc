@@ -102,6 +102,13 @@ function continuesRun(last: UndoEntry | undefined, run: string | undefined, patc
   return Object.keys(patch).every((key) => key in last.snapshot);
 }
 
+/** Whether undoing any of these would write a section as it was before a
+ *  change the server made to it. */
+function heldBefore(entries: UndoEntry[], before: ProjectConfig | null, after: ProjectConfig | null): boolean {
+  const sections = new Set(entries.flatMap((entry) => Object.keys(entry.snapshot) as (keyof ProjectConfig)[]));
+  return [...sections].some((key) => JSON.stringify(before?.[key]) !== JSON.stringify(after?.[key]));
+}
+
 /** The undo histories kept beside this store's on the same project (the UI
  *  Builder's), each dropped with this store's when `forceReload` replaces the
  *  project they were made on. */
@@ -175,6 +182,14 @@ interface ProjectStore {
   save: (retryCount?: number) => Promise<void>;
   /** Settles once the save under way, and any it chains, is done. */
   whenSaved: () => Promise<void>;
+  /** A change the server makes to the saved project for this tab (a
+   *  collection added). It takes its turn as a save does: after the one under
+   *  way, with any asked for meanwhile waiting for it, and the notice of it
+   *  read as this tab's own. `change` gets the revision to name; when it is
+   *  done the store takes in the project it left, and drops this store's undo
+   *  history where undoing would write a section back over it. Unsaved edits
+   *  are the caller's to save first (`saveNow`). */
+  changeOnServer: <T>(change: (etag: string | null) => Promise<T>) => Promise<T>;
   debouncedSave: (delay?: number) => void;
   flushSave: () => void;
   update: (patch: Partial<ProjectConfig>) => void;
@@ -298,6 +313,34 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
 
   whenSaved: () => _saveChain,
+
+  changeOnServer: async (change) => {
+    while (_saveInFlight) await _saveChain;
+    _saveInFlight = true;
+    set({ saving: true });
+    const work = (async () => {
+      const before = get().project;
+      const answer = await change(get().etag);
+      await get().load();
+      const { project, undoStack, redoStack } = get();
+      if (heldBefore([...undoStack, ...redoStack], before, project)) set({ undoStack: [], redoStack: [] });
+      return answer;
+    })().finally(() => {
+      _saveInFlight = false;
+      set({ saving: false });
+    });
+    _saveChain = work.then(() => undefined, () => undefined);
+    try {
+      return await work;
+    } finally {
+      // A save asked for meanwhile goes now. It meets the server's check on
+      // the revision, which is what asks the person when it held an edit.
+      if (_resaveQueued) {
+        _resaveQueued = false;
+        if (get().dirty) await get().save();
+      }
+    }
+  },
 
   debouncedSave: (delay = 500) => {
     clearTimeout(_saveTimer);

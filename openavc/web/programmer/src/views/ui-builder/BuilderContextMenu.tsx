@@ -6,13 +6,14 @@
  * A row for one control acts on the control clicked, which a right-click does
  * not select. The rows for a selection of several, which the menu shows while
  * more than one control is selected (ContextMenu.tsx), act on the selection,
- * and so does Copy then, whatever the menu hands it.
+ * and so do Copy and Save as Collection then, whatever the menu hands them.
  *
  * Make Master Element is offered on a regular page only: a master is drawn
  * on regular pages alone, so a control promoted from an overlay, a sidebar or
  * a sub-page would leave the page it was on.
  */
 import type { UIPage } from "../../api/types";
+import { saveControls } from "../../components/collections/startSaving";
 import { ContextMenu } from "../../components/ui-builder/ContextMenu";
 import { isRegularPage } from "../../components/shared/pageType";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
@@ -47,6 +48,7 @@ export function BuilderContextMenu({ edits, page }: { edits: MenuEdits; page: UI
       onDuplicateAll={() => edits.duplicate(selected)}
       onCopy={(ids) => edits.copy(several ? selected : ids)}
       onPaste={edits.paste}
+      onSaveCollection={(id) => page && saveControls(page, several ? selected : [id])}
       onBringToFront={edits.bringToFront}
       onSendToBack={edits.sendToBack}
       onPromoteToMaster={edits.promote}

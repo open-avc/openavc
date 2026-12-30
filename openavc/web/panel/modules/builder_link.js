@@ -17,8 +17,10 @@
  *
  * `listenToBuilder` is lent `on`, one handler per message the Builder sends:
  * `project(msg)` (a definition: editor-init and editor-project), `page(msg)`,
- * `editText(msg)`, `cancelText(msg)` and `placements(msg)`.
+ * `editText(msg)`, `cancelText(msg)` and `placements(msg)`. A definition that
+ * brings its own `images` (the picture of a collection) is drawn with them.
  */
+import { setPictureImages } from './base_path.js';
 
 /** Is this panel the Builder's canvas or its Preview, framed by the Programmer? */
 export function isBuilderFrame(params, editMode) {
@@ -56,6 +58,7 @@ function dispatch(msg, on) {
     switch (msg.type) {
         case 'openavc:editor-init':
         case 'openavc:editor-project':
+            setPictureImages(msg.images);
             on.project(msg);
             break;
         case 'openavc:editor-edit-text':

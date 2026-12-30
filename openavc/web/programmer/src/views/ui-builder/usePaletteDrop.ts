@@ -1,6 +1,7 @@
 /**
- * Adding a control from the palette: dragged in, the gesture from the drag
- * library's start to its drop or cancel, or clicked (`add`).
+ * Adding a control from the palette, or a collection from its tab: dragged in,
+ * the gesture from the drag library's start to its drop or cancel, or, for a
+ * control, clicked (`add`). What each is while it is dragged is dragged.ts.
  *
  * The preview follows the REAL pointer, from a native listener, never the
  * drag library's delta: the delta folds in scroll compensation, so when the
@@ -11,9 +12,10 @@
  * the pointer to move. The tracker registers before that redraw, so the redraw
  * sees the new state.
  *
- * Only the palette drags through the library: moving a control already on the
+ * Only what comes in drags through the library: moving a control already on the
  * canvas is a pointer gesture the canvas owns. Where a control lands, dropped
- * or clicked, is paletteDrop.ts; making it there is the page's (`onAdd`).
+ * or clicked, is paletteDrop.ts; making it there is the page's (`onAdd`,
+ * `onAddCollection`).
  */
 import { useCallback, useEffect, useRef } from "react";
 import {
@@ -26,8 +28,11 @@ import {
 } from "@dnd-kit/core";
 import type { Placement, UIPage } from "../../api/types";
 import type { PluginExtension } from "../../api/pluginClient";
-import { createDefaultElement, defaultElementSize } from "../../components/ui-builder/uiBuilderHelpers";
+import type { CollectionSummary } from "../../api/collectionsClient";
+import { defaultElementSize } from "../../components/ui-builder/uiBuilderHelpers";
+import type { CollectionSpot } from "../../store/collectionsStore";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
+import { draggedFrom, type DragData, type Dragged } from "./dragged";
 import {
   canvasRect,
   clickLanding,
@@ -40,17 +45,12 @@ import {
   type Size,
 } from "./paletteDrop";
 
-type DragData = { source: string; elementType?: string; elementId?: string } | undefined;
-
 /** What the gesture remembers between the library's calls. */
 interface Drag {
   start: Point | null;
-  type: string | null;
-  /** The ghost's words; set only while a palette drag is under way. */
-  label: string | null;
-  /** The box a drop will land at, in percent. */
-  size: Size | null;
-  /** The same box in screen pixels, for the ghost. Kept between drags. */
+  /** What is being dragged in, while it is. */
+  what: Dragged | null;
+  /** The box it will land at in screen pixels, for the ghost. Kept between drags. */
   ghost: Size;
   /** Where the pointer sat inside the palette button at the start. The drag
    *  overlay is anchored to the button origin while the ghost is sized to the
@@ -77,49 +77,37 @@ function publish(preview: ReturnType<typeof previewAt> | null) {
 
 /** The preview for where the pointer is now, or none off the canvas. */
 function previewNow(d: Drag, page: UIPage | null, layoutId: string | null) {
-  const { pointer, size, type } = d;
-  if (!pointer || !size) return null;
-  if (!type || !page) return null;
+  const { pointer, what } = d;
+  if (!pointer || !what?.size || !page) return null;
   const rect = canvasRect();
   if (!rect || !pointerInside(rect, pointer)) return null;
-  return previewAt(pointer, rect, size, { page, layoutId, bypass: d.alt, label: type });
+  return previewAt(pointer, rect, what.size, { page, layoutId, bypass: d.alt, label: what.label });
 }
 
-/** The palette type a drag carries, or null for any other drag. */
-function paletteType(data: DragData): string | null {
-  return data?.source === "palette" && data.elementType ? data.elementType : null;
-}
-
-/** True when the drag came from the palette, so the pointer is to be followed. */
-function begin(d: Drag, event: DragStartEvent, panelElements: PluginExtension[] | undefined): boolean {
+/** True when the drag brings something in, so the pointer is to be followed. */
+function begin(d: Drag, event: DragStartEvent, place: Place): boolean {
   const data = event.active.data.current as DragData;
   useUIBuilderStore.getState().setActiveDragSource(data?.source || null);
-  d.type = data?.elementType || null;
   const pointer = event.activatorEvent as PointerEvent;
   d.start = { x: pointer.clientX, y: pointer.clientY };
-  const type = paletteType(data);
-  d.label = null;
-  d.size = null;
-  if (type) {
-    d.label = createDefaultElement(type, new Set()).type;
-    d.size = defaultElementSize(type, panelElements);
+  d.what = draggedFrom(data, place);
+  if (d.what) {
     d.pointer = { ...d.start };
+    measureGhost(d, d.what, pointer);
   }
-  measureGhost(d, pointer);
-  return !!type;
+  return !!d.what;
 }
 
 /**
- * The ghost is drawn at the size the control will land at, a percentage of
- * the canvas, zoom included. The grab is measured from the palette button's
+ * The ghost is drawn at the size it will land at, a percentage of the canvas,
+ * zoom included, and at a small one of its own for what takes no place on the
+ * page (a page, a macro). The grab is measured from the palette button's
  * real rect: the library's own measurement is still empty at drag start.
  */
-function measureGhost(d: Drag, pointer: PointerEvent) {
-  const { label, size } = d;
-  if (!label || !size) return;
+function measureGhost(d: Drag, { size }: Dragged, pointer: PointerEvent) {
   const rect = canvasRect();
   if (!rect) return;
-  d.ghost = { w: (size.w / 100) * rect.width, h: (size.h / 100) * rect.height };
+  d.ghost = size ? { w: (size.w / 100) * rect.width, h: (size.h / 100) * rect.height } : { w: 160, h: 40 };
   const item = (pointer.target as Element | null)
     ?.closest('[aria-roledescription="draggable"]')
     ?.getBoundingClientRect();
@@ -131,42 +119,47 @@ function finish(d: Drag): Point | null {
   d.stopTracking?.();
   useUIBuilderStore.getState().setPaletteDragPreview(null);
   useUIBuilderStore.getState().setActiveDragSource(null);
-  d.type = null;
-  d.label = null;
+  d.what = null;
   const last = d.pointer;
   d.pointer = null;
   return last;
+}
+
+/** The page a drop lands on, and what a drop needs to know of it. */
+interface Place {
+  page: UIPage | null;
+  layoutId: string | null;
+  panelElements: PluginExtension[] | undefined;
 }
 
 /**
  * Where a drop on the canvas lands: exactly where the live preview showed it,
  * else (a drop the preview never saw: nothing moved after entering the canvas)
  * the same rule worked out from the last pointer, with Alt from the drag's
- * start or since.
+ * start or since. Without a size it has no place on the page.
  */
 function landing(
   d: Drag,
   event: DragEndEvent,
   last: { preview: ReturnType<typeof previewAt> | null; pointer: Point | null },
-  place: { page: UIPage; layoutId: string | null; panelElements: PluginExtension[] | undefined },
-): { type: string; placement: Placement } | null {
-  const drop = paletteDropOnCanvas(event, d.start);
+  place: Place & { page: UIPage },
+): { what: Dragged; at: Placement | null } | null {
+  const drop = dropOnCanvas(event, d.start, place);
   if (!drop) return null;
-  if (last.preview) return { type: drop.type, placement: last.preview.placement };
+  const { what, rect, start } = drop;
+  if (last.preview) return { what, at: last.preview.placement };
+  if (!what.size) return { what, at: null };
   const bypass = !!(event.activatorEvent as PointerEvent | undefined)?.altKey || d.alt;
-  const size = defaultElementSize(drop.type, place.panelElements);
-  const placement = landingAt(last.pointer ?? drop.start, drop.rect, size, { ...place, bypass }).placement;
-  return { type: drop.type, placement };
+  return { what, at: landingAt(last.pointer ?? start, rect, what.size, { ...place, bypass }).placement };
 }
 
-/** A palette drag the canvas accepted, from a start that was seen, with the
- *  canvas there to measure against; else null. */
-function paletteDropOnCanvas(event: DragEndEvent, start: Point | null) {
+/** Something brought in that the canvas accepted, from a start that was seen,
+ *  with the canvas there to measure against; else null. */
+function dropOnCanvas(event: DragEndEvent, start: Point | null, place: Place) {
   if (event.over?.id !== "canvas-drop" || !start) return null;
-  const data = event.active.data.current as DragData;
-  const rect = data ? canvasRect() : undefined;
-  const type = rect ? paletteType(data) : null;
-  return type && rect ? { type, rect, start } : null;
+  const rect = canvasRect();
+  const what = rect ? draggedFrom(event.active.data.current as DragData, place) : null;
+  return what && rect ? { what, rect, start } : null;
 }
 
 export function usePaletteDrop(opts: {
@@ -175,11 +168,12 @@ export function usePaletteDrop(opts: {
   panelElements: PluginExtension[] | undefined;
   /** Add a control of `type` on the page where it landed. */
   onAdd: (type: string, landing: Landing) => void;
+  onAddCollection: (collection: CollectionSummary, spot: CollectionSpot) => void;
 }) {
-  const { page, layoutId, panelElements, onAdd } = opts;
+  const { page, layoutId, panelElements, onAdd, onAddCollection } = opts;
   const activeDragSource = useUIBuilderStore((s) => s.activeDragSource);
   const d = useRef<Drag>({
-    start: null, type: null, label: null, size: null,
+    start: null, what: null,
     ghost: { w: 120, h: 60 }, grab: { x: 0, y: 0 },
     alt: false, pointer: null, stopTracking: null,
   }).current;
@@ -193,19 +187,25 @@ export function usePaletteDrop(opts: {
   const trackPointer = usePointerTracker(d, latestPreview);
 
   const onDragStart = useCallback((event: DragStartEvent) => {
-    if (begin(d, event, panelElements)) trackPointer();
-  }, [d, panelElements, trackPointer]);
+    if (begin(d, event, { page, layoutId, panelElements })) trackPointer();
+  }, [d, page, layoutId, panelElements, trackPointer]);
 
-  useAltRedraw(activeDragSource === "palette", updatePreview);
+  useAltRedraw(activeDragSource === "palette" || activeDragSource === "collection", updatePreview);
 
   const onDragEnd = useCallback((event: DragEndEvent) => {
     const preview = useUIBuilderStore.getState().paletteDragPreview;
     const pointer = finish(d);
     const landed = page ? landing(d, event, { preview, pointer }, { page, layoutId, panelElements }) : null;
     if (!landed || !page) return;
-    onAdd(landed.type, dropLanding(page, landed.placement, layoutId));
+    const { what: { brings }, at } = landed;
+    const into = at && dropLanding(page, at, layoutId);
+    if ("collection" in brings) {
+      onAddCollection(brings.collection, { page: page.id, x: at?.x, y: at?.y, container: into?.parentId ?? "" });
+    } else if (into) {
+      onAdd(brings.type, into);
+    }
     d.start = null;
-  }, [d, page, layoutId, panelElements, onAdd]);
+  }, [d, page, layoutId, panelElements, onAdd, onAddCollection]);
 
   const onDragCancel = useCallback(() => {
     finish(d);
@@ -240,8 +240,8 @@ const DROP_RULES = {
 };
 
 function ghostOf(d: Drag): PaletteGhost | null {
-  if (!d.label) return null;
-  return { label: d.label, width: d.ghost.w, height: d.ghost.h, grabX: d.grab.x, grabY: d.grab.y };
+  if (!d.what) return null;
+  return { label: d.what.ghost, width: d.ghost.w, height: d.ghost.h, grabX: d.grab.x, grabY: d.grab.y };
 }
 
 /** Alt as the window last heard it. Registered before `useAltRedraw`, so a

@@ -15,6 +15,23 @@ export function basePath() {
 }
 
 /**
+ * The images a picture of something outside the project is drawn with, by name
+ * (the Programmer's picture of a collection, whose images are not among the
+ * project's), or null when the panel draws the project.
+ */
+let pictureImages = null;
+
+export function setPictureImages(images) {
+    pictureImages = images && typeof images === 'object' ? images : null;
+}
+
+/** One of those as an address, '' when it is not there or not an image. */
+function pictureImage(name) {
+    const url = Object.hasOwn(pictureImages, name) ? pictureImages[name] : '';
+    return typeof url === 'string' && /^data:image\/[a-z0-9.+-]+;base64,/.test(url) ? url : '';
+}
+
+/**
  * The address of a project asset (`assets://<name>`), or the reference as it
  * is when it names an address already. The name is encoded, since a legal
  * asset name may hold a space or a `#`, and asset names are flat, so
@@ -27,8 +44,9 @@ export function basePath() {
 export function assetUrl(ref) {
     if (typeof ref !== 'string' || !ref) return '';
     if (ref.startsWith('assets://')) {
-        const name = encodeURIComponent(ref.slice('assets://'.length));
-        return `${basePath()}/api/projects/default/assets/${name}`;
+        const name = ref.slice('assets://'.length);
+        if (pictureImages) return pictureImage(name);
+        return `${basePath()}/api/projects/default/assets/${encodeURIComponent(name)}`;
     }
     return ref;
 }

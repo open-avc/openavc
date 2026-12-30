@@ -308,6 +308,14 @@ def test_one_that_is_no_longer_in_the_project(client, path, method):
     assert getattr(client, method)(f"/api/project/collections/gone/{path}", **how).status_code == 404
 
 
+def test_taking_out_asked_again_after_a_lost_answer_says_it_is_gone_not_that_the_project_changed(client):
+    added = _add(client, _save(client, "go"))
+    _ok(added)
+    before = {"If-Match": added.headers["etag"]}
+    _ok(client.post(f"/api/project/collections/{ADD}/take-out", headers=before))
+    assert client.post(f"/api/project/collections/{ADD}/take-out", headers=before).status_code == 404
+
+
 def test_saved_reopened_and_restarted_an_add_can_still_be_taken_out(client, folder):
     _ok(_add(client, _save(client, "go")))
     again = Engine(str(folder / "project.avc"))

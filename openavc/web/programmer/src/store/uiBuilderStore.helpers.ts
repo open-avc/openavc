@@ -27,9 +27,21 @@ export interface UndoScope {
   variables?: VariableConfig[];
 }
 
+/** How far undoing or redoing a server's step got. `part`: some of what it
+ *  brought stayed, so no older or newer entry fits the project any more. */
+export type StepOutcome = "done" | "part" | "failed";
+
+/** An entry only the server can take back or make again, its files included. */
+export interface ServerStep {
+  back: () => Promise<StepOutcome>;
+  again: () => Promise<StepOutcome>;
+}
+
 export interface UndoEntry {
   description: string;
+  /** What to put back; nothing for a `step`. */
   snapshot: UndoScope;
+  step?: ServerStep;
 }
 
 // Where each undo scope writes when it is rolled back. Keep in step with
