@@ -652,6 +652,8 @@ SCENARIOS = [
     "a_frameless_buttons_picture_draws_no_gradient",
     # A linked system's key draws and follows like any other.
     "a_control_bound_to_a_linked_systems_key_draws_and_follows_it",
+    # The picture of a collection is drawn with the images it brings.
+    "a_definition_that_brings_its_images_is_drawn_with_them_alone",
 ]
 
 

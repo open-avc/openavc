@@ -1,0 +1,315 @@
+"""Collections in the Programmer: controls saved in one project work in
+another, for the device and the zone they are pointed at there.
+
+Each test ends on a touch panel or on the project's own files, since a control
+that came in and does nothing looks the same in the Builder as one that works.
+The mixer and the display are invented; the mixer keeps what each of its zones
+was last told.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+pytest.importorskip("playwright.sync_api")
+
+from playwright.sync_api import Locator, Page, expect  # noqa: E402
+
+RAIL_TIMEOUT = 20_000
+
+MIXER = '''
+from openavc.drivers.base import BaseDriver
+
+ZONE = {"type": "child_id", "child_type": "zone", "required": True}
+
+
+class AcmeMixer(BaseDriver):
+    DRIVER_INFO = {
+        "id": "acme_mixer", "name": "Acme Mixer", "manufacturer": "Acme", "category": "audio", "transport": "tcp",
+        "commands": {"set_mute": {"label": "Set mute", "params": {"zone": ZONE, "muted": {"type": "boolean"}}}},
+        "state_variables": {}, "config_schema": {"zones": {"type": "integer", "default": 3}},
+        "child_entity_types": {"zone": {
+            "label": "Zone", "id_format": {"type": "integer", "min": 1, "max": 64, "pad_width": 2}, "label_field": "name",
+            "state_variables": {"name": {"type": "string"}, "muted": {"type": "boolean"}},
+        }},
+    }
+
+    async def connect(self):
+        self._connected = True
+        self.set_state("connected", True)
+        for number, name in enumerate(["Lobby", "Bar", "Patio"], 1):
+            self.register_child("zone", number, initial_state={"name": name, "muted": False, "online": True})
+
+    async def disconnect(self):
+        self._connected = False
+
+    async def send_command(self, command, params=None):
+        self.set_child_state("zone", int(params["zone"]), "muted", params["muted"])
+'''
+
+DISPLAY = '''
+from openavc.drivers.base import BaseDriver
+
+
+class AcmeDisplay(BaseDriver):
+    DRIVER_INFO = {
+        "id": "acme_display", "name": "Acme Display", "manufacturer": "Acme", "category": "display", "transport": "tcp",
+        "commands": {"power_on": {"label": "Power on", "params": {}}},
+        "state_variables": {"power": {"type": "string", "label": "Power"}}, "config_schema": {},
+    }
+
+    async def connect(self):
+        self._connected = True
+        self.set_state("connected", True)
+        self.set_state("power", "off")
+
+    async def disconnect(self):
+        self._connected = False
+
+    async def send_command(self, command, params=None):
+        self.set_state("power", "on")
+'''
+
+DRIVERS = {"acme_mixer.py": MIXER, "acme_display.py": DISPLAY}
+SCRIPT = '''from openavc import on_event, state
+
+
+@on_event("custom.show_started")
+async def note(event):
+    state.set("var.shows", 1)
+'''
+
+
+def _device(id_: str, driver: str, name: str) -> dict[str, Any]:
+    return {"id": id_, "driver": driver, "name": name, "config": {}, "enabled": True}
+
+
+def _page(id_: str, name: str, *placed: tuple[dict[str, Any], tuple[int, int, int, int]]) -> dict[str, Any]:
+    boxes = {element["id"]: dict(zip("xywh", box)) for element, box in placed}
+    return {
+        "id": id_, "name": name, "page_type": "page", "elements": [element for element, _ in placed],
+        "layouts": [{"id": "d", "orientation": "landscape", "primary": True, "placements": boxes}],
+    }
+
+
+def _project(pages: list[dict[str, Any]], devices: list[dict[str, Any]], **more: Any) -> dict[str, Any]:
+    ui = {"settings": {"theme_id": "dark-default"}, "master_elements": [], "page_groups": [], "pages": pages}
+    return {"openavc_version": "0.19.0", "devices": devices, "ui": ui, **more}
+
+
+def _bar() -> dict[str, Any]:
+    """A mute for the Bar, and a button whose macro turns the display on and
+    sets off a script."""
+    mute = {"id": "mute", "type": "button", "label": "Mute", "bindings": {"do": {"press": [
+        {"action": "device.command", "device": "mix", "command": "set_mute", "params": {"zone": 2, "muted": True}}]}}}
+    start = {"id": "start", "type": "button", "label": "Start show", "bindings": {"do": {"press": [{"action": "macro", "macro": "show"}]}}}
+    return _project(
+        [_page("main", "Main", (mute, (5, 5, 20, 15)), (start, (5, 25, 20, 15))), _page("two", "Second")],
+        [_device("mix", "acme_mixer", "House Mixer"), _device("tv", "acme_display", "Bar TV")],
+        macros=[{"id": "show", "name": "Show", "steps": [
+            {"action": "device.command", "device": "tv", "command": "power_on"},
+            {"action": "event.emit", "event": "custom.show_started"}]}],
+        scripts=[{"id": "notes", "file": "notes.py"}], variables=[{"id": "shows", "type": "number", "default": 0}],
+    )
+
+
+def _hall() -> dict[str, Any]:
+    welcome = {"id": "welcome", "type": "label", "text": "Welcome"}
+    return _project(
+        [_page("home", "Home", (welcome, (5, 2, 30, 8)))],
+        [_device("east", "acme_mixer", "East Mixer"), _device("west", "acme_mixer", "West Mixer"), _device("wall", "acme_display", "Wall")],
+    )
+
+
+@pytest.fixture
+def bar(server_factory):
+    script = {"../scripts/notes.py": SCRIPT.encode()}  # beside the project, which the data folder is in
+    return server_factory(project_overrides=_bar(), drivers=DRIVERS, data_files=script)
+
+
+# --- Doing it as a person does ---
+
+
+def _builder(page: Page, base_url: str, waits_for: str) -> None:
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    page.goto(f"{base_url}/programmer/", wait_until="domcontentloaded")
+    page.locator('nav button[aria-label="UI Builder"]').click(timeout=RAIL_TIMEOUT)
+    page.locator(f'[data-canvas-element="{waits_for}"]').wait_for(state="visible")
+    page.get_by_text("Collections", exact=True).click()
+
+
+def _save_both(page: Page, name: str) -> None:
+    page.locator('[data-canvas-element="mute"]').click()
+    page.locator('[data-canvas-element="start"]').click(modifiers=["Shift"])
+    page.get_by_role("button", name="Save selection").click()
+    window = page.get_by_role("dialog", name="Save as collection")
+    window.get_by_label("Name").fill(name)
+    window.get_by_role("button", name="Save", exact=True).click()
+    window.wait_for(state="detached")
+
+
+def _add(card: Locator) -> Locator:
+    card.get_by_role("button", name="Add", exact=True).click()
+    return card.page.get_by_role("dialog", name="Add Bar controls")
+
+
+def _choose(window: Locator, key: str, option: str) -> None:
+    window.get_by_test_id(f"choice-{key}").click()
+    window.page.get_by_role("option").filter(has_text=option).first.click()
+
+
+def _confirm(window: Locator) -> None:
+    window.get_by_role("button", name="Add", exact=True).click()
+    window.wait_for(state="detached")
+
+
+def _drag(page: Page, card: Locator, to: tuple[float, float]) -> dict[str, float]:
+    """Drag a collection there, and the box its footprint showed."""
+    face = card.locator('[aria-roledescription="draggable"]').bounding_box()
+    page.mouse.move(face["x"] + 40, face["y"] + 40)
+    page.mouse.down()
+    page.mouse.move(face["x"] + 90, face["y"] + 60, steps=3)
+    page.mouse.move(*to, steps=8)
+    footprint = page.locator("[data-canvas-grid]").get_by_text("Bar controls").bounding_box()
+    page.mouse.up()
+    page.wait_for_timeout(100)  # the drag library drops a click made within 50 ms of a drop
+    return footprint
+
+
+def _state(page: Page, base_url: str) -> dict[str, Any]:
+    return page.request.get(f"{base_url}/api/state").json()["state"]
+
+
+def _expect_state(page: Page, base_url: str, key: str, value: Any) -> None:
+    for _ in range(50):
+        if _state(page, base_url).get(key) == value:
+            return
+        page.wait_for_timeout(100)
+    assert _state(page, base_url).get(key) == value, key
+
+
+def _panel(page: Page, base_url: str, query: str = "") -> Page:
+    panel = page.context.new_page()
+    panel.goto(f"{base_url}/panel/{query}")
+    return panel
+
+
+def _scripts(project_path: Path) -> list[str]:
+    return sorted(path.name for path in (project_path.parent / "scripts").glob("*.py"))
+
+
+# --- What it has to do ---
+
+
+def test_controls_saved_in_one_project_work_in_another(bar, server_factory, page: Page, tmp_path: Path) -> None:
+    _builder(page, bar.base_url, "mute")
+    _save_both(page, "Bar controls")
+    page.get_by_role("button", name="More for Bar controls").click()
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Download").click()
+    file = tmp_path / download.value.suggested_filename
+    download.value.save_as(file)
+    assert file.name == "Bar controls.json"
+
+    hall = server_factory(project_overrides=_hall(), drivers=DRIVERS)
+    before = _scripts(hall.project_path)
+    _builder(page, hall.base_url, "welcome")
+    page.get_by_test_id("collection-file").set_input_files(file)
+    card = page.get_by_test_id("collection-card")
+    footprint = _drag(page, card, (900, 500))
+
+    # A script from a file is shown, with what runs it, before anything runs.
+    window = page.get_by_role("dialog", name="Add Bar controls")
+    expect(window).to_contain_text("notes.py")
+    expect(window).to_contain_text("note runs by itself on the event custom.show_started.")
+    window.get_by_role("button", name="Add", exact=True).click()
+    # The one display is found; which of two mixers, and which zone, is asked.
+    expect(window.get_by_test_id("choice-device:mix")).to_be_visible()
+    expect(window.get_by_test_id("choice-device:tv")).to_have_count(0)
+    _choose(window, "device:mix", "West Mixer")
+    _choose(window, "child:mix:zone:02", "Patio")
+    _confirm(window)
+
+    landed = page.locator('[data-canvas-element="mute"]').bounding_box()
+    assert (landed["x"], landed["y"]) == pytest.approx((footprint["x"], footprint["y"]), abs=2)
+    panel = _panel(page, hall.base_url)
+    panel.get_by_text("Mute").click()
+    panel.get_by_text("Start show").click()
+    _expect_state(page, hall.base_url, "device.west.zone.03.muted", True)
+    _expect_state(page, hall.base_url, "device.wall.power", "on")
+    _expect_state(page, hall.base_url, "var.shows", 1)
+    assert not [key for key, value in _state(page, hall.base_url).items() if key.endswith(".muted") and value and ".west.zone.03." not in key]
+
+    # One undo takes out all of it, the script's file too, and one redo brings it back.
+    page.keyboard.press("Control+KeyZ")
+    expect(page.locator('[data-canvas-element="mute"]')).to_have_count(0)
+    assert _scripts(hall.project_path) == before
+    page.keyboard.press("Control+Shift+KeyZ")
+    expect(page.locator('[data-canvas-element="mute"]')).to_have_count(1)
+    assert _scripts(hall.project_path) == sorted([*before, "notes.py"])
+
+
+def test_added_twice_for_two_zones_each_controls_its_own(bar, page: Page) -> None:
+    _builder(page, bar.base_url, "mute")
+    _save_both(page, "Bar controls")
+    page.get_by_text("Second", exact=True).first.click()
+    card = page.get_by_test_id("collection-card")
+    for zone in ("Lobby", "Patio"):
+        window = _add(card)
+        _choose(window, "child:mix:zone:02", zone)
+        _confirm(window)
+    page.get_by_role("button", name="Added to this project (2)").click()
+    expect(page.get_by_text("Uses House Mixer, Lobby (zone 01), Bar TV.")).to_be_visible()
+    expect(page.get_by_text("Uses House Mixer, Patio (zone 03), Bar TV.")).to_be_visible()
+
+    panel = _panel(page, bar.base_url, "?page=two")
+    mutes = panel.get_by_text("Mute")
+    expect(mutes).to_have_count(2)
+    mutes.first.click()
+    _expect_state(page, bar.base_url, "device.mix.zone.01.muted", True)
+    state = _state(page, bar.base_url)
+    assert (state["device.mix.zone.02.muted"], state["device.mix.zone.03.muted"]) == (False, False)
+    mutes.last.click()
+    _expect_state(page, bar.base_url, "device.mix.zone.03.muted", True)
+
+
+def test_what_is_left_for_later_is_listed_and_connected(bar, page: Page) -> None:
+    _builder(page, bar.base_url, "mute")
+    _save_both(page, "Bar controls")
+    page.get_by_text("Second", exact=True).first.click()
+    window = _add(page.get_by_test_id("collection-card"))
+    _choose(window, "child:mix:zone:02", "Connect later")
+    _confirm(window)
+
+    waiting = page.get_by_test_id("not-connected")
+    expect(waiting).to_contain_text("Bar (zone 02)")
+    waiting.get_by_test_id("choice-child:mix:zone:02").click()
+    page.get_by_role("option").filter(has_text="Lobby").click()
+    waiting.get_by_role("button", name="Connect").click()
+    expect(waiting).to_have_count(0)
+    panel = _panel(page, bar.base_url, "?page=two")
+    panel.get_by_text("Mute").click()
+    _expect_state(page, bar.base_url, "device.mix.zone.01.muted", True)
+
+
+def test_a_macro_alone_is_saved_from_macros_and_goes_there(bar, page: Page) -> None:
+    _builder(page, bar.base_url, "mute")
+    page.locator('nav button[aria-label="Macros"]').click()
+    page.get_by_text("Show", exact=True).first.click()
+    page.get_by_role("button", name="Save as Collection").click()
+    window = page.get_by_role("dialog", name="Save as collection")
+    expect(window.get_by_label("Name")).to_have_value("Show")
+    window.get_by_role("button", name="Save", exact=True).click()
+    window.wait_for(state="detached")
+
+    page.locator('nav button[aria-label="UI Builder"]').click()
+    page.get_by_text("Collections", exact=True).click()
+    page.get_by_test_id("collection-card").get_by_role("button", name="Add", exact=True).click()
+    expect(page.get_by_text("Show was added to Macros.")).to_be_visible()
+    page.get_by_role("button", name="Show", exact=True).click()
+    expect(page.get_by_text("Show 2").first).to_be_visible()
+    macros = page.request.get(f"{bar.base_url}/api/project").json()["macros"]
+    assert [step["device"] for macro in macros for step in macro["steps"][:1]] == ["tv", "tv"]

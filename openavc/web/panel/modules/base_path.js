@@ -44,9 +44,9 @@ function pictureImage(name) {
 export function assetUrl(ref) {
     if (typeof ref !== 'string' || !ref) return '';
     if (ref.startsWith('assets://')) {
-        const name = ref.slice('assets://'.length);
-        if (pictureImages) return pictureImage(name);
-        return `${basePath()}/api/projects/default/assets/${encodeURIComponent(name)}`;
+        if (pictureImages) return pictureImage(ref.slice('assets://'.length));
+        const name = encodeURIComponent(ref.slice('assets://'.length));
+        return `${basePath()}/api/projects/default/assets/${name}`;
     }
     return ref;
 }
