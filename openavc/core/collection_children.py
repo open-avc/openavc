@@ -31,10 +31,17 @@ class Settled(NamedTuple):
 
 
 def child_words(child_type: str, id_: str, name: str) -> str:
-    """What a zone or channel is called on screen: ``Bar (zone 02)``, or
-    ``Zone 02`` for one nobody has named."""
+    """What a zone or channel is called on screen: ``Bar (zone 02)``,
+    ``Zone 02`` for one nobody has named, or its name alone when that already
+    says which one it is (``Zone 2``)."""
     numbered = f"{child_type.replace('_', ' ')} {closed_name(id_)}"
-    return f"{name} ({numbered})" if name else numbered[:1].upper() + numbered[1:]
+    if not name:
+        return numbered[:1].upper() + numbered[1:]
+    return name if _plain(name) == _plain(numbered) else f"{name} ({numbered})"
+
+
+def _plain(words: str) -> list[str]:
+    return [word.lstrip("0") for word in words.casefold().split()]
 
 
 def children_of(room: Room, device: str, child_type: str) -> dict[str, str]:

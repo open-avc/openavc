@@ -27,7 +27,8 @@ export interface UsedChildren {
   type: string;
   names: string[];
   /** They are always the ones it was saved with, so nobody is asked. */
-  fixed: boolean;
+  /** Why they always stay the same; empty when they need not. */
+  fixed: string;
 }
 
 export interface UsedDevice {

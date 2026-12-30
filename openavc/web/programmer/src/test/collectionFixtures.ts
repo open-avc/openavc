@@ -14,7 +14,7 @@ const NONE = { control: 0, page: 0, macro: 0, script: 0, variable: 0, image: 0 }
 
 const MIXER = {
   id: "mixer", name: "House Mixer", driver: "acme_mixer", driver_name: "Acme Mixer",
-  children: [{ type: "zone", names: ["Bar (zone 02)"], fixed: false }],
+  children: [{ type: "zone", names: ["Bar (zone 02)"], fixed: "" }],
 };
 
 export function summary(over: Partial<CollectionSummary> = {}): CollectionSummary {

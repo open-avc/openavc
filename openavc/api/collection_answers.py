@@ -39,7 +39,7 @@ def _holds(held: Collection) -> dict[str, Any]:
         },
         "devices": [
             {"id": id_, "name": role.name, "driver": role.driver, "driver_name": role.driver_name,
-             "children": [{"type": t, "names": [child_words(t, i, n) for i, n in uses.used.items()], "fixed": bool(uses.fixed)}
+             "children": [{"type": t, "names": [child_words(t, i, n) for i, n in uses.used.items()], "fixed": uses.fixed}
                           for t, uses in role.children.items()]}
             for id_, role in held.devices.items()
         ],

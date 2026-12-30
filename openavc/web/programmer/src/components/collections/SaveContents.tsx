@@ -140,11 +140,14 @@ function DeviceWording({ device, wording, onWording }: SaveContentsProps & { dev
         <label key={children.type} className={styles.check}>
           <input
             type="checkbox"
-            checked={children.fixed || always.includes(children.type)}
-            disabled={children.fixed}
+            checked={children.fixed !== "" || always.includes(children.type)}
+            disabled={children.fixed !== ""}
             onChange={() => keep(children.type)}
           />
-          <span>{alwaysWords(children)}</span>
+          <span>
+            {alwaysWords(children)}
+            {children.fixed && <span className={styles.muted}> {children.fixed}</span>}
+          </span>
         </label>
       ))}
     </div>

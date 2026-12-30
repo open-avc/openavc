@@ -136,6 +136,16 @@ describe("what comes along", () => {
     expect(api.saveCollection.mock.lastCall![0]).toMatchObject({ devices: { mixer: "Bar mixer" }, fixed: { mixer: ["zone"] } });
   });
 
+  it("says why a zone that always stays the same does", async () => {
+    const zone = { type: "zone", names: ["Bar (zone 02)"], fixed: "night.py is written for these." };
+    await show({ devices: [{ ...summary().devices[0], children: [zone] }] }, "Go");
+    await press("What comes along");
+    const always = screen.getByRole("checkbox", { name: /Always use Bar/ });
+    expect(always).toBeChecked();
+    expect(always).toBeDisabled();
+    expect(always).toHaveAccessibleName(/night\.py is written for these\./);
+  });
+
   it("has a picture only when there is something to see", async () => {
     await show({ pages: [] }, "Start");
     expect(screen.queryByTestId("picture")).toBeNull();

@@ -2,6 +2,7 @@
 
 import pytest
 
+from openavc.core.collection_children import child_words
 from openavc.core.collection_place import Spot, spans
 from openavc.core.collection_room import Files, Installed
 from openavc.ui.page_geometry import absolute_placements
@@ -148,6 +149,13 @@ def test_the_zones_a_device_has_now_are_the_ones_offered():
     live = Installed(lambda d: DRIVERS[d.driver], lambda id_, type_: {"05": "Balcony", "06": ""})
     choice = matched(_level(), project(devices=(device("mixer", "acme_mixer"),)), live).choices["child:mixer:zone:02"]
     assert [(o.id, o.name) for o in choice.options] == [("05", "Balcony (zone 05)"), ("06", "Zone 06")]
+
+
+@pytest.mark.parametrize("name, words", [
+    ("Bar", "Bar (zone 02)"), ("", "Zone 02"), ("Zone 2", "Zone 2"), ("ZONE 02", "ZONE 02"), ("Zone 20", "Zone 20 (zone 02)"),
+])
+def test_a_zone_is_called_by_its_name_and_its_number_once(name, words):
+    assert child_words("zone", "02", name) == words
 
 
 # --- Every add stands alone ---
