@@ -1,16 +1,21 @@
 """What is taken out of some content before it is saved in a collection, since
-a collection is handed on: a value a command keeps private, and a login written
-into a web address."""
+a collection is handed on: a value a command keeps private, and a login or a
+key written into a web address."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator, Mapping
 from typing import Any
 
 from openavc.core.collection_room import Room
 from openavc.core.saved_markers import ANY, is_marker
 from openavc.drivers.secret_params import secret_params
+from openavc.utils.log_redaction import is_secret_key
 from openavc.utils.typed_login import without_url_login
+
+#: One value in a web address's query: its name with what is before it, and the value.
+_IN_QUERY = re.compile(r"(?P<before>[?&#;](?P<name>[^\s=?&#;]+)=)(?P<value>[^\s&#;]+)")
 
 
 def take_private_out(room: Room, node: Any) -> Iterator[str]:
@@ -19,11 +24,17 @@ def take_private_out(room: Room, node: Any) -> Iterator[str]:
         yield from _params(room, node)
     held = node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ()
     for name, value in list(held):
-        clean = without_url_login(value) if isinstance(value, str) else value
+        clean = _without_login(value) if isinstance(value, str) else value
         if clean != value:
             node[name] = clean
             yield "The login in its web address is not saved. Enter it after adding."
         yield from take_private_out(room, value)
+
+
+def _without_login(text: str) -> str:
+    """A text with no login in a web address, nor a value its query calls a
+    password, a token or a key."""
+    return _IN_QUERY.sub(lambda m: m["before"] if is_secret_key(m["name"]) else m[0], without_url_login(text))
 
 
 def _params(room: Room, node: Mapping[str, Any]) -> Iterator[str]:

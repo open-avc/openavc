@@ -6,7 +6,7 @@ import time
 import pytest
 
 from openavc.core.collection_check import problem_in
-from openavc.core.collection_file import Collection, CollectionUnusable, open_file, open_one, write_file
+from openavc.core.collection_file import Children, Collection, CollectionUnusable, open_file, open_one, write_file
 from openavc.core.project_migration import CURRENT_VERSION
 from tests.collection_helpers import control, page, project, saved
 
@@ -117,3 +117,13 @@ def test_a_file_made_by_hand_cannot_bring_code_from_outside_it(change):
     data = _file()
     change(data["collections"][0]["controls"])
     assert "a collection cannot" in open_file(_raw(data)).unusable[0][1]
+
+
+@pytest.mark.parametrize("given, kept", [
+    ({"type": "integer", "pad_width": 200_000_000, "min": 0}, {"type": "integer", "min": 0}),
+    ({"type": ["integer"], "min": {}, "max": "9", "pad_width": True, "more": 1}, {}),
+    ({"type": "string", "min": 1, "max": 32, "pad_width": 3}, {"type": "string", "min": 1, "max": 32, "pad_width": 3}),
+])
+def test_how_a_zones_id_is_spelled_is_only_what_can_be_read_as_that(given, kept):
+    """A file must not have every id written out a million digits long."""
+    assert Children(id_format=given).id_format == kept

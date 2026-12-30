@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CollectionAnswers, CollectionChoice } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
+import { withoutItsZones } from "../../store/collectionsStore";
 import { pickedFor } from "./ChoiceList";
 
 export interface Choices {
@@ -64,12 +65,4 @@ export function useChoices(
       return all;
     },
   };
-}
-
-/** The answers left once a device is picked again: its zones were picked from
- *  the one before. */
-function withoutItsZones(answers: CollectionAnswers, key: string): CollectionAnswers {
-  const [kind, device] = key.split(":");
-  if (kind !== "device") return answers;
-  return Object.fromEntries(Object.entries(answers).filter(([other]) => !other.startsWith(`child:${device}:`)));
 }

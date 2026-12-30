@@ -26,7 +26,6 @@ export interface ScreenBox {
 export interface UsedChildren {
   type: string;
   names: string[];
-  /** They are always the ones it was saved with, so nobody is asked. */
   /** Why they always stay the same; empty when they need not. */
   fixed: string;
 }
@@ -148,8 +147,8 @@ export interface NotRunning {
 
 /** What a change to the project answers besides what it did. */
 export interface ProjectChanged {
-  /** The project as this change left it; empty when the server cannot say
-   *  (an add sent twice is answered the second time). */
+  /** The project as this change left it; empty when something has changed it
+   *  since (an add asked for again after its answer was lost). */
   revision: string;
   not_running: NotRunning[];
 }
@@ -159,8 +158,17 @@ export interface CollectionAdded extends ProjectChanged {
   name: string;
   parts: Partial<Record<PartKind, string[]>>;
   waiting: CollectionChoice[];
+  /** What everything was connected to: the answers that add it the very same
+   *  way again. Null when the server no longer knows. */
+  connected: CollectionAnswers | null;
   /** Zones and channels kept as they were saved, with what to do about each. */
   to_check: { name: string; note: string }[];
+}
+
+export interface CollectionConnected extends ProjectChanged {
+  waiting: CollectionChoice[];
+  /** What everything was connected to, what nobody was asked about included. */
+  connected: CollectionAnswers;
 }
 
 export interface AddedCollection {
@@ -223,7 +231,7 @@ export const addedCollectionWaiting = async (id: string, answers: CollectionAnsw
   (await request<{ waiting: CollectionChoice[] }>(`${added(id)}/waiting`, json("POST", { answers }))).waiting;
 
 export const connectAddedCollection = (id: string, answers: CollectionAnswers, etag: string | null) =>
-  request<ProjectChanged & { waiting: CollectionChoice[] }>(`${added(id)}/connect`, json("POST", { answers }, etag));
+  request<CollectionConnected>(`${added(id)}/connect`, json("POST", { answers }, etag));
 
 /** What taking it out would remove, and what would stay. */
 export const planTakeOut = (id: string) => request<TakeOut>(`${added(id)}/take-out`);

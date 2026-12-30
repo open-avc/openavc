@@ -3,12 +3,13 @@
 import pytest
 
 from openavc.core.collection_children import child_words
+from openavc.core.collection_match import match
 from openavc.core.collection_place import Spot, spans
-from openavc.core.collection_room import Files, Installed
+from openavc.core.collection_room import Files, Installed, Room
 from openavc.ui.page_geometry import absolute_placements
 from openavc.ui.page_structure import page_issues
 from tests.collection_helpers import (
-    DISPLAY, DRIVERS, added, control, device, element, files, matched, page, press, project, saved, send, shows,
+    DISPLAY, DRIVERS, INSTALLED, added, control, device, element, files, matched, page, press, project, saved, send, shows,
 )
 
 GO = control("go", bindings=press(send("display", "power_on")) | shows("device.display.power"))
@@ -350,3 +351,84 @@ def test_a_script_never_runs_from_a_file_another_script_runs_from():
     held = Files({"mine": source}.get, {}.get, beside={"room.py": source}.get)
     added(piece, room, held)
     assert [script.file for script in room.scripts] == ["Room.py", "room_2.py"]
+
+
+# --- A name the project has for something else ---
+
+
+def test_a_name_with_nothing_behind_it_never_becomes_the_projects_own():
+    """Its macro was gone when it was saved; the project's of that name is another."""
+    call = {"action": "script.call", "script": "room", "function": "on", "params": {}}
+    piece = saved(project(page("main", control("go", icon="assets://go.png", bindings=press({"action": "macro", "macro": "off"}, call)))), "go").collection
+    room = project(macros=[{"id": "off", "name": "All Off", "steps": []}], scripts=[{"id": "room", "file": "room.py"}])
+    added(piece, room, files({"room": "def on():\n    pass\n"}, {"go.png": b"\x89PNG"}))
+    go = element(room, "go")
+    assert ([step.get("macro") or step["script"] for step in go.bindings["do"]["press"]], go.icon) == (["off_2", "room_2"], "assets://go_2.png")
+
+
+def test_a_macros_progress_is_that_of_the_macro_that_came():
+    shown = control("go", bindings=press({"action": "macro", "macro": "start"}, active={"key": "system.macro.start.running"}))
+    piece = saved(project(page("main", shown), macros=[{"id": "start", "name": "Start", "steps": []}]), "go").collection
+    room = project(macros=[{"id": "start", "name": "Other", "steps": []}])
+    added(piece, room)
+    assert element(room, "go").bindings["show"]["active"]["key"] == "system.macro.start_2.running"
+
+
+@pytest.mark.parametrize("source", [
+    'WHEN = {"am": "start"}\n', 'for name in ("start", "stop"):\n    pass\n', "it is not python: start\n",
+])
+def test_a_word_a_script_may_mean_something_by_is_never_given_to_something_new(source):
+    piece = saved(project(page("main", control("go", bindings=press({"action": "macro", "macro": "start"}))),
+                          macros=[{"id": "start", "name": "Start", "steps": []}]), "go").collection
+    assert added(piece, project(scripts=[{"id": "room", "file": "room.py"}]), files({"room": source})).macros == ["start_2"]
+
+
+def test_a_call_of_the_projects_own_that_names_no_script_still_reaches_the_one_it_did():
+    script = "from openavc import log\n\n\nasync def recall(preset):\n    log.info(preset)\n"
+    calls = [{"action": "script.call", "function": name, "params": {}} for name in ("recall", "other")]
+    own = project(page("main", control("go", bindings=press(*calls))), scripts=[{"id": "room", "file": "room.py"}])
+    piece = saved(own, "go", held=files({"room": script})).collection
+    added(piece, own, files({"room": script + "\n\nasync def other():\n    pass\n"}))
+    assert [call.get("script") for call in element(own, "go").bindings["do"]["press"]] == ["room", None]
+    assert element(own, "go_2").bindings["do"]["press"][0]["script"] == "room_2"
+
+
+# --- Zones, added again ---
+
+
+def _faders_and_a_dropdown(*listed: int):
+    def fader(n: int):
+        return control(f"level_{n}", "fader", bindings={"do": {"change": [send("mixer", "set_level", zone=n, level="$value")]}})
+
+    pick = control("pick", "select", options=[{"label": f"Z{z}", "value": z} for z in listed],
+                   bindings={"do": {"change": [send("mixer", "set_mute", zone="$value", muted=True)]}})
+    mixer = device("mixer", "acme_mixer", zones=8)
+    return saved(project(page("main", fader(2), fader(3), pick), devices=(mixer,))).collection, project(devices=(mixer,))
+
+
+def test_a_dropdown_of_the_same_zones_moves_on_with_them():
+    piece, room = _faders_and_a_dropdown(2, 3)
+    added(piece, room)
+    assert [(q.key, q.chosen) for q in matched(piece, room).questions] == [("child:mixer:zone:02", "01"), ("child:mixer:zone:03", "04")]
+
+
+def test_a_dropdown_of_more_zones_keeps_its_list_and_the_ones_in_use_are_asked():
+    piece, room = _faders_and_a_dropdown(2, 3, 4, 5)
+    added(piece, room)
+    again = matched(piece, room)
+    assert [(q.key, q.chosen) for q in again.questions] == [("child:mixer:zone:02", "02"), ("child:mixer:zone:03", "03")]
+    assert again.chosen("child:mixer:zone:05") == "05"
+
+
+@pytest.mark.parametrize("call", [
+    {"action": "script.call", "script": "room", "function": "up", "params": {"zone": 2}},
+    {"action": "script.call", "function": "up", "params": {"zone": 2}},
+])
+def test_a_zone_a_script_works_is_in_use(call):
+    script = 'from openavc import devices\n\n\nasync def up(zone):\n    await devices.send("mixer", "set_level", {"zone": zone, "level": 1})\n'
+    fader = control("level", "fader", bindings={"do": {"change": [send("mixer", "set_level", zone=2, level="$value")]}})
+    mixer = device("mixer", "acme_mixer", zones=4)
+    piece = saved(project(page("main", fader), devices=(mixer,))).collection
+    room = project(page("main", control("mine", bindings=press(call))), devices=(mixer,), scripts=[{"id": "room", "file": "room.py"}])
+    chosen = match(piece, Room(room, INSTALLED, files({"room": script}))).questions
+    assert [(q.key, q.chosen) for q in chosen] == [("child:mixer:zone:02", "01")]

@@ -47,6 +47,18 @@ it("keeps the list of what was added while the project cannot be read", async ()
   expect(store().added).toEqual([added()]);
 });
 
+it("keeps the last list of what was added that was asked for, whichever answer comes first", async () => {
+  let answerFirst!: (list: ReturnType<typeof added>[]) => void;
+  api.listAddedCollections
+    .mockReturnValueOnce(new Promise((resolve) => { answerFirst = resolve; }))
+    .mockResolvedValueOnce([added({ name: "Now" })]);
+  const first = store().loadAdded();
+  await store().loadAdded();
+  answerFirst([added({ name: "Before" })]);
+  await first;
+  expect(store().added.map((one) => one.name)).toEqual(["Now"]);
+});
+
 it("starts saving with nothing else picked", () => {
   store().startSaving({ macros: ["start"] }, "Start");
   expect(store().saving).toEqual({ picked: { page: "", controls: null, macros: ["start"], scripts: [], also: [] }, name: "Start" });

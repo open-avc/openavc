@@ -9,7 +9,7 @@ keeps waiting, or stays with what it was connected to.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, NamedTuple
 
 from openavc.core.collection_add import CHOSEN
 from openavc.core.collection_file import Children, Collection, DeviceRole, GroupRole, OutsideRole
@@ -34,21 +34,31 @@ def waiting(room: Room, record: AddedCollection, answers: Mapping[str, str] | No
     return [choice for key, choice in choices.items() if key in record.waiting or choice.ask]
 
 
-def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> dict[str, str]:
+class Connected(NamedTuple):
+    """Each script that changed, by its id, for the caller to write, and what
+    everything was connected to, by a choice's key, empty for one left open:
+    the answers that connect it the very same way again."""
+
+    scripts: dict[str, str]
+    answers: dict[str, str]
+
+
+def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> Connected:
     """Connect what ``answers`` names, by a choice's key, with each zone of a
     device it names that needs no answer. Changes the room's project and the
-    record; answers each script that changed, by its id, for the caller to write."""
+    record."""
     chosen = _match(room, record, answers)
     if any(answer and chosen.chosen(key) != answer for key, answer in answers.items()):
         raise ChoiceGone("Something you chose is no longer in this project. Choose again.")
     done = _settled(chosen, answers)
     untouched = [part for part in parts_of(record) if not is_changed(room, record, part)]
-    scripts = _rewrite(room, record, {key: choice.chosen for key, choice in done.items()})
+    scripts = _rewrite(room, record, _chosen(done))
     for part in untouched:
         held = scripts.get(part.id) if part.kind == SCRIPT else None
         record.parts[part.kind][part.id] = mark(held if held is not None else set_in(room, part))
     record.waiting = _still(record, chosen, done)
-    return scripts
+    left_open = dict.fromkeys(_zones_of(done, chosen.choices), "")
+    return Connected(scripts, {**answers, **left_open, **_chosen(done)})
 
 
 def _roles(room: Room, record: AddedCollection) -> tuple[dict[str, DeviceRole], dict[str, str]]:
@@ -96,6 +106,10 @@ def _without_its_own(room: Room, record: AddedCollection) -> Room:
     return without
 
 
+def _chosen(done: Mapping[str, Choice]) -> dict[str, str]:
+    return {key: choice.chosen for key, choice in done.items()}
+
+
 def _settled(chosen: Match, answers: Mapping[str, str]) -> dict[str, Choice]:
     """What is answered, and the one zone a device among these could mean."""
     held = {key: choice for key, choice in chosen.choices.items() if choice.chosen}
@@ -139,11 +153,12 @@ def _rewrite(room: Room, record: AddedCollection, new: Mapping[str, str]) -> dic
         name: Shape({t: {"id_format": c.id_format} for t, c in role.children.items()}, role.child_params)
         for name, role in roles.items() if name not in room.devices
     }
-    walk = References(visit, lambda device: shapes.get(device) or room.shape(device))
+    known = Room(room.project, room.installed, room.files, waited=shapes)
+    walk = known.walk(visit)
     ids = {kind: set(held) for kind, held in record.parts.items()}
     _rewrite_pages(room, walk, ids)
     _rewrite_logic(room, walk, ids)
-    return _rewritten_scripts(room, walk, ids.get(SCRIPT, set()), shapes)
+    return _rewritten_scripts(known, walk, ids.get(SCRIPT, set()))
 
 
 def _rewrite_logic(room: Room, walk: References, ids: Mapping[str, set[str]]) -> None:
@@ -168,14 +183,14 @@ def _read(walk: Any, held: Any, model: Any) -> Any:
     return model.model_validate(data)
 
 
-def _rewritten_scripts(room: Room, walk: References, ids: set[str], waited: Mapping[str, Shape]) -> dict[str, str]:
+def _rewritten_scripts(room: Room, walk: References, ids: set[str]) -> dict[str, str]:
     """The scripts that name something connected, as they are now."""
     changed: dict[str, str] = {}
     for script in room.project.scripts:
         source = room.files.script(script.id) if script.id in ids else None
         if source is None:
             continue
-        written = ScriptNames(source, walk, lambda name: name in waited or room.is_device(name), "").rewritten()
+        written = ScriptNames(source, walk, room.is_device, "").rewritten()
         if written != source:
             changed[script.id] = written
     return changed

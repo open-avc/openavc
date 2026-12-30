@@ -9,6 +9,7 @@ import { create } from "zustand";
 import * as api from "../api/collectionsClient";
 import type {
   AddedCollection,
+  CollectionAnswers,
   CollectionChoice,
   CollectionContents,
   CollectionList,
@@ -36,10 +37,26 @@ export interface SavingParts {
 export interface PendingAdd {
   collection: CollectionSummary;
   spot: CollectionSpot;
+  /** What has been answered already, which the answers given now go over. */
+  answers: CollectionAnswers;
   /** What is asked; null while its scripts are to be read. */
   questions: CollectionChoice[] | null;
   /** Why the last try did not work. */
   failure: string | null;
+}
+
+/** The answers left once a device is picked again: its zones were picked from
+ *  the one before. */
+export function withoutItsZones(answers: CollectionAnswers, key: string): CollectionAnswers {
+  const [kind, device] = key.split(":");
+  if (kind !== "device") return answers;
+  return Object.fromEntries(Object.entries(answers).filter(([other]) => !other.startsWith(`child:${device}:`)));
+}
+
+/** Answers with later ones over them. */
+export function answeredOver(before: CollectionAnswers, now: CollectionAnswers): CollectionAnswers {
+  const other = Object.keys(now).filter((key) => now[key] !== before[key]);
+  return { ...other.reduce(withoutItsZones, before), ...now };
 }
 
 interface CollectionsStore extends CollectionList {
@@ -63,6 +80,10 @@ interface CollectionsStore extends CollectionList {
   stopSaving: () => void;
   stopAdding: () => void;
 }
+
+/** How often the list of what was added has been asked for: only the last
+ *  answer asked for is of the project as it is. */
+let addedAsked = 0;
 
 const NOTHING_PICKED: PickedParts = { page: "", controls: null, macros: [], scripts: [], also: [] };
 
@@ -97,8 +118,10 @@ export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
   },
 
   loadAdded: async () => {
+    const mine = ++addedAsked;
     try {
-      set({ added: await api.listAddedCollections() });
+      const added = await api.listAddedCollections();
+      if (mine === addedAsked) set({ added });
     } catch {
       // The project was replaced or the server is away: the list is read
       // again when the project is.

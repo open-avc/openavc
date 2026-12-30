@@ -27,11 +27,11 @@ from openavc.core.collection_match import Choice, Match, child_key, device_key, 
 from openavc.core.collection_place import Spot, place
 from openavc.core.collection_refs import (
     CANCEL_GROUP, CHILD, CONTROL, DEVICE, EVENT, GROUP, IMAGE, MACRO, PAGE, SCRIPT, SEND, VARIABLE,
-    Ref, References, Shape, open_name,
+    Ref, References, Shape, actions_in, open_name,
 )
 from openavc.core.collection_room import Room
-from openavc.core.collection_script import ScriptNames, call_roles
-from openavc.core.collection_script_part import ScriptUnreadable
+from openavc.core.collection_script import ScriptNames, call_roles, words_in
+from openavc.core.collection_script_part import functions_in
 from openavc.core.project_loader import MacroConfig, ScriptConfig, UIPage, VariableConfig
 
 
@@ -46,6 +46,9 @@ class Added:
     #: The files to write: a script's name with its source, an image's with its bytes.
     scripts: dict[str, str] = field(default_factory=dict)
     images: dict[str, bytes] = field(default_factory=dict)
+    #: What each thing it uses was connected to, by its choice's key, empty
+    #: for one that waits: the answers that make this very add again.
+    connected: dict[str, str] = field(default_factory=dict)
     waiting: list[Choice] = field(default_factory=list)
     #: The zones and channels kept as they were saved, for a person to check.
     unsure: list[Choice] = field(default_factory=list)
@@ -79,6 +82,7 @@ def add(room: Room, collection: Collection, match: Match, spot: Spot | None = No
     if page is not None and content["controls"]:
         adder.controls(page, content["controls"], spot)
     adder.added.waiting, adder.added.unsure, adder.added.wanted = match.waiting, match.unsure, adder.wanted()
+    adder.added.connected = {key: choice.chosen for key, choice in match.choices.items()}
     return adder.added
 
 
@@ -101,6 +105,12 @@ def _numbered(name: str, between: str = "_") -> Iterator[str]:
     while True:
         yield f"{name}{between}{number}"
         number += 1
+
+
+def _numbered_file(name: str) -> Iterator[str]:
+    """The same for a file's name, the number before its ending."""
+    stem, dot, suffix = name.rpartition(".")
+    return (f"{numbered}{dot}{suffix}" for numbered in _numbered(stem))
 
 
 @dataclass
@@ -134,22 +144,21 @@ class _Names:
             walk.page(page.model_dump(mode="json"))
         for other in elsewhere(room):
             names.used[PAGE] |= other.pages
-            for kind in (PAGE, CONTROL, MACRO, VARIABLE):
-                names.used[kind] |= other.words
+            names._may_be(other.words)
             other.read(walk)
         for macro in project.macros:
             walk.macro(macro.model_dump(mode="json"))
         for variable in project.variables:
             walk.variable(variable.model_dump(mode="json"))
         for script in project.scripts:
-            names._in_script(room.source(script.id))
+            room.read_script(script.id, walk)
+            names._may_be(words_in(room.source(script.id)))
         return names
 
-    def _in_script(self, source: str) -> None:
-        try:
-            ScriptNames(source, References(self.visit), lambda name: False, "").rewritten()
-        except ScriptUnreadable:
-            pass  # it does not run either
+    def _may_be(self, words: Names[str]) -> None:
+        """Words that may each be the name of something."""
+        for kind in (PAGE, CONTROL, MACRO, VARIABLE):
+            self.used[kind].update(words)
 
 
 _KINDS = (DEVICE, GROUP, MACRO, VARIABLE, PAGE, CONTROL, SCRIPT, IMAGE, EVENT, CANCEL_GROUP)
@@ -196,15 +205,20 @@ class _Adder:
 
     def _rename(self) -> None:
         """A name for each of the collection's own that the project does not use
-        for something else, in what it holds or in what that names."""
+        for something else, in what it holds or in what that names. One it
+        names and does not hold gets such a name too, so it stays the nothing
+        it was: never the project's own macro of that name."""
         there, here, held = _Names.in_project(self.room), _Names.of(self.collection), self.collection
         for kind, ids in (
-            (CONTROL, _controls(held)), (PAGE, _ids(held.pages)), (MACRO, _ids(held.macros)),
+            (CONTROL, _controls(held)), (PAGE, _ids(held.pages)), (MACRO, here.used[MACRO] | _ids(held.macros)),
             (VARIABLE, here.used[VARIABLE] | _ids(held.variables)),
+            (SCRIPT, here.used[SCRIPT] - held.scripts.keys()),
             (CANCEL_GROUP, here.used[CANCEL_GROUP]), (EVENT, here.sends & here.hears),
         ):
             self._give(kind, ids, self._held(kind) | there.used[kind])
         self._images()
+        for name in here.used[IMAGE] - held.images.keys():
+            self.new[IMAGE, name] = next(n for n in _numbered_file(name) if self._no_image(n))
 
     def _held(self, kind: str) -> set[str]:
         """The ids of the project's own of one kind."""
@@ -212,9 +226,9 @@ class _Adder:
         held = {
             CONTROL: (*(e for page in ui.pages for e in page.elements), *ui.master_elements), PAGE: ui.pages,
             MACRO: self.project.macros, VARIABLE: self.project.variables,
-            DEVICE: self.project.devices, GROUP: self.project.device_groups,
+            SCRIPT: self.project.scripts, DEVICE: self.project.devices, GROUP: self.project.device_groups,
         }
-        return _ids(held.get(kind, ()))
+        return _ids(held.get(kind, ())) | (self.collection.scripts.keys() if kind == SCRIPT else set())
 
     def _give(self, kind: str, names: Names[str], taken: set[str]) -> None:
         taken = set(taken)
@@ -225,16 +239,13 @@ class _Adder:
     def _images(self) -> None:
         for name, text in self.collection.images.items():
             data = unpack(name, text)
-            stem, dot, suffix = name.rpartition(".")
-            for candidate in (f"{numbered}{dot}{suffix}" for numbered in _numbered(stem)):
-                there = self.room.files.image(candidate)
-                if there is None and self.room.files.in_the_way(candidate):
-                    continue
-                if there is None:
-                    self.added.images[candidate] = data
-                if there in (None, data):
-                    self.new[IMAGE, name] = candidate
-                    break
+            free = next(n for n in _numbered_file(name) if self._no_image(n) or self.room.files.image(n) == data)
+            self.new[IMAGE, name] = free
+            if self._no_image(free):
+                self.added.images[free] = data
+
+    def _no_image(self, name: str) -> bool:
+        return self.room.files.image(name) is None and not self.room.files.in_the_way(name)
 
     def visit(self, ref: Ref, where: str) -> str:
         """The name to write in place of one of the collection's."""
@@ -288,6 +299,24 @@ class _Adder:
             if name not in held:
                 held[name] = self.added.scripts[f"{name}.py"] = source
                 self.project.scripts.append(ScriptConfig(id=name, file=f"{name}.py", description=script.description))
+        self._name_scripts()
+
+    def _name_scripts(self) -> None:
+        """Each call of the project's own that names no script, given the one it
+        reaches, where a script that came in has a function of the same name:
+        with two to choose from it would reach neither."""
+        came = {function for source in self.added.scripts.values() for function in functions_in(source)}
+        ui = self.project.ui
+        for element in (*(e for page in ui.pages for e in page.elements), *ui.master_elements):
+            for call in actions_in(element.bindings, "script.call"):
+                function = str(call.get("function"))
+                reached = self._reached(function) if function in came and not call.get("script") else ""
+                call |= {"script": reached} if reached else {}
+
+    def _reached(self, function: str) -> str:
+        """The one script of the project's own with a function, empty when several have it."""
+        own = [s for s in self.room.scripts if f"{s}.py" not in self.added.scripts and function in self.room.functions(s)]
+        return own[0] if len(own) == 1 else ""
 
     def _is_free(self, name: str, source: str) -> bool:
         """Whether a script can have this name: no other file is in its place,
@@ -298,12 +327,11 @@ class _Adder:
 
     def content(self) -> dict[str, Any]:
         """The pages, macros and variables with every name in them the project's."""
-        def roles(call: Mapping[str, Any]) -> Mapping[str, Ref]:
+        def roles(call: Mapping[str, Any], references: References) -> Mapping[str, Ref]:
             script = self.collection.scripts.get(str(call.get("script")))
             return call_roles(script.source, call, references, self.collection.devices.__contains__) if script else {}
 
-        references = References(self.visit, shapes(self.collection), roles)
-        return _walk(self.collection, references)
+        return _walk(self.collection, References(self.visit, shapes(self.collection), roles))
 
     def logic(self, content: dict[str, Any]) -> None:
         names = {macro.name for macro in self.project.macros}

@@ -30,8 +30,9 @@ export interface UndoScope {
 /** How far undoing or redoing a server's step got. `failed`: nothing changed,
  *  and it can be tried again. `gone`: it can never be done again, so it leaves
  *  the history. `part`: some of what it brought stayed, so no older or newer
- *  entry fits the project any more. */
-export type StepOutcome = "done" | "part" | "failed" | "gone";
+ *  entry fits the project any more. `differs`: it was made again, but not the
+ *  same, so no newer entry fits. */
+export type StepOutcome = "done" | "part" | "differs" | "failed" | "gone";
 
 /** An entry only the server can take back or make again, its files included. */
 export interface ServerStep {

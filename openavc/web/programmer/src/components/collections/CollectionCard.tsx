@@ -4,7 +4,7 @@
  * page (views/ui-builder/usePaletteDrop.ts); it is for the pointer alone, Add
  * being what the keyboard reaches.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { Download, FileCode, MoreHorizontal, Pencil, Plus, Trash2, Zap } from "lucide-react";
 import * as api from "../../api/collectionsClient";
@@ -52,7 +52,7 @@ export function CollectionCard({ collection, refusal, onAdd }: CollectionCardPro
         {collection.description && <div className={styles.muted}>{collection.description}</div>}
       </div>
       <div className={styles.foot}>
-        <button className={styles.primary} onClick={onAdd} disabled={!!refusal} title={refusal}>
+        <button className={styles.primary} onClick={onAdd} onKeyDown={notWhileHeld} disabled={!!refusal} title={refusal}>
           <Plus size={14} /> Add
         </button>
         <CardMenu collection={collection} />
@@ -60,6 +60,11 @@ export function CollectionCard({ collection, refusal, onAdd }: CollectionCardPro
     </div>
   );
 }
+
+/** A key held down presses the button again and again, and each press adds one. */
+const notWhileHeld = (e: KeyboardEvent) => {
+  if (e.repeat) e.preventDefault();
+};
 
 /** Its picture, read and drawn while the card is in view; a sign of what it
  *  is when there is nothing to see. */

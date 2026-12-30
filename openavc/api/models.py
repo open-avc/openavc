@@ -669,7 +669,7 @@ class PickedParts(BaseModel):
     controls: list[str] | None = None
     macros: list[str] = []
     scripts: list[str] = []
-    also: list[tuple[str, str]] = []
+    also: list[tuple[Literal["control", "page", "macro", "script"], str]] = []
 
 
 class CollectionPreviewRequest(BaseModel):

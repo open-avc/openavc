@@ -20,13 +20,31 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from openavc.core.collection_refs import CHILD, COMMAND, DEVICE, LISTEN, MACRO, READ, SEND, WRITE, Ref, References
-from openavc.core.collection_script_part import callee, functions_in, parse, text_of
+from openavc.core.collection_script_part import ScriptUnreadable, callee, functions_in, parse, text_of
 
-_KEY_IN_TEXT = re.compile(r"(?<![\w.])(?:device|var)\.[A-Za-z0-9_\-]+(?![\w{\-])")
+_KEY_IN_TEXT = re.compile(r"(?<![\w.])(?:device|var|system\.macro)\.[A-Za-z0-9_\-]+(?![\w{\-])")
 #: The code an f-string runs, or a brace that is only text.
 _CODE_IN_TEXT = re.compile(r"\{\{|\}\}|\{(?:[^{}]|\{[^{}]*\})*\}")
 #: A key an f-string finishes as it runs, so its name is not written anywhere.
-_KEY_BUILT = re.compile(r"(?<![\w.])(?:var|ui)\.\w*\{")
+_KEY_BUILT = re.compile(r"(?<![\w.])(?:var|ui|system\.macro)\.\w*\{")
+
+
+# --- The words that may be a name ---
+
+_WORD = re.compile(r"[\w-]+")
+
+
+def words_in(source: str) -> frozenset[str]:
+    """Each word a script may give as a name some way that cannot be followed:
+    kept in a list or a table, or put together from pieces. The words of its
+    texts, those written for a person (with a space in them) left out, or every
+    word of a script that cannot be read."""
+    try:
+        tree = parse(source)
+    except ScriptUnreadable:
+        return frozenset(_WORD.findall(source))
+    texts = [text for node in ast.walk(tree) if (text := text_of(node)) is not None]
+    return frozenset(word for text in texts if not any(map(str.isspace, text)) for word in _WORD.findall(text))
 
 
 # --- One call ---

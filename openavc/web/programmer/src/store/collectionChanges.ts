@@ -1,32 +1,30 @@
 /**
  * Adding a collection to the project, connecting what it was waiting for and
- * taking it out again: the changes the server makes, as this tab asks for them.
+ * taking it out again, as a person does it: the questions first, what came
+ * shown and said after, and its place in the undo history. The server makes
+ * each change (store/collectionRequests.ts).
  *
- * Each waits for this tab's unsaved edits to be saved, since the server
- * changes the project as saved, and names the revision it is made against, so
- * a project someone else has changed is left alone. One whose answer never
- * came is looked for in the project before it is said to have failed. An add
- * is one entry of the UI Builder's history: undo has the server take out what
- * it brought, scripts and images included, and redo has it made again.
+ * An add is one entry of the UI Builder's history: undo has the server take
+ * out what it brought, scripts and images included, and redo has it made
+ * again, connected to the very same things.
  */
 import * as api from "../api/collectionsClient";
 import type {
-  AddedCollection, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionSummary, NotRunning, PartKind,
-  ProjectChanged, TakeOut,
+  AddedCollection, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionSummary, TakeOut,
 } from "../api/collectionsClient";
 import { newClientId } from "../api/clientId";
-import { ApiError, apiErrorCode, noAnswerCame, parseApiError } from "../api/errors";
+import { ApiError, apiErrorCode } from "../api/errors";
 import type { ProjectConfig, UIPage } from "../api/types";
-import { useCollectionsStore, type CollectionSpot, type PendingAdd } from "./collectionsStore";
+import { sendAdd, sendConnect, sendTakeOut, Unsaved, why } from "./collectionRequests";
+import { answeredOver, useCollectionsStore, type CollectionSpot, type PendingAdd } from "./collectionsStore";
 import { useNavigationStore } from "./navigationStore";
 import { useProjectStore } from "./projectStore";
 import { saveNow } from "./saveState";
-import { dropStaleHistory } from "./staleHistory";
 import { showError, showInfo, useToastStore } from "./toastStore";
 import { useUIBuilderStore, type ServerStep, type StepOutcome } from "./uiBuilderStore";
 import { repairSelection } from "./uiBuilderStore.helpers";
 
-/** One add as it was asked for, which redo asks for again. */
+/** One add as it was asked for. */
 interface AddRequest {
   collection: CollectionSummary;
   spot: CollectionSpot;
@@ -36,87 +34,28 @@ interface AddRequest {
 const builder = () => useUIBuilderStore.getState();
 const project = () => useProjectStore.getState().project;
 
-/** The waits before asking again when no answer came. */
-const ASK_AGAIN_MS = [500, 2000];
-
-class Unsaved extends Error {}
-
-/** Ask, and ask again when nothing came back. Only for what the server
- *  answers the same the second time. */
-async function asked<T>(ask: () => Promise<T>): Promise<T> {
-  for (const wait of ASK_AGAIN_MS) {
-    try {
-      return await ask();
-    } catch (e) {
-      if (!noAnswerCame(e)) throw e;
-      await new Promise((resolve) => setTimeout(resolve, wait));
-    }
-  }
-  return ask();
-}
-
-/** A change made on the project as saved, with everything here saved first
- *  and nothing to be edited until it is done. */
-async function change<T extends ProjectChanged>(doing: string, make: (etag: string | null) => Promise<T>): Promise<T> {
-  useCollectionsStore.setState({ busy: doing });
-  try {
-    if (!(await saveNow())) throw new Unsaved();
-    return await alone(make);
-  } finally {
-    useCollectionsStore.setState({ busy: null });
-  }
-}
-
-/** Make a change, and drop the undo history when somebody else's came with it
- *  into the project it left. */
-async function alone<T extends ProjectChanged>(make: (etag: string | null) => Promise<T>): Promise<T> {
-  const before = project();
-  let left: string | null = null;
-  try {
-    const answer = await useProjectStore.getState().changeOnServer(make);
-    left = answer.revision;
-    return answer;
-  } finally {
-    if (project() !== before && useProjectStore.getState().revision !== left) dropStaleHistory(before);
-  }
-}
-
-/** What one add left in the project, as the project held here says; undefined
- *  when it is not in it. */
-const inProject = (id: string) => project()?.added_collections?.find((one) => one.id === id);
-
-/** Why a change did not happen. `nothing` is what was left undone. */
-function why(e: unknown, nothing: string): string {
-  if (e instanceof Unsaved) return `Your last change is not saved yet, so ${nothing}. Save it, then try again.`;
-  if (apiErrorCode(e) === "conflict") return `The project was just changed somewhere else, so ${nothing}. Try again.`;
-  return parseApiError(e);
-}
-
-function sayNotRunning(parts: NotRunning[]) {
-  for (const part of parts) showError(part.detail);
-}
-
 // --- Adding ---
 
-/** A press this soon after the last is part of it: a key held down, or pressed
- *  twice. */
+/** A press on the same collection this soon after the last that added it is
+ *  part of that one: pressed twice. */
 const SAME_PRESS_MS = 500;
-let pressed = -Infinity;
+let last = { press: "", at: -Infinity };
 
-function samePress(): boolean {
-  const since = Date.now() - pressed;
-  pressed = Date.now();
-  return since >= 0 && since < SAME_PRESS_MS;
+function samePress(press: string): boolean {
+  const since = Date.now() - last.at;
+  return press === last.press && since >= 0 && since < SAME_PRESS_MS;
 }
 
 /** Add a collection where `spot` says, asking first only what has to be asked. */
 export async function addCollection(collection: CollectionSummary, spot: CollectionSpot): Promise<void> {
-  if (samePress()) return;
-  const pending: PendingAdd = { collection, spot, questions: null, failure: null };
+  const press = JSON.stringify([collection.id, spot]);
+  if (samePress(press)) return;
+  last = { press, at: Date.now() };
+  const pending: PendingAdd = { collection, spot, answers: {}, questions: null, failure: null };
   if (collection.unread) useCollectionsStore.setState({ adding: pending });
   else await tryToAdd(pending, {});
   // A window that opened has the focus; without one, the button has it back.
-  pressed = useCollectionsStore.getState().adding ? -Infinity : Date.now();
+  last = { press, at: useCollectionsStore.getState().adding ? -Infinity : Date.now() };
 }
 
 /** Add it with these answers. A question still open is asked in the window; a
@@ -124,10 +63,12 @@ export async function addCollection(collection: CollectionSummary, spot: Collect
 export async function tryToAdd(pending: PendingAdd, answers: CollectionAnswers): Promise<void> {
   if (useCollectionsStore.getState().busy) return;
   const { collection, spot } = pending;
-  const request = { collection, spot, add: { ...spot, id: newClientId(), answers, version: collection.version } };
+  const all = answeredOver(pending.answers, answers);
+  const request = { collection, spot, add: { ...spot, id: newClientId(), answers: all, version: collection.version } };
   try {
-    const added = await sendAdd(request);
-    builder().pushStep(stepOf(request), `Add ${collection.name}`);
+    const added = await sendAdd(collection, request.add);
+    select(added.parts);
+    builder().pushStep(stepOf(request, added), `Add ${collection.name}`);
     useCollectionsStore.setState({ adding: null });
     showWhatCame(added);
   } catch (e) {
@@ -157,25 +98,6 @@ async function asItIsNow(pending: PendingAdd): Promise<PendingAdd> {
   const collection = useCollectionsStore.getState().collections.find((one) => one.id === pending.collection.id);
   if (!collection) return pending;
   return { ...pending, collection, questions: collection.unread ? null : pending.questions };
-}
-
-async function sendAdd({ collection: { id, name }, add }: AddRequest): Promise<CollectionAdded> {
-  const added = await change(`Adding ${name}`, (etag) => asked(() => api.addCollectionToProject(id, add, etag)))
-    .catch((e) => {
-      const came = inProject(add.id);
-      if (!came) throw e;
-      return asAdded(came);
-    });
-  select(added.parts);
-  sayNotRunning(added.not_running);
-  return added;
-}
-
-/** The answer to an add that never came, from what is in the project. What is
- *  not connected is on the Collections tab. */
-function asAdded({ id, name, parts }: NonNullable<ReturnType<typeof inProject>>): CollectionAdded {
-  const ids = Object.fromEntries(Object.entries(parts).map(([kind, held]) => [kind as PartKind, Object.keys(held)]));
-  return { id, name, parts: ids, waiting: [], to_check: [], not_running: [], revision: "" };
 }
 
 type Parts = CollectionAdded["parts"];
@@ -226,47 +148,73 @@ export function showAdded({ parts }: AddedCollection) {
 
 // --- Undo and redo ---
 
-/** Each add made here, by its id: its entry in the history, and the answers it
- *  was connected with since, a set for each time. */
-const made = new Map<string, { step: ServerStep; connected: CollectionAnswers[] }>();
+/** One add made here: its entry in the history, what it brought when it was
+ *  last made, and what it was connected to since, one for each time. */
+interface Made {
+  step: ServerStep;
+  added: CollectionAdded;
+  connected: CollectionAnswers[];
+}
 
-function stepOf(request: AddRequest): ServerStep {
+/** Each of them, by its id. */
+const made = new Map<string, Made>();
+
+function stepOf(request: AddRequest, added: CollectionAdded): ServerStep {
   const { collection: { name }, add: { id } } = request;
-  const step: ServerStep = {
-    back: () => stepped(async () => {
-      const { stays } = await sendTakeOut(id, name);
-      sayWhatStayed(name, stays);
-      return stays.length > 0 ? "part" : "done";
-    }, "it is still in the project"),
-    again: () => stepped(async () => {
-      try {
-        await sendAdd(request);
-      } catch (e) {
-        if (await askedAfresh(request, e)) return "gone";
-        throw e;
-      }
-      for (const answers of made.get(id)!.connected) await connectAgain(id, name, answers);
-      return "done";
-    }, "nothing was added"),
+  const one: Made = {
+    added, connected: [],
+    step: {
+      back: () => stepped(async () => {
+        const { stays } = await takeOut(id, name);
+        if (stays.length > 0) return "part";
+        // Made again it could be on other zones: what it was on is not known.
+        return one.added.connected ? "done" : "gone";
+      }, "it is still in the project"),
+      again: () => stepped(() => addedAgain(request, one), "nothing was added"),
+    },
   };
-  made.set(id, { step, connected: [] });
-  return step;
+  made.set(id, one);
+  return one.step;
+}
+
+/** Add one again on what it was on, and connect it as it was connected since. */
+async function addedAgain(request: AddRequest, one: Made): Promise<StepOutcome> {
+  const { collection, add } = request;
+  const answers = one.added.connected ?? add.answers;
+  const before = one.added;
+  try {
+    one.added = await sendAdd(collection, { ...add, answers });
+  } catch (e) {
+    if (await askedAfresh({ ...request, add: { ...add, answers } }, e)) return "gone";
+    throw e;
+  }
+  select(one.added.parts);
+  let same = JSON.stringify(one.added.parts) === JSON.stringify(before.parts);
+  for (const chosen of one.connected) same = await connectedAgain(add.id, collection.name, chosen) && same;
+  if (same) return "done";
+  if (builder().redoStack.length > 1) {
+    showInfo(`${collection.name} was added again, but not quite as it was, so changes made after it can no longer be redone.`, 8000);
+  }
+  return "differs";
 }
 
 /** Connect one made again as it was. One that cannot be is on the list of what
  *  is not connected. */
-async function connectAgain(id: string, name: string, answers: CollectionAnswers) {
+async function connectedAgain(id: string, name: string, answers: CollectionAnswers): Promise<boolean> {
   try {
     await sendConnect(id, name, answers);
+    return true;
   } catch (e) {
     showError(why(e, `${name} is not connected`));
+    return false;
   }
 }
 
 /** Redo cannot make an add as it was once the collection or what it connects
- *  to has changed, so it is added as a new one, the questions asked again. */
+ *  to has changed, so it is added as a new one, what is no longer there asked
+ *  again. */
 async function askedAfresh({ collection, spot, add }: AddRequest, refusal: unknown): Promise<boolean> {
-  const pending: PendingAdd = { collection, spot, questions: null, failure: null };
+  const pending: PendingAdd = { collection, spot, answers: add.answers, questions: null, failure: null };
   if (api.questionsAsked(refusal)) {
     await notAdded(pending, refusal);
     return true;
@@ -274,7 +222,7 @@ async function askedAfresh({ collection, spot, add }: AddRequest, refusal: unkno
   if (apiErrorCode(refusal) !== "changed") return false;
   const now = await asItIsNow(pending);
   if (now.collection.unread) useCollectionsStore.setState({ adding: now });
-  else await tryToAdd(now, add.answers);
+  else await tryToAdd(now, {});
   return true;
 }
 
@@ -293,15 +241,10 @@ async function stepped(take: () => Promise<StepOutcome>, nothing: string): Promi
 
 // --- Taking out ---
 
-async function sendTakeOut(id: string, name: string): Promise<TakeOut> {
-  const out = await change(`Taking out ${name}`, (etag) => asked(() => api.takeOutAddedCollection(id, etag)))
-    .catch((e) => {
-      if (inProject(id)) throw e;
-      // It is out: by this, its answer lost, or by somebody else.
-      return { goes: [], stays: [], not_running: [], revision: "" };
-    });
+async function takeOut(id: string, name: string): Promise<TakeOut> {
+  const out = await sendTakeOut(id, name);
   repairWhatIsSelected();
-  sayNotRunning(out.not_running);
+  sayWhatStayed(name, out.stays);
   return out;
 }
 
@@ -332,8 +275,7 @@ export async function planRemoval(id: string): Promise<TakeOut> {
 export async function removeAdded(id: string, name: string): Promise<string | null> {
   if (useCollectionsStore.getState().busy) return STILL_BUSY;
   try {
-    const { stays } = await sendTakeOut(id, name);
-    sayWhatStayed(name, stays);
+    await takeOut(id, name);
   } catch (e) {
     return why(e, "nothing was removed");
   }
@@ -350,36 +292,20 @@ export async function connectAdded(id: string, name: string, answers: Collection
   if (useCollectionsStore.getState().busy) return STILL_BUSY;
   const before = project();
   try {
-    await sendConnect(id, name, answers);
+    const { connected } = await sendConnect(id, name, answers);
+    keepHistoryThatFits(id, connected, before);
+    return null;
   } catch (e) {
     return why(e, "nothing was connected");
   }
-  keepHistoryThatFits(id, answers, before);
-  return null;
-}
-
-async function sendConnect(id: string, name: string, answers: CollectionAnswers): Promise<void> {
-  try {
-    const { not_running } = await change(`Connecting ${name}`, (etag) => api.connectAddedCollection(id, answers, etag));
-    sayNotRunning(not_running);
-  } catch (e) {
-    if (!isConnected(id, answers)) throw e;
-  }
-}
-
-/** Whether nothing `answers` names is still waiting: connected after all, the
- *  answer lost. */
-function isConnected(id: string, answers: CollectionAnswers): boolean {
-  const waiting = inProject(id)?.waiting;
-  return !!waiting && !Object.keys(answers).some((key) => key in waiting);
 }
 
 /** Connecting has no undo of its own. Right after the add it is part of it,
  *  undone and made again with it; later, entries that would write a page back
  *  as it was before go. */
-function keepHistoryThatFits(id: string, answers: CollectionAnswers, before: ProjectConfig | null) {
+function keepHistoryThatFits(id: string, connected: CollectionAnswers, before: ProjectConfig | null) {
   const mine = made.get(id);
-  mine?.connected.push(answers);
+  mine?.connected.push(connected);
   const { undoStack } = builder();
   if (mine && undoStack[undoStack.length - 1]?.step === mine.step) useUIBuilderStore.setState({ redoStack: [] });
   else if (builder().clearUndoHistoryIfStale(before, project())) {

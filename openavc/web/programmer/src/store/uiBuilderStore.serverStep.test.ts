@@ -61,6 +61,18 @@ describe("a change the server made, in the history", () => {
     expect(useProjectStore.getState().project!.ui.pages[0].name).toBe("Before");
   });
 
+  it("leaves nothing to redo after one that was made again but not the same", async () => {
+    const one = step();
+    builder().pushStep(one, "Add Zone audio");
+    builder().pushUndo({ pages: project("Before").ui.pages }, "Rename");
+    builder().undo();
+    builder().undo();
+    await one.answer("done");
+    builder().redo();
+    await one.answer("differs");
+    expect(words()).toEqual([["Add Zone audio"], []]);
+  });
+
   it("stays where it was when the server could not", async () => {
     const one = step();
     builder().pushStep(one, "Add Zone audio");

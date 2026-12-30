@@ -2,8 +2,9 @@
 
 One a collection uses is one question however many places use it, and there is
 no question when the device has only one, or when every one of several is there
-and free. Added again, it starts at the next one nothing uses, except for those
-it only picks from: a second matrix lists the same outputs. A device whose
+and free. Added again, it starts at the next one nothing uses. Those it only
+picks from stay as they are, and so do the ones beside them, which are asked: a
+second matrix lists the same outputs. A device whose
 zones are not known yet keeps the ones it was saved with, said to be unsure:
 one that may not exist is never offered.
 """
@@ -85,7 +86,7 @@ def settle(room: Room, device: str, child_type: str, uses: Children) -> dict[str
         return {name: _fixed(id_, id_ in has, uses.fixed) for id_, name in used.items()}
     busy = {use.name for use in room.child_uses if (use.device, use.child_type) == (device, child_type)}
     busy -= {closed_name(name) for name in uses.picked}
-    return dict(zip(used.values(), _settled(list(used), list(has), busy)))
+    return dict(zip(used.values(), _settled(list(used), list(has), busy, bool(uses.picked))))
 
 
 def _fixed(id_: str, is_there: bool, why: str) -> Settled:
@@ -93,15 +94,20 @@ def _fixed(id_: str, is_there: bool, why: str) -> Settled:
     return Settled(id_, note=why) if is_there else Settled("", ask=True, note=why)
 
 
-def _settled(used: list[str], has: list[str], busy: Collection[str]) -> list[Settled]:
+def _settled(used: list[str], has: list[str], busy: set[str], picks: bool) -> list[Settled]:
     if len(used) == len(has) == 1:
         return [Settled(has[0])]
-    free = [id_ for id_ in has if id_ not in busy]
-    if set(used) <= set(free):
-        return [Settled(name, ask=len(used) == 1) for name in used]
-    if len(free) >= len(used):
-        return [Settled(id_, ask=True) for id_ in free[:len(used)]]
-    return [Settled(name if name in has else "", ask=True) for name in used]
+    in_use, here = busy.intersection(used), set(used) <= set(has)
+    if here and (picks or not in_use):
+        return [Settled(name, ask=len(used) == 1 or name in in_use) for name in used]
+    return [Settled(id_, ask=True) for id_ in _next_free(used, has, busy)]
+
+
+def _next_free(used: list[str], has: list[str], busy: set[str]) -> list[str]:
+    """The next ones nothing uses, or the same again when there are not enough,
+    empty for one the device does not have."""
+    free = [id_ for id_ in has if id_ not in busy][:len(used)]
+    return free if len(free) == len(used) else [name if name in has else "" for name in used]
 
 
 def _in_order(name: str) -> tuple[bool, int, str]:

@@ -292,3 +292,63 @@ def test_the_same_save_is_the_same_file():
     pieces[1].id = pieces[0].id
     assert write_file([pieces[0]]) == write_file([pieces[1]]) == write_file([open_one(write_file([pieces[0]]))])
     assert json.loads(write_file([pieces[0]]))["format_version"] == 1
+
+
+@pytest.mark.parametrize("address, kept", [
+    ("http://admin:p@ss@cam.local/live", "http://cam.local/live"),
+    ("rtsp://admin:pa/ss@10.0.0.5/s", "rtsp://10.0.0.5/s"),
+    ("http://admin:pa ss@cam/", "http://cam/"),
+    ("https://token123@host/x", "https://host/x"),
+    ("//admin:pw@cam/x", "//cam/x"),
+    ("https://cam/live?user=admin&password=s3cret&size=2", "https://cam/live?user=&password=&size=2"),
+    ("https://maps.local/api?key=AIza#access_token=ab", "https://maps.local/api?key=#access_token="),
+])
+def test_every_way_a_login_is_written_into_an_address_is_left_out(address, kept):
+    result = saved(project(page("main", control("cam", "web", url=address))), "cam")
+    assert result.collection.controls.elements[0].url == kept
+    assert [left.why for left in result.left_out] == ["The login in its web address is not saved. Enter it after adding."]
+
+
+@pytest.mark.parametrize("address", [
+    "http://host/image@2x.png", "http://host:8080/x@y", "http://[fe80::1]/a@b", "sip:room@acme.example", "see http://host/a or b@c",
+])
+def test_an_address_with_no_login_is_saved_as_it_is(address):
+    result = saved(project(page("main", control("cam", "web", url=address))), "cam")
+    assert result.collection.controls.elements[0].url == address and result.left_out == []
+
+
+def test_a_macro_that_is_not_here_is_said():
+    room = project(page("main", control("go", bindings=press({"action": "macro", "macro": "gone"}))))
+    assert [tuple(left) for left in saved(room, "go").left_out] == [("Go", "It uses the macro gone, which is not in this project.")]
+
+
+def test_a_macro_whose_progress_is_shown_comes_along():
+    room = project(page("main", control("bar", "label", bindings=shows("system.macro.start.progress"))),
+                   macros=[{"id": "start", "name": "Start", "steps": []}])
+    assert [m.id for m in saved(room, "bar").collection.macros] == ["start"]
+
+
+def _on_zone(id_: str, zone: int):
+    return control(id_, "fader", bindings={
+        "do": {"change": [send("mixer", "set_level", zone=zone, level="$value")]}, "show": {"value": {"key": f"device.mixer.zone.{zone:02}.level"}}})
+
+
+def _picks_zones(*zones: int):
+    return control("pick", "select", options=[{"label": f"Z{z}", "value": str(z)} for z in zones],
+                   bindings={"do": {"change": [send("mixer", "set_mute", zone="$value", muted=True)]}})
+
+
+@pytest.mark.parametrize("controls, picked", [
+    ([_picks_zones(2, 3)], ["02", "03"]), ([_picks_zones(2, 3), _on_zone("a", 2)], ["03"]), ([_on_zone("a", 2), _picks_zones(2)], []),
+])
+def test_a_zone_a_control_works_is_not_one_only_picked_from(controls, picked):
+    room = project(page("main", *controls), devices=(device("mixer", "acme_mixer", zones=4),))
+    assert sorted(saved(room).collection.devices["mixer"].children["zone"].picked) == picked
+
+
+def test_what_a_matrix_shows_of_the_outputs_it_lists_is_part_of_picking_them():
+    rows = [{"value": n, "label": f"R{n}", "route_key": f"device.router.output.{n:02}.input"} for n in (1, 2)]
+    matrix = control("routes", "matrix", matrix_config={"sources": [{"value": 1, "label": "PC"}], "destinations": rows},
+                     bindings={"do": {"route": [send("router", "route", output="$output", input="$input")]}})
+    room = project(page("main", matrix), devices=(device("router", "acme_router", outputs=4, inputs=4),))
+    assert saved(room).collection.devices["router"].children["output"].picked == ["01", "02"]

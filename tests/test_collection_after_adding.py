@@ -11,7 +11,7 @@ from openavc.core.collection_record import mark, parts_of, record_of, what_is_se
 from openavc.core.collection_refs import IMAGE, SCRIPT
 from openavc.core.collection_room import Room
 from openavc.core.collection_take_out import plan, take_out
-from openavc.core.project_loader import PageGroup, ProjectConfig
+from openavc.core.project_loader import MonitorConfig, PageGroup, ProjectConfig, ScriptConfig
 from tests.collection_helpers import (
     INSTALLED, control, device, element, files, page, press, project, saved, send, shows,
 )
@@ -52,7 +52,9 @@ class Place:
         return done
 
     def connect(self, record, **answers: str):
-        self.scripts |= connect(self.room, record, {key.replace("__", ":"): value for key, value in answers.items()})
+        done = connect(self.room, record, {key.replace("__", ":"): value for key, value in answers.items()})
+        self.scripts |= done.scripts
+        return done.answers
 
     def dump(self) -> dict:
         return self.project.model_dump(mode="json")
@@ -479,3 +481,136 @@ def test_a_zone_left_open_keeps_the_name_it_had():
     _join(place, device("dsp", "acme_mixer", zones=3))
     place.connect(record, device__not_connected_mixer="dsp")
     assert [choice.name for choice in waiting(place.room, record)] == ["Balcony (zone 02)"]
+
+
+# --- Connecting later is the same as having it there ---
+
+EVERY_WAY = """from openavc import devices, on_state_change, state
+
+
+async def recall(zone, level):
+    await devices.send("mixer", "set_level", {"zone": zone, "level": level})
+
+
+async def mute(device_id, zone):
+    await devices.send(device_id, "set_mute", {"zone": zone, "muted": True})
+    return state.get(f"device.{device_id}.zone.{zone}.level")
+
+
+@on_state_change("device.mixer.zone.02.level")
+async def follow(key, old, new):
+    await devices.send("mixer", "set_mute", {"zone": "2", "muted": False})
+    state.set("var.seen", state.get(f"device.mixer.zone.02.level"))
+"""
+
+
+def _everything():
+    def call(function: str, **params):
+        return {"action": "script.call", "script": "room", "function": function, "params": params}
+
+    rows = {"sources": [{"value": 1, "label": "a"}, {"value": "2", "label": "b"}],
+            "destinations": [{"value": n, "label": str(n)} for n in (1, "2", "03")]}
+    return project(
+        page("main",
+             control("fader", "fader", bindings={"do": {"change": [send("mixer", "set_level", zone=2, level="$value")]}}),
+             control("pick", "select", options=[{"label": "A", "value": "2"}, {"label": "B", "value": 3}, {"label": "C", "value": "02"}],
+                     bindings={"do": {"change": [send("mixer", "set_mute", zone="$value", muted=True)]}}),
+             control("calls", bindings=press(call("recall", zone="2", level=4), call("mute", device_id="mixer", zone="02"), call("mute", device_id="mixer", zone=2))),
+             control("sends", bindings=press(send("mixer", "set_level", zone="2", level=1), {"action": "macro", "macro": "m"})),
+             control("routes", "matrix", matrix_config=rows, bindings={"do": {"route": [send("router", "route", input="$input", output="$output")]}})),
+        devices=(device("mixer", "acme_mixer", zones=6), device("router", "acme_router", inputs=8, outputs=8)),
+        scripts=[{"id": "room", "file": "room.py"}], variables=[{"id": "seen", "type": "number"}],
+        macros=[{"id": "m", "name": "M", "steps": [send("router", "mute_output", output_id="2", audio_level=3),
+                                                   {"action": "help.request", "message": "Level is $device.mixer.zone.02.level now"}],
+                 "triggers": [{"id": "t", "type": "state_change", "state_key": "device.mixer.zone.02.muted"}]}],
+    )
+
+
+CHOSEN = {"device:mixer": "dsp", "device:router": "rt", "child:mixer:zone:02": "05", "child:mixer:zone:03": "06",
+          **{f"child:router:output:0{n}": f"0{n + 3}" for n in (1, 2, 3)}, "child:router:input:01": "07", "child:router:input:02": "08"}
+
+
+def _left_open(device_of: dict[str, str]) -> dict[str, str]:
+    """The same answers by the names what waits has: a device's own, or its zones' on one that is there."""
+    found = {}
+    for key, value in CHOSEN.items():
+        kind, name, *rest = key.split(":")
+        there = device_of.get(name)
+        if there and rest:
+            found[":".join([kind, there, rest[0], f"not_connected_{rest[1]}"])] = value
+        elif not there:
+            found[":".join([kind, f"not_connected_{name}", *rest])] = value
+    return found
+
+
+@pytest.mark.parametrize("there", [False, True], ids=["its devices left open", "its zones left open"])
+def test_connected_later_it_is_as_if_it_had_been_connected_on_adding(there):
+    """Every form a zone is written in: a number, its text, its text as a state
+    key has it, in a list, in a script and in what a script is called with."""
+    piece = saved(_everything(), held=files({"room": EVERY_WAY})).collection
+    gear = (device("dsp", "acme_mixer", zones=6), device("rt", "acme_router", inputs=8, outputs=8))
+    now, later = Place(project(devices=gear)), Place(project(devices=gear if there else ()))
+
+    now.add(piece, **{key.replace(":", "__"): value for key, value in CHOSEN.items()})
+    open_ = {key.replace(":", "__"): "" for key in CHOSEN if key.startswith("child:")} if there else {}
+    record = later.add(piece, **open_)
+    if not there:
+        _join(later, *gear)
+    answers = _left_open({"mixer": "dsp", "router": "rt"} if there else {})
+    later.connect(record, **{key.replace(":", "__"): value for key, value in answers.items()})
+
+    def without_record(place):
+        return {**place.dump(), "added_collections": []}, place.scripts
+
+    assert record.waiting == {} and without_record(later) == without_record(now)
+    assert later.take_out(record).stays == []
+
+
+def test_connecting_says_what_every_zone_became_and_what_is_still_open():
+    place = Place(project())
+    record = place.add(saved(_everything(), held=files({"room": EVERY_WAY})).collection)
+    _join(place, device("dsp", "acme_mixer", zones=6), device("rt", "acme_router", inputs=8, outputs=8))
+    router = "not_connected_router"
+    done = place.connect(record, **{f"device__{router}": "rt", f"child__{router}__output__01": "", f"child__{router}__output__02": "07"})
+    assert done == {f"device:{router}": "rt", f"child:{router}:output:01": "", f"child:{router}:output:02": "07",
+                    f"child:{router}:output:03": "03", f"child:{router}:input:01": "01", f"child:{router}:input:02": "02"}
+
+
+# --- What a script may use ---
+
+
+def _button_and_macro():
+    room = project(page("main", control("go", bindings=press({"action": "macro", "macro": "start"}))), devices=(device("display", "acme_display"),),
+                   macros=[{"id": "start", "name": "Start", "steps": [send("display", "power_on")]}])
+    return saved(room, "go").collection
+
+
+@pytest.mark.parametrize("source, why", [
+    ('\ufefffrom openavc import macros\n\n\nasync def go():\n    macros.start("start")\n', "mine.py uses it."),
+    ('WHEN = {"am": "start"}\n', "mine.py may use it."),
+    ('import openavc\n\n\nasync def go():\n    openavc.macros.start("start")\n', "mine.py may use it."),
+    ('macros.start("start"\n', "mine.py may use it."),
+    ('"""Runs at the start of the day."""\n', None),
+])
+def test_what_a_script_may_use_stays(source, why):
+    place = Place(project(devices=(device("display", "acme_display"),)))
+    record = place.add(_button_and_macro())
+    place.project.scripts.append(ScriptConfig(id="mine", file="mine.py"))
+    place.scripts["mine"] = source
+    assert [tuple(stay) for stay in place.take_out(record).stays] == ([("Start", why)] if why else [])
+
+
+def test_what_shows_a_macros_progress_uses_the_macro():
+    place = Place(project(devices=(device("display", "acme_display"),)))
+    record = place.add(_button_and_macro())
+    place.project.monitors.append(MonitorConfig(key="system.macro.start.running", label="Starting"))
+    assert [tuple(stay) for stay in place.take_out(record).stays] == [("Start", "Monitor Starting uses it.")]
+
+
+def test_a_script_a_call_reaches_without_naming_it_stays():
+    script = "from openavc import log\n\n\nasync def recall():\n    log.info('x')\n"
+    call = {"action": "script.call", "script": "room", "function": "recall", "params": {}}
+    piece = saved(project(page("main", control("go", bindings=press(call))), scripts=[{"id": "room", "file": "room.py"}]), "go",
+                  held=files({"room": script})).collection
+    place = Place(project(page("main", control("mine", bindings=press({**call, "script": ""})))))
+    assert [tuple(stay) for stay in place.take_out(place.add(piece)).stays] == [("room.py", "Mine uses it.")]

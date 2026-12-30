@@ -8,7 +8,7 @@ stays with everything on it. Each part that stays is said, with why.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
@@ -19,8 +19,7 @@ from openavc.core.collection_refs import (
     CONTROL, EVENT, IMAGE, LISTEN, MACRO, PAGE, SCRIPT, VARIABLE, Ref, References, in_words,
 )
 from openavc.core.collection_room import Room
-from openavc.core.collection_script import ScriptNames
-from openavc.core.collection_script_part import ScriptUnreadable
+from openavc.core.collection_script import words_in
 from openavc.core.project_loader import AddedCollection
 
 
@@ -58,8 +57,11 @@ def plan(room: Room, record: AddedCollection) -> TakeOut:
 
 def _kept(owners: list[_Owner], going: set[Part], why: Mapping[Part, str]) -> dict[Part, str]:
     """Each part still going that something staying needs, with what needs it."""
-    staying = (owner for owner in owners if owner.part not in going)
-    return {part: f"{owner.name} uses it." for owner in staying for part in _needed(owner, owners, owner.part in why) & going}
+    kept: dict[Part, str] = {}
+    for owner in (owner for owner in owners if owner.part not in going):
+        kept |= {part: f"{owner.name} may use it." for part in owner.may_use & going}
+        kept |= {part: f"{owner.name} uses it." for part in _needed(owner, owners, owner.part in why) & going}
+    return kept
 
 
 def _needed(owner: _Owner, owners: list[_Owner], came_with_it: bool) -> set[Part]:
@@ -82,16 +84,18 @@ def take_out(room: Room, record: AddedCollection, themes: Any = None) -> TakeOut
 class _Owner:
     """Something in the project with what it names: a part, or None for what
     can never go. ``hears`` is what sets it off, an event, a control, a
-    macro or a page, and ``sets_off`` the events it sends and those that are it."""
+    macro or a page, and ``sets_off`` the events it sends and those that are
+    it. ``may_use`` are the words of a script that may be a part's name."""
 
     part: Part | None
     name: str
     uses: set[Part] = field(default_factory=set)
     hears: set[Part] = field(default_factory=set)
     sets_off: set[Part] = field(default_factory=set)
+    may_use: set[Part] = field(default_factory=set)
 
-    def read(self, walk: Callable[[References], Any]) -> _Owner:
-        walk(References(self._visit))
+    def read(self, room: Room, walk: Callable[[References], Any]) -> _Owner:
+        walk(room.walk(self._visit))
         return self
 
     def _visit(self, ref: Ref, where: str) -> str:
@@ -110,46 +114,44 @@ def _owners(room: Room, whole: set[str]) -> Iterator[_Owner]:
     for page in project.ui.pages:
         if page.id in whole:
             on_whole |= {Part(CONTROL, element.id): Part(PAGE, page.id) for element in page.elements}
-        yield from _on_page(page.model_dump(mode="json"), page.id in whole)
+        yield from _on_page(room, page.model_dump(mode="json"), page.id in whole)
     for owner in _off_pages(room):
         owner.uses |= {on_whole[used] for used in owner.uses if used in on_whole}
         yield owner
 
 
-def _on_page(page: dict[str, Any], whole: bool) -> Iterator[_Owner]:
+def _on_page(room: Room, page: dict[str, Any], whole: bool) -> Iterator[_Owner]:
     here = Part(PAGE, page["id"])
-    yield _Owner(here, page["name"], sets_off={here}).read(lambda walk: walk.page({**page, "elements": []}))
+    yield _Owner(here, page["name"], sets_off={here}).read(room, lambda walk: walk.page({**page, "elements": []}))
     for element in page["elements"]:
         own = Part(CONTROL, element["id"])
         owner = _Owner(here, page["name"]) if whole else _Owner(own, in_words(element), {here})
         owner.sets_off.add(own)
         if element.get("parent"):
             owner.uses.add(Part(CONTROL, element["parent"]))
-        yield owner.read(lambda walk, held=element: walk.control(held))
+        yield owner.read(room, lambda walk, held=element: walk.control(held))
 
 
 def _off_pages(room: Room) -> Iterator[_Owner]:
     project = room.project
     for other in elsewhere(room):
-        yield _Owner(None, other.name, _named_in(other)).read(other.read)
+        yield _Owner(None, other.name, _named_in(other)).read(room, other.read)
     for macro in project.macros:
         held = macro.model_dump(mode="json")
         own = Part(MACRO, macro.id)
-        yield _Owner(own, macro.name, sets_off={own}).read(lambda walk, held=held: walk.macro(held))
+        yield _Owner(own, macro.name, sets_off={own}).read(room, lambda walk, held=held: walk.macro(held))
     for variable in project.variables:
         held = variable.model_dump(mode="json")
-        yield _Owner(Part(VARIABLE, variable.id), variable.label or variable.id).read(lambda walk, held=held: walk.variable(held))
+        yield _Owner(Part(VARIABLE, variable.id), variable.label or variable.id).read(room, lambda walk, held=held: walk.variable(held))
     for script in project.scripts:
-        yield _Owner(Part(SCRIPT, script.id), f"{script.id}.py").read(lambda walk, id_=script.id: _read_script(room, id_, walk))
+        own = _Owner(Part(SCRIPT, script.id), f"{script.id}.py", may_use=_parts_called(words_in(room.source(script.id))))
+        yield own.read(room, lambda walk, id_=script.id: room.read_script(id_, walk))
 
 
 def _named_in(other: Elsewhere) -> set[Part]:
-    words = {Part(kind, word) for kind in (PAGE, CONTROL, MACRO, VARIABLE) for word in other.words}
-    return words | {Part(PAGE, id_) for id_ in other.pages}
+    return _parts_called(other.words) | {Part(PAGE, id_) for id_ in other.pages}
 
 
-def _read_script(room: Room, script: str, walk: References) -> None:
-    try:
-        ScriptNames(room.source(script), walk, room.is_device, "").rewritten()
-    except ScriptUnreadable:
-        pass  # it does not run either
+def _parts_called(words: Iterable[str]) -> set[Part]:
+    """Whatever has one of these words for its id."""
+    return {Part(kind, word) for kind in (PAGE, CONTROL, MACRO, VARIABLE) for word in words}

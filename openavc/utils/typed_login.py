@@ -18,8 +18,14 @@ URL_PASSWORD = re.compile(
     re.IGNORECASE,
 )
 
-# The whole login of such a URL, with the scheme before it and the @ after.
-_URL_LOGIN = re.compile(r"(?P<scheme>\b[a-z][a-z0-9+.\-]*://)[^\s/@:]*:[^\s/@]+@", re.IGNORECASE)
+# Where a URL's address starts: after its scheme, or after a // with none.
+_ADDRESS = re.compile(r"(?:\b[a-z][a-z0-9+.\-]*:|(?<![\w:/]))//", re.IGNORECASE)
+
+# A URL's host and port with the login before them, as far as it reads as one.
+_AUTHORITY = re.compile(r"[^\s/?#\"'<>]*")
+
+# A host alone, with its port or without, an IPv6 one in its brackets.
+_HOST = re.compile(r"\[.*|[^:]*(?::\d+)?")
 
 # The scheme typed in front of an address (``http://``), when there is one.
 _SCHEME = re.compile(r"\s*[a-z][a-z0-9+.\-]*://", re.IGNORECASE)
@@ -46,9 +52,27 @@ def mask_typed_login(host: str) -> str:
 
 
 def without_url_login(text: str) -> str:
-    """``text`` with the login of any URL in it left out:
-    ``http://admin:secret@cam.local/live`` reads ``http://cam.local/live``."""
-    return _URL_LOGIN.sub(r"\g<scheme>", text)
+    """``text`` with the login of any URL in it left out, one with no password
+    too, since it may be a key: ``http://admin:secret@cam.local/live`` reads
+    ``http://cam.local/live``."""
+    kept, done = "", 0
+    while address := _ADDRESS.search(text, done):
+        kept += text[done:address.end()]
+        done = _host_start(text, address.end())
+    return kept + text[done:]
+
+
+def _host_start(text: str, start: int) -> int:
+    """Where the host of the address at ``start`` is: after its last ``@``. One
+    whose colon has no port after it is a login too, whose password holds a
+    character that ends an address (``admin:pa/ss@cam``)."""
+    authority = _AUTHORITY.match(text, start)
+    address = authority.group() if authority else ""
+    if "@" in address:
+        return start + address.rindex("@") + 1
+    if _HOST.fullmatch(address):
+        return start
+    return max(start, text.rfind("@", start) + 1)
 
 
 # The connection field an address is typed into, with or without a scheme.

@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any, NamedTuple
 
-from openavc.core.collection_refs import CHILD, CONTROL, MACRO, PAGE, PICK, Ref, References, Shape
+from openavc.core.collection_refs import CHILD, CONTROL, MACRO, PAGE, PICK, SCRIPT, Ref, References, Shape
+from openavc.core.collection_script import ScriptNames, call_roles
 from openavc.core.collection_script_part import Handler, ScriptUnreadable, functions_in, handlers_in
 from openavc.core.project_loader import DeviceConfig, ProjectConfig
 
@@ -40,7 +41,7 @@ class Files:
 
 class ChildUse(NamedTuple):
     """One zone or channel something in the project works, and what does: a
-    macro, or a control and the page it is on, each as its kind and id."""
+    macro, a script, or a control and the page it is on, each as its kind and id."""
 
     by: frozenset[tuple[str, str]]
     device: str
@@ -50,16 +51,19 @@ class ChildUse(NamedTuple):
 
 class Room:
     """One project, with what is asked of it often answered once: one is made
-    for each thing done, so an answer is never of a project since changed."""
+    for each thing done, so an answer is never of a project since changed.
+    ``waited`` is what each device it names and does not have yet takes."""
 
-    def __init__(self, project: ProjectConfig, installed: Installed, files: Files) -> None:
-        self.project, self.installed, self.files = project, installed, files
+    def __init__(
+        self, project: ProjectConfig, installed: Installed, files: Files, waited: Mapping[str, Shape] | None = None,
+    ) -> None:
+        self.project, self.installed, self.files, self.waited = project, installed, files, waited or {}
         self.devices = {device.id: device for device in project.devices}
         self._shapes: dict[str, Shape] = {}
         self._sources: dict[str, str] = {}
 
     def is_device(self, name: str) -> bool:
-        return name in self.devices
+        return name in self.devices or name in self.waited
 
     def info(self, device: str) -> Mapping[str, Any]:
         """The device's driver, empty for a device or a driver that is not here."""
@@ -67,17 +71,40 @@ class Room:
         return self.installed.info(config) if config is not None else {}
 
     def shape(self, device: str) -> Shape:
+        if device in self.waited:
+            return self.waited[device]
         if device not in self._shapes:
             info = self.info(device)
             self._shapes[device] = Shape.of(info.get("commands"), info.get("child_entity_types"))
         return self._shapes[device]
 
+    # --- Reading it ---
+
+    def walk(self, visit: Callable[[Ref, str], str]) -> References:
+        """A walk of the project's own content, a script call's arguments and
+        the script it reaches included."""
+        return References(visit, self.shape, self.call_roles, self.script_with)
+
+    def call_roles(self, call: Mapping[str, Any], references: References) -> Mapping[str, Ref]:
+        try:
+            return call_roles(self.source(str(call.get("script"))), call, references, self.is_device)
+        except ScriptUnreadable:
+            return {}
+
+    def read_script(self, script: str, walk: References) -> None:
+        """Hand ``walk`` each name in a script. One that is not valid Python
+        does not run, so it has none."""
+        try:
+            ScriptNames(self.source(script), walk, self.is_device, "").rewritten()
+        except ScriptUnreadable:
+            pass
+
     # --- What uses its zones ---
 
     @cached_property
     def child_uses(self) -> list[ChildUse]:
-        """Each zone the project's pages and macros work, not those they only
-        pick from."""
+        """Each zone the project's pages, macros and scripts work, not those
+        they only pick from."""
         found: list[ChildUse] = []
         for page in self.project.ui.pages:
             for element in page.elements:
@@ -86,6 +113,8 @@ class Room:
         for macro in self.project.macros:
             by = frozenset({(MACRO, macro.id)})
             self._find_uses(found, by, lambda walk, held=macro: walk.macro(held.model_dump(mode="json")))
+        for script in self.scripts:
+            self._find_uses(found, frozenset({(SCRIPT, script)}), lambda walk, held=script: self.read_script(held, walk))
         return found
 
     def _find_uses(self, found: list[ChildUse], by: frozenset[tuple[str, str]], read: Callable[[References], None]) -> None:
@@ -94,7 +123,7 @@ class Room:
                 found.append(ChildUse(by, ref.device, ref.child_type, ref.name))
             return ref.name
 
-        read(References(visit, self.shape))
+        read(self.walk(visit))
 
     # --- Scripts ---
 
@@ -103,10 +132,15 @@ class Room:
         return [script.id for script in self.project.scripts if script.enabled]
 
     def source(self, script: str) -> str:
-        """A script's source, empty when there is none to read."""
+        """A script's source, empty when there is none to read, without the
+        mark some editors start a file with."""
         if script not in self._sources:
-            self._sources[script] = self.files.script(script) or ""
+            self._sources[script] = (self.files.script(script) or "").removeprefix("\ufeff")
         return self._sources[script]
+
+    def script_with(self, function: str) -> str:
+        """The script a function is in, empty when none has it."""
+        return next((script for script in self.scripts if function in self.functions(script)), "")
 
     def functions(self, script: str) -> list[str]:
         """The functions a control can call, none in a script that is not valid Python."""

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from typing import Any
 
+from openavc.core.collection_add import Added
 from openavc.core.collection_calls import runs_of
 from openavc.core.collection_children import child_words
 from openavc.core.collection_file import Collection
@@ -95,19 +95,33 @@ def choice_answer(choice: Choice) -> dict[str, Any]:
     }
 
 
-def added_answer(record: AddedCollection, waiting: list[Choice], unsure: Iterable[Choice] = ()) -> dict[str, Any]:
-    """What an add brought, by kind, what is still not connected, and what to check."""
+def _came(record: AddedCollection, waiting: list[Choice]) -> dict[str, Any]:
+    """What an add brought, by kind, and what is still not connected."""
     return {
         "id": record.id, "name": record.name,
         "parts": {kind: list(ids) for kind, ids in record.parts.items()},
         "waiting": [choice_answer(choice) for choice in waiting],
-        "to_check": [{"name": choice.name, "note": choice.note} for choice in unsure],
     }
+
+
+def added_answer(record: AddedCollection, waiting: list[Choice], added: Added) -> dict[str, Any]:
+    """The same of one just made, with what everything was connected to, which
+    makes the very same add again, and what to check."""
+    return {
+        **_came(record, waiting), "connected": added.connected,
+        "to_check": [{"name": choice.name, "note": choice.note} for choice in added.unsure],
+    }
+
+
+def added_before_answer(record: AddedCollection, waiting: list[Choice]) -> dict[str, Any]:
+    """The same of one made before the project last changed, when what it was
+    connected to is not known any more."""
+    return {**_came(record, waiting), "connected": None, "to_check": []}
 
 
 def listed_answer(room: Room, record: AddedCollection, waiting: list[Choice]) -> dict[str, Any]:
     """One that has been added, as the list of them tells it from another of the same name."""
-    return {**added_answer(record, waiting), "pages": pages_of(room, record), "uses": uses_of(room, record)}
+    return {**_came(record, waiting), "pages": pages_of(room, record), "uses": uses_of(room, record)}
 
 
 def take_out_answer(done: TakeOut) -> dict[str, Any]:

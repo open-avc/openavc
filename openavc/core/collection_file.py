@@ -23,15 +23,17 @@ from __future__ import annotations
 
 import copy
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from openavc.core.collection_check import problem_in
 from openavc.core.project_loader import MacroConfig, UIPage, VariableConfig
 from openavc.core.project_migration import CURRENT_VERSION, MIGRATIONS, migrate_project
+from openavc.drivers.spec import CHILD_ID_TYPES
 from openavc.version import __version__
 
 FORMAT_VERSION = 1
@@ -40,6 +42,7 @@ MAX_COLLECTIONS = 32
 MAX_SCRIPT = 128 * 1024
 _MAX_DEPTH = 64
 _NAME_MOST = 100
+_PAD_MOST = 64
 
 #: The page a lifted selection sits on, in the file only.
 SELECTION_PAGE = "controls"
@@ -53,6 +56,18 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, hide_input_in_errors=True)
 
 
+def _is_whole(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+#: Each part of a driver's ``id_format``, and whether a value is one for it.
+_ID_FORMAT: dict[str, Callable[[Any], bool]] = {
+    "type": lambda value: isinstance(value, str) and value in CHILD_ID_TYPES,
+    "min": _is_whole, "max": _is_whole,
+    "pad_width": lambda value: _is_whole(value) and 0 <= value <= _PAD_MOST,
+}
+
+
 class Children(_Strict):
     """The zones or channels of one type a collection names, as state keys
     spell them, each with the name it had."""
@@ -63,6 +78,14 @@ class Children(_Strict):
     picked: list[str] = Field(default_factory=list)
     #: Why these stay the ones it was saved with, or empty when they are chosen on adding.
     fixed: str = ""
+
+    @field_validator("id_format", mode="after")
+    @classmethod
+    def _as_it_is_read(cls, given: dict[str, Any]) -> dict[str, Any]:
+        """The parts that say how an id is spelled, each only where it can be
+        read as one: the runtime takes any other for undeclared too, and a
+        file must not ask for an id a million digits long."""
+        return {name: value for name, value in given.items() if name in _ID_FORMAT and _ID_FORMAT[name](value)}
 
 
 class DeviceRole(_Strict):

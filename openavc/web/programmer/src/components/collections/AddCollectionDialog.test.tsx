@@ -24,7 +24,7 @@ const ZONE = choice({
 const add = () => fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
 async function show(over: Partial<PendingAdd>) {
-  const pending: PendingAdd = { collection: summary(), spot: SPOT, questions: null, failure: null, ...over };
+  const pending: PendingAdd = { collection: summary(), spot: SPOT, answers: {}, questions: null, failure: null, ...over };
   await act(async () => { render(<AddCollectionDialog pending={pending} onClose={vi.fn()} />); });
   return pending;
 }
@@ -56,7 +56,7 @@ describe("a script that came in a file", () => {
   it("is the one it has now when the collection was replaced since the list was read", async () => {
     const contents = { ...summary({ version: "v2" }), pages: [], images: {}, scripts: { room: "# the new one" }, runs: { room: [] } };
     api.getCollection.mockResolvedValue(contents);
-    const pending: PendingAdd = { collection: summary(), spot: SPOT, questions: null, failure: null };
+    const pending: PendingAdd = { collection: summary(), spot: SPOT, answers: {}, questions: null, failure: null };
     useCollectionsStore.setState({ adding: pending });
     const Shown = () => <AddCollectionDialog pending={useCollectionsStore((s) => s.adding)!} onClose={vi.fn()} />;
     await act(async () => { render(<Shown />); });
@@ -114,10 +114,17 @@ describe("the questions", () => {
     expect(api.collectionQuestions).toHaveBeenLastCalledWith("c1", { "device:mixer": "west" });
   });
 
+  it("go over what was answered before the window opened, a device's zones with it", async () => {
+    api.collectionQuestions.mockResolvedValue([choice({ chosen: "west" })]);
+    await show({ questions: [choice()], answers: { "device:mixer": "gone", "child:mixer:zone:02": "05", "device:display": "wall" } });
+    await pick("device:mixer", "West Mixer");
+    expect(api.collectionQuestions).toHaveBeenLastCalledWith("c1", { "device:mixer": "west", "device:display": "wall" });
+  });
+
   it("keep what was answered when an add is refused for one of them", async () => {
     const settled = choice({ chosen: "east", ask: false });
     api.collectionQuestions.mockResolvedValue([settled, ZONE]);
-    const pending: PendingAdd = { collection: summary(), spot: SPOT, questions: [choice({ chosen: "east" }), ZONE], failure: null };
+    const pending: PendingAdd = { collection: summary(), spot: SPOT, answers: {}, questions: [choice({ chosen: "east" }), ZONE], failure: null };
     const drawn = render(<AddCollectionDialog pending={pending} onClose={vi.fn()} />);
     add();
     const refusedFor = { ...pending, questions: [ZONE], failure: "Check these." };

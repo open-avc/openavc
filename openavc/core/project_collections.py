@@ -4,14 +4,14 @@ to it, connecting what an add still waits for, and taking an add out again.
 Every change goes through the change door (``Engine.apply_project_edit``) with
 its scripts and images, so all of it happens or none does, and names the
 revision it was asked for against. An add is named by the id its sender gives
-it, which is its record's: sent again, because the answer was lost, it is
-answered with what it did.
+it, which is its record's. A change sent again, because the answer was lost, is
+answered with what it did (``ProjectCollections.answered``).
 """
 
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
@@ -20,7 +20,7 @@ from typing import Any, NamedTuple
 from openavc.core import asset_tree, file_news
 from openavc.core.change_files import ChangeFiles
 from openavc.core.collection_add import Added, add, outside
-from openavc.core.collection_connect import connect, waiting
+from openavc.core.collection_connect import Connected, connect, waiting
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import read_image
 from openavc.core.collection_library import Kept, Library
@@ -81,10 +81,19 @@ class Adding(NamedTuple):
     answers: Mapping[str, str] = {}
 
 
+class _Last(NamedTuple):
+    """The last change made here: what was asked, what it did, and the project it left."""
+
+    asked: tuple[Any, ...]
+    did: Any
+    revision: str
+
+
 class ProjectCollections:
     def __init__(self, engine: Any) -> None:
         self._engine = engine
         self._library: Library | None = None
+        self._last: _Last | None = None
 
     @property
     def library(self) -> Library:
@@ -180,6 +189,7 @@ class ProjectCollections:
         except ProjectRevisionConflictError:
             self._refuse_again(adding.id, self._engine.project)
             raise
+        self._last = _Last(("add", adding.id), (done[0], outcome), outcome.revision)
         if done[0].images:
             await file_news.assets_changed(self._engine)
         return done[0], outcome
@@ -192,13 +202,20 @@ class ProjectCollections:
         """What an add still waits for, in ``room`` when several are asked of one."""
         return waiting(room or self.room(), self.record(id_), answers)
 
-    async def connect(self, id_: str, answers: Mapping[str, str], expected: str | None) -> Any:
-        def change(project: ProjectConfig, files: ChangeFiles) -> None:
-            sources = connect(self.room(project), self.record(id_, project), answers)
-            names = {script.id: script.file for script in project.scripts}
-            self._write(files, {names[script]: source for script, source in sources.items()}, {})
+    async def connect(self, id_: str, answers: Mapping[str, str], expected: str | None) -> tuple[Connected, Any]:
+        return await self._once(("connect", id_, dict(answers)), lambda: self._connect(id_, answers, expected))
 
-        return await self._change(change, expected)
+    async def _connect(self, id_: str, answers: Mapping[str, str], expected: str | None) -> tuple[Any, Any]:
+        done: list[Connected] = []
+
+        def change(project: ProjectConfig, files: ChangeFiles) -> None:
+            connected = connect(self.room(project), self.record(id_, project), answers)
+            names = {script.id: script.file for script in project.scripts}
+            self._write(files, {names[script]: source for script, source in connected.scripts.items()}, {})
+            done.append(connected)
+
+        outcome = await self._change(change, expected)
+        return (done[0], outcome), outcome
 
     # --- Taking out ---
 
@@ -206,6 +223,9 @@ class ProjectCollections:
         return plan(self.room(), self.record(id_))
 
     async def take_out(self, id_: str, expected: str | None) -> tuple[TakeOut, Any]:
+        return await self._once(("take out", id_), lambda: self._take_out(id_, expected))
+
+    async def _take_out(self, id_: str, expected: str | None) -> tuple[Any, Any]:
         self.record(id_)  # one taken out already is said to be, also when that changed the project since
         done: list[TakeOut] = []
         themes = all_themes(project_themes_dir(self._engine.project_path))
@@ -220,7 +240,32 @@ class ProjectCollections:
         outcome = await self._change(change, expected)
         if done[0].ids(IMAGE):
             await file_news.assets_changed(self._engine)
-        return done[0], outcome
+        return (done[0], outcome), outcome
+
+    # --- The same asked again ---
+
+    def answered(self, *asked: Any) -> Any:
+        """What the last change made here did, when it is this one and nothing
+        has changed the project since; None otherwise."""
+        last = self._last
+        return last.did if last and (last.asked, last.revision) == (asked, self._engine._project_revision) else None
+
+    async def _once(self, asked: tuple[Any, ...], make: Callable[[], Awaitable[tuple[Any, Any]]]) -> Any:
+        """Make a change, or answer what it did when it was the last one made.
+        One sent again while the first is still being made is refused by the
+        project the first left, and answered then."""
+        did = self.answered(*asked)
+        if did is not None:
+            return did
+        try:
+            did, outcome = await make()
+        except (NotInProject, ProjectRevisionConflictError):
+            did = self.answered(*asked)
+            if did is None:
+                raise
+            return did
+        self._last = _Last(asked, did, outcome.revision)
+        return did
 
     # --- The change door ---
 

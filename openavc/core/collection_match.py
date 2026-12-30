@@ -120,9 +120,10 @@ class _Matcher:
     match: Match = field(default_factory=Match)
 
     def add(self, choice: Choice) -> Choice:
-        """A choice, with the programmer's answer in place of the one worked out."""
+        """A choice, with the programmer's answer in place of the one worked out,
+        which may be the same one: a zone kept as it was saved is no option yet."""
         answer = self.answers.get(choice.key)
-        if answer in {"", *(option.id for option in choice.options)}:
+        if answer in {"", choice.chosen, *(option.id for option in choice.options)}:
             choice.chosen, choice.ask = answer, False
         elif answer is not None:
             choice.chosen, choice.ask = "", True  # it has gone since it was chosen

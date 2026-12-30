@@ -336,7 +336,8 @@ def test_the_picture_of_one_from_a_file_asks_for_no_address_in_it(bar, page: Pag
     assert [url for url in asked if url.startswith(ELSEWHERE) or "from-the-picture" in url] == []
 
 
-def test_a_key_pressed_twice_adds_one(bar, page: Page) -> None:
+@pytest.mark.parametrize("how", ["twice", "held down"])
+def test_a_key_pressed_twice_or_held_down_adds_one(bar, page: Page, how: str) -> None:
     _builder(page, bar.base_url, "mute")
     page.locator('[data-canvas-element="start"]').click()
     page.get_by_role("button", name="Save selection").click()
@@ -346,9 +347,15 @@ def test_a_key_pressed_twice_adds_one(bar, page: Page) -> None:
     window.wait_for(state="detached")
     page.get_by_text("Second", exact=True).first.click()
     page.get_by_test_id("collection-card").get_by_role("button", name="Add", exact=True).focus()
-    page.keyboard.press("Enter")
-    page.wait_for_timeout(120)
-    page.keyboard.press("Enter")
+    if how == "twice":
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(120)
+        page.keyboard.press("Enter")
+    else:
+        for _ in range(12):
+            page.keyboard.down("Enter")  # after the first, as a keyboard repeats it
+            page.wait_for_timeout(100)
+        page.keyboard.up("Enter")
     expect(page.get_by_role("button", name="Added to this project (1)")).to_be_visible()
     page.wait_for_timeout(500)
     expect(page.get_by_role("button", name="Added to this project (1)")).to_be_visible()

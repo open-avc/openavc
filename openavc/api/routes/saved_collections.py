@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Header, Request, Response
@@ -19,7 +19,7 @@ from pydantic import ValidationError
 from openavc.api._engine import _get_engine
 from openavc.api.auth import refuse_code_unclaimed
 from openavc.api.collection_answers import (
-    added_answer, choice_answer, kept_answer, listed_answer, preview_answer, summary, take_out_answer,
+    added_answer, added_before_answer, choice_answer, kept_answer, listed_answer, preview_answer, summary, take_out_answer,
 )
 from openavc.api.error_messages import describe_not_running
 from openavc.api.errors import StructuredApiError, api_error, change_failure_error, failed_write_answered
@@ -224,18 +224,16 @@ async def add_collection(
     since the revision in ``If-Match``."""
     ours = _ours()
     if any(record.id == body.id for record in _get_engine().project.added_collections):
-        return _added_before(ours, body.id, response)
+        return _added(ours, body.id, response)
     kept = await _asked(lambda: ours.library.get(collection_id))
     _check_can_add(kept, body.version)
     adding = Adding(body.id, Spot(body.page, body.x, body.y, body.container), body.under, body.answers)
-    with _answered():
-        try:
-            added, outcome = await ours.add(kept.collection, adding, _revision(if_match))
-        except AlreadyAdded:
-            return _added_before(ours, body.id, response)
+    with _answered(), suppress(AlreadyAdded):
+        await ours.add(kept.collection, adding, _revision(if_match))
+    answer = _added(ours, body.id, response)
     if kept.unread:
         await _asked(lambda: ours.library.read(collection_id))
-    return {**added_answer(ours.record(body.id), ours.waiting(body.id), added.unsure), **_applied(response, outcome)}
+    return answer
 
 
 def _check_can_add(kept: Kept, version: str) -> None:
@@ -245,11 +243,16 @@ def _check_can_add(kept: Kept, version: str) -> None:
         refuse_code_unclaimed("Adding a collection that has a script")
 
 
-def _added_before(ours: ProjectCollections, add_id: str, response: Response) -> dict[str, Any]:
-    """The same answer again, for one that was lost on the way. Its
-    ``revision`` is empty: the project may have changed again since."""
+def _added(ours: ProjectCollections, add_id: str, response: Response) -> dict[str, Any]:
+    """What an add did, the same however often it is asked while the project
+    is as it left it. Once that has changed, ``revision`` is empty and
+    ``connected`` is null."""
+    record, waiting, did = ours.record(add_id), ours.waiting(add_id), ours.answered("add", add_id)
+    if did is not None:
+        added, outcome = did
+        return {**added_answer(record, waiting, added), **_applied(response, outcome)}
     response.headers["ETag"] = f'"{_get_engine()._project_revision}"'
-    return {**added_answer(ours.record(add_id), ours.waiting(add_id)), "revision": "", "not_running": []}
+    return {**added_before_answer(record, waiting), "revision": "", "not_running": []}
 
 
 # --- What has been added to the project ---
@@ -275,12 +278,13 @@ async def added_waiting(add_id: str, body: CollectionAnswers) -> dict[str, Any]:
 async def connect_added(
     add_id: str, body: CollectionAnswers, response: Response, if_match: IfMatch = None,
 ) -> dict[str, Any]:
-    """Connect what ``answers`` names, in what this add brought and nowhere else."""
+    """Connect what ``answers`` names, in what this add brought and nowhere
+    else. ``connected`` is what everything was connected to."""
     ours = _ours()
     with _answered():
-        outcome = await ours.connect(add_id, body.answers, _revision(if_match))
+        done, outcome = await ours.connect(add_id, body.answers, _revision(if_match))
         waiting = [choice_answer(choice) for choice in ours.waiting(add_id)]
-    return {"waiting": waiting, **_applied(response, outcome)}
+    return {"waiting": waiting, "connected": done.answers, **_applied(response, outcome)}
 
 
 @router.get("/project/collections/{add_id}/take-out")

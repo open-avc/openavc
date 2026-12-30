@@ -8,7 +8,7 @@ import * as api from "../../api/collectionsClient";
 import type { CollectionChoice } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
 import { tryToAdd } from "../../store/collectionChanges";
-import { useCollectionsStore, type PendingAdd } from "../../store/collectionsStore";
+import { answeredOver, useCollectionsStore, type PendingAdd } from "../../store/collectionsStore";
 import { InlineError } from "../shared/InlineError";
 import { Modal } from "../shared/Modal";
 import { ChoiceList } from "./ChoiceList";
@@ -49,9 +49,9 @@ const NONE: CollectionChoice[] = [];
 
 /** The questions to put on screen: those only a person can answer, and any
  *  that is there already, so none goes from under them. */
-function useQuestions({ collection, questions }: PendingAdd) {
+function useQuestions({ collection, questions, answers: before }: PendingAdd) {
   return useChoices(questions ?? NONE, async (answers, onScreen) => {
-    const found = await api.collectionQuestions(collection.id, answers);
+    const found = await api.collectionQuestions(collection.id, answeredOver(before, answers));
     return found.filter((choice) => choice.ask || onScreen.has(choice.key));
   });
 }

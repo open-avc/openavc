@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { CollectionAdd } from "../api/collectionsClient";
+import type { CollectionAdd, CollectionAnswers } from "../api/collectionsClient";
 import { added, cameIn, choice, projectOf, refused, summary } from "../test/collectionFixtures";
 
 // Adding a collection, taking it out and connecting it, as this tab asks the
@@ -33,6 +33,9 @@ const HOME = { page: "home", container: "" };
 const BEFORE = projectOf({ home: ["hello"] });
 const AFTER = projectOf({ home: ["hello", "box", "box>level", "mute"], other: ["lamp"] });
 const PARTS = { control: ["box", "level", "mute"], macro: ["start"] };
+/** What the server connected an add to, and a zone it settled by itself when it was connected later. */
+const ON = { "device:mixer": "east", "child:mixer:zone:02": "05" };
+const ZONE = { "child:not_connected_mixer:zone:02": "06" };
 const NO_ANSWER = new TypeError("Failed to fetch");
 const CONFLICT = refused(409, { code: "conflict", detail: "x" });
 const CHANGED = refused(409, { code: "changed", detail: "This collection has been changed since. Add it again." });
@@ -46,22 +49,42 @@ const said = () => [...toasts.values()].map((t) => t.message);
 const entries = () => ({ undo: builder().undoStack.map((e) => e.description), redo: builder().redoStack.map((e) => e.description) });
 const sent = (call: number) => api.addCollectionToProject.mock.calls[call] as [string, CollectionAdd, string | null];
 
-/** The project the server has. */
+/** The project the server has. Like the real one it answers the last change
+ *  made to it the same again. */
 const server = {
   revision: 1,
+  last: { asked: "", revision: 0, answer: {} as object },
+  once<T extends object>(asked: string, make: () => T): T {
+    if (this.last.asked === asked && this.last.revision === this.revision) return this.last.answer as T;
+    const answer = make();
+    this.last = { asked, revision: this.revision, answer };
+    return answer;
+  },
   added: new Map<string, Record<string, unknown>>(),
   get etag() { return `"r${this.revision}"`; },
   /** Somebody else changes the project. */
   moves() { this.revision += 1; },
   add(_id: string, { id }: CollectionAdd) {
-    this.added.set(id, {});
-    this.revision += 1;
-    return cameIn({ id, parts: PARTS, revision: `r${this.revision}` });
+    return this.once(`add ${id}`, () => {
+      if (this.added.has(id)) return cameIn({ id, parts: PARTS, connected: null, revision: "" });
+      this.added.set(id, {});
+      this.revision += 1;
+      return cameIn({ id, parts: PARTS, connected: ON, revision: `r${this.revision}` });
+    });
   },
   takeOut(id: string) {
-    if (!this.added.delete(id)) throw refused(404, { detail: "That collection is no longer in this project." });
-    this.revision += 1;
-    return { goes: ["Level"], stays: [], not_running: [], revision: `r${this.revision}` };
+    return this.once(`take out ${id}`, () => {
+      if (!this.added.delete(id)) throw refused(404, { detail: "That collection is no longer in this project." });
+      this.revision += 1;
+      return { goes: ["Level"], stays: [] as { name: string; why: string }[], not_running: [], revision: `r${this.revision}` };
+    });
+  },
+  connect(id: string, answers: CollectionAnswers) {
+    return this.once(`connect ${id}`, () => {
+      this.added.set(id, {});
+      this.revision += 1;
+      return { waiting: [], connected: { ...answers, ...ZONE }, not_running: [], revision: `r${this.revision}` };
+    });
   },
   project() {
     const records = [...this.added].map(([id, waiting]) => (
@@ -91,6 +114,7 @@ beforeEach(() => {
   for (const fn of [...Object.values(api), getProject, saveProject]) fn.mockReset();
   server.revision = 1;
   server.added.clear();
+  server.last = { asked: "", revision: 0, answer: {} };
   useProjectStore.setState({
     project: BEFORE, etag: '"r1"', revision: "r1", dirty: false, saving: false, savePending: false, saveRetryIn: null,
     error: null, conflictDetected: false, undoStack: [], redoStack: [],
@@ -102,11 +126,7 @@ beforeEach(() => {
   getProject.mockImplementation(async () => server.project());
   api.addCollectionToProject.mockImplementation(async (id, add) => server.add(id, add));
   api.takeOutAddedCollection.mockImplementation(async (id) => server.takeOut(id));
-  api.connectAddedCollection.mockImplementation(async (id) => {
-    server.added.set(id, {});
-    server.revision += 1;
-    return { waiting: [], not_running: [], revision: `r${server.revision}` };
-  });
+  api.connectAddedCollection.mockImplementation(async (id, answers) => server.connect(id, answers));
 });
 
 afterEach(() => {
@@ -127,17 +147,23 @@ describe("adding", () => {
     expect(said()).toEqual([]);
   });
 
-  it("adds one for a key held down or pressed twice, and another once it is pressed again", async () => {
+  it("adds one for a press made twice, and another once it is pressed again", async () => {
     const added = [addCollection(summary(), HOME), addCollection(summary(), HOME)];
-    await vi.advanceTimersByTimeAsync(300);
     await Promise.all(added);
-    await addCollection(summary(), HOME);
-    await vi.advanceTimersByTimeAsync(400);
+    await vi.advanceTimersByTimeAsync(300);
     await addCollection(summary(), HOME);
     expect(server.added.size).toBe(1);
-    await vi.advanceTimersByTimeAsync(600);
-    await done(addCollection(summary(), HOME));
+    // The press that was not taken does not put the next one off.
+    await vi.advanceTimersByTimeAsync(300);
+    await addCollection(summary(), HOME);
     expect(server.added.size).toBe(2);
+  });
+
+  it("adds another collection, or the same one in another place, at once", async () => {
+    await addCollection(summary(), HOME);
+    await addCollection(summary({ id: "c2" }), HOME);
+    await addCollection(summary({ id: "c2" }), { ...HOME, x: 40, y: 10 });
+    expect(server.added.size).toBe(3);
   });
 
   it("adds another at once after its questions were answered", async () => {
@@ -149,7 +175,7 @@ describe("adding", () => {
   });
 
   it("adds one for Add pressed twice in the window", async () => {
-    const pending = { collection: summary(), spot: HOME, questions: [choice()], failure: null };
+    const pending = { collection: summary(), spot: HOME, answers: {}, questions: [choice()], failure: null };
     useCollectionsStore.setState({ adding: pending });
     await done(Promise.all([tryToAdd(pending, {}), tryToAdd(pending, {})]));
     expect(server.added.size).toBe(1);
@@ -188,16 +214,26 @@ describe("adding", () => {
     expect(entries().undo).toHaveLength(1);
   });
 
-  it("finds it in the project when no answer ever comes, and it can be undone", async () => {
-    let added = false;
-    api.addCollectionToProject.mockImplementation(lost((id: string, add: CollectionAdd) => { if (!added) server.add(id, add); added = true; }));
+  it("keeps the undo entries before it when its answer was lost", async () => {
+    builder().pushUndo({ pages: BEFORE.ui.pages }, "Move");
+    for (let tries = 0; tries < 3; tries++) api.addCollectionToProject.mockImplementationOnce(lost(server.add.bind(server)));
+    await done(addCollection(summary(), HOME));
+    expect(entries().undo).toEqual(["Move", "Add Zone audio"]);
+    expect(said()).toEqual([]);
+  });
+
+  it("finds it in the project when no answer ever comes, and it can be undone but not made again", async () => {
+    builder().pushUndo({ pages: BEFORE.ui.pages }, "Move");
+    api.addCollectionToProject.mockImplementation(lost(server.add.bind(server)));
     await done(addCollection(summary(), HOME));
     expect(useProjectStore.getState()).toMatchObject({ project: AFTER, revision: "r2" });
     expect(builder().selectedElementIds).toEqual(["box", "mute"]);
-    expect(said()).toEqual([]);
+    // Whether somebody else changed the project meanwhile is not known.
+    expect(said()).toEqual(["The system did not answer for a moment, so changes made before this can no longer be undone."]);
     await press("undo");
     expect(server.added.size).toBe(0);
-    expect(entries()).toEqual({ undo: [], redo: ["Add Zone audio"] });
+    // What it was connected to never came.
+    expect(entries()).toEqual({ undo: [], redo: [] });
   });
 
   it("says why when the project was changed by someone else, and works the next time", async () => {
@@ -255,7 +291,7 @@ describe("adding", () => {
     const now = summary({ version: "v2", unread: true });
     api.listCollections.mockResolvedValue({ collections: [now], unusable: [] });
     api.addCollectionToProject.mockRejectedValueOnce(CHANGED);
-    const pending = { collection: summary(), spot: HOME, questions: [choice()], failure: null };
+    const pending = { collection: summary(), spot: HOME, answers: {}, questions: [choice()], failure: null };
     useCollectionsStore.setState({ adding: pending });
     await done(tryToAdd(pending, {}));
     expect(collections().adding).toMatchObject({
@@ -310,9 +346,34 @@ describe("undo and redo", () => {
     expect(builder().selectedElementIds).toEqual([]);
     expect(entries()).toEqual({ undo: [], redo: ["Add Zone audio"] });
     await press("redo");
-    expect(sent(1)[1]).toEqual(sent(0)[1]);
+    // On what it was on, what nobody was asked about included.
+    expect(sent(1)[1]).toEqual({ ...sent(0)[1], answers: ON });
     expect(sent(1)[2]).toBe('"r3"');
     expect(entries()).toEqual({ undo: ["Add Zone audio"], redo: [] });
+    expect(builder().selectedElementIds).toEqual(["box", "mute"]);
+  });
+
+  const undoBoth = async () => {
+    saveProject.mockImplementation(async () => ({ etag: server.etag }));
+    builder().pushUndo({ pages: AFTER.ui.pages }, "Move");
+    await press("undo");
+    await press("undo");
+    expect(entries().redo).toEqual(["Move", "Add Zone audio"]);
+  };
+
+  it("drops what was undone after it when it comes back under other names, and says so", async () => {
+    await undoBoth();
+    api.addCollectionToProject.mockImplementation(async (id, add) => ({ ...server.add(id, add), parts: { control: ["box", "level", "mute"], macro: ["start_2"] } }));
+    await press("redo");
+    expect(entries()).toEqual({ undo: ["Add Zone audio"], redo: [] });
+    expect(said()).toEqual(["Zone audio was added again, but not quite as it was, so changes made after it can no longer be redone."]);
+  });
+
+  it("keeps what was undone after it when it comes back the same", async () => {
+    await undoBoth();
+    await press("redo");
+    expect(entries()).toEqual({ undo: ["Add Zone audio"], redo: ["Move"] });
+    expect(said()).toEqual([]);
   });
 
   it("says which parts stay because someone changed them, and drops the history that no longer fits", async () => {
@@ -340,6 +401,14 @@ describe("undo and redo", () => {
     expect(said()).toEqual([]);
   });
 
+  it("says what stayed when no answer to taking it out ever comes", async () => {
+    api.takeOutAddedCollection.mockImplementation(lost((id: string) => server.takeOut(id)));
+    getProject.mockImplementation(async () => ({ ...server.project(), ...projectOf({ home: ["hello", "mute"] }) }));
+    await press("undo");
+    expect(said()).toEqual(["Part of Zone audio stays in the project.\nmute: It has been changed, or something else uses it."]);
+    expect(entries()).toEqual({ undo: [], redo: [] });
+  });
+
   it("goes on past one that somebody else took out", async () => {
     useUIBuilderStore.setState((s) => ({ undoStack: [{ description: "Rename", snapshot: { macros: [] } }, ...s.undoStack] }));
     server.added.clear();
@@ -360,7 +429,7 @@ describe("undo and redo", () => {
     api.listCollections.mockResolvedValue({ collections: [summary({ version: "v2", description: "For bars" })], unusable: [] });
     api.addCollectionToProject.mockRejectedValueOnce(CHANGED);
     await press("redo");
-    expect(sent(2)[1]).toMatchObject({ version: "v2", page: "home" });
+    expect(sent(2)[1]).toMatchObject({ version: "v2", page: "home", answers: ON });
     expect(entries()).toEqual({ undo: ["Add Zone audio"], redo: [] });
     expect(said()).toEqual([]);
   });
@@ -371,6 +440,11 @@ describe("undo and redo", () => {
     await press("redo");
     expect(collections().adding).toMatchObject({ questions: [choice()], spot: HOME, failure: null });
     expect(entries()).toEqual({ undo: [], redo: [] });
+    // What is still there stays as it was; the zones of another mixer are worked out again.
+    await done(tryToAdd(collections().adding!, { "device:display": "wall" }));
+    expect(sent(2)[1].answers).toEqual({ ...ON, "device:display": "wall" });
+    await done(tryToAdd({ ...collections().adding!, collection: summary(), spot: HOME, answers: ON }, { "device:mixer": "west" }));
+    expect(sent(3)[1].answers).toEqual({ "device:mixer": "west" });
   });
 
   it("says a collection that was deleted cannot be made again, and stops offering it", async () => {
@@ -428,8 +502,22 @@ describe("connecting", () => {
     expect(entries().undo).toEqual(["Add Zone audio"]);
     await press("undo");
     await press("redo");
-    expect(sent(1)[1]).toEqual(sent(0)[1]);
-    expect(api.connectAddedCollection.mock.calls.map(([one, answers]) => [one, answers])).toEqual([[id, ANSWERS], [id, ANSWERS]]);
+    expect(sent(1)[1]).toEqual({ ...sent(0)[1], answers: ON });
+    // The second time with the zone nobody was asked about, so it is the same one.
+    expect(api.connectAddedCollection.mock.calls.map(([one, answers]) => [one, answers])).toEqual([[id, ANSWERS], [id, { ...ANSWERS, ...ZONE }]]);
+    expect(entries()).toEqual({ undo: ["Add Zone audio"], redo: [] });
+  });
+
+  it("says so when redo cannot connect it again, and drops what was undone after it", async () => {
+    await done(addCollection(summary(), HOME));
+    await connect(sent(0)[1].id);
+    saveProject.mockImplementation(async () => ({ etag: server.etag }));
+    builder().pushUndo({ pages: AFTER.ui.pages }, "Move");
+    await press("undo");
+    await press("undo");
+    api.connectAddedCollection.mockRejectedValue(refused(409, { code: "changed", detail: "Something you chose is no longer in this project. Choose again." }));
+    await press("redo");
+    expect(said()[0]).toBe("Something you chose is no longer in this project. Choose again.");
     expect(entries()).toEqual({ undo: ["Add Zone audio"], redo: [] });
   });
 
@@ -447,9 +535,17 @@ describe("connecting", () => {
     expect(await connect("a1")).toBe("East Mixer is not in this project.");
   });
 
-  it("finds it connected when the answer was lost", async () => {
-    server.added.set("a1", {});
+  it("asks again when the answer was lost, and finds it connected when none ever comes", async () => {
+    server.added.set("a1", { "device:not_connected_mixer": {} });
+    api.connectAddedCollection.mockImplementationOnce(lost(server.connect.bind(server)));
+    expect(await connect("a1")).toBeNull();
     api.connectAddedCollection.mockRejectedValue(NO_ANSWER);
     expect(await connect("a1")).toBeNull();
+  });
+
+  it("answers why it was refused, also when somebody else has connected it", async () => {
+    server.added.set("a1", {});
+    api.connectAddedCollection.mockRejectedValue(CONFLICT);
+    expect(await connect("a1")).toBe("The project was just changed somewhere else, so nothing was connected. Try again.");
   });
 });

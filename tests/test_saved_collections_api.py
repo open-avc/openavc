@@ -204,9 +204,40 @@ def test_sent_again_after_a_lost_reply_it_is_added_once(client, engine, folder):
     first = _add(client, kept, headers={"If-Match": revision})
     once = _on_disk(folder)
     again = _add(client, kept, headers={"If-Match": revision})
-    assert _ok(first)["revision"] == engine._project_revision and _ok(again)["revision"] == ""
-    assert {**_ok(again), "revision": 0} == {**_ok(first), "revision": 0} and again.headers["etag"] == first.headers["etag"]
+    assert _ok(first)["revision"] == engine._project_revision and _ok(again) == _ok(first)
+    assert again.headers["etag"] == first.headers["etag"] and _on_disk(folder) == once
+
+
+def test_sent_again_once_the_project_has_changed_it_does_not_say_what_the_project_is_now(client, engine):
+    kept = _save(client, "go")
+    first = _ok(_add(client, kept))
+    _ok(_add(client, kept, "add-other"))
+    again = _ok(_add(client, kept))
+    assert again == {**first, "revision": "", "connected": None}
+
+
+def test_the_answer_says_what_everything_was_connected_to_and_those_answers_make_it_again(client, folder):
+    """Undone, connected to the zones chosen, and made again it is on those zones."""
+    kept = _save(client, "level")
+    first = _ok(_add(client, kept, answers={"child:mixer:zone:02": "04"}))
+    assert first["connected"] == {"device:mixer": "mixer", "child:mixer:zone:02": "04"}
+    once = _on_disk(folder)
+    _ok(client.post(f"/api/project/collections/{ADD}/take-out"))
+    assert _ok(_add(client, kept, answers=first["connected"]))["parts"] == first["parts"]
     assert _on_disk(folder) == once
+
+
+def test_what_waited_waits_again_in_an_add_made_again_with_the_device_there_now(client, folder):
+    """Its zones were chosen when it was connected, so they are not guessed."""
+    kept = _save(client, "level")
+    bare = {**_on_disk(folder)["project"], "devices": []}
+    _ok(client.put("/api/project", json=bare))
+    first = _ok(_add(client, kept))
+    assert first["connected"] == {"device:mixer": ""}
+    _ok(client.post(f"/api/project/collections/{ADD}/take-out"))
+    _ok(client.put("/api/project", json={**bare, "devices": [device("mixer", "acme_mixer", zones=4)]}))
+    again = _ok(_add(client, kept, answers=first["connected"]))
+    assert [w["key"] for w in again["waiting"]] == ["device:not_connected_mixer", "child:not_connected_mixer:zone:02"]
 
 
 def test_a_project_changed_underneath_is_left_as_it_is(client, engine, folder):
@@ -370,14 +401,37 @@ def test_zones_kept_without_a_device_to_check_them_against_are_said_on_adding(cl
     added = _ok(_add(client, kept))
     assert added["waiting"] == []
     assert added["to_check"] == [{"name": "Zone 02", "note": "Kept as saved. Check it once Mixer is online."}]
+    _ok(client.post(f"/api/project/collections/{ADD}/take-out"))
+    assert _ok(_add(client, kept, answers=added["connected"]))["to_check"] == added["to_check"]
 
 
-def test_taking_out_asked_again_after_a_lost_answer_says_it_is_gone_not_that_the_project_changed(client):
-    added = _add(client, _save(client, "go"))
-    _ok(added)
+def test_taking_out_asked_again_after_a_lost_answer_says_what_it_did_and_later_that_it_is_gone(client):
+    kept = _save(client, "go")
+    added = _add(client, kept)
     before = {"If-Match": added.headers["etag"]}
-    _ok(client.post(f"/api/project/collections/{ADD}/take-out", headers=before))
+    first = _ok(client.post(f"/api/project/collections/{ADD}/take-out", headers=before))
+    assert _ok(client.post(f"/api/project/collections/{ADD}/take-out", headers=before)) == first
+    _ok(_add(client, kept, "add-other"))
     assert client.post(f"/api/project/collections/{ADD}/take-out", headers=before).status_code == 404
+
+
+def test_connecting_asked_again_after_a_lost_answer_says_what_it_did(client, folder):
+    kept = _save(client, "level")
+    bare = {**_on_disk(folder)["project"], "devices": []}
+    _ok(client.put("/api/project", json=bare))
+    _ok(_add(client, kept))
+    changed = client.put("/api/project", json={**_on_disk(folder)["project"], "devices": [device("mixer", "acme_mixer", zones=4)]})
+    before = {"If-Match": changed.headers["etag"]}
+    asked = {"answers": {"device:not_connected_mixer": "mixer", "child:not_connected_mixer:zone:02": "03"}}
+    first = _ok(client.post(f"/api/project/collections/{ADD}/connect", json=asked, headers=before))
+    assert _ok(client.post(f"/api/project/collections/{ADD}/connect", json=asked, headers=before)) == first
+    other = {"answers": {"device:not_connected_mixer": ""}}
+    assert client.post(f"/api/project/collections/{ADD}/connect", json=other, headers=before).status_code == 409
+
+
+def test_a_kind_of_thing_there_is_not_is_refused(client):
+    picked = {"page": "main", "controls": ["go"], "also": [["device", "mixer"]]}
+    assert client.post("/api/collections/preview", json={"picked": picked}).status_code == 422
 
 
 def test_saved_reopened_and_restarted_an_add_can_still_be_taken_out(client, folder):

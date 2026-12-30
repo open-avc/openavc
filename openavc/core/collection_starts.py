@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from openavc.core.collection_refs import (
-    COMMAND, CONTROL, MACRO, PAGE, SCRIPT, SEND, VARIABLE, WRITE, Ref, References,
+    COMMAND, CONTROL, LISTEN, MACRO, PAGE, SCRIPT, SEND, STATUS, VARIABLE, WRITE, Ref, References,
 )
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames
@@ -97,6 +97,8 @@ def _about(call: str, pattern: str) -> tuple[str, str]:
     family, _, rest = pattern.partition(".")
     word, _, last = rest.partition(".")
     if call == _ON_STATE:
+        if (family, word) == ("system", "macro"):
+            return MACRO, last.partition(".")[0]
         return {"ui": (CONTROL, word), "var": (VARIABLE, rest)}.get(family, ("", ""))
     if family == "state":
         return _about(_ON_STATE, last)
@@ -152,7 +154,7 @@ class _Effects:
     def visit(self, ref: Ref, where: str) -> str:
         if ref.kind == VARIABLE and ref.use == WRITE:
             self.sets.add(ref.name)
-        elif ref.kind in (COMMAND, MACRO, SCRIPT) or ref.use in (WRITE, SEND):
+        elif ref.kind in (COMMAND, MACRO, SCRIPT) and ref.use not in (STATUS, LISTEN) or ref.use in (WRITE, SEND):
             self.acts = True
         return ref.name
 

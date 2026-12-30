@@ -22,7 +22,7 @@ What stays behind: plugin and custom HTML controls, private values
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
@@ -36,11 +36,11 @@ from openavc.core.collection_page import lifted, with_contents, without
 from openavc.core.collection_private import take_private_out
 from openavc.core.collection_refs import (
     CHILD, COMMAND, CONTROL, DEVICE, EVENT, FOREIGN, GROUP, IMAGE, MACRO, PAGE, PICK, READ, READING, SCRIPT,
-    SEND, VARIABLE, WRITE,    Ref, References, closed_name, in_words,
+    SEND, VARIABLE, WRITE, Ref, closed_name, in_words,
 )
 from openavc.core.collection_room import Room
-from openavc.core.collection_script import ScriptNames, call_roles
-from openavc.core.collection_script_part import ScriptUnreadable, part_of
+from openavc.core.collection_script import ScriptNames
+from openavc.core.collection_script_part import part_of
 from openavc.core.collection_starts import Here, Logic, Start, logic_in, what_starts
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS, STEP_FIELDS
 from openavc.core.project_loader import MacroConfig, MacroStep, PageBackground, UIElement, UIPage, VariableConfig
@@ -119,7 +119,7 @@ class _Follower:
 
     def __post_init__(self) -> None:
         self.project = self.room.project
-        self.references = References(self.visit, self.room.shape, self.roles)
+        self.references = self.room.walk(self.visit)
 
     # --- What was picked ---
 
@@ -202,8 +202,7 @@ class _Follower:
         self.left_out += [LeftOut(where, why) for why in take_private_out(self.room, node)]
 
     def _tidy(self, node: Any, where: str) -> None:
-        """What an action holds that cannot travel, taken out; a script call
-        that names no script, given the one its function is in."""
+        """What an action holds that cannot travel, taken out."""
         if isinstance(node, list):
             node[:] = [entry for entry in node if self._can_run(entry, where)]
         if isinstance(node, dict):
@@ -219,8 +218,6 @@ class _Follower:
         return False
 
     def _tidy_action(self, node: dict[str, Any], where: str) -> None:
-        if node.get("action") == "script.call" and not node.get("script"):
-            node["script"] = self._script_with(str(node.get("function"))) or ""
         if node.get("action") and node.get("panel_names"):
             self.left_out.append(LeftOut(where, f"It moves only these panels: {', '.join(node['panel_names'])}. Check them after adding."))
 
@@ -289,8 +286,9 @@ class _Follower:
         )
         if ref.name not in children.used:
             children.used[ref.name] = children_of(self.room, ref.device, ref.child_type).get(ref.name, "")
-        if ref.use == PICK:
-            _add(children.picked, ref.name)
+            children.picked += [ref.name] if ref.use == PICK else []
+        elif ref.use != PICK and ref.name in children.picked:
+            children.picked.remove(ref.name)
 
     def _variable(self, ref: Ref, where: str) -> None:
         self._use(VARIABLE, ref.name, where)
@@ -304,6 +302,8 @@ class _Follower:
     def _macro(self, ref: Ref, where: str) -> None:
         self._use(MACRO, ref.name, where)
         found = next((m for m in self.project.macros if m.id == ref.name), None)
+        if found is None and where:
+            self.left_out.append(LeftOut(where, f"It uses the macro {ref.name}, which is not in this project."))
         if found is None or ref.name in self.macros:
             return
         macro = {**found.model_dump(mode="json"), "triggers": []}
@@ -352,15 +352,6 @@ class _Follower:
         self.left_out.append(LeftOut(where, _FROM_ELSEWHERE[ref.device].format(key=ref.name)))
 
     # --- Scripts ---
-
-    def _script_with(self, function: str) -> str | None:
-        return next((s for s in self.room.scripts if function in self.room.functions(s)), None)
-
-    def roles(self, call: Mapping[str, Any]) -> Mapping[str, Ref]:
-        try:
-            return call_roles(self.room.source(str(call.get("script"))), call, self.references, self.room.is_device)
-        except ScriptUnreadable:
-            return {}
 
     def _script(self, ref: Ref, where: str) -> None:
         function = ref.child_type
