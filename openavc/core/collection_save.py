@@ -26,9 +26,10 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
+from openavc.core.collection_check import DRAWN_ELSEWHERE, problem_in
 from openavc.core.collection_children import children_of
 from openavc.core.collection_file import (
-    DRAWN_ELSEWHERE, Children, Collection, CollectionScript, DeviceRole, GroupRole, OutsideRole, problem_in, write_file,
+    Children, Collection, CollectionScript, DeviceRole, GroupRole, OutsideRole, write_file,
 )
 from openavc.core.collection_images import image_problem, pack
 from openavc.core.collection_page import lifted, with_contents, without

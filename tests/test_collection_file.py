@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from openavc.core import collection_file
+from openavc.core.collection_check import problem_in
 from openavc.core.collection_file import Collection, CollectionUnusable, open_file, open_one, write_file
 from openavc.core.project_migration import CURRENT_VERSION
 from tests.collection_helpers import control, page, project, saved
@@ -55,10 +55,10 @@ def test_anything_else_is_refused_in_a_sentence(raw):
 
 
 def test_a_collection_needs_something_in_it_and_no_name_twice():
-    assert collection_file.problem_in(Collection(name="Empty")) == "There is nothing in it."
+    assert problem_in(Collection(name="Empty")) == "There is nothing in it."
     piece = saved(project(page("main", control("go"))), "go").collection
     piece.scripts = {"a": {"source": ""}, "A": {"source": ""}}
-    assert "two things named" in collection_file.problem_in(piece)
+    assert "two things named" in problem_in(piece)
 
 
 def test_a_step_this_release_does_not_have_is_refused():

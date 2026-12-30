@@ -226,10 +226,7 @@ async def add_collection(
     if any(record.id == body.id for record in _get_engine().project.added_collections):
         return _added_before(ours, body.id, response)
     kept = await _asked(lambda: ours.library.get(collection_id))
-    if body.version and body.version != kept.version:
-        raise StructuredApiError(409, "This collection has been changed since. Add it again.", code="changed")
-    if kept.collection.scripts:
-        refuse_code_unclaimed()
+    _check_can_add(kept, body.version)
     adding = Adding(body.id, Spot(body.page, body.x, body.y, body.container), body.under, body.answers)
     with _answered():
         try:
@@ -239,6 +236,13 @@ async def add_collection(
     if kept.unread:
         await _asked(lambda: ours.library.read(collection_id))
     return {**added_answer(ours.record(body.id), ours.waiting(body.id), added.unsure), **_applied(response, outcome)}
+
+
+def _check_can_add(kept: Kept, version: str) -> None:
+    if version and version != kept.version:
+        raise StructuredApiError(409, "This collection has been changed since. Add it again.", code="changed")
+    if kept.collection.scripts:
+        refuse_code_unclaimed()
 
 
 def _added_before(ours: ProjectCollections, add_id: str, response: Response) -> dict[str, Any]:

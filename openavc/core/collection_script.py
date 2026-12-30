@@ -244,13 +244,13 @@ class ScriptNames:
         for param, (child_type, use) in self.references.shape(device).takes(sent.command).items():
             value = sent.params.get(param)
             if isinstance(value, ast.Constant):
-                self._child(value, device, child_type, use)
+                self._child(value, Ref(CHILD, "", use, device, child_type))
             elif sent.more:
                 self.pinned.add((device, child_type))
 
-    def _child(self, node: ast.Constant, device: str, child_type: str, use: str) -> None:
+    def _child(self, node: ast.Constant, one: Ref) -> None:
         self._skip.add(id(node))
-        new = self.references.child(device, child_type, node.value, self.where, use)
+        new = self.references.child(one, node.value, self.where)
         if new != node.value:
             self._replace(node, repr(new))
 

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
 from openavc.core.asset_references import asset_users
-from openavc.core.collection_elsewhere import elsewhere
+from openavc.core.collection_elsewhere import Elsewhere, elsewhere
 from openavc.core.collection_record import Part, content, drop, is_changed, parts_of, words
 from openavc.core.collection_refs import (
     CONTROL, EVENT, IMAGE, LISTEN, MACRO, PAGE, SCRIPT, VARIABLE, Ref, References, in_words,
@@ -131,9 +131,7 @@ def _on_page(page: dict[str, Any], whole: bool) -> Iterator[_Owner]:
 def _off_pages(room: Room) -> Iterator[_Owner]:
     project = room.project
     for other in elsewhere(room):
-        uses = {Part(PAGE, id_) for id_ in other.pages}
-        uses |= {Part(kind, word) for kind in (PAGE, CONTROL, MACRO, VARIABLE) for word in other.words}
-        yield _Owner(None, other.name, uses).read(other.read)
+        yield _Owner(None, other.name, _named_in(other)).read(other.read)
     for macro in project.macros:
         held = macro.model_dump(mode="json")
         own = Part(MACRO, macro.id)
@@ -143,6 +141,11 @@ def _off_pages(room: Room) -> Iterator[_Owner]:
         yield _Owner(Part(VARIABLE, variable.id), variable.label or variable.id).read(lambda walk, held=held: walk.variable(held))
     for script in project.scripts:
         yield _Owner(Part(SCRIPT, script.id), f"{script.id}.py").read(lambda walk, id_=script.id: _read_script(room, id_, walk))
+
+
+def _named_in(other: Elsewhere) -> set[Part]:
+    words = {Part(kind, word) for kind in (PAGE, CONTROL, MACRO, VARIABLE) for word in other.words}
+    return words | {Part(PAGE, id_) for id_ in other.pages}
 
 
 def _read_script(room: Room, script: str, walk: References) -> None:

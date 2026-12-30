@@ -142,12 +142,14 @@ def _rewrite(room: Room, record: AddedCollection, new: Mapping[str, str]) -> dic
     walk = References(visit, lambda device: shapes.get(device) or room.shape(device))
     ids = {kind: set(held) for kind, held in record.parts.items()}
     _rewrite_pages(room, walk, ids)
-    project = room.project
-    project.macros = [_read(walk.macro, m, MacroConfig) if m.id in ids.get(MACRO, ()) else m for m in project.macros]
-    project.variables = [
-        _read(walk.variable, v, VariableConfig) if v.id in ids.get(VARIABLE, ()) else v for v in project.variables
-    ]
+    _rewrite_logic(room, walk, ids)
     return _rewritten_scripts(room, walk, ids.get(SCRIPT, set()), shapes)
+
+
+def _rewrite_logic(room: Room, walk: References, ids: Mapping[str, set[str]]) -> None:
+    project, macros, variables = room.project, ids.get(MACRO, set()), ids.get(VARIABLE, set())
+    project.macros = [_read(walk.macro, m, MacroConfig) if m.id in macros else m for m in project.macros]
+    project.variables = [_read(walk.variable, v, VariableConfig) if v.id in variables else v for v in project.variables]
 
 
 def _rewrite_pages(room: Room, walk: References, ids: Mapping[str, set[str]]) -> None:

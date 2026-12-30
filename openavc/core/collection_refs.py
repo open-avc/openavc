@@ -146,9 +146,9 @@ class Shape:
         if _is_open(value):
             return value
         local_id, form = coerce_child_local_id(dict(definition), value), _mapping(definition.get("id_format"))
-        if local_id is None or isinstance(local_id, int) and integer_id_range_error(form, local_id):
-            return None  # 0 is no output: it is how a route is taken off one
-        return child_id_text(form, local_id)
+        # 0 is no output: it is how a route is taken off one.
+        outside = isinstance(local_id, int) and integer_id_range_error(form, local_id)
+        return None if local_id is None or outside else child_id_text(form, local_id)
 
     def takes(self, command: str) -> dict[str, tuple[str, str]]:
         """Each parameter of a command that takes a child: its type, and whether
@@ -291,8 +291,8 @@ class References:
             rows = _mapping(rows).get(name)
         for row in rows if isinstance(rows, list) else ():
             taken = next(self._takers(token, row, element.get("bindings"), element.get("matrix_config")), None)
-            if taken is not None and isinstance(row, dict) and "value" in row:
-                row["value"] = self.child(*taken, row["value"], where, PICK)
+            if taken is not None and "value" in _mapping(row):
+                row["value"] = self.child(Ref(CHILD, "", PICK, *taken), row["value"], where)
 
     def _takers(self, token: str, *nodes: Any) -> Iterator[tuple[str, str]]:
         """The device and child type of each command parameter given ``token``."""
@@ -371,7 +371,7 @@ class References:
         if isinstance(params, dict):
             for name, (child_type, use) in self.shape(device).takes(command).items():
                 if name in params:
-                    params[name] = self.child(device, child_type, params[name], where, use)
+                    params[name] = self.child(Ref(CHILD, "", use, device, child_type), params[name], where)
         return set()
 
     def _group_command(self, node: dict[str, Any], where: str) -> set[str]:
@@ -401,29 +401,30 @@ class References:
         for name in params.keys() & roles.keys() if isinstance(params, dict) else ():
             role = roles[name]
             if role.kind == CHILD:
-                params[name] = self.child(role.device, role.child_type, params[name], where)
+                params[name] = self.child(role, params[name], where)
             else:
                 params[name] = self.visit(role, where)
         return {"script"}
 
-    def child(self, device: str, child_type: str, value: Any, where: str, use: str = READ) -> Any:
-        """A zone or channel given as a value: 2, "2" or "002", kept in the form it was in."""
+    def child(self, one: Ref, value: Any, where: str) -> Any:
+        """A zone or channel given as a value, 2, "2" or "002", kept in the form
+        it was in. ``one`` says whose it is and how it is used."""
         if isinstance(value, str) and value.startswith("$"):
             return value
-        shape = self.shape(device)
-        text = shape.child_text(child_type, value)
+        shape = self.shape(one.device)
+        text = shape.child_text(one.child_type, value)
         if text is None:
             return value
-        new = self.visit(Ref(CHILD, text, use, device, child_type), where)
+        new = self.visit(one._replace(name=text), where)
         if _is_open(value):
-            return shape.child_value(child_type, new)
+            return shape.child_value(one.child_type, new)
         return as_written(value, text, new)
 
 
 def _commands_in(node: Any) -> Iterator[dict[str, Any]]:
     """Every device command in some content, however deep."""
     if isinstance(node, dict):
-        if node.get("action") == "device.command" and isinstance(node.get("device"), str) and isinstance(node.get("command"), str):
+        if node.get("action") == "device.command" and all(isinstance(node.get(name), str) for name in ("device", "command")):
             yield node
         node = node.values()
     elif not isinstance(node, (list, tuple)):
