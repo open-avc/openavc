@@ -15,7 +15,6 @@
 import type { MasterElement, Placement, UIPage } from "../../api/types";
 import type { SnapOutcome } from "../../components/ui-builder/gestureBoxes";
 import {
-  absolutePlacements,
   autoPlace,
   getPlacement,
   pageSnap,
@@ -70,8 +69,7 @@ interface Aim {
   page: UIPage;
   layoutId: string | null;
   bypass: boolean;
-  /** It is kept whole on the page, or in the container it lands in, and made
-   *  smaller when it is larger than that. */
+  /** It is kept whole on the page. */
   whole?: boolean;
 }
 
@@ -87,26 +85,15 @@ export function landingAt(pointer: Point, rect: DOMRect, size: Size, place: Aim)
     bypass: place.bypass,
     others: topLevelBoxes(place.page, place.layoutId),
   });
-  return place.whole ? keptWhole(outcome, place) : outcome;
+  return place.whole ? keptWhole(outcome) : outcome;
 }
 
-const PAGE: Placement = { x: 0, y: 0, w: 100, h: 100 };
-
-/** The box as openavc/core/collection_place.py keeps it, without the guide of
- *  a line it is no longer on. */
-function keptWhole(outcome: SnapOutcome, { page, layoutId }: Aim): SnapOutcome {
-  const box = outcome.placement;
-  const { parentId } = resolveDropParent(page, box, layoutId);
-  const inside = (parentId && absolutePlacements(page, layoutId)[parentId]) || PAGE;
-  const fit = Math.min(1, inside.w / box.w, inside.h / box.h);
-  const [w, h] = [box.w * fit, box.h * fit];
-  const x = Math.min(Math.max(box.x, inside.x), inside.x + inside.w - w);
-  const y = Math.min(Math.max(box.y, inside.y), inside.y + inside.h - h);
-  return {
-    placement: { x, y, w, h },
-    guidesX: x === box.x && fit === 1 ? outcome.guidesX : [],
-    guidesY: y === box.y && fit === 1 ? outcome.guidesY : [],
-  };
+/** The box moved to be all on the page, as openavc/core/collection_place.py
+ *  keeps it, without the guide of a line it is no longer on. */
+function keptWhole({ placement: box, guidesX, guidesY }: SnapOutcome): SnapOutcome {
+  const x = Math.max(0, Math.min(box.x, 100 - box.w));
+  const y = Math.max(0, Math.min(box.y, 100 - box.h));
+  return { placement: { ...box, x, y }, guidesX: x === box.x ? guidesX : [], guidesY: y === box.y ? guidesY : [] };
 }
 
 /** A drop at `placement`, in page terms. Inside a container the control

@@ -1,0 +1,143 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { CollectionPreview, PickedParts } from "../../api/collectionsClient";
+import { preview, refused, summary } from "../../test/collectionFixtures";
+
+// The Save window: a name is all it needs, what comes along is worked out by
+// the server from the project as saved, and a name that is taken is asked
+// about before anything is replaced.
+
+const { api, saveNow } = vi.hoisted(() => ({
+  api: { previewCollection: vi.fn(), saveCollection: vi.fn(), listCollections: vi.fn() },
+  saveNow: vi.fn(),
+}));
+vi.mock("../../api/collectionsClient", () => api);
+vi.mock("../../store/saveState", () => ({ saveNow }));
+vi.mock("./CollectionPicture", () => ({ CollectionPicture: () => <div data-testid="picture" /> }));
+
+import { useToastStore } from "../../store/toastStore";
+import { useUIBuilderStore } from "../../store/uiBuilderStore";
+import { SaveCollectionDialog } from "./SaveCollectionDialog";
+
+const PICKED: PickedParts = { page: "home", controls: ["go"], macros: [], scripts: [], also: [] };
+const button = (name: string) => screen.getByRole("button", { name });
+const press = async (name: string) => { await act(async () => { fireEvent.click(button(name)); }); };
+const nameField = () => screen.getByLabelText("Name");
+const type = (value: string) => fireEvent.change(nameField(), { target: { value } });
+
+async function show(found: Partial<CollectionPreview> = {}, name = "") {
+  api.previewCollection.mockResolvedValue(preview(found));
+  const onClose = vi.fn();
+  const saving = { picked: PICKED, name };
+  await act(async () => { render(<SaveCollectionDialog saving={saving} onClose={onClose} />); });
+  return onClose;
+}
+
+beforeEach(() => {
+  for (const fn of Object.values(api)) fn.mockReset();
+  saveNow.mockReset().mockResolvedValue(true);
+  api.saveCollection.mockResolvedValue(summary());
+  api.listCollections.mockResolvedValue({ collections: [], unusable: [] });
+  useToastStore.setState({ toasts: [] });
+});
+
+describe("the name", () => {
+  it("starts from what was picked, else from the one device it is for", async () => {
+    await show({}, "Go");
+    expect(nameField()).toHaveValue("Go");
+    document.body.innerHTML = "";
+    await show();
+    expect(nameField()).toHaveValue("House Mixer controls");
+  });
+
+  it("is all that has to be filled in", async () => {
+    const onClose = await show({ devices: [] });
+    expect(button("Save")).toBeDisabled();
+    type("  Zone audio ");
+    await press("Save");
+    expect(api.saveCollection).toHaveBeenCalledExactlyOnceWith({
+      picked: PICKED, name: "Zone audio", description: "", devices: {}, fixed: {}, clash: "",
+    });
+    expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual(["Zone audio was saved to your collections."]);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it.each([["Replace it", "replace"], ["Keep both", "keep_both"]])("asks when it is taken: %s", async (answer, clash) => {
+    api.saveCollection.mockRejectedValueOnce(refused(409, { code: "name_taken" }));
+    const onClose = await show({}, "Zone audio");
+    await press("Save");
+    expect(screen.getByRole("alert")).toHaveTextContent("You already have a collection called Zone audio.");
+    expect(onClose).not.toHaveBeenCalled();
+    await press(answer);
+    expect(api.saveCollection.mock.lastCall![0]).toMatchObject({ name: "Zone audio", clash });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("asks no more once another is typed", async () => {
+    api.saveCollection.mockRejectedValueOnce(refused(409, { code: "name_taken" }));
+    await show({}, "Zone audio");
+    await press("Save");
+    type("Bar audio");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await press("Save");
+    expect(api.saveCollection.mock.lastCall![0]).toMatchObject({ name: "Bar audio", clash: "" });
+  });
+});
+
+describe("what comes along", () => {
+  it("is read from the project as saved, with this tab's edits saved first", async () => {
+    saveNow.mockResolvedValue(false);
+    await show();
+    expect(api.previewCollection).not.toHaveBeenCalled();
+    expect(screen.getByText("Your last change to the project is not saved yet. Save it, then try again.")).toBeInTheDocument();
+    expect(button("Save")).toBeDisabled();
+  });
+
+  it("offers what could come too, and keeps each box in its place when ticked", async () => {
+    const offers = [
+      { kind: "macro", id: "start", name: "Start", why: "It runs when Go is pressed." },
+      { kind: "script", id: "room", name: "room.py", why: "It changes Go." },
+    ];
+    await show({ offers }, "Go");
+    api.previewCollection.mockResolvedValue(preview({ offers: [offers[1]] }));
+    const boxes = () => screen.getAllByRole("checkbox").map((box) => [box.parentElement!.textContent, (box as HTMLInputElement).checked]);
+    await act(async () => { fireEvent.click(screen.getAllByRole("checkbox")[0]); });
+    expect(api.previewCollection.mock.lastCall![0].also).toEqual([["macro", "start"]]);
+    expect(boxes()).toEqual([["Start It runs when Go is pressed.", true], ["room.py It changes Go.", false]]);
+    await act(async () => { fireEvent.click(screen.getAllByRole("checkbox")[0]); });
+    expect(api.previewCollection.mock.lastCall![0].also).toEqual([]);
+  });
+
+  it("says what stays behind and why, and shows the control it is on", async () => {
+    const onClose = await show({ left_out: [{ where: "Go", why: "The image is missing.", control: "go" }] }, "Go");
+    expect(screen.getByRole("listitem")).toHaveTextContent("Go: The image is missing.");
+    await press("Go");
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(useUIBuilderStore.getState().selectedElementIds).toEqual(["go"]);
+  });
+
+  it("lists everything, and what each device is asked for as, for whoever opens it", async () => {
+    await show({ contents: [{ kind: "macro", id: "start", name: "Start", used_by: ["Go"] }] }, "Go");
+    await press("What comes along");
+    expect(screen.getByRole("listitem")).toHaveTextContent("Start Used by Go");
+    fireEvent.change(screen.getByLabelText(/What to call the Acme Mixer/), { target: { value: "Bar mixer" } });
+    fireEvent.click(screen.getByLabelText("Always use Bar (zone 02), without asking"));
+    await press("Save");
+    expect(api.saveCollection.mock.lastCall![0]).toMatchObject({ devices: { mixer: "Bar mixer" }, fixed: { mixer: ["zone"] } });
+  });
+
+  it("has a picture only when there is something to see", async () => {
+    await show({ pages: [] }, "Start");
+    expect(screen.queryByTestId("picture")).toBeNull();
+    expect(screen.getByText(/2 controls\. For Acme Mixer\./)).toBeInTheDocument();
+  });
+});
+
+it("keeps the window and what was typed when saving fails", async () => {
+  api.saveCollection.mockRejectedValue(refused(507, { detail: "The disk is full." }));
+  const onClose = await show({}, "Go");
+  await press("Save");
+  expect(screen.getByText("The disk is full.")).toBeInTheDocument();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(button("Save")).toBeEnabled();
+});

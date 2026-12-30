@@ -17,6 +17,8 @@ import styles from "./collections.module.css";
 export function AddCollectionDialog({ pending, onClose }: { pending: PendingAdd; onClose: () => void }) {
   const { collection, questions, failure } = pending;
   const reading = questions === null;
+  /** Its scripts are on screen, or there is none to read. */
+  const shown = useCollectionsStore((s) => !!s.contents[collection.version]) || !reading;
   const asking = useQuestions(pending);
   const add = () => void tryToAdd(pending, reading ? {} : asking.all());
   return (
@@ -35,7 +37,7 @@ export function AddCollectionDialog({ pending, onClose }: { pending: PendingAdd;
         <InlineError message={failure ?? asking.failure} />
         <div className={styles.actions}>
           <button className={styles.button} onClick={onClose}>Cancel</button>
-          <button className={styles.primary} onClick={add}>Add</button>
+          <button className={styles.primary} onClick={add} disabled={!shown}>Add</button>
         </div>
       </div>
     </Modal>

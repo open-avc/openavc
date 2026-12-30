@@ -21,7 +21,7 @@ export interface Dragged {
   /** The box it lands at, in percent of the page; null for what takes no
    *  place on it: a whole page, a macro, a script. */
   size: Size | null;
-  /** It is kept whole on the page, or in the container it lands in. */
+  /** It is kept whole on the page. */
   whole: boolean;
 }
 

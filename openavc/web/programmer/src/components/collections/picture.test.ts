@@ -1,0 +1,58 @@
+import { describe, it, expect } from "vitest";
+import type { UIPage } from "../../api/types";
+import { projectOf } from "../../test/collectionFixtures";
+import { el, page } from "../../test/uiBuilderHarness";
+import { pictureOf, pictureScale } from "./picture";
+
+// What the picture of a collection is made of. It is drawn by a real panel, so
+// nothing that could act or that is this project's own may be in it.
+
+const SCREEN = { name: "Wide", width: 1000, height: 500 };
+const source = projectOf({ lobby: ["go"] }, {
+  devices: [{ id: "mixer" }], macros: [{ id: "start" }],
+  ui: { pages: [], settings: { theme: "paper", idle_page: "lobby" } },
+} as never);
+const drawn = (held: UIPage, spans = {}, images = {}) => pictureOf({ pages: [held], images }, spans, source, SCREEN)!;
+const CONTROLS = page("controls", [el("go", "button", { bindings: { do: { press: [{ action: "macro", macro: "start" }] } } } as never)], {});
+
+describe("the picture of a collection", () => {
+  it("holds how it looks and nothing that acts, with none of this project's devices", () => {
+    const { project, pageId } = drawn(CONTROLS);
+    expect(pageId).toBe("controls");
+    expect(project.ui.pages.map((p) => p.elements.map((e) => [e.id, e.bindings]))).toEqual([[["go", {}]]]);
+    expect(project.ui.settings).toMatchObject({ theme: "paper", idle_page: "controls" });
+    expect([project.devices, project.macros, project.scripts, project.plugins]).toEqual([[], [], [], {}]);
+  });
+
+  it("is cut to loose controls, with room round them, and shows a page whole", () => {
+    expect(drawn(CONTROLS, { landscape: { x: 10, y: 0, w: 30, h: 100 } }).box).toEqual({ x: 9, y: 0, w: 32, h: 100 });
+    expect(drawn(CONTROLS).box).toEqual({ x: 0, y: 0, w: 100, h: 100 });
+  });
+
+  it("is the way round it was made for", () => {
+    const upright = { ...CONTROLS, layouts: [{ id: "p", orientation: "portrait", primary: true, placements: {} }] } as unknown as UIPage;
+    expect(drawn(upright, { portrait: { x: 0, y: 0, w: 50, h: 50 } }).screen).toMatchObject({ width: 500, height: 1000 });
+  });
+
+  it("draws a dialog at the size it covers", () => {
+    const dialog = { ...CONTROLS, page_type: "overlay", overlay: { width: 50, height: 40 } } as unknown as UIPage;
+    expect(drawn(dialog).screen).toMatchObject({ width: 500, height: 200 });
+  });
+
+  it("gives each image as the type its name says", () => {
+    expect(drawn(CONTROLS, {}, { "a.svg": "AA", "b.JPG": "BB", "c.png": "CC" }).images).toEqual({
+      "a.svg": "data:image/svg+xml;base64,AA", "b.JPG": "data:image/jpeg;base64,BB", "c.png": "data:image/png;base64,CC",
+    });
+  });
+
+  it("is nothing for a macro or a script alone", () => {
+    expect(pictureOf({ pages: [], images: {} }, {}, source, SCREEN)).toBeNull();
+  });
+
+  it("fits the room there is and is never larger than life", () => {
+    const whole = drawn(CONTROLS);
+    expect(pictureScale(whole, 200, 400)).toBeCloseTo(0.2);
+    expect(pictureScale(whole, 900, 100)).toBeCloseTo(0.2);
+    expect(pictureScale(drawn(CONTROLS, { landscape: { x: 10, y: 10, w: 8, h: 8 } }), 900, 900)).toBe(1);
+  });
+});
