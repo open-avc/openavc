@@ -1,11 +1,13 @@
 /**
- * The light a Color Picker runs: one list to choose it from, and what the
- * choice connected. What the light needs that only the author knows, such as a
- * channel number, is typed here too, once for its color and its dimmer.
+ * What a Color Picker sets the color of: one list to choose it from, and what
+ * the choice connected. Most rows are lights; any command that takes a color is
+ * one. What the command needs that only the author knows, such as a channel
+ * number, is typed here too, once for its color and its dimmer.
  *
- * Choosing a light writes the same bindings the cards under Bindings hold
+ * Choosing a row writes the same bindings the cards under Bindings hold
  * (`colorLights.ts`), so nothing has to be known about commands or readings to
- * use a picker, and everything it wrote can be changed there.
+ * use a picker, and everything it wrote can be changed there. A picker that
+ * sets a variable or runs a macro is connected there, and the note says so.
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { AlertTriangle, Check } from "lucide-react";
@@ -41,17 +43,21 @@ export function useColorLights(): ColorLights | null {
   return found;
 }
 
-/** The devices that are one light first, under no heading, then each bridge's
- *  lights under its name, marked as what they are when it has more than one
- *  kind (a room beside a lamp in it). */
+/** The device a row is listed under, blank for one that goes by its device's name. */
+const headingOf = (light: ColorLight) => (light.label === light.device_name ? "" : light.device_name);
+
+/** The devices that are one light first, under no heading, then each device's
+ *  others under its name, marked as what they are when it has more than one
+ *  kind (a room beside a lamp in it). Searching a device's name finds them. */
 function lightGroups(lights: readonly ColorLight[]): SelectGroup[] {
-  const headingOf = (light: ColorLight) => (light.label === light.device_name ? "" : light.device_name);
   return [...new Set(["", ...lights.map(headingOf)])].map((heading) => {
     const its = lights.filter((light) => headingOf(light) === heading);
     const mixed = !!heading && new Set(its.map((light) => light.kind)).size > 1;
     return {
       label: heading || undefined,
-      options: its.map((light) => ({ value: light.id, label: light.label, badge: mixed ? light.kind : undefined })),
+      options: its.map((light) => ({
+        value: light.id, label: light.label, badge: mixed ? light.kind : undefined, keywords: light.device_name,
+      })),
     };
   }).filter((group) => group.options.length > 0);
 }
@@ -59,10 +65,22 @@ function lightGroups(lights: readonly ColorLight[]): SelectGroup[] {
 /** "Pan", "Pan and Tilt", "Pan, Tilt and Zoom". */
 const listed = (names: string[]) => [names.slice(0, -1).join(", "), ...names.slice(-1)].filter(Boolean).join(" and ");
 
-/** Why there is no light to choose, and what to do instead. */
-function whyNone({ waiting }: ColorLights): string {
-  if (waiting.length) return `${listed(waiting.map((device) => device.device_name))} lists its lights once it is connected.`;
-  return "No device in this project says it takes a color. Choose the device and its command under Bindings.";
+/** Why there is no device to choose, or undefined when there is one. */
+function whyNone({ lights, waiting }: ColorLights): string | undefined {
+  if (lights.length) return undefined;
+  if (waiting.length) return `Devices on ${listed(waiting.map((device) => device.device_name))} appear here once connected.`;
+  return "No device in this project says it takes a color.";
+}
+
+/** What a picker connected to nothing can be connected to. */
+function Unconnected({ found }: { found: ColorLights }) {
+  const why = whyNone(found);
+  return (
+    <FieldHint>
+      {why && <>{why} </>}
+      The color can also go to a variable, a macro, a script or another device. Set that up under Bindings.
+    </FieldHint>
+  );
 }
 
 const LINE: CSSProperties = { display: "flex", alignItems: "flex-start", gap: 4, paddingLeft: 80, fontSize: 11, lineHeight: 1.4 };
@@ -100,13 +118,15 @@ function Needs({ element, light, onChange }: FieldProps & { light: ColorLight })
   return <>{light.needs.map(box)}</>;
 }
 
-/** What the choice connected, or what is left to fill in. */
+/** What the choice connected, or what is left to fill in. A row under its
+ *  device's name says whose it is: two displays both have a "Show Text". */
 function Outcome({ element, light }: { element: UIElement; light: ColorLight }) {
   const needs = stillNeeded(element, light);
-  if (needs.length) return <Line done={false}>Fill in {listed(needs)} to connect this light.</Line>;
+  if (needs.length) return <Line done={false}>Fill in {listed(needs)} to connect this device.</Line>;
+  const device = headingOf(light);
   return (
     <>
-      <Line done>Color: {light.command_label}</Line>
+      <Line done>Color: {light.command_label}{device && ` on ${device}`}</Line>
       {light.dimmer && runsDimmer(element) && <Line done>Brightness: {light.dimmer.command_label}</Line>}
     </>
   );
@@ -132,18 +152,18 @@ export function ColorLightSection({ element, found, onChange }: FieldProps & { f
   };
   return (
     <>
-      <FieldRow label="Light">
+      <FieldRow label="Device">
         <SearchableSelect
           value={light?.id ?? ""}
           onChange={choose}
           groups={lightGroups(found.lights)}
-          placeholder={byHand ? "Set under Bindings" : "Choose a light..."}
-          searchPlaceholder="Search lights..."
+          placeholder={byHand ? "Set under Bindings" : "Choose a device..."}
+          searchPlaceholder="Search devices..."
           style={{ flex: 1, minWidth: 0 }}
         />
       </FieldRow>
       {light && <Chosen element={element} light={light} onChange={onChange} />}
-      {!byHand && !found.lights.length && <FieldHint tone="warning">{whyNone(found)}</FieldHint>}
+      {!byHand && !light && <Unconnected found={found} />}
     </>
   );
 }

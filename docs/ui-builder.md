@@ -131,7 +131,7 @@ A save that puts a control in the wrong container, or gives a master element one
 | **Button** | Press/release events with visual feedback | Power on, source select, volume up |
 | **Label** | Text display, can bind to state for dynamic content | Room name, projector status, current source |
 | **Slider** | Range input (sends value on change) | Volume, lighting level, shade position |
-| **Color Picker** | A color wheel, swatches and brightness, sending the color picked | LED strips and pixels, RGB fixtures, accent lighting |
+| **Color Picker** | A color wheel, swatches and brightness, sending the color picked | LED strips and pixels, RGB fixtures, on-screen text, a color kept in a variable |
 | **Select** | Dropdown selector | Input selection, preset recall |
 | **Status LED** | Colored indicator mapped to state values | Projector warming, system active, mute indicator |
 | **Page Nav** | Button that navigates to another page, and lights up while that page is showing | "Advanced", "Lighting", "Camera", a row of tabs |
@@ -180,7 +180,7 @@ The same section appears on a plugin panel element and works the same way. A plu
 
 ## Color Picker
 
-A **Color Picker** lets a person choose a color for a light, and how bright it is: an LED strip, a pixel controller, an RGB fixture. They drag on the color wheel, tap a swatch or move the brightness bar, and the light follows.
+A **Color Picker** lets a person choose a color. Most run a light, and how bright it is: an LED strip, a pixel controller, an RGB fixture. They drag on the color wheel, tap a swatch or move the brightness bar, and the light follows. A picker can also [set any other color](#using-the-color-for-something-else), such as a display's text, a microphone's light or a variable.
 
 ![Three Color Pickers on a panel: a color wheel with swatches, a color rectangle with a brightness bar and swatches, and four swatches on their own](images/color-picker.png)
 
@@ -189,13 +189,13 @@ The small box at the top right is the color showing now, and with a brightness b
 ### Connecting it to a light
 
 1. Drag **Color Picker** onto the page.
-2. In its settings, open **Light** and choose the light.
+2. In its settings, open **Device** and choose the light.
 
-That connects everything the light can do. Its color goes to the light when someone picks one. If the light reports its color, the picker shows it, including one set from another panel or by a macro. If it does not, each panel shows the last color picked on it. If the light has a dimmer, a brightness bar appears and runs it. The lines under **Light** name the commands it uses.
+That connects everything the light can do. Its color goes to the light when someone picks one. If the light reports its color, the picker shows it, including one set from another panel or by a macro. If it does not, each panel shows the last color picked on it. If the light has a dimmer, a brightness bar appears and runs it. The lines under **Device** name the commands it uses.
 
-Some lights need something only you know, such as a channel number. A box for it appears under **Light**. Fill it in once, and both the color and the brightness use it.
+Some lights need something only you know, such as a channel number. A box for it appears under **Device**. Fill it in once, and both the color and the brightness use it.
 
-The list holds every light in the project whose driver says how it takes a color. The lights behind a bridge or a gateway are under its name, once it has connected and listed them. A picker runs one light: choosing another replaces the first. To run several together, choose a group or a zone, or have the picker run a macro.
+The list holds everything in the project whose driver says how it takes a color. The lights behind a bridge or a gateway are under its name, once it has connected and listed them. So are a device's other commands that take a color, such as a display's on-screen text. A picker runs one light or command: choosing another replaces the first. To run several lights together, choose a group or a zone, or have the picker run a macro.
 
 ### Brightness
 
@@ -206,9 +206,18 @@ The list holds every light in the project whose driver says how it takes a color
 
 Choosing a light turns the bar on when the light has a dimmer. Uncheck **Brightness** under **Show** to take it off and leave the dimmer alone. **Min** and **Max** are the two ends of the bar, filled in with the dimmer's own range. Lower **Max** to limit how bright the panel can make the light. The panel then shows 100% at that limit.
 
-### A light that is not in the list
+### Using the color for something else
 
-Its driver does not say how it takes a color. Connect it under **Bindings** instead, which is also where to add a second command or a macro to a light that is in the list.
+| To set | Do this |
+|--------|---------|
+| **A device that is not a light**, such as a microphone's light or a display's text | Choose it under **Device**, as for a light |
+| **A variable**, for a macro, a script or another control to use | Under **Shows > Color**, choose the variable and check **Two-way**. Every panel then shows the same color |
+| **Another control on the panel** | Under **Does > On color change**, choose **Set Variable**, set the key to `ui.<element_id>.bg_color` or `ui.<element_id>.text_color`, and the value to `$value` |
+| **Anything a macro or a script does** | Under **Does > On color change**, choose the macro or the script. [The color an action gets](#the-color-an-action-gets) lists the forms it can read |
+
+### A device that is not in the list
+
+Its driver does not say how it takes a color. Connect it under **Bindings** instead, which is also where to add a second command or a macro to a device that is in the list. The steps are for a light. For anything else, the first three are enough.
 
 1. Under **Does > On color change**, choose **Device Command**, the light, and the command that sets its color. Fill in the color as [the next section](#the-color-an-action-gets) describes, and anything else the command needs.
 2. Press **Test**. The light turns orange.
@@ -434,7 +443,7 @@ A Value binding is **read-only by default**: the control mirrors the state, but 
 
 This is the one rule to remember: **to drive a device, add a command -- never write `device.*` state.** Because the editor will not let you mark a device value two-way, the old footgun (a slider that *looks* wired to a device but silently does nothing) is now impossible to author.
 
-**Example -- a color for LED lighting:** choose the light in a Color Picker's **Light** list, and its color, its dimmer and the readings of both are connected. See [Color Picker](#color-picker).
+**Example -- a color for LED lighting:** choose the light in a Color Picker's **Device** list, and its color, its dimmer and the readings of both are connected. See [Color Picker](#color-picker).
 
 **Example -- a two-way volume slider:** set the slider's **Value** to `device.dsp_1.output_level`, then under **Does > On change** add a Device Command `dsp_1.set_level(level=$value)`. The slider reflects the level the DSP reports and commands the DSP when you drag it.
 

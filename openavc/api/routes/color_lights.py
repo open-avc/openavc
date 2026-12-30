@@ -1,4 +1,4 @@
-"""The lights a Color Picker can run, for the Builder's "Light" list."""
+"""What a Color Picker can set the color of, for the Builder's "Device" list."""
 
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ router = APIRouter(route_class=ProgrammerRoute)
 
 @router.get("/ui/color-lights")
 async def get_color_lights() -> dict[str, Any]:
-    """Every light in the project a Color Picker can run, each with the actions
-    and readings that connect it (``ui/color_lights.py``).
+    """Everything in the project a Color Picker can set the color of, each with
+    the actions and readings that connect it (``ui/color_lights.py``).
 
     Read from the running driver, which knows the lights a bridge has listed.
     A device that is not running answers from its driver's own description, so

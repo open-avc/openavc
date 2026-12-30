@@ -1,6 +1,6 @@
 /**
- * A Color Picker's fields: the light it runs, the parts it draws, the shape of
- * its color area, the colors its swatches pick, and how a drag sends.
+ * A Color Picker's fields: what it sets the color of, the parts it draws, the
+ * shape of its color area, the colors its swatches pick, and how a drag sends.
  *
  * The parts shown as ticked are the ones the panel draws (`pickerParts`), and
  * the last of the color area and the swatches cannot be turned off: a picker

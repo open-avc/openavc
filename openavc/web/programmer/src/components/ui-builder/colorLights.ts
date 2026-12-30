@@ -1,6 +1,7 @@
 /**
- * Connecting a Color Picker to a light: which light one is connected to, and
- * what choosing, changing or disconnecting it writes.
+ * Connecting a Color Picker to a light, or to anything else that takes a color:
+ * which one it is connected to, and what choosing, changing or disconnecting it
+ * writes. "Light" below is a row of the Builder's Device list, whatever it is.
  *
  * A connection is ordinary bindings, the same ones the cards under Bindings
  * write by hand: the action that sends the color, the reading it shows and,

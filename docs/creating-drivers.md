@@ -1320,7 +1320,7 @@ toggle_component_control:
 
 These rules apply to every driver format — a Python driver's declared `min`/`max`/`pattern` are enforced at command time exactly like a YAML driver's.
 
-**A color.** A light takes a color its own way: a code, red, green and blue levels, hue and saturation, or a place on the CIE color chart. Say which with `color_form` on the parameter, and OpenAVC converts the color before the command goes to your driver. Whoever runs the command gives the color as a code, `#FF8000`, whether that is a [Color Picker](ui-builder.md#color-picker) on a panel, a macro, a script or the REST API. In the UI Builder, the light appears in a Color Picker's **Light** list, and choosing it connects the command with the color filled in.
+**A color.** A light takes a color its own way: a code, red, green and blue levels, hue and saturation, or a place on the CIE color chart. Say which with `color_form` on the parameter, and OpenAVC converts the color before the command goes to your driver. Whoever runs the command gives the color as a code, `#FF8000`, whether that is a [Color Picker](ui-builder.md#color-picker) on a panel, a macro, a script or the REST API. In the UI Builder, the light appears in a Color Picker's **Device** list, and choosing it connects the command with the color filled in. The same goes for any other command that takes a color, such as one that shows text. Where the color is not `required`, the list shows the command by its `label`.
 
 | `color_form` | Parameter type | What your driver gets for `#FF8000` |
 |--------------|----------------|--------------------------------------|
@@ -1367,7 +1367,7 @@ commands:
 
 Declare the reading that follows the command: the level the light was set to, not one that moves by itself while a scene plays. A device whose lights are child entities declares both the same way on the child type, and the command takes a required `child_id`. The picker then lists each light by its name.
 
-A light with no list to choose from, such as a channel on a lighting console, takes its number as a required parameter. Give that parameter the same name in the color command and the dimmer's. The Color Picker shows one box for it under **Light**, and both commands get the number.
+A light with no list to choose from, such as a channel on a lighting console, takes its number as a required parameter. Give that parameter the same name in the color command and the dimmer's. The Color Picker shows one box for it under **Device**, and both commands get the number.
 
 Declare the color the device reports too, on its [state variable](#state_variables-entry), so the picker shows the color the light has. `color_form` takes effect on OpenAVC 0.43.0. Earlier versions ignore it and run the driver as before, so it does not raise the driver's minimum version.
 

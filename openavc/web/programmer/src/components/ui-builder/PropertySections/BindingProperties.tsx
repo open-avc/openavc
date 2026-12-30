@@ -323,7 +323,7 @@ export function BindingProperties({ element, project, onChange }: BindingPropert
 /** What to say about an interactive control with nothing wired, or undefined for one that does something. */
 function nothingHappens(element: UIElement, cap: BindingCapability): string | undefined {
   if (element.type === "color_picker") {
-    return sendsAColor(element) ? undefined : "Picking a color does nothing yet. Choose the light under Basic, or its command below.";
+    return sendsAColor(element) ? undefined : "Picking a color does nothing yet. Choose a device under Basic, or add an action below.";
   }
   const interactions = cap.buttonStyle ? ["press", "release", "hold"] : (cap.does ?? []).map((one) => one.interaction);
   if (!interactions.length || touchDoesSomething(element, interactions)) return undefined;

@@ -1,4 +1,4 @@
-// The Color Picker's settings: the light it runs, the parts it shows, and its swatch list.
+// The Color Picker's settings: what it sets the color of, the parts it shows, and its swatch list.
 
 import { useState } from "react";
 import { beforeEach, describe, it, expect, vi } from "vitest";
@@ -54,16 +54,16 @@ async function onLight(light?: ColorLight, patch: Partial<UIElement> = {}) {
   return now;
 }
 
-describe("the light a Color Picker runs", () => {
+describe("what a Color Picker sets the color of", () => {
   it("connects its color and its dimmer in one choice, and says so", async () => {
     answer([lamp(1), lamp(2, { label: "Bridge", dimmer: null })]);
     const now = await onLight();
-    fireEvent.click(screen.getByText("Choose a light..."));
+    fireEvent.click(screen.getByText("Choose a device..."));
     // A bridge's lights are under its name, beside a light with a device of its own.
     expect(screen.getAllByText("Bridge")).toHaveLength(2);
     fireEvent.click(screen.getByText("Lamp 1"));
     expect(now.element.bindings?.do).toEqual({ change: [lamp(1).action], brightness: [lamp(1).dimmer!.action] });
-    expect(screen.getByText("Color: Set Color")).toBeTruthy();
+    expect(screen.getByText("Color: Set Color on Bridge")).toBeTruthy();
     expect(screen.getByText("Brightness: Set Level")).toBeTruthy();
     expect(screen.getByText(/runs the light/)).toBeTruthy();
     expect(box("Brightness").checked).toBe(true);
@@ -73,7 +73,7 @@ describe("the light a Color Picker runs", () => {
   it("lists a device that is one light before a bridge's, so it is not read as one of them", async () => {
     answer([lamp(1), lamp(2, { label: "Strip", device_name: "Strip" })]);
     await onLight();
-    fireEvent.click(screen.getByText("Choose a light..."));
+    fireEvent.click(screen.getByText("Choose a device..."));
     const list = document.body.textContent ?? "";
     expect(list.indexOf("Strip")).toBeLessThan(list.indexOf("Bridge"));
   });
@@ -81,7 +81,7 @@ describe("the light a Color Picker runs", () => {
   it("marks a room as one beside the lamps in it", async () => {
     answer([lamp(1), lamp(2, { label: "Lobby", kind: "Room" })]);
     await onLight();
-    fireEvent.click(screen.getByText("Choose a light..."));
+    fireEvent.click(screen.getByText("Choose a device..."));
     expect([screen.getByText("Lamp"), screen.getByText("Room")]).toHaveLength(2);
   });
 
@@ -89,11 +89,11 @@ describe("the light a Color Picker runs", () => {
     const channel = { param: "a", label: "First Channel", def: { type: "integer" as const } };
     answer([lamp(1, { needs: [channel, { param: "b", label: "Universe", def: { type: "integer" } }] })]);
     const now = await onLight(lamp(1));
-    expect(screen.getByText("Fill in First Channel and Universe to connect this light.")).toBeTruthy();
+    expect(screen.getByText("Fill in First Channel and Universe to connect this device.")).toBeTruthy();
     fireEvent.change(screen.getByPlaceholderText("Enter First Channel..."), { target: { value: "5" } });
     fireEvent.change(screen.getByPlaceholderText("Enter Universe..."), { target: { value: "2" } });
     expect(now.element.bindings).toEqual({ do: { change: [command("set_color", { light: 1, color: "$value", a: "5", b: "2" })] } });
-    expect(screen.getByText("Color: Set Color")).toBeTruthy();
+    expect(screen.getByText("Color: Set Color on Bridge")).toBeTruthy();
   });
 
   it("says a picker connected by hand is", async () => {
@@ -106,12 +106,40 @@ describe("the light a Color Picker runs", () => {
   });
 
   it.each([
-    [[{ device_id: "a", device_name: "Lobby Bridge" }], "Lobby Bridge lists its lights once it is connected."],
+    [[{ device_id: "a", device_name: "Lobby Bridge" }], /Devices on Lobby Bridge appear here once connected/],
     [[], /No device in this project says it takes a color/],
   ])("says why there is nothing to choose", async (waiting, words) => {
     answer([], waiting);
     await onLight();
     expect(screen.getByText(words)).toBeTruthy();
+  });
+
+  it("says where else a color can go, until the picker is connected to something", async () => {
+    const elsewhere = /can also go to a variable, a macro, a script/;
+    answer([lamp(1)]);
+    await onLight();
+    expect(screen.getByText(elsewhere)).toBeTruthy();
+    fireEvent.click(screen.getByText("Choose a device..."));
+    fireEvent.click(screen.getByText("Lamp 1"));
+    expect(screen.queryByText(elsewhere)).toBeNull();
+  });
+
+  it("does not say it to a picker that sets a variable", async () => {
+    await onLight(undefined, { bindings: { show: { value: { source: "state", key: "var.tint", write_back: true } } } } as Partial<UIElement>);
+    expect(screen.queryByText(/can also go to/)).toBeNull();
+  });
+
+  it("finds a device's commands by its name, and says which device was chosen", async () => {
+    const text = (id: string) => lamp(1, {
+      id, device_id: id, device_name: id, label: "Show Text", command_label: "Show Text", dimmer: null,
+      action: { action: "device.command", device: id, command: "show_text", params: { color: "$value" } },
+    });
+    answer([text("Lobby Display"), text("Stage Display")]);
+    await onLight();
+    fireEvent.click(screen.getByText("Choose a device..."));
+    fireEvent.change(screen.getByPlaceholderText("Search devices..."), { target: { value: "stage" } });
+    fireEvent.click(screen.getByText("Show Text"));
+    expect(screen.getByText("Color: Show Text on Stage Display")).toBeTruthy();
   });
 
   it("asks again while a device has not listed its lights", async () => {

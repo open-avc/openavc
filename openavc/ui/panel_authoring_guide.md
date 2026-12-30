@@ -615,10 +615,16 @@ answers: *tab_camera (button) do.press[0] shows page 'main', which is not a sub-
 
 ## A color a person picks
 
-A `color_picker` sets the color of a light, and how bright it is: an LED strip,
-a pixel controller, an RGB fixture. It needs two bindings, as a slider does.
-`do.change` sends the color to the device, and `show.value` reads the color the
-device reports, so the picker shows the light's real color.
+A `color_picker` picks a color. Most set a light, and how bright it is: an LED
+strip, a pixel controller, an RGB fixture. It needs two bindings, as a slider
+does. `do.change` sends the color to the device, and `show.value` reads the color
+the device reports, so the picker shows the light's real color.
+
+- **Anything else that takes a color** is connected the same way: the text a
+  display shows, the light on a microphone, a macro, a script. For a color the
+  project keeps, `show.value` on a variable with `write_back` true is all it
+  needs, and every panel shows the same one. To color a control on the panel,
+  write `$value` to `ui.<element id>.bg_color` or `text_color` with `state.set`.
 
 - **The light's dimmer** is the picker's brightness bar, never a slider beside
   it. When the device has a command that sets its brightness, set

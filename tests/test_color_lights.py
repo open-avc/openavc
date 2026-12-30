@@ -1,7 +1,7 @@
-"""The lights a Color Picker can run, and how it connects to each.
+"""What a Color Picker can set the color of, and how it connects to each.
 
-``openavc/ui/color_lights.py`` reads them from what a driver declares, for the
-Builder's "Light" list. Every driver here is invented.
+``openavc/ui/color_lights.py`` reads it from what a driver declares, for the
+Builder's "Device" list. Every driver here is invented.
 """
 
 from __future__ import annotations
@@ -96,9 +96,45 @@ def test_a_dimmer_alone_is_no_color_light() -> None:
     assert _found({"commands": {"set_level": {"params": {"level": LEVEL}}}}) == {"lights": [], "waiting": []}
 
 
-def test_a_command_that_can_be_sent_without_its_color_does_not_set_one() -> None:
-    commands = {"run_test": {"params": {"pattern": {"type": "string", "required": True}, "color": {**COLOR, "required": False}}}}
-    assert _found({"commands": commands})["lights"] == []
+OPTIONAL = {**COLOR, "required": False}
+SHOW_TEXT = {"label": "Show Text", "params": {"text": {"type": "string", "label": "Text", "required": True}, "color": OPTIONAL}}
+
+
+def test_a_command_that_can_be_sent_without_its_color_is_a_row_by_its_own_name() -> None:
+    """A display's text is no light, and its color can still be picked."""
+    [row] = _found({"state_variables": {"color": COLOR_READING}, "commands": {"show_text": SHOW_TEXT}})["lights"]
+    assert row["label"] == "Show Text"
+    assert row["action"]["params"] == {"color": "$value"}
+    assert [need["param"] for need in row["needs"]] == ["text"]
+    # Nothing says the reading is the text's color.
+    assert row["reading"] is None
+
+
+def test_a_light_is_the_same_row_beside_a_command_with_an_optional_color() -> None:
+    info = _pixels()
+    [alone] = _found(info)["lights"]
+    info["commands"] = {"run_test": {"label": "Run Test", "params": {"color": OPTIONAL}}, **info["commands"]}
+    light, test = _found(info)["lights"]
+    assert light == alone
+    assert (test["label"], test["reading"], test["dimmer"]) == ("Run Test", None, None)
+
+
+def test_a_lamp_keeps_its_name_beside_what_else_it_does_in_a_color() -> None:
+    info = _bridge()
+    info["commands"]["flash"] = {"label": "Flash", "params": {"lamp": LAMP, "color": OPTIONAL}}
+    info["commands"]["show_text"] = SHOW_TEXT
+    lamps = [_lamp(1, "Desk", color=COLOR_READING, level=LEVEL_READING), _lamp(2, "Hall", level=LEVEL_READING)]
+    lights = _found(info, {"lamp": lamps})["lights"]
+    assert [light["label"] for light in lights] == ["Desk", "Desk · Flash", "Show Text"]
+    assert lights[1]["action"]["params"] == {"lamp": "1", "color": "$value"}
+
+
+def test_a_devices_own_color_keeps_its_name_beside_its_childrens_optional_one() -> None:
+    info = _pixels()
+    info["commands"]["flash"] = {"label": "Flash", "params": {"lamp": LAMP, "color": OPTIONAL}}
+    assert [light["label"] for light in _found(info, {"lamp": [_lamp(1, "Desk")]})["lights"]] == ["Wall Pixels", "Desk · Flash"]
+    # Its lamps are still to come.
+    assert [device["device_id"] for device in _found(info)["waiting"]] == ["wall"]
 
 
 def test_what_only_the_author_knows_is_named() -> None:
