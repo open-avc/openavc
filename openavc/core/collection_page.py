@@ -64,8 +64,10 @@ def _placement(box: Any) -> Placement:
 
 
 def without(page: UIPage, dropped: set[str]) -> UIPage:
-    """The page with some controls gone, and no arrangement naming them."""
-    if not dropped:
+    """The page with some controls gone, and no arrangement naming them: the
+    page itself when it has none of them."""
+    named = {element.id for element in page.elements}
+    if dropped.isdisjoint(named.union(*(layout.placements.keys() | set(layout.hidden) for layout in page.layouts))):
         return page
     page = page.model_copy(deep=True)
     page.elements = [element for element in page.elements if element.id not in dropped]

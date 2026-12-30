@@ -89,8 +89,11 @@ def _without_its_own(room: Room, record: AddedCollection) -> Room:
     """The project as it is without this add, whose own controls neither use
     up a zone nor are one it could connect to."""
     project = room.project.model_copy(update={"ui": room.project.ui.model_copy()})
-    drop(project, set(parts_of(record)))
-    return Room(project, room.installed, room.files)
+    own = set(parts_of(record))
+    drop(project, own)
+    without = Room(project, room.installed, room.files)
+    without.child_uses = [use for use in room.child_uses if use.by.isdisjoint(own)]
+    return without
 
 
 def _settled(chosen: Match, answers: Mapping[str, str]) -> dict[str, Choice]:

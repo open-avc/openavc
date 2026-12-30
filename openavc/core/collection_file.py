@@ -51,6 +51,8 @@ MAX_OF_EACH = 512
 MAX_CROSSPOINTS = 128 * 128
 MAX_SCRIPT = 128 * 1024
 _MAX_DEPTH = 64
+#: Controls something outside the project's own content draws, and what does.
+DRAWN_ELSEWHERE = {"plugin": "a plugin draws it", "custom": "it is custom HTML"}
 
 #: The page a lifted selection sits on, in the file only.
 SELECTION_PAGE = "controls"
@@ -277,7 +279,8 @@ def problem_in(collection: Collection) -> str | None:
     if not any((collection.all_pages(), collection.macros, collection.scripts)):
         return "There is nothing in it."
     return (
-        _too_much(collection) or _repeated_name(collection) or _bad_script_name(collection) or _unknown_step(collection)
+        _too_much(collection) or _repeated_name(collection) or _bad_script_name(collection) or _not_its_own(collection)
+        or _unknown_step(collection)
         or refusal(page_issues(collection.all_pages())) or _file_problem(collection)
     )
 
@@ -296,6 +299,18 @@ def _too_much(collection: Collection) -> str | None:
         return f"It holds more than {MAX_OF_EACH} {most}."
     if sum(crosspoints(element.matrix_config) for element in controls) > MAX_CROSSPOINTS:
         return "Its matrices have more sources and outputs than a panel can draw."
+    return None
+
+
+def _not_its_own(collection: Collection) -> str | None:
+    """Something no collection is saved with: a file made by hand could hold
+    code from outside it, and let that code use the space's devices."""
+    pages = collection.all_pages()
+    controls = [element for page in pages for element in page.elements]
+    if any(page.render_mode == "custom" or page.custom_file for page in pages) or any(c.type in DRAWN_ELSEWHERE for c in controls):
+        return "It holds custom HTML or a plugin's control, which a collection cannot hold."
+    if any(held.grant is not None for held in (*pages, *controls)):
+        return "It gives a control access to devices, which a collection cannot do."
     return None
 
 

@@ -105,3 +105,15 @@ def test_a_script_whose_name_no_file_can_have_is_refused():
     data = _file()
     data["collections"][0]["scripts"] = {"my room": {"source": "x = 1\n"}}
     assert "my room" in open_file(_raw(data)).unusable[0][1]
+
+
+@pytest.mark.parametrize("change", [
+    lambda held: held["elements"].append({"id": "c", "type": "custom", "custom_file": "x.html"}),
+    lambda held: held["elements"].append({"id": "p", "type": "plugin", "plugin_id": "sip"}),
+    lambda held: held["elements"][0].update(grant={"macros": True}),
+    lambda held: held.update(render_mode="custom", custom_file="x.html"),
+])
+def test_a_file_made_by_hand_cannot_bring_code_from_outside_it(change):
+    data = _file()
+    change(data["collections"][0]["controls"])
+    assert "a collection cannot" in open_file(_raw(data)).unusable[0][1]

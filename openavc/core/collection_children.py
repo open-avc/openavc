@@ -14,7 +14,7 @@ from collections.abc import Collection, Iterable, Mapping
 from typing import Any, NamedTuple
 
 from openavc.core.collection_file import Children
-from openavc.core.collection_refs import CHILD, PICK, Ref, References, Shape, closed_name
+from openavc.core.collection_refs import Shape, closed_name
 from openavc.core.collection_room import Room
 from openavc.drivers.child_ids import declared_child_ids
 
@@ -76,7 +76,8 @@ def settle(room: Room, device: str, child_type: str, uses: Children) -> dict[str
         return {name: Settled(id_, note=note, unsure=True) for id_, name in used.items()}
     if uses.fixed:
         return {name: _fixed(id_, id_ in has, uses.fixed) for id_, name in used.items()}
-    busy = _busy(room, device, child_type) - {closed_name(name) for name in uses.picked}
+    busy = {use.name for use in room.child_uses if (use.device, use.child_type) == (device, child_type)}
+    busy -= {closed_name(name) for name in uses.picked}
     return dict(zip(used.values(), _settled(list(used), list(has), busy)))
 
 
@@ -94,26 +95,6 @@ def _settled(used: list[str], has: list[str], busy: Collection[str]) -> list[Set
     if len(free) >= len(used):
         return [Settled(id_, ask=True) for id_ in free[:len(used)]]
     return [Settled(name if name in has else "", ask=True) for name in used]
-
-
-def _busy(room: Room, device: str, child_type: str) -> set[str]:
-    """The ones the project's pages and macros already work, not those they
-    only pick from."""
-    refs: list[Ref] = []
-
-    def visit(ref: Ref, where: str) -> str:
-        refs.append(ref)
-        return ref.name
-
-    walk = References(visit, room.shape)
-    for page in room.project.ui.pages:
-        walk.page(page.model_dump(mode="json"))
-    for macro in room.project.macros:
-        walk.macro(macro.model_dump(mode="json"))
-    return {
-        ref.name for ref in refs
-        if (ref.kind, ref.device, ref.child_type) == (CHILD, device, child_type) and ref.use != PICK
-    }
 
 
 def _in_order(name: str) -> tuple[bool, int, str]:

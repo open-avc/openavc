@@ -28,7 +28,7 @@ from typing import Any, NamedTuple
 
 from openavc.core.collection_children import children_of
 from openavc.core.collection_file import (
-    Children, Collection, CollectionScript, DeviceRole, GroupRole, OutsideRole, problem_in, write_file,
+    DRAWN_ELSEWHERE, Children, Collection, CollectionScript, DeviceRole, GroupRole, OutsideRole, problem_in, write_file,
 )
 from openavc.core.collection_images import image_problem, pack
 from openavc.core.collection_page import lifted, with_contents, without
@@ -44,9 +44,6 @@ from openavc.core.collection_starts import Here, Logic, Start, logic_in, what_st
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS, STEP_FIELDS
 from openavc.core.project_loader import MacroConfig, MacroStep, PageBackground, UIElement, UIPage, VariableConfig
 from openavc.core.ui_events import DISPATCHED_ACTIONS
-
-#: Controls that are drawn by something outside the project's own content.
-_DRAWN_ELSEWHERE = {"plugin": "a plugin draws it", "custom": "it is custom HTML"}
 
 _ACTIONS = BUILTIN_STEP_ACTIONS | DISPATCHED_ACTIONS
 
@@ -176,7 +173,7 @@ class _Follower:
         only custom HTML reads: its file, and the devices it may reach."""
         page.custom_file, page.custom_config, page.grant = None, {}, None
         self.here.controls |= {e.id for e in page.elements}
-        dropped = {e.id: _DRAWN_ELSEWHERE[e.type] for e in page.elements if e.type in _DRAWN_ELSEWHERE}
+        dropped = {e.id: DRAWN_ELSEWHERE[e.type] for e in page.elements if e.type in DRAWN_ELSEWHERE}
         for element in page.elements:
             if element.id in dropped:
                 self.left_out.append(LeftOut(_name(element), f"This control stays behind: {dropped[element.id]}."))

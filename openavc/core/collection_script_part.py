@@ -11,8 +11,9 @@ Read by its source alone, never imported.
 from __future__ import annotations
 
 import ast
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 _TIMERS = frozenset({"every", "after"})
@@ -37,7 +38,7 @@ def functions_in(source: str) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDe
 # --- The part of a script some functions need ---
 
 
-@dataclass
+@dataclass(frozen=True)
 class _Piece:
     """One statement at the top of a script: its lines, what it defines, what it uses."""
 
@@ -92,16 +93,19 @@ def _first_line(node: ast.stmt, lines: list[str], after: int) -> int:
     return first
 
 
-def _pieces(source: str) -> list[_Piece]:
+@lru_cache(maxsize=8)
+def _pieces(source: str) -> tuple[_Piece, ...]:
+    """A script's statements. Kept for a while: saving asks for the part each
+    function of a script needs, one after another."""
     lines, pieces, last = _lines(source), [], 0
     for node in parse(source).body:
         first = _first_line(node, lines, last)
         last = node.end_lineno or node.lineno
         pieces.append(_Piece(node, first, last, _defined(node), _used(node)))
-    return pieces
+    return tuple(pieces)
 
 
-def _needed(pieces: list[_Piece], roots: Collection[str]) -> list[_Piece]:
+def _needed(pieces: Sequence[_Piece], roots: Collection[str]) -> list[_Piece]:
     """The pieces the functions in ``roots`` need, and what runs on load that
     needs nothing else of the script."""
     own = {name for piece in pieces if not piece.is_import for name in piece.defines}

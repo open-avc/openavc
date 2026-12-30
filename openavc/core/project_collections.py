@@ -188,8 +188,9 @@ class ProjectCollections:
         if any(record.id == id_ for record in project.added_collections):
             raise AlreadyAdded
 
-    def waiting(self, id_: str, answers: Mapping[str, str] | None = None) -> list[Choice]:
-        return waiting(self.room(), self.record(id_), answers)
+    def waiting(self, id_: str, answers: Mapping[str, str] | None = None, room: Room | None = None) -> list[Choice]:
+        """What an add still waits for, in ``room`` when several are asked of one."""
+        return waiting(room or self.room(), self.record(id_), answers)
 
     async def connect(self, id_: str, answers: Mapping[str, str], expected: str | None) -> Any:
         def change(project: ProjectConfig, files: ChangeFiles) -> None:

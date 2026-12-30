@@ -255,7 +255,7 @@ async def list_added() -> dict[str, Any]:
     """What has been added to this project, each with what is still not connected."""
     ours = _ours()
     room = ours.room()
-    return {"added": [listed_answer(room, record, ours.waiting(record.id)) for record in room.project.added_collections]}
+    return {"added": [listed_answer(room, record, ours.waiting(record.id, room=room)) for record in room.project.added_collections]}
 
 
 @router.post("/project/collections/{add_id}/waiting")
