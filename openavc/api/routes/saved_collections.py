@@ -28,6 +28,7 @@ from openavc.api.models import (
     PickedParts,
 )
 from openavc.core.collection_add import NoPage
+from openavc.core.collection_connect import ChoiceGone
 from openavc.core.collection_file import MAX_FILE, Collection, CollectionUnusable, open_one
 from openavc.core.collection_library import Kept, NameTaken, NoSuchCollection
 from openavc.core.collection_place import Spot
@@ -63,6 +64,7 @@ _ANSWERS: dict[type[Exception], Callable[[Any], Exception]] = {
     NotInProject: lambda gone: api_error(404, str(gone)),
     NameTaken: lambda taken: StructuredApiError(409, str(taken), code="name_taken", id=taken.id),
     NeedsAnswer: _asks,
+    ChoiceGone: lambda gone: StructuredApiError(409, str(gone), code="changed"),
     NoPage: lambda gone: api_error(422, str(gone)),
     ProjectRevisionConflictError: lambda conflict: change_failure_error(conflict),
     ValidationError: lambda error: api_error(422, "Give it a name of up to 100 characters.", error),

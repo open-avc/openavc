@@ -283,7 +283,7 @@ def test_what_was_not_here_is_listed_and_connected_when_it_is(client, engine, fo
     kept = _save(client, "go")
     bare = {**_on_disk(folder)["project"], "devices": []}
     _ok(client.put("/api/project", json=bare))
-    assert [w["key"] for w in _ok(_add(client, kept))["waiting"]] == ["device:display"]
+    assert [w["key"] for w in _ok(_add(client, kept))["waiting"]] == ["device:not_connected_display"]
     listed, = _ok(client.get("/api/project/collections"))["added"]
     assert (listed["id"], listed["name"], listed["waiting"][0]["options"]) == (ADD, "Piece", [])
     assert (listed["pages"], listed["uses"]) == (["Other"], [])
@@ -292,7 +292,7 @@ def test_what_was_not_here_is_listed_and_connected_when_it_is(client, engine, fo
     _ok(client.put("/api/project", json=document))
     asked = _ok(client.post(f"/api/project/collections/{ADD}/waiting", json={}))["waiting"]
     assert asked[0]["chosen"] == "lobby"
-    done = _ok(client.post(f"/api/project/collections/{ADD}/connect", json={"answers": {"device:display": "lobby"}}))
+    done = _ok(client.post(f"/api/project/collections/{ADD}/connect", json={"answers": {"device:not_connected_display": "lobby"}}))
     assert done["waiting"] == []
     now = _on_disk(folder)
     script = next(name for name in _record(now)["script"])

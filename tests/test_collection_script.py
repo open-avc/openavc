@@ -33,6 +33,11 @@ def rewritten(source: str) -> tuple[str, ScriptNames]:
     ('log.info("the mixer is on")', 'log.info("the mixer is on")'),
     ('log.info("mixer")', 'log.info("mixer")'),
     ('state.get(f"device.mixer.zone.{n}.level")', 'state.get(f"device.mixerx.zone.{n}.level")'),
+    ('after(600, macros.start, "off")', 'after(600, macros.start, "offx")'),
+    ('every(5, devices.send, "mixer", "set_level", {"zone": 2})', 'every(5, devices.send, "mixerx", "set_level", {"zone": 7})'),
+    ('after(9, state.set, "var.on", False)', 'after(9, state.set, "var.onx", False)'),
+    ('log.info(f"{device.id} {var.name}")', 'log.info(f"{device.id} {var.name}")'),
+    ("log.info(f\"{state.get('var.on')} {{var.on}}\")", "log.info(f\"{state.get('var.onx')} {{var.onx}}\")"),
     ('x = "é"; state.get("var.on")', 'x = "é"; state.get("var.onx")'),
 ])
 def test_a_name_changes_where_it_stands(before, after):
@@ -118,6 +123,11 @@ def test_a_listener_says_what_it_listens_for():
     assert [(h.name, h.listens) for h in handlers_in(source)] == [
         ("hear", (("on_event", "ui.press.go"), ("on_state_change", "var.a"))),
     ]
+
+
+def test_a_script_nested_past_what_python_reads_says_so():
+    with pytest.raises(ScriptUnreadable):
+        part_of(f"def go():\n    return {'(' * 900}1{')' * 900}\n", ["go"])
 
 
 def test_a_script_that_is_not_python_says_so():

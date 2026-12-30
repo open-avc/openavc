@@ -3,8 +3,7 @@ it was added: the devices, zones, groups, pages and controls its record still
 waits for (``core/collection_record``).
 
 Only what that add brought is changed, so another add of the same collection
-keeps waiting, or stays with what it was connected to. What has come since
-under the very name that was written is connected already.
+keeps waiting, or stays with what it was connected to.
 """
 
 from __future__ import annotations
@@ -14,20 +13,25 @@ from typing import Any
 
 from openavc.core.collection_add import CHOSEN
 from openavc.core.collection_file import Children, Collection, DeviceRole, GroupRole, OutsideRole
-from openavc.core.collection_match import Choice, Match, device_key, match, outside_key
+from openavc.core.collection_match import Choice, Match, child_key, device_key, match, outside_key
 from openavc.core.collection_record import content, drop, is_changed, mark, parts_of
 from openavc.core.collection_refs import (
-    CHILD, CONTROL, DEVICE, GROUP, MACRO, PAGE, SCRIPT, VARIABLE, Ref, References, Shape,
+    CHILD, CONTROL, DEVICE, GROUP, MACRO, PAGE, SCRIPT, VARIABLE, Ref, References, Shape, open_name,
 )
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames
 from openavc.core.project_loader import AddedCollection, MacroConfig, UIElement, UIPage, VariableConfig
 
 
+class ChoiceGone(LookupError):
+    """An answer names something the project no longer has."""
+
+
 def waiting(room: Room, record: AddedCollection, answers: Mapping[str, str] | None = None) -> list[Choice]:
     """What is still not connected, each with what it could be and the
     likeliest chosen. Answering for a device adds the zones it uses."""
-    return [choice for choice in _match(room, record, answers).choices.values() if _is_open(choice)]
+    choices = _match(room, record, answers).choices
+    return [choice for key, choice in choices.items() if key in record.waiting or choice.ask]
 
 
 def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> dict[str, str]:
@@ -35,6 +39,8 @@ def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> 
     device it names that needs no answer. Changes the room's project and the
     record; answers each script that changed, by its id, for the caller to write."""
     chosen = _match(room, record, answers)
+    if any(answer and chosen.chosen(key) != answer for key, answer in answers.items()):
+        raise ChoiceGone("Something you chose is no longer in this project. Choose again.")
     done = _settled(chosen, answers)
     untouched = [part for part in parts_of(record) if not is_changed(room, record, part)]
     scripts = _rewrite(room, record, {key: choice.chosen for key, choice in done.items()})
@@ -76,8 +82,7 @@ def _match(room: Room, record: AddedCollection, answers: Mapping[str, str] | Non
     wants = Collection(name=record.name, devices=roles, groups=groups, outside={
         outside_key(ref.kind, ref.name): OutsideRole.model_validate(_role(about)) for ref, about in outside.items()
     })
-    come = {key: key.partition(":")[2] for key in record.waiting}
-    return match(wants, _without_its_own(room, record), outside=outside, answers={**come, **(answers or {}), **settled})
+    return match(wants, _without_its_own(room, record), outside=outside, answers={**(answers or {}), **settled})
 
 
 def _without_its_own(room: Room, record: AddedCollection) -> Room:
@@ -88,20 +93,10 @@ def _without_its_own(room: Room, record: AddedCollection) -> Room:
     return Room(project, room.installed, room.files)
 
 
-def _is_open(choice: Choice) -> bool:
-    """Whether a choice is for a person: not when it is what is written already,
-    nor when a zone has only one answer."""
-    kind, _, name = choice.key.partition(":")
-    if kind == CHILD:
-        return choice.ask or choice.chosen != name.split(":", 2)[2]
-    return choice.chosen != name
-
-
 def _settled(chosen: Match, answers: Mapping[str, str]) -> dict[str, Choice]:
-    """What is answered, what is here under the very name, and the one zone a
-    device among these could mean."""
+    """What is answered, and the one zone a device among these could mean."""
     held = {key: choice for key, choice in chosen.choices.items() if choice.chosen}
-    done = {key: choice for key, choice in held.items() if key in answers or key == f"{_kind(key)}:{choice.chosen}"}
+    done = {key: choice for key, choice in held.items() if key in answers}
     return done | {key: held[key] for key in _zones_of(done, held) if not held[key].ask}
 
 
@@ -121,7 +116,9 @@ def _still(record: AddedCollection, chosen: Match, done: Mapping[str, Choice]) -
     for key in _zones_of(done, chosen.choices):
         _child, device, rest = key.split(":", 2)
         if key not in done:
-            still.setdefault(f"{CHILD}:{done[device_key(device)].chosen}:{rest}", {"name": chosen.choices[key].called})
+            child_type, _, used = rest.partition(":")
+            on_it = child_key(done[device_key(device)].chosen, child_type, open_name(used))
+            still.setdefault(on_it, {"name": chosen.choices[key].called})
     return still
 
 
@@ -129,7 +126,10 @@ def _rewrite(room: Room, record: AddedCollection, new: Mapping[str, str]) -> dic
     """Write each connected name in place of the one that waited, in what the add brought."""
     def visit(ref: Ref, where: str) -> str:
         key = CHOSEN.get(ref.kind)
-        return new.get(key(ref), ref.name) if key else ref.name
+        if key is None or key(ref) in new:
+            return new[key(ref)] if key else ref.name
+        left_open = ref.kind == CHILD and device_key(ref.device) in new
+        return open_name(ref.name) if left_open else ref.name
 
     roles, _settled = _roles(room, record)
     shapes = {

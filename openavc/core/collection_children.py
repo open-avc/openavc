@@ -2,7 +2,8 @@
 
 One a collection uses is one question however many places use it, and there is
 no question when the device has only one, or when every one of several is there
-and free. Added again, it starts at the next one nothing uses. A device whose
+and free. Added again, it starts at the next one nothing uses, except for those
+it only picks from: a second matrix lists the same outputs. A device whose
 zones are not known yet keeps the ones it was saved with, said to be unsure:
 one that may not exist is never offered.
 """
@@ -13,7 +14,7 @@ from collections.abc import Collection, Iterable, Mapping
 from typing import Any, NamedTuple
 
 from openavc.core.collection_file import Children
-from openavc.core.collection_refs import CHILD, Ref, References, Shape
+from openavc.core.collection_refs import CHILD, PICK, Ref, References, Shape, closed_name
 from openavc.core.collection_room import Room
 from openavc.drivers.child_ids import declared_child_ids
 
@@ -32,7 +33,7 @@ class Settled(NamedTuple):
 def child_words(child_type: str, id_: str, name: str) -> str:
     """What a zone or channel is called on screen: ``Bar (zone 02)``, or
     ``Zone 02`` for one nobody has named."""
-    numbered = f"{child_type.replace('_', ' ')} {id_}"
+    numbered = f"{child_type.replace('_', ' ')} {closed_name(id_)}"
     return f"{name} ({numbered})" if name else numbered[:1].upper() + numbered[1:]
 
 
@@ -69,13 +70,19 @@ def _declared(room: Room, device: str, definition: Mapping[str, Any]) -> Collect
 
 def settle(room: Room, device: str, child_type: str, uses: Children) -> dict[str, Settled]:
     """What each one in ``uses`` becomes on ``device``."""
-    used, has = sorted(uses.used), children_of(room, device, child_type)
-    if uses.fixed:
-        return {name: Settled(name, note=uses.fixed) for name in used}
+    used, has = {closed_name(name): name for name in sorted(uses.used)}, children_of(room, device, child_type)
     if not has:
         note = f"Kept as saved. Check it once {room.devices[device].name} is online."
-        return {name: Settled(name, note=note, unsure=True) for name in used}
-    return dict(zip(used, _settled(used, list(has), _busy(room, device, child_type))))
+        return {name: Settled(id_, note=note, unsure=True) for id_, name in used.items()}
+    if uses.fixed:
+        return {name: _fixed(id_, id_ in has, uses.fixed) for id_, name in used.items()}
+    busy = _busy(room, device, child_type) - {closed_name(name) for name in uses.picked}
+    return dict(zip(used.values(), _settled(list(used), list(has), busy)))
+
+
+def _fixed(id_: str, is_there: bool, why: str) -> Settled:
+    """One that always stays the same, asked only where there is no such one."""
+    return Settled(id_, note=why) if is_there else Settled("", ask=True, note=why)
 
 
 def _settled(used: list[str], has: list[str], busy: Collection[str]) -> list[Settled]:
@@ -90,7 +97,8 @@ def _settled(used: list[str], has: list[str], busy: Collection[str]) -> list[Set
 
 
 def _busy(room: Room, device: str, child_type: str) -> set[str]:
-    """The ones the project's pages and macros already use."""
+    """The ones the project's pages and macros already work, not those they
+    only pick from."""
     refs: list[Ref] = []
 
     def visit(ref: Ref, where: str) -> str:
@@ -102,7 +110,10 @@ def _busy(room: Room, device: str, child_type: str) -> set[str]:
         walk.page(page.model_dump(mode="json"))
     for macro in room.project.macros:
         walk.macro(macro.model_dump(mode="json"))
-    return {ref.name for ref in refs if (ref.kind, ref.device, ref.child_type) == (CHILD, device, child_type)}
+    return {
+        ref.name for ref in refs
+        if (ref.kind, ref.device, ref.child_type) == (CHILD, device, child_type) and ref.use != PICK
+    }
 
 
 def _in_order(name: str) -> tuple[bool, int, str]:

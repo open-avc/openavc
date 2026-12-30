@@ -7,7 +7,7 @@ from collections.abc import Iterable
 
 from openavc.core.collection_children import child_words, children_of
 from openavc.core.collection_record import content, parts_of
-from openavc.core.collection_refs import CHILD, CONTROL, DEVICE, MACRO, PAGE, Ref, References
+from openavc.core.collection_refs import CHILD, CONTROL, DEVICE, MACRO, PAGE, Ref, References, closed_name
 from openavc.core.collection_room import Room
 from openavc.core.project_loader import AddedCollection
 
@@ -28,7 +28,7 @@ def uses_of(room: Room, record: AddedCollection) -> list[str]:
     def visit(ref: Ref, where: str) -> str:
         if ref.kind == DEVICE:
             used.setdefault(ref.name, {})
-        elif ref.kind == CHILD:
+        elif ref.kind == CHILD and closed_name(ref.name) == ref.name:
             used.setdefault(ref.device, {})[ref.child_type, ref.name] = None
         return ref.name
 

@@ -100,7 +100,7 @@ def test_with_no_device_it_waits_and_never_takes_one_of_that_name():
     room = project(devices=(device("display", "acme_mixer"),))
     result = added(_one(), room)
     assert [choice.key for choice in result.waiting] == ["device:display"]
-    assert element(room, "go").bindings["do"]["press"][0]["device"] == "display_2"
+    assert element(room, "go").bindings["do"]["press"][0]["device"] == "not_connected_display"
 
 
 # --- Zones ---

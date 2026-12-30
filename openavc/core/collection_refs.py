@@ -27,21 +27,25 @@ JSON and is rewritten in place.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
 from openavc.core.pattern_index import is_glob
 from openavc.drivers.child_entities import child_id_text
-from openavc.drivers.child_ids import coerce_child_local_id
+from openavc.drivers.child_ids import (
+    DEFAULT_CHILD_ID_KIND, child_id_kind, coerce_child_local_id, integer_id_range_error,
+)
+from openavc.ui.matrix_inference import is_source_param
 
 DEVICE, GROUP, MACRO, VARIABLE = "device", "group", "macro", "variable"
 PAGE, CONTROL, SCRIPT, IMAGE = "page", "control", "script", "image"
 EVENT, CHILD, READING, COMMAND = "event", "child", "reading", "command"
 CANCEL_GROUP = "cancel_group"
 
-#: What is done with the name: read (or run), written, sent, listened for.
-READ, WRITE, SEND, LISTEN = "read", "write", "send", "listen"
+#: What is done with the name: read (or run), written, sent, listened for, or,
+#: for a zone or channel, picked from: a route's source, or one of a matrix's rows.
+READ, WRITE, SEND, LISTEN, PICK = "read", "write", "send", "listen", "pick"
 
 #: The fields that hold an id, and what each names.
 ID_FIELDS = {
@@ -70,8 +74,27 @@ _PAGE_MOVES = ("$back", "$dismiss")
 
 _KEY = re.compile(r"^(\$?)(device|var|ui)\.([^\s]+)$")
 _EMBEDDED_KEY = re.compile(r"\$((?:device|var|ui)(?:\.[A-Za-z0-9_]+)+)")
+#: What an action sends that the control itself lists, and where it lists it.
+_LISTED = {"$value": ("options",), "$output": ("matrix_config", "destinations"), "$input": ("matrix_config", "sources")}
+#: ``output``, ``output_id``: a parameter called what the driver calls its children.
+_PARAM_SUFFIX = re.compile(r"_(id|no|num|index)$")
 _ASSET = "assets://"
 _WORDS = 40
+
+
+_OPEN = "not_connected_"
+
+
+def open_name(name: str) -> str:
+    """What is written where something is not connected: a name nothing has, for
+    a device, a page or a zone alike. What names it does nothing until it is
+    connected, and is found again by it (``core/collection_connect``)."""
+    return _OPEN + closed_name(name)
+
+
+def closed_name(name: str) -> str:
+    """The name it was saved with, whether or not it is connected."""
+    return name.removeprefix(_OPEN)
 
 
 def in_words(element: Mapping[str, Any]) -> str:
@@ -93,7 +116,8 @@ class Ref(NamedTuple):
 @dataclass(frozen=True)
 class Shape:
     """What the walk has to know of one device's driver: its child types with
-    how each spells an id, and which parameters of each command take one."""
+    how each spells an id, and which parameters of each command take one: those
+    it declares to, and any it calls by the type's own name."""
 
     child_types: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     child_params: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
@@ -104,8 +128,8 @@ class Shape:
         types = {name: d for name, d in _mapping(child_types).items() if isinstance(d, Mapping)}
         params = {
             command: {
-                name: p["child_type"] for name, p in _mapping(_mapping(definition).get("params")).items()
-                if isinstance(p, Mapping) and p.get("type") == "child_id" and p.get("child_type") in types
+                name: child_type for name, p in _mapping(_mapping(definition).get("params")).items()
+                if (child_type := _child_type_of(name, _mapping(p), types))
             }
             for command, definition in _mapping(commands).items()
         }
@@ -116,8 +140,39 @@ class Shape:
         definition = self.child_types.get(child_type)
         if definition is None:
             return None
-        local_id = coerce_child_local_id(dict(definition), value)
-        return None if local_id is None else child_id_text(_mapping(definition.get("id_format")), local_id)
+        if _is_open(value):
+            return value
+        local_id, form = coerce_child_local_id(dict(definition), value), _mapping(definition.get("id_format"))
+        if local_id is None or isinstance(local_id, int) and integer_id_range_error(form, local_id):
+            return None  # 0 is no output: it is how a route is taken off one
+        return child_id_text(form, local_id)
+
+    def takes(self, command: str) -> dict[str, tuple[str, str]]:
+        """Each parameter of a command that takes a child: its type, and whether
+        the child is worked or only picked from, as a route's source is."""
+        params = self.child_params.get(command, {})
+        return {
+            name: (child_type, PICK if len(params) > 1 and is_source_param(name) else READ)
+            for name, child_type in params.items()
+        }
+
+    def child_value(self, child_type: str, text: str) -> Any:
+        """A child's id as a command takes it: 2 for ``02``, where its ids are numbers."""
+        local_id = coerce_child_local_id(dict(self.child_types[child_type]), text)
+        return text if local_id is None else local_id
+
+
+def _child_type_of(name: str, param: Mapping[str, Any], types: Mapping[str, Any]) -> str | None:
+    """The type of child a command's parameter takes, None for any other."""
+    if param.get("type") == "child_id":
+        return param.get("child_type") if param.get("child_type") in types else None
+    named = _PARAM_SUFFIX.sub("", name)
+    numbered = named in types and child_id_kind(dict(types[named])) == DEFAULT_CHILD_ID_KIND
+    return named if numbered and param.get("type") in ("integer", "string", "enum") else None
+
+
+def _is_open(value: Any) -> bool:
+    return isinstance(value, str) and value.startswith(_OPEN)
 
 
 def _mapping(value: Any) -> Mapping[str, Any]:
@@ -208,7 +263,28 @@ class References:
             self.control(element)
 
     def control(self, element: dict[str, Any]) -> None:
-        self._walk(element, in_words(element))
+        where = in_words(element)
+        for token, path in _LISTED.items():
+            self._listed(element, token, path, where)
+        self._walk(element, where)
+
+    def _listed(self, element: dict[str, Any], token: str, path: tuple[str, ...], where: str) -> None:
+        """The zones or channels a control lists for its actions to send: the
+        outputs of a matrix, the choices of a dropdown."""
+        rows: Any = element
+        for name in path:
+            rows = _mapping(rows).get(name)
+        for row in rows if isinstance(rows, list) else ():
+            taken = next(self._takers(token, row, element.get("bindings"), element.get("matrix_config")), None)
+            if taken is not None and isinstance(row, dict) and "value" in row:
+                row["value"] = self.child(*taken, row["value"], where, PICK)
+
+    def _takers(self, token: str, *nodes: Any) -> Iterator[tuple[str, str]]:
+        """The device and child type of each command parameter given ``token``."""
+        for node in _commands_in(nodes):
+            takes = self.shape(node["device"]).child_params.get(node["command"], {})
+            yield from ((node["device"], takes[name]) for name, value in _mapping(node.get("params")).items()
+                        if value == token and name in takes)
 
     def macro(self, macro: dict[str, Any]) -> None:
         name = macro.get("name") or macro["id"]
@@ -278,9 +354,9 @@ class References:
             return set()
         self.visit(Ref(COMMAND, command, device=device), where)
         if isinstance(params, dict):
-            takes = self.shape(device).child_params.get(command, {})
-            for name in params.keys() & takes.keys():
-                params[name] = self.child(device, takes[name], params[name], where)
+            for name, (child_type, use) in self.shape(device).takes(command).items():
+                if name in params:
+                    params[name] = self.child(device, child_type, params[name], where, use)
         return set()
 
     def _group_command(self, node: dict[str, Any], where: str) -> set[str]:
@@ -315,14 +391,30 @@ class References:
                 params[name] = self.visit(role, where)
         return {"script"}
 
-    def child(self, device: str, child_type: str, value: Any, where: str) -> Any:
+    def child(self, device: str, child_type: str, value: Any, where: str, use: str = READ) -> Any:
         """A zone or channel given as a value: 2, "2" or "002", kept in the form it was in."""
         if isinstance(value, str) and value.startswith("$"):
             return value
-        text = self.shape(device).child_text(child_type, value)
+        shape = self.shape(device)
+        text = shape.child_text(child_type, value)
         if text is None:
             return value
-        return as_written(value, text, self.visit(Ref(CHILD, text, device=device, child_type=child_type), where))
+        new = self.visit(Ref(CHILD, text, use, device, child_type), where)
+        if _is_open(value):
+            return shape.child_value(child_type, new)
+        return as_written(value, text, new)
+
+
+def _commands_in(node: Any) -> Iterator[dict[str, Any]]:
+    """Every device command in some content, however deep."""
+    if isinstance(node, dict):
+        if node.get("action") == "device.command" and isinstance(node.get("device"), str) and isinstance(node.get("command"), str):
+            yield node
+        node = node.values()
+    elif not isinstance(node, (list, tuple)):
+        return
+    for inner in node:
+        yield from _commands_in(inner)
 
 
 def as_written(value: Any, text: str, new: str) -> Any:

@@ -22,7 +22,7 @@ from typing import Any, NamedTuple
 
 from openavc.core.collection_children import child_words, children_of, settle
 from openavc.core.collection_file import Collection, DeviceRole, OutsideRole
-from openavc.core.collection_refs import CHILD, CONTROL, DEVICE, GROUP, PAGE, Ref, in_words
+from openavc.core.collection_refs import CHILD, CONTROL, DEVICE, GROUP, PAGE, Ref, closed_name, in_words
 from openavc.core.collection_room import Room
 from openavc.core.project_loader import DeviceConfig
 from openavc.drivers.spec import CHILD_RESERVED_PROPS, PLATFORM_DEVICE_KEYS
@@ -122,8 +122,10 @@ class _Matcher:
     def add(self, choice: Choice) -> Choice:
         """A choice, with the programmer's answer in place of the one worked out."""
         answer = self.answers.get(choice.key)
-        if answer is not None and answer in {"", *(option.id for option in choice.options)}:
+        if answer in {"", *(option.id for option in choice.options)}:
             choice.chosen, choice.ask = answer, False
+        elif answer is not None:
+            choice.chosen, choice.ask = "", True  # it has gone since it was chosen
         self.match.choices[choice.key] = choice
         return choice
 
@@ -140,7 +142,7 @@ class _Matcher:
 
     def named(self, key: str, called: str, kind: str, held: list[tuple[str, str]]) -> Choice:
         """One the project has under the same id or name is the one; any other is asked."""
-        id_ = key.partition(":")[2]
+        id_ = closed_name(key.partition(":")[2])
         found = next((h for h, _ in held if h == id_), None) or next((h for h, n in held if n == called), "")
         return self.add(Choice(
             key, called, f"{called} ({kind})", [Option(*h) for h in held], found, ask=not found and bool(held),
@@ -152,7 +154,7 @@ class _Matcher:
         held = {e.id: in_words(e.model_dump()) for page in self.room.project.ui.pages for e in page.elements}
         return self.add(Choice(
             outside_key(CONTROL, id_), called, f"{called} (control)", [Option(*h) for h in held.items()],
-            id_ if id_ in held else "", ask=bool(held),
+            closed_name(id_) if closed_name(id_) in held else "", ask=bool(held),
         ))
 
 
@@ -226,7 +228,7 @@ def _role_words(role: DeviceRole) -> str:
 
 
 def _named(id_: str, name: str, devices: list[DeviceConfig]) -> DeviceConfig | None:
-    return next((d for d in devices if d.id == id_), None) or next((d for d in devices if d.name == name), None)
+    return next((d for d in devices if d.id == closed_name(id_)), None) or next((d for d in devices if d.name == name), None)
 
 
 def _has_reading(info: Mapping[str, Any], reading: str) -> bool:

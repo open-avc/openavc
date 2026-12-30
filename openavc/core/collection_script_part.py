@@ -25,7 +25,7 @@ class ScriptUnreadable(ValueError):
 def parse(source: str) -> ast.Module:
     try:
         return ast.parse(source)
-    except (SyntaxError, ValueError, RecursionError) as error:
+    except (SyntaxError, ValueError, RecursionError, MemoryError) as error:
         raise ScriptUnreadable(str(error)) from None
 
 

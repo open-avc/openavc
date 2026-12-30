@@ -3,7 +3,7 @@
 import pytest
 
 from openavc.core.collection_add import add, outside
-from openavc.core.collection_connect import connect, waiting
+from openavc.core.collection_connect import ChoiceGone, connect, waiting
 from openavc.core.collection_match import match
 from openavc.core.collection_place import Spot
 from openavc.core.collection_record import parts_of, record_of
@@ -251,11 +251,11 @@ def test_a_device_added_later_is_connected_where_it_waited():
     place = _empty()
     place.project.devices = []
     record = place.add(_piece())
-    assert [choice.key for choice in waiting(place.room, record)] == ["device:display"]
+    assert [choice.key for choice in waiting(place.room, record)] == ["device:not_connected_display"]
     _join(place, device("lobby", "acme_display"))
     choice, = waiting(place.room, record)
     assert (choice.chosen, [option.id for option in choice.options]) == ("lobby", ["lobby"])
-    place.connect(record, device__display="lobby")
+    place.connect(record, device__not_connected_display="lobby")
     assert waiting(place.room, record) == [] and record.waiting == {}
     assert place.project.macros[0].steps[0].device == "lobby" and 'send("lobby"' in place.scripts["room"]
 
@@ -264,28 +264,82 @@ def test_naming_the_device_brings_up_its_zones_and_both_are_connected():
     place = Place(project())
     record = place.add(_fader())
     _join(place, device("dsp", "acme_mixer", zones=3))
-    assert [c.key for c in waiting(place.room, record, {"device:mixer": "dsp"})] == ["device:mixer", "child:mixer:zone:02"]
-    place.connect(record, device__mixer="dsp", child__mixer__zone__02="03")
+    assert [c.key for c in waiting(place.room, record, {"device:not_connected_mixer": "dsp"})] == [
+        "device:not_connected_mixer", "child:not_connected_mixer:zone:02"]
+    place.connect(record, device__not_connected_mixer="dsp", child__not_connected_mixer__zone__02="03")
     assert _uses(place) == ("dsp", 3, "device.dsp.zone.03.level") and record.waiting == {}
 
 
-def test_a_zone_left_open_waits_under_the_device_it_is_now_on():
+def test_a_zone_left_open_works_nothing_and_waits_under_the_device_it_is_now_on():
     place = Place(project())
     record = place.add(_fader())
     _join(place, device("dsp", "acme_mixer", zones=3))
-    place.connect(record, device__mixer="dsp")
-    assert _uses(place) == ("dsp", 2, "device.dsp.zone.02.level")
+    place.connect(record, device__not_connected_mixer="dsp")
+    assert _uses(place) == ("dsp", "not_connected_02", "device.dsp.zone.not_connected_02.level")
     choice, = waiting(place.room, record)
-    assert choice.key == "child:dsp:zone:02"
-    place.connect(record, child__dsp__zone__02="01")
+    assert (choice.key, choice.name, choice.chosen) == ("child:dsp:zone:not_connected_02", "Zone 02", "02")
+    place.connect(record, child__dsp__zone__not_connected_02="01")
     assert _uses(place) == ("dsp", 1, "device.dsp.zone.01.level") and waiting(place.room, record) == []
+
+
+def _two(*pairs: tuple[str, str]) -> dict:
+    """Two faders, each on a device and a zone of it."""
+    return page("main", *(control(f"level_{n}", "fader", bindings={
+        "do": {"change": [send(mixer, "set_level", zone=int(zone), level="$value")]},
+        "show": {"value": {"key": f"device.{mixer}.zone.{zone}.level"}}}) for n, (mixer, zone) in enumerate(pairs, 1)))
+
+
+def test_two_zones_left_open_at_different_times_never_become_one():
+    mixer = device("mixer", "acme_mixer", zones=4)
+    piece = saved(project(_two(("mixer", "01"), ("mixer", "02")), devices=(mixer,)), "level_1", "level_2").collection
+    place = Place(project(devices=(mixer,)))
+    record = place.add(piece, child__mixer__zone__01="02", child__mixer__zone__02="")
+    assert _uses(place, "level_1")[1:] == (2, "device.mixer.zone.02.level")
+    assert _uses(place, "level_2")[1:] == ("not_connected_02", "device.mixer.zone.not_connected_02.level")
+    place.connect(record, child__mixer__zone__not_connected_02="03")
+    assert [_uses(place, f"level_{n}")[1] for n in (1, 2)] == [2, 3] and record.waiting == {}
+
+
+def test_two_devices_left_open_never_become_one():
+    """The second has the very name the first would be given for being taken."""
+    left, right = device("mixer", "acme_mixer", "Left", zones=1), device("mixer_2", "acme_mixer", "Right", zones=1)
+    piece = saved(project(_two(("mixer", "01"), ("mixer_2", "01")), devices=(left, right)), "level_1", "level_2").collection
+    place = Place(project(devices=(device("mixer", "acme_display"),)))
+    record = place.add(piece)
+    assert [about["name"] for about in record.waiting.values()] == ["Left", "Right"]
+    _join(place, device("a", "acme_mixer", zones=1), device("b", "acme_mixer", zones=1))
+    place.connect(record, device__not_connected_mixer_2="b")
+    assert [_uses(place, f"level_{n}")[0] for n in (1, 2)] == ["not_connected_mixer", "b"]
+    assert [choice.name for choice in waiting(place.room, record)] == ["Left (Acme Mixer)"]
+
+
+def test_connecting_one_never_changes_the_script_of_another():
+    source = 'from openavc import devices\n\n\nasync def louder():\n    await devices.send("mixer", "set_level", {"zone": 2, "level": 5})\n'
+    mixer = device("mixer", "acme_mixer", zones=4)
+    call = control("up", bindings=press({"action": "script.call", "script": "room", "function": "louder"}))
+    held = project(page("main", call), devices=(mixer,), scripts=[{"id": "room", "file": "room.py"}])
+    piece = saved(held, "up", held=files({"room": source})).collection
+    place = Place(project(devices=(mixer,)))
+    first = place.add(piece, child__mixer__zone__02="")
+    place.add(piece, "two", child__mixer__zone__02="02")
+    place.connect(first, child__mixer__zone__not_connected_02="04")
+    assert ['"zone": 4' in place.scripts["room"], place.scripts["room_2"]] == [True, source]
+
+
+def test_an_answer_that_has_gone_connects_nothing():
+    place = Place(project())
+    record = place.add(_fader())
+    _join(place, device("right", "acme_mixer", zones=1))
+    with pytest.raises(ChoiceGone):
+        place.connect(record, device__not_connected_mixer="left")
+    assert _uses(place)[0] == "not_connected_mixer"
 
 
 def test_the_same_one_added_twice_is_connected_apart():
     place = Place(project())
     first, second = place.add(_fader()), place.add(_fader(), "two")
     _join(place, device("dsp", "acme_mixer", zones=4))
-    place.connect(first, device__mixer="dsp", child__mixer__zone__02="01")
+    place.connect(first, device__not_connected_mixer="dsp", child__not_connected_mixer__zone__02="01")
     other = waiting(place.room, second)[0].key
     assert _uses(place)[0] == "dsp" and _uses(place, "level_2")[0] != "dsp"
     zone = waiting(place.room, second, {other: "dsp"})[1].key
@@ -298,7 +352,7 @@ def test_connected_later_it_can_still_be_taken_out_whole():
     place.project.devices = []
     record = place.add(_piece())
     _join(place, device("lobby", "acme_display"))
-    place.connect(record, device__display="lobby")
+    place.connect(record, device__not_connected_display="lobby")
     assert place.take_out(record).stays == [] and place.project.macros == [] and place.scripts == {}
 
 
@@ -308,7 +362,7 @@ def test_connecting_does_not_hide_that_somebody_changed_it():
     record = place.add(_piece())
     place.project.macros[0].name = "Begin"
     _join(place, device("lobby", "acme_display"))
-    place.connect(record, device__display="lobby")
+    place.connect(record, device__not_connected_display="lobby")
     assert "Begin" in {stay.name for stay in place.take_out(record).stays}
 
 
@@ -318,7 +372,7 @@ def test_a_script_with_something_to_connect_is_never_shared():
     first, second = place.add(_piece()), place.add(_piece(), "two")
     assert set(place.scripts) == {"room", "room_2"}
     _join(place, device("left", "acme_display"), device("right", "acme_display"))
-    place.connect(first, device__display="left")
+    place.connect(first, device__not_connected_display="left")
     place.connect(second, **{waiting(place.room, second)[0].key.replace(":", "__"): "right"})
     assert 'send("left"' in place.scripts["room"] and 'send("right"' in place.scripts["room_2"]
 
@@ -338,27 +392,27 @@ def test_a_device_with_one_zone_is_connected_whole():
     place = Place(project())
     record = place.add(_fader())
     _join(place, device("dsp", "acme_mixer", zones=1))
-    place.connect(record, device__mixer="dsp")
+    place.connect(record, device__not_connected_mixer="dsp")
     assert _uses(place) == ("dsp", 1, "device.dsp.zone.01.level") and record.waiting == {}
 
 
-def test_under_that_very_name_only_its_zone_is_left_to_say():
-    """The zone the control has now is the likeliest: its own use of it is not another's."""
+def test_where_its_own_zone_is_there_and_free_that_is_the_likeliest():
+    """The control's own use of it is not another's."""
     place = Place(project())
     record = place.add(_fader())
     _join(place, device("mixer", "acme_mixer", zones=4))
-    choice, = waiting(place.room, record)
-    assert (choice.key, choice.chosen) == ("child:mixer:zone:02", "02")
-    place.connect(record, child__mixer__zone__02="04")
+    assert [choice.chosen for choice in waiting(place.room, record)] == ["mixer", "02"]
+    place.connect(record, device__not_connected_mixer="mixer", child__not_connected_mixer__zone__02="04")
     assert _uses(place) == ("mixer", 4, "device.mixer.zone.04.level") and record.waiting == {}
 
 
-def test_a_device_since_added_under_that_very_name_is_connected_already():
+def test_a_device_since_added_under_that_very_name_is_the_likeliest_and_still_asked():
     place = _empty()
     place.project.devices = []
     record = place.add(_piece())
-    _join(place, device("display", "acme_display"))
-    assert waiting(place.room, record) == []
+    _join(place, device("other", "acme_display"), device("display", "acme_display"))
+    choice, = waiting(place.room, record)
+    assert choice.chosen == "display" and place.project.macros[0].steps[0].device == "not_connected_display"
 
 
 def test_what_a_page_or_a_control_left_behind_was_called_is_said_until_it_is_connected():
@@ -378,5 +432,5 @@ def test_a_zone_left_open_keeps_the_name_it_had():
     place = Place(project())
     record = place.add(piece)
     _join(place, device("dsp", "acme_mixer", zones=3))
-    place.connect(record, device__mixer="dsp")
+    place.connect(record, device__not_connected_mixer="dsp")
     assert [choice.name for choice in waiting(place.room, record)] == ["Balcony (zone 02)"]

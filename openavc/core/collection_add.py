@@ -27,7 +27,7 @@ from openavc.core.collection_match import Choice, Match, child_key, device_key, 
 from openavc.core.collection_place import Spot, place
 from openavc.core.collection_refs import (
     CANCEL_GROUP, CHILD, CONTROL, DEVICE, EVENT, GROUP, IMAGE, MACRO, PAGE, SCRIPT, SEND, VARIABLE,
-    Ref, References, Shape,
+    Ref, References, Shape, open_name,
 )
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames, call_roles
@@ -243,10 +243,11 @@ class _Adder:
         return self.match.chosen(key(ref)) or self._unconnected(ref)
 
     def _unconnected(self, ref: Ref) -> str:
-        """A name for what is not connected: its own, unless the project has
-        something else of that name, which it would quietly work instead."""
+        """What stands for something not connected. A zone of a device that is
+        not connected either keeps its own name, to be known by then."""
         self._left_open = True
-        return _free(ref.name, self._held(ref.kind))
+        on_open_device = ref.kind == CHILD and not self.match.chosen(device_key(ref.device))
+        return ref.name if on_open_device else open_name(ref.name)
 
     def wanted(self) -> dict[str, dict[str, Any]]:
         """What is not connected, for connecting it later (``core/collection_connect``)."""
@@ -256,9 +257,9 @@ class _Adder:
             about: dict[str, Any] = {"name": choice.called}
             if kind == CHILD:
                 role, child_type, used = name.split(":", 2)
-                key = child_key(self.match.chosen(device_key(role)), child_type, used)
+                key = child_key(self.match.chosen(device_key(role)), child_type, open_name(used))
             else:
-                key = outside_key(kind, self._unconnected(Ref(kind, name)))
+                key = outside_key(kind, open_name(name))
                 role_there = {
                     DEVICE: self.collection.devices.get(name), GROUP: self.collection.groups.get(name),
                 }.get(kind, self.collection.outside.get(choice.key))

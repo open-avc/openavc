@@ -22,7 +22,9 @@ from typing import Any
 from openavc.core.collection_refs import CHILD, COMMAND, DEVICE, LISTEN, MACRO, READ, SEND, WRITE, Ref, References
 from openavc.core.collection_script_part import callee, functions_in, parse, text_of
 
-_KEY_IN_TEXT = re.compile(r"(?<![\w.])(device|var)\.([A-Za-z0-9_\-]+)(?![\w{\-])")
+_KEY_IN_TEXT = re.compile(r"(?<![\w.])(?:device|var)\.[A-Za-z0-9_\-]+(?![\w{\-])")
+#: The code an f-string runs, or a brace that is only text.
+_CODE_IN_TEXT = re.compile(r"\{\{|\}\}|\{(?:[^{}]|\{[^{}]*\})*\}")
 #: A key an f-string finishes as it runs, so its name is not written anywhere.
 _KEY_BUILT = re.compile(r"(?<![\w.])(?:var|ui)\.\w*\{")
 
@@ -52,6 +54,23 @@ class _Sent:
     command: str
     params: Mapping[str, ast.expr]
     more: bool
+
+
+def _calls_in(node: ast.AST) -> Iterator[ast.Call]:
+    """A call, and each it is handed to make later: ``after(600, macros.start,
+    "off")`` starts that macro as ``macros.start("off")`` does."""
+    if not isinstance(node, ast.Call):
+        return
+    yield node
+    for place, given in enumerate(node.args):
+        if isinstance(given, (ast.Attribute, ast.Name)):
+            later = ast.Call(func=given, args=node.args[place + 1:], keywords=[])
+            if _role_of(callee(later)) is not None:
+                yield ast.copy_location(later, node)
+
+
+def _role_of(name: str) -> Callable[[ScriptNames, str], str] | None:
+    return _CALLS.get(name) or _CALLS.get(name.partition(".")[0] + ".")
 
 
 def _sent(call: ast.Call) -> _Sent | None:
@@ -88,8 +107,8 @@ def call_roles(
 def _device_arguments(function: ast.AST) -> set[str]:
     found = {"device", "device_id"}
     for node in ast.walk(function):
-        if isinstance(node, ast.Call) and callee(node).startswith("devices."):
-            first = _first(node)
+        for call in _calls_in(node):
+            first = _first(call) if callee(call).startswith("devices.") else None
             found |= {first.id} if isinstance(first, ast.Name) else set()
         if isinstance(node, ast.JoinedStr):
             found |= {name for name, before in _slots(node) if before.endswith("device.")}
@@ -113,9 +132,9 @@ def _child_arguments(
     function: ast.AST, params: Mapping[str, Any], references: References,
 ) -> Iterator[tuple[str, str, str]]:
     for node in ast.walk(function):
-        if isinstance(node, ast.Call):
-            yield from _sent_arguments(node, params, references)
-        elif isinstance(node, ast.JoinedStr):
+        for call in _calls_in(node):
+            yield from _sent_arguments(call, params, references)
+        if isinstance(node, ast.JoinedStr):
             yield from _child_slots(node, params, references)
 
 
@@ -192,9 +211,9 @@ class ScriptNames:
 
     def _note(self, node: ast.AST) -> None:
         """What each call says its text is, before any of it is read."""
-        if isinstance(node, ast.Call):
-            self._note_call(node)
-        elif _renames_the_api(node):
+        for call in _calls_in(node):
+            self._note_call(call)
+        if _renames_the_api(node):
             self.unclear.append(node.lineno)
         elif isinstance(node, ast.JoinedStr):
             self._skip |= {id(inner) for inner in ast.walk(node) if inner is not node}
@@ -204,7 +223,7 @@ class ScriptNames:
     def _note_call(self, call: ast.Call) -> None:
         name, first = callee(call), _first(call)
         owner = name.partition(".")[0]
-        role = _CALLS.get(name) or _CALLS.get(owner + ".")
+        role = _role_of(name)
         if role is None or first is None:
             return
         if text_of(first) is not None:
@@ -222,16 +241,16 @@ class ScriptNames:
         if sent is None or not device or not sent.command:
             return
         self.references.visit(Ref(COMMAND, sent.command, device=device), self.where)
-        for param, child_type in self.references.shape(device).child_params.get(sent.command, {}).items():
+        for param, (child_type, use) in self.references.shape(device).takes(sent.command).items():
             value = sent.params.get(param)
             if isinstance(value, ast.Constant):
-                self._child(value, device, child_type)
+                self._child(value, device, child_type, use)
             elif sent.more:
                 self.pinned.add((device, child_type))
 
-    def _child(self, node: ast.Constant, device: str, child_type: str) -> None:
+    def _child(self, node: ast.Constant, device: str, child_type: str, use: str) -> None:
         self._skip.add(id(node))
-        new = self.references.child(device, child_type, node.value, self.where)
+        new = self.references.child(device, child_type, node.value, self.where, use)
         if new != node.value:
             self._replace(node, repr(new))
 
@@ -259,7 +278,15 @@ class ScriptNames:
         """An f-string: the ids written out in it. One it builds is unclear."""
         start, end = self._span(node)
         old = self._data_at(start, end)
-        new = _KEY_IN_TEXT.sub(lambda m: self.references.key(m.group(0), self.where), old)
+        code = [found.span() for found in _CODE_IN_TEXT.finditer(old)]
+
+        def renamed(found: re.Match[str]) -> str:
+            """In the code only a quoted one is a key: ``{device.id}`` is the script's own variable."""
+            in_code = any(first < found.start() < last for first, last in code)
+            own = in_code and old[found.start() - 1] not in "'\""
+            return found[0] if own else self.references.key(found[0], self.where)
+
+        new = _KEY_IN_TEXT.sub(renamed, old)
         if _KEY_BUILT.search(old):
             self.unclear.append(node.lineno)
         if new != old:

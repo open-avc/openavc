@@ -33,8 +33,8 @@ from openavc.core.collection_file import (
 from openavc.core.collection_images import image_problem, pack
 from openavc.core.collection_page import lifted, with_contents, without
 from openavc.core.collection_refs import (
-    CHILD, COMMAND, CONTROL, DEVICE, EVENT, GROUP, IMAGE, MACRO, PAGE, READ, READING, SCRIPT, SEND, VARIABLE, WRITE,
-    Ref, References, in_words,
+    CHILD, COMMAND, CONTROL, DEVICE, EVENT, GROUP, IMAGE, MACRO, PAGE, PICK, READ, READING, SCRIPT, SEND, VARIABLE, WRITE,
+    Ref, References, closed_name, in_words,
 )
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames, call_roles
@@ -260,7 +260,7 @@ class _Follower:
             config = self.room.devices.get(device)
             driver = config.driver if config else ""
             self.devices[device] = DeviceRole(
-                name=config.name if config else device, driver=driver,
+                name=config.name if config else closed_name(device), driver=driver,
                 driver_name=str(self.room.info(device).get("name") or driver),
             )
         return self.devices[device]
@@ -294,6 +294,8 @@ class _Follower:
         )
         if ref.name not in children.used:
             children.used[ref.name] = children_of(self.room, ref.device, ref.child_type).get(ref.name, "")
+        if ref.use == PICK:
+            _add(children.picked, ref.name)
 
     def _variable(self, ref: Ref, where: str) -> None:
         self._use(VARIABLE, ref.name, where)

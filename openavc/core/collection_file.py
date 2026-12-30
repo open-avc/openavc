@@ -64,6 +64,8 @@ class Children(_Strict):
 
     id_format: dict[str, Any] = Field(default_factory=dict)
     used: dict[str, str] = Field(default_factory=dict)
+    #: Those only picked from, as a matrix's rows are, which uses none of them up.
+    picked: list[str] = Field(default_factory=list)
     #: Why these stay the ones it was saved with, or empty when they are chosen on adding.
     fixed: str = ""
 

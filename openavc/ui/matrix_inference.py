@@ -133,6 +133,11 @@ _NAME_PROPERTIES = ("name", "port_name", "display_name")
 _PLANE_WORD = re.compile(r"^(source|src|input)_(.+)$|^(.+)_(source|src|input)$", re.I)
 
 
+def is_source_param(name: str) -> bool:
+    """Whether a command's parameter names the source of a route, by its name."""
+    return _SOURCE_PARAM.match(name) is not None
+
+
 def _as_mapping(value: Any) -> dict[str, Any]:
     return dict(value) if isinstance(value, Mapping) else {}
 

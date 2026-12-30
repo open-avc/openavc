@@ -32,8 +32,20 @@ DISPLAY = {
     "commands": {"power_on": {}, "power_off": {}, "set_input": {"params": {"input": {"type": "string"}}}},
     "state_variables": {"power": {"type": "string"}},
 }
+#: Its route command takes plain numbers, called what it calls its children.
+ROUTER = {
+    "name": "Acme Router",
+    "commands": {
+        "route": {"params": {"input": {"type": "integer"}, "output": {"type": "integer"}}},
+        "mute_output": {"params": {"output_id": {"type": "integer"}, "audio_level": {"type": "integer"}}},
+    },
+    "child_entity_types": {
+        side: {"id_format": {"type": "integer", "pad_width": 2}, "instances": {"count_from": f"{side}s"},
+               "state_variables": {"input": {"type": "integer"}}} for side in ("input", "output")
+    },
+}
 RIVAL = {**DISPLAY, "name": "Rival Display"}
-DRIVERS = {"acme_mixer": MIXER, "acme_display": DISPLAY, "rival_display": RIVAL}
+DRIVERS = {"acme_mixer": MIXER, "acme_display": DISPLAY, "rival_display": RIVAL, "acme_router": ROUTER}
 
 INSTALLED = Installed(lambda device: DRIVERS.get(device.driver, {}))
 
