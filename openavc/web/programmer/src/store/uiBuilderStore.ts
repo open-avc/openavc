@@ -426,8 +426,10 @@ async function takeStep(from: "undoStack" | "redoStack", to: "undoStack" | "redo
   );
   if (outcome === "part") getState().clearUndoHistory();
   // The history may have been dropped, or added to, while the server worked.
-  if (outcome !== "done" || last() !== entry) return;
-  setState((s) => ({ ...s, [from]: s[from].slice(0, -1), [to]: [...s[to], entry] }));
+  if (last() !== entry) return;
+  if (outcome === "done") setState((s) => ({ ...s, [from]: s[from].slice(0, -1), [to]: [...s[to], entry] }));
+  // What was undone before it, or after it, was made with it in the project.
+  else if (outcome === "gone") setState((s) => ({ undoStack: s.undoStack.filter((one) => one !== entry), redoStack: [] }));
 }
 
 // A forced reload replaces the project this history was made on, and the

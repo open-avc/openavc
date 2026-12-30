@@ -27,7 +27,8 @@ export function CollectionDialogs() {
 const SAY_AFTER_MS = 400;
 
 /** Holds every edit back while the server changes the project: one made
- *  meanwhile would be made on the project as it was. */
+ *  meanwhile would be made on the project as it was. It has the focus from the
+ *  start, unseen, so a key pressed again does nothing. */
 function Busy({ doing }: { doing: string }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -37,9 +38,8 @@ function Busy({ doing }: { doing: string }) {
   return (
     <Modal
       label={doing}
-      initialFocus="none"
       overlayStyle={{ cursor: "progress", ...(slow ? {} : { background: "transparent" }) }}
-      panelStyle={{ padding: "var(--space-xl)", visibility: slow ? "visible" : "hidden" }}
+      panelStyle={{ padding: "var(--space-xl)", opacity: slow ? 1 : 0 }}
     >
       {doing}…
     </Modal>

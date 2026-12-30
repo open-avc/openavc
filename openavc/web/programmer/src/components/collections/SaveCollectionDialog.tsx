@@ -68,7 +68,7 @@ export function SaveCollectionDialog({ saving, onClose }: { saving: SavingParts;
         {preview && (
           <SaveContents
             preview={preview} also={also} onAlso={setAlso}
-            wording={wording} onWording={setWording} onShowControl={(id) => { onClose(); useUIBuilderStore.getState().selectElement(id); }}
+            wording={wording} onWording={setWording} onShowControl={(id) => { onClose(); showControl(saving.picked.page, id); }}
           />
         )}
         <InlineError message={failure ?? refused} />
@@ -85,10 +85,19 @@ export function SaveCollectionDialog({ saving, onClose }: { saving: SavingParts;
   );
 }
 
-/** The name: `suggested` until one is typed. */
+/** Go to a control on the page being saved, which need not be the open one. */
+function showControl(page: string, id: string) {
+  const builder = useUIBuilderStore.getState();
+  if (builder.selectedPageId !== page) builder.selectPage(page);
+  builder.selectElement(id);
+}
+
+/** The name: the first one suggested, until one is typed. */
 function useName(suggested: string) {
   const [typed, setName] = useState<string | null>(null);
-  const name = typed ?? suggested;
+  const [first, setFirst] = useState(suggested);
+  if (!first && suggested) setFirst(suggested);
+  const name = typed ?? first;
   // A suggestion that arrives after the window opened is typed over, as one
   // that was there from the start is.
   useEffect(() => {

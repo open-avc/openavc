@@ -50,6 +50,15 @@ describe("the name", () => {
     expect(nameField()).toHaveValue("House Mixer controls");
   });
 
+  it("stays when ticking something brings another device", async () => {
+    await show({ offers: [{ kind: "macro", id: "start", name: "Start", why: "It runs when Go is pressed." }] });
+    const [mixer] = preview().devices;
+    api.previewCollection.mockResolvedValue(preview({ devices: [mixer, { ...mixer, id: "tv", name: "TV" }] }));
+    await act(async () => { fireEvent.click(screen.getByRole("checkbox")); });
+    expect(nameField()).toHaveValue("House Mixer controls");
+    expect(button("Save")).toBeEnabled();
+  });
+
   it("is all that has to be filled in", async () => {
     const onClose = await show({ devices: [] });
     expect(button("Save")).toBeDisabled();
@@ -108,12 +117,13 @@ describe("what comes along", () => {
     expect(api.previewCollection.mock.lastCall![0].also).toEqual([]);
   });
 
-  it("says what stays behind and why, and shows the control it is on", async () => {
+  it("says what stays behind and why, and shows the control it is on, on a page that is not open", async () => {
+    useUIBuilderStore.setState({ selectedPageId: "lobby", selectedElementIds: [] });
     const onClose = await show({ left_out: [{ where: "Go", why: "The image is missing.", control: "go" }] }, "Go");
     expect(screen.getByRole("listitem")).toHaveTextContent("Go: The image is missing.");
     await press("Go");
     expect(onClose).toHaveBeenCalledOnce();
-    expect(useUIBuilderStore.getState().selectedElementIds).toEqual(["go"]);
+    expect(useUIBuilderStore.getState()).toMatchObject({ selectedPageId: "home", selectedElementIds: ["go"] });
   });
 
   it("lists everything, and what each device is asked for as, for whoever opens it", async () => {

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FolderOpen, Save } from "lucide-react";
 import * as api from "../../api/collectionsClient";
-import type { CollectionSave, CollectionSummary } from "../../api/collectionsClient";
+import type { CollectionSave, CollectionSummary, UnusableCollection } from "../../api/collectionsClient";
 import type { UIPage } from "../../api/types";
 import { apiErrorCode, parseApiError } from "../../api/errors";
 import { addCollection } from "../../store/collectionChanges";
@@ -31,7 +31,6 @@ export function CollectionsTab({ page }: { page: UIPage | null }) {
   const unusable = useCollectionsStore((s) => s.unusable);
   const loaded = useCollectionsStore((s) => s.loaded);
   const error = useCollectionsStore((s) => s.error);
-  const addFailure = useCollectionsStore((s) => s.addFailure);
   const added = useAdded();
   useEffect(() => { void useCollectionsStore.getState().load(); }, []);
 
@@ -42,7 +41,6 @@ export function CollectionsTab({ page }: { page: UIPage | null }) {
         <SaveButton page={page} />
         <OpenFileButton />
       </div>
-      <InlineError message={addFailure} onDismiss={() => useCollectionsStore.setState({ addFailure: null })} />
       <InlineError message={error} />
       {loaded && collections.length === 0 && <Empty />}
       {collections.length > 0 && <Kept collections={collections} page={page} />}
@@ -163,15 +161,30 @@ function OpenFileButton() {
   );
 }
 
-function Unusable({ id, why }: { id: CollectionSummary["id"]; why: string }) {
-  const remove = () =>
+function Unusable({ id, name, why }: UnusableCollection) {
+  const [asking, setAsking] = useState(false);
+  const what = name || "A collection file";
+  const remove = () => {
+    setAsking(false);
     api.deleteCollection(id)
       .then(() => useCollectionsStore.getState().load())
-      .catch((e) => showError(parseApiError(e)));
+      .catch((e) => showError(`${what} could not be deleted: ${parseApiError(e)}`));
+  };
   return (
     <div className={styles.notice}>
-      <div className={styles.muted}>A collection on this system cannot be used. {why}</div>
-      <div><button className={styles.button} onClick={() => void remove()}>Delete it</button></div>
+      <div className={styles.name}>{what} cannot be used</div>
+      <div className={styles.muted}>{why}</div>
+      <div><button className={styles.button} onClick={() => setAsking(true)}>Delete</button></div>
+      {asking && (
+        <ConfirmDialog
+          title={`Delete ${name || "this collection file"}?`}
+          message={`${why} Deleted, it is gone from this system for good. Projects it was added to keep everything it brought.`}
+          confirmLabel="Delete"
+          destructive
+          onConfirm={remove}
+          onCancel={() => setAsking(false)}
+        />
+      )}
     </div>
   );
 }

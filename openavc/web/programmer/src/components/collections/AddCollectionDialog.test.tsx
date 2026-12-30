@@ -53,6 +53,18 @@ describe("a script that came in a file", () => {
     expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, {});
   });
 
+  it("is the one it has now when the collection was replaced since the list was read", async () => {
+    const contents = { ...summary({ version: "v2" }), pages: [], images: {}, scripts: { room: "# the new one" }, runs: { room: [] } };
+    api.getCollection.mockResolvedValue(contents);
+    const pending: PendingAdd = { collection: summary(), spot: SPOT, questions: null, failure: null };
+    useCollectionsStore.setState({ adding: pending });
+    const Shown = () => <AddCollectionDialog pending={useCollectionsStore((s) => s.adding)!} onClose={vi.fn()} />;
+    await act(async () => { render(<Shown />); });
+    expect(screen.getByText("# the new one")).toBeInTheDocument();
+    add();
+    expect(tryToAdd).toHaveBeenCalledExactlyOnceWith({ ...pending, collection: contents }, {});
+  });
+
   it("cannot be added unread: why it cannot be shown is said", async () => {
     api.getCollection.mockRejectedValue(refused(404, { detail: "That collection is not on this system." }));
     await show({});
@@ -78,6 +90,50 @@ describe("the questions", () => {
     await pick("child:mixer:zone:02", "Patio (zone 03)");
     add();
     expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "west", "child:mixer:zone:02": "03" });
+  });
+
+  it("go by the last device picked, whatever order the answers come in, and wait for its answer", async () => {
+    const answers = new Map<string, (choices: unknown[]) => void>();
+    api.collectionQuestions.mockImplementation((_id, given) => new Promise((resolve) => { answers.set(given["device:mixer"], resolve); }));
+    const pending = await show({ questions: [choice()] });
+    await pick("device:mixer", "West Mixer");
+    await pick("device:mixer", "East Mixer");
+    await act(async () => { answers.get("east")!([choice({ chosen: "east", ask: false }), ZONE]); });
+    await act(async () => { answers.get("west")!([choice({ chosen: "west", ask: false })]); });
+    add();
+    expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "east", "child:mixer:zone:02": "02" });
+    await pick("device:mixer", "West Mixer");
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+  });
+
+  it("forget the zone picked on a device when another device is picked", async () => {
+    api.collectionQuestions.mockResolvedValue([choice({ ask: false }), ZONE]);
+    await show({ questions: [choice({ chosen: "east" }), ZONE] });
+    await pick("child:mixer:zone:02", "Patio (zone 03)");
+    await pick("device:mixer", "West Mixer");
+    expect(api.collectionQuestions).toHaveBeenLastCalledWith("c1", { "device:mixer": "west" });
+  });
+
+  it("keep what was answered when an add is refused for one of them", async () => {
+    const settled = choice({ chosen: "east", ask: false });
+    api.collectionQuestions.mockResolvedValue([settled, ZONE]);
+    const pending: PendingAdd = { collection: summary(), spot: SPOT, questions: [choice({ chosen: "east" }), ZONE], failure: null };
+    const drawn = render(<AddCollectionDialog pending={pending} onClose={vi.fn()} />);
+    add();
+    const refusedFor = { ...pending, questions: [ZONE], failure: "Check these." };
+    await act(async () => { drawn.rerender(<AddCollectionDialog pending={refusedFor} onClose={vi.fn()} />); });
+    expect(screen.getByTestId("choice-device:mixer")).toHaveTextContent("East Mixer");
+    add();
+    expect(tryToAdd).toHaveBeenLastCalledWith(refusedFor, { "device:mixer": "east", "child:mixer:zone:02": "02" });
+  });
+
+  it("show nothing picked for a device that has gone", async () => {
+    api.collectionQuestions.mockResolvedValue([choice({ options: [{ id: "west", name: "West Mixer", note: "" }] })]);
+    const pending = await show({ questions: [choice()] });
+    await pick("device:mixer", "East Mixer");
+    expect(screen.getByTestId("choice-device:mixer")).toHaveTextContent("Connect later");
+    add();
+    expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "" });
   });
 
   it("can be left for later", async () => {

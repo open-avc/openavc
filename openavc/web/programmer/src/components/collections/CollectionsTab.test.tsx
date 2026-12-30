@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { UnusableCollection } from "../../api/collectionsClient";
 import type { UIPage } from "../../api/types";
 import { added, choice, projectOf, refused, summary } from "../../test/collectionFixtures";
 
@@ -10,9 +11,9 @@ const { api, changes, saving } = vi.hoisted(() => ({
   api: {
     listCollections: vi.fn(), getCollection: vi.fn(), listAddedCollections: vi.fn(), openCollectionFile: vi.fn(),
     deleteCollection: vi.fn(), describeCollection: vi.fn(), downloadCollection: vi.fn(),
-    addedCollectionWaiting: vi.fn(), planTakeOut: vi.fn(),
+    addedCollectionWaiting: vi.fn(),
   },
-  changes: { addCollection: vi.fn(), connectAdded: vi.fn(), removeAdded: vi.fn(), showAdded: vi.fn() },
+  changes: { addCollection: vi.fn(), connectAdded: vi.fn(), removeAdded: vi.fn(), showAdded: vi.fn(), planRemoval: vi.fn() },
   saving: { saveControls: vi.fn(), savePage: vi.fn() },
 }));
 vi.mock("../../api/collectionsClient", () => api);
@@ -32,8 +33,8 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const said = () => useToastStore.getState().toasts.map((t) => t.message);
 const press = async (name: string | RegExp) => { await act(async () => { fireEvent.click(button(name)); }); };
 
-async function show({ kept = [summary()], here = [] as ReturnType<typeof added>[], page = HOME as UIPage | null } = {}) {
-  api.listCollections.mockResolvedValue({ collections: kept, unusable: [] });
+async function show({ kept = [summary()], unusable = [] as UnusableCollection[], here = [] as ReturnType<typeof added>[], page = HOME as UIPage | null } = {}) {
+  api.listCollections.mockResolvedValue({ collections: kept, unusable });
   api.listAddedCollections.mockResolvedValue(here);
   await act(async () => { render(<CollectionsTab page={page} />); });
 }
@@ -41,8 +42,8 @@ async function show({ kept = [summary()], here = [] as ReturnType<typeof added>[
 beforeEach(() => {
   for (const fn of [...Object.values(api), ...Object.values(changes), ...Object.values(saving)]) fn.mockReset();
   api.getCollection.mockResolvedValue({ ...summary(), pages: [], images: {}, scripts: {}, runs: {} });
-  useCollectionsStore.setState({ collections: [], unusable: [], loaded: false, error: null, contents: {}, added: [], addFailure: null });
-  useUIBuilderStore.setState({ selectedElementIds: [] });
+  useCollectionsStore.setState({ collections: [], unusable: [], loaded: false, error: null, contents: {}, added: [] });
+  useUIBuilderStore.setState({ selectedElementIds: [], undoStack: [] });
   useProjectStore.setState({ project: projectOf({ home: ["go"] }), revision: "r1" });
   useToastStore.setState({ toasts: [] });
 });
@@ -127,6 +128,52 @@ describe("the collections kept here", () => {
   });
 });
 
+describe("a card's menu", () => {
+  const more = () => button("More for Zone audio");
+  beforeEach(async () => {
+    await show();
+    more().focus();
+    await press("More for Zone audio");
+  });
+
+  it("has the focus while it is open, and closes on a click anywhere else", async () => {
+    expect(button("Rename or describe")).toHaveFocus();
+    fireEvent.pointerDown(more());
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByPlaceholderText("Search collections..."));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(more()).toHaveFocus();
+  });
+
+  it.each(["Rename or describe", "Delete"])("gives the focus back to its button after %s is closed", async (row) => {
+    await press(row);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(more()).toHaveFocus();
+  });
+});
+
+describe("a collection that cannot be used", () => {
+  const NEWER = { id: "x", name: "Bar", why: "This was saved in OpenAVC 0.99.0. Update this system to 0.99.0 or later to use it." };
+
+  it("is named with why, and deleted only once that is confirmed", async () => {
+    api.deleteCollection.mockResolvedValue({});
+    await show({ kept: [], unusable: [NEWER] });
+    expect(screen.getByText("Bar cannot be used")).toBeInTheDocument();
+    expect(screen.getByText(NEWER.why)).toBeInTheDocument();
+    await press("Delete");
+    expect(screen.getByRole("alertdialog", { name: "Delete Bar?" })).toBeInTheDocument();
+    expect(api.deleteCollection).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" })); });
+    expect(api.deleteCollection).toHaveBeenCalledExactlyOnceWith("x");
+  });
+
+  it("is a collection file when it does not say its name", async () => {
+    await show({ kept: [], unusable: [{ ...NEWER, name: "" }] });
+    expect(screen.getByText("A collection file cannot be used")).toBeInTheDocument();
+  });
+});
+
 describe("saving from the tab", () => {
   it("saves what is selected, or the page while nothing is", async () => {
     await show();
@@ -188,7 +235,7 @@ describe("what has been added", () => {
   });
 
   it("shows what goes and what stays before removing", async () => {
-    api.planTakeOut.mockResolvedValue({ goes: ["Level"], stays: [{ name: "Mute", why: "It has been changed since it was added." }] });
+    changes.planRemoval.mockResolvedValue({ goes: ["Level"], stays: [{ name: "Mute", why: "It has been changed since it was added." }] });
     changes.removeAdded.mockResolvedValueOnce("The project was just changed somewhere else, so nothing was removed. Try again.").mockResolvedValueOnce(null);
     await show({ here: [added()] });
     await press("Added to this project (1)");
@@ -217,6 +264,27 @@ describe("what has been added", () => {
     // The device chosen brings up the zone it uses, already picked.
     await act(async () => { fireEvent.click(waiting.getByRole("button", { name: "Connect" })); });
     expect(changes.connectAdded).toHaveBeenCalledWith("a1", "Zone audio", { "device:mixer": "east", "child:mixer:zone:02": "02" });
+  });
+
+  it("keeps a half made pick when the project is saved, by anyone", async () => {
+    const zone = choice({ key: "child:mixer:zone:02", kind: "child", name: "Bar (zone 02)", options: [] });
+    api.addedCollectionWaiting.mockResolvedValue([choice({ ask: false }), zone]);
+    await show({ here: [added({ waiting: [choice({ ask: false })] })] });
+    fireEvent.click(screen.getByTestId("choice-device:mixer"));
+    await act(async () => { fireEvent.click(screen.getByText("West Mixer")); });
+    api.listAddedCollections.mockResolvedValue([added({ waiting: [choice({ ask: false })] })]);
+    await act(async () => { useProjectStore.setState({ revision: "r2" }); });
+    expect(screen.getByTestId("choice-device:mixer")).toHaveTextContent("West Mixer");
+    expect(screen.getByText("Bar (zone 02)")).toBeInTheDocument();
+  });
+
+  it("says before removing that it cannot be undone, and what else cannot be then", async () => {
+    changes.planRemoval.mockResolvedValue({ goes: ["Level"], stays: [] });
+    useUIBuilderStore.setState({ undoStack: [{ description: "Move", snapshot: {} }] });
+    await show({ here: [added()] });
+    await press("Added to this project (1)");
+    await press("Remove");
+    expect(screen.getByText("This cannot be undone. Changes you made before it can no longer be undone either.")).toBeInTheDocument();
   });
 
   it("says what to do when the project has nothing to connect to", async () => {

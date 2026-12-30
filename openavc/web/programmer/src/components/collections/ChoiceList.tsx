@@ -14,9 +14,11 @@ export interface ChoiceListProps {
   onAnswer: (key: string, value: string) => void;
 }
 
-/** What is picked for a choice: the answer given, else the likeliest. */
-export function pickedFor(choice: CollectionChoice, answers: CollectionAnswers): string {
-  return answers[choice.key] ?? choice.chosen;
+/** What is picked for a choice: the answer given while it is still there to
+ *  pick, else the likeliest. */
+export function pickedFor({ key, chosen, options }: CollectionChoice, answers: CollectionAnswers): string {
+  const given = answers[key];
+  return given === "" || options.some((option) => option.id === given) ? given : chosen;
 }
 
 export function ChoiceList({ choices, answers, onAnswer }: ChoiceListProps) {

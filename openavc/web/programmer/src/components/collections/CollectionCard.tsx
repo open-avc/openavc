@@ -1,7 +1,8 @@
 /**
  * One collection on the Collections tab: its picture, what it is, Add, and a
  * menu to rename, describe, download or delete it. Its face drags onto the
- * page (views/ui-builder/usePaletteDrop.ts).
+ * page (views/ui-builder/usePaletteDrop.ts); it is for the pointer alone, Add
+ * being what the keyboard reaches.
  */
 import { useEffect, useRef, useState } from "react";
 import { useDraggable } from "@dnd-kit/core";
@@ -39,7 +40,7 @@ export function CollectionCard({ collection, refusal, onAdd }: CollectionCardPro
       <div
         ref={drag.setNodeRef}
         {...drag.listeners}
-        {...drag.attributes}
+        data-drag-face
         className={styles.face}
         style={{ opacity: drag.isDragging ? 0.4 : 1 }}
         title={refusal ?? "Drag onto the page"}

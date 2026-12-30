@@ -5,7 +5,7 @@ import { useConnectionStore } from "../store/connectionStore";
 import { useLogStore } from "../store/logStore";
 import type { GroupCommandResult, LogEntry, PlacedResult, StepPathSegment } from "../store/logStore";
 import { useProjectStore } from "../store/projectStore";
-import { useUIBuilderStore } from "../store/uiBuilderStore";
+import { dropStaleHistory } from "../store/staleHistory";
 import { useUiFilesStore } from "../store/uiFilesStore";
 import { useThemeFilesStore } from "../store/themeFilesStore";
 import { useScriptErrorsStore } from "../store/scriptErrorsStore";
@@ -17,7 +17,6 @@ import { useDriverBuilderStore } from "../store/driverBuilderStore";
 import { invalidatePluginMacroActions } from "../components/macros/pluginMacroActions";
 import { completedRun } from "../components/macros/triggerRuns";
 import { showSuccess, showInfo, showError, useToastStore } from "../store/toastStore";
-import type { ProjectConfig } from "../api/types";
 import { BASE } from "../api/base";
 import { waitForServerReady } from "../api/serverReady";
 import { askStartupStatus } from "../api/startupStatus";
@@ -152,14 +151,6 @@ const MACRO_STEP_FRAMES = new Map([
   ["macro.progress", takeMacroProgress],
 ]);
 
-function dropStaleUndoHistory(before: ProjectConfig | null, changed?: readonly string[] | null) {
-  const after = useProjectStore.getState().project;
-  const cleared = useUIBuilderStore.getState().clearUndoHistoryIfStale(before, after, changed);
-  if (cleared) {
-    showInfo("Project modified externally. Undo history was cleared, so Ctrl+Z starts from here");
-  }
-}
-
 /** The sections moved by every notice so far and this one's, or null once a
  *  notice did not say (then the refetch compares the sections itself). */
 function joinChanged(
@@ -252,7 +243,7 @@ export function useWebSocket() {
         // unchanged project must leave the history alone.
         // The same revision is the same project: nothing moved under the history.
         const sameRevision = revisionBefore != null && useProjectStore.getState().revision === revisionBefore;
-        dropStaleUndoHistory(before, sameRevision ? [] : null);
+        dropStaleHistory(before, sameRevision ? [] : null);
         if (wasDirty) {
           showSuccess("Project reloaded from server. Local changes may need to be re-applied");
         }
@@ -305,7 +296,7 @@ export function useWebSocket() {
           // Same guard as syncOnConnect: the user may have started editing
           // during the debounce window, making load() skip the refetch.
           if (refetched) {
-            dropStaleUndoHistory(before, moved);
+            dropStaleHistory(before, moved);
           }
         });
       }, 300);

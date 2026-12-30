@@ -27,9 +27,11 @@ export interface UndoScope {
   variables?: VariableConfig[];
 }
 
-/** How far undoing or redoing a server's step got. `part`: some of what it
- *  brought stayed, so no older or newer entry fits the project any more. */
-export type StepOutcome = "done" | "part" | "failed";
+/** How far undoing or redoing a server's step got. `failed`: nothing changed,
+ *  and it can be tried again. `gone`: it can never be done again, so it leaves
+ *  the history. `part`: some of what it brought stayed, so no older or newer
+ *  entry fits the project any more. */
+export type StepOutcome = "done" | "part" | "failed" | "gone";
 
 /** An entry only the server can take back or make again, its files included. */
 export interface ServerStep {
@@ -86,6 +88,9 @@ const SCOPE_PROJECT_SECTION: Record<keyof UndoScope, string> = {
 // settings, a setting a device reported) then dropped the history and said
 // the project was modified externally. With no answer (a reconnect, an older
 // server), the sections are compared as before.
+//
+// A step the server makes is about one project, whatever sections moved in
+// it: made again in another, it would add to that one.
 export function undoHistoryIsStale(
   entries: UndoEntry[],
   before: ProjectConfig | null,
@@ -93,6 +98,7 @@ export function undoHistoryIsStale(
   changed?: readonly string[] | null,
 ): boolean {
   if (!before || !after) return true;
+  if (entries.some((entry) => entry.step) && before.project?.uuid !== after.project?.uuid) return true;
   const touched = scopesWritten(entries);
   return changed ? movedPerServer(touched, changed) : movedBetween(touched, before, after);
 }

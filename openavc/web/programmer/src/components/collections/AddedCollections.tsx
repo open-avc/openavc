@@ -5,14 +5,16 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import * as api from "../../api/collectionsClient";
-import type { AddedCollection, CollectionAnswers, CollectionChoice, TakeOut } from "../../api/collectionsClient";
+import type { AddedCollection, TakeOut } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
-import { connectAdded, removeAdded, showAdded } from "../../store/collectionChanges";
+import { connectAdded, planRemoval, removeAdded, showAdded } from "../../store/collectionChanges";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { useProjectStore } from "../../store/projectStore";
+import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import { InlineError } from "../shared/InlineError";
 import { Modal } from "../shared/Modal";
 import { ChoiceList, pickedFor } from "./ChoiceList";
+import { useChoices } from "./useChoices";
 import styles from "./collections.module.css";
 
 /** What has been added, read again whenever the project is. */
@@ -37,21 +39,10 @@ export function NotConnected({ added }: { added: AddedCollection[] }) {
 }
 
 function Waiting({ one }: { one: AddedCollection }) {
-  const [answers, setAnswers] = useState<CollectionAnswers>({});
-  const [choices, setChoices] = useState<CollectionChoice[]>(one.waiting);
+  const { choices, answers, answer, asking, failure: notAsked } = useChoices(
+    one.waiting, (now) => api.addedCollectionWaiting(one.id, now),
+  );
   const [failure, setFailure] = useState<string | null>(null);
-  useEffect(() => { setChoices(one.waiting); setAnswers({}); }, [one]);
-
-  const answer = async (key: string, value: string) => {
-    const now = { ...answers, [key]: value };
-    setAnswers(now);
-    try {
-      setChoices(await api.addedCollectionWaiting(one.id, now));
-      setFailure(null);
-    } catch (e) {
-      setFailure(parseApiError(e));
-    }
-  };
   const picked = Object.fromEntries(choices.map((c) => [c.key, pickedFor(c, answers)] as const).filter(([, value]) => value));
   const connect = async () => setFailure(await connectAdded(one.id, one.name, picked));
 
@@ -61,9 +52,11 @@ function Waiting({ one }: { one: AddedCollection }) {
         <div className={styles.muted}>{one.name}. {whereItIs(one)}</div>
       </button>
       <ChoiceList choices={choices} answers={answers} onAnswer={answer} />
-      <InlineError message={failure} />
+      <InlineError message={failure ?? notAsked} />
       <div>
-        <button className={styles.primary} onClick={() => void connect()} disabled={Object.keys(picked).length === 0}>Connect</button>
+        <button className={styles.primary} onClick={() => void connect()} disabled={asking || Object.keys(picked).length === 0}>
+          Connect
+        </button>
       </div>
     </div>
   );
@@ -104,8 +97,9 @@ function RemoveDialog({ one, onClose }: { one: AddedCollection; onClose: () => v
   const [plan, setPlan] = useState<TakeOut | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
-    api.planTakeOut(one.id).then(setPlan, (e) => setFailure(parseApiError(e)));
+    planRemoval(one.id).then(setPlan, (e) => setFailure(parseApiError(e)));
   }, [one.id]);
+  const undoable = useUIBuilderStore((s) => s.undoStack.length > 0);
 
   const remove = async () => {
     const problem = await removeAdded(one.id, one.name);
@@ -120,6 +114,9 @@ function RemoveDialog({ one, onClose }: { one: AddedCollection; onClose: () => v
         <h3 style={{ fontSize: "var(--font-size-lg)" }}>Remove {one.name}?</h3>
         <div className={styles.muted}>{whereItIs(one)}</div>
         {plan && <Plan {...plan} />}
+        <div className={styles.muted}>
+          This cannot be undone.{undoable && " Changes you made before it can no longer be undone either."}
+        </div>
         <InlineError message={failure} />
         <div className={styles.actions}>
           <button data-cancel className={styles.button} onClick={onClose}>Cancel</button>

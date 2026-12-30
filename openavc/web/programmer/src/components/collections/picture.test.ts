@@ -24,6 +24,11 @@ describe("the picture of a collection", () => {
     expect([project.devices, project.macros, project.scripts, project.plugins]).toEqual([[], [], [], {}]);
   });
 
+  it("holds no address of a web page, which would be opened just to look at it", () => {
+    const web = page("controls", [el("site", "web", { url: "http://192.0.2.1/off" } as never)], {});
+    expect(drawn(web).project.ui.pages[0].elements[0].url).toBeUndefined();
+  });
+
   it("is cut to loose controls, with room round them, and shows a page whole", () => {
     expect(drawn(CONTROLS, { landscape: { x: 10, y: 0, w: 30, h: 100 } }).box).toEqual({ x: 9, y: 0, w: 32, h: 100 });
     expect(drawn(CONTROLS).box).toEqual({ x: 0, y: 0, w: 100, h: 100 });

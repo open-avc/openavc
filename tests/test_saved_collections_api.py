@@ -204,7 +204,8 @@ def test_sent_again_after_a_lost_reply_it_is_added_once(client, engine, folder):
     first = _add(client, kept, headers={"If-Match": revision})
     once = _on_disk(folder)
     again = _add(client, kept, headers={"If-Match": revision})
-    assert _ok(again) == _ok(first) and again.headers["etag"] == first.headers["etag"]
+    assert _ok(first)["revision"] == engine._project_revision and _ok(again)["revision"] == ""
+    assert {**_ok(again), "revision": 0} == {**_ok(first), "revision": 0} and again.headers["etag"] == first.headers["etag"]
     assert _on_disk(folder) == once
 
 
@@ -243,6 +244,17 @@ def test_a_disk_that_fills_leaves_the_project_whole(client, engine, folder, monk
     assert _on_disk(folder) == before and engine.project.model_dump() == held
 
 
+def test_a_file_that_cannot_be_used_is_listed_by_the_name_it_gives(client, engine):
+    kept = _save(client, "go")
+    path = engine.collections.library.folder / f"{kept['id']}.json"
+    newer = json.loads(path.read_text(encoding="utf-8")) | {"project_format_version": "99.0.0", "saved_with": "99.0.0"}
+    path.write_text(json.dumps(newer), encoding="utf-8")
+    listed = _ok(client.get("/api/collections"))
+    assert listed["collections"] == []
+    [one] = listed["unusable"]
+    assert (one["id"], one["name"]) == (kept["id"], kept["name"]) and "99.0.0" in one["why"]
+
+
 def test_controls_need_a_page(client):
     kept = _save(client, "go")
     answer = _add(client, kept, page="gone")
@@ -253,7 +265,7 @@ def test_a_script_is_new_code_and_needs_a_programmer_password(client, folder, is
     with_script, without = _save(client, "go"), _save(client, "level", name="Level")
     isolated_auth_config.set("auth", "programmer_password", "")
     refused = _add(client, with_script)
-    assert refused.status_code == 403 and "Programmer password" in refused.json()["detail"]
+    assert refused.status_code == 403 and refused.json()["detail"].startswith("Adding a collection that has a script needs a Programmer password.")
     assert _on_disk(folder)["project"]["added_collections"] == []
     _ok(_add(client, without, answers={"child:mixer:zone:02": "03"}))
 

@@ -74,7 +74,7 @@ def test_one_that_cannot_be_read_is_listed_with_why_and_stops_no_other(library):
     broken.write_text("{", encoding="utf-8")
     held, unusable = library.all()
     assert [k.collection.id for k in held] == [kept.collection.id]
-    assert [entry.id for entry in unusable] == ["0" * 32] and "damaged" in unusable[0].why
+    assert [(entry.id, entry.name) for entry in unusable] == [("0" * 32, "")] and "damaged" in unusable[0].why
     with pytest.raises(CollectionUnusable):
         library.get("0" * 32)
     library.remove("0" * 32)

@@ -1,17 +1,18 @@
 /**
  * What adding a collection needs a person for: reading a script that came in
- * a file, since adding it runs it, and the questions only a person can answer,
- * each asked once. An answer can be left for later.
+ * a file, since adding it runs it, and the questions only a person can answer.
+ * An answer can be left for later.
  */
 import { useEffect, useState } from "react";
 import * as api from "../../api/collectionsClient";
-import type { CollectionAnswers, CollectionChoice } from "../../api/collectionsClient";
+import type { CollectionChoice } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
 import { tryToAdd } from "../../store/collectionChanges";
 import { useCollectionsStore, type PendingAdd } from "../../store/collectionsStore";
 import { InlineError } from "../shared/InlineError";
 import { Modal } from "../shared/Modal";
-import { ChoiceList, pickedFor } from "./ChoiceList";
+import { ChoiceList } from "./ChoiceList";
+import { useChoices } from "./useChoices";
 import styles from "./collections.module.css";
 
 export function AddCollectionDialog({ pending, onClose }: { pending: PendingAdd; onClose: () => void }) {
@@ -19,8 +20,8 @@ export function AddCollectionDialog({ pending, onClose }: { pending: PendingAdd;
   const reading = questions === null;
   /** Its scripts are on screen, or there is none to read. */
   const shown = useCollectionsStore((s) => !!s.contents[collection.version]) || !reading;
-  const asking = useQuestions(pending);
-  const add = () => void tryToAdd(pending, reading ? {} : asking.all());
+  const { choices, answers, answer, asking, take, failure: notAsked } = useQuestions(pending);
+  const add = () => void tryToAdd(pending, reading ? {} : take());
   return (
     <Modal onClose={onClose} label={`Add ${collection.name}`} closeOnBackdrop={false}
       panelStyle={{ width: reading ? "min(760px, 92vw)" : "min(460px, 92vw)", padding: "var(--space-xl)" }}>
@@ -31,49 +32,43 @@ export function AddCollectionDialog({ pending, onClose }: { pending: PendingAdd;
         ) : (
           <>
             <div className={styles.muted}>Choose what it works with in this project.</div>
-            <ChoiceList choices={asking.choices} answers={asking.answers} onAnswer={asking.answer} />
+            <ChoiceList choices={choices} answers={answers} onAnswer={answer} />
           </>
         )}
-        <InlineError message={failure ?? asking.failure} />
+        <InlineError message={failure ?? notAsked} />
         <div className={styles.actions}>
           <button className={styles.button} onClick={onClose}>Cancel</button>
-          <button className={styles.primary} onClick={add} disabled={!shown}>Add</button>
+          <button className={styles.primary} onClick={add} disabled={!shown || asking}>Add</button>
         </div>
       </div>
     </Modal>
   );
 }
 
-/** The questions on screen and the answers so far. Naming a device can bring
- *  up the zones it uses, so each answer asks the server again. */
-function useQuestions({ collection, questions }: PendingAdd) {
-  const [choices, setChoices] = useState<CollectionChoice[]>(questions ?? []);
-  const [answers, setAnswers] = useState<CollectionAnswers>({});
-  const [failure, setFailure] = useState<string | null>(null);
-  useEffect(() => { if (questions) setChoices(questions); }, [questions]);
+const NONE: CollectionChoice[] = [];
 
-  const answer = async (key: string, value: string) => {
-    const now = { ...answers, [key]: value };
-    setAnswers(now);
-    try {
-      const found = await api.collectionQuestions(collection.id, now);
-      setChoices(found.filter((choice) => choice.ask || choice.key in now));
-      setFailure(null);
-    } catch (e) {
-      setFailure(parseApiError(e));
-    }
-  };
-  /** Every choice on screen with what it shows, answered here or not. */
-  const all = (): CollectionAnswers => Object.fromEntries(choices.map((c) => [c.key, pickedFor(c, answers)]));
-  return { choices, answers, failure, answer, all };
+/** The questions to put on screen: those only a person can answer, and any
+ *  that is there already, so none goes from under them. */
+function useQuestions({ collection, questions }: PendingAdd) {
+  return useChoices(questions ?? NONE, async (answers, onScreen) => {
+    const found = await api.collectionQuestions(collection.id, answers);
+    return found.filter((choice) => choice.ask || onScreen.has(choice.key));
+  });
 }
 
-function Scripts({ pending: { collection } }: { pending: PendingAdd }) {
+function Scripts({ pending }: { pending: PendingAdd }) {
+  const { collection } = pending;
   const contents = useCollectionsStore((s) => s.contents[collection.version]);
   const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
-    useCollectionsStore.getState().loadContents(collection).catch((e) => setFailure(parseApiError(e)));
-  }, [collection]);
+    let live = true;
+    useCollectionsStore.getState().loadContents(collection).then(
+      // Replaced since the list was read: the scripts it has now are the ones to read.
+      (now) => { if (live && now.version !== collection.version) useCollectionsStore.setState({ adding: { ...pending, collection: now } }); },
+      (e) => { if (live) setFailure(parseApiError(e)); },
+    );
+    return () => { live = false; };
+  }, [collection, pending]);
   return (
     <>
       <div>

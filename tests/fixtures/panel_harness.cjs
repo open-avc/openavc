@@ -17198,20 +17198,22 @@ Object.assign(tests, {
 // collection's images with the definition: they are not among the project's.
 
 Object.assign(tests, {
+    // An address in it is asked for by nobody, whoever's it is.
     a_definition_that_brings_its_images_is_drawn_with_them_alone() {
         const { assetUrl } = panelModule('base_path.js');
         const { listenToBuilder } = panelModule('builder_link.js');
         const png = 'data:image/png;base64,AAAA';
         const drawn = [];
         listenToBuilder({
-            project: () => drawn.push(['a b.png', 'gone.png', 'page.html', 'toString'].map((name) => assetUrl(`assets://${name}`))),
+            project: () => drawn.push(['a b.png', 'gone.png', 'page.html', 'toString'].map((name) => assetUrl(`assets://${name}`))
+                .concat(['http://192.0.2.1/off', '/api/status', 'x.png', 'data:image/png;base64,AAAA'].map((address) => assetUrl(address)))),
         });
         const ui = { pages: [], settings: {} };
         withBuilderParent(() => {
             fromBuilder({ type: 'openavc:editor-init', ui, images: { 'a b.png': png, 'page.html': 'data:text/html;base64,AAAA' } });
             fromBuilder({ type: 'openavc:editor-project', ui });
         });
-        assert(JSON.stringify(drawn[0]) === JSON.stringify([png, '', '', '']),
+        assert(JSON.stringify(drawn[0]) === JSON.stringify([png, '', '', '', '', '', '', '']),
             `its own images, and nothing for one it does not have or that is no image, got ${JSON.stringify(drawn[0])}`);
         assert(drawn[1][0] === '/api/projects/default/assets/a%20b.png',
             `the project's images again once a definition brings none, got ${JSON.stringify(drawn[1])}`);

@@ -20,7 +20,7 @@ from pathlib import Path
 from threading import RLock
 from uuid import uuid4
 
-from openavc.core.collection_file import Collection, CollectionUnusable, open_one, write_file
+from openavc.core.collection_file import Collection, CollectionUnusable, name_in, open_one, write_file
 from openavc.utils.fileio import atomic_write_bytes, private_dir
 
 FOLDER = "collections"
@@ -55,9 +55,11 @@ class Kept:
 
 @dataclass(frozen=True)
 class Broken:
-    """A file here that cannot be used, and why."""
+    """A file here that cannot be used, and why. ``name`` is the collection's,
+    empty when the file does not say."""
 
     id: str
+    name: str
     why: str
 
 
@@ -107,7 +109,7 @@ class Library:
         try:
             collection = open_one(raw)
         except CollectionUnusable as error:
-            return Broken(path.stem, str(error))
+            return Broken(path.stem, name_in(raw), str(error))
         collection.id = path.stem
         return Kept(collection, hashlib.sha256(raw).hexdigest(), changed, _mark(path).exists())
 

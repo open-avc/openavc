@@ -115,7 +115,7 @@ function measureGhost(d: Drag, { size }: Dragged, pointer: PointerEvent) {
   if (!rect) return;
   d.ghost = size ? { w: (size.w / 100) * rect.width, h: (size.h / 100) * rect.height } : { w: 160, h: 40 };
   const item = (pointer.target as Element | null)
-    ?.closest('[aria-roledescription="draggable"]')
+    ?.closest('[aria-roledescription="draggable"], [data-drag-face]')
     ?.getBoundingClientRect();
   d.grab = { x: item ? pointer.clientX - item.left : 0, y: item ? pointer.clientY - item.top : 0 };
 }

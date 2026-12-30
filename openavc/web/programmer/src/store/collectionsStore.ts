@@ -52,13 +52,12 @@ interface CollectionsStore extends CollectionList {
   added: AddedCollection[];
   saving: SavingParts | null;
   adding: PendingAdd | null;
-  /** Why the last add did not work, when no dialog is open to say it. */
-  addFailure: string | null;
   /** What the server is doing to the project; nothing can be edited meanwhile. */
   busy: string | null;
 
   load: () => Promise<void>;
-  loadContents: (collection: CollectionSummary) => Promise<void>;
+  /** Everything in one as it is now, which can be a newer version. */
+  loadContents: (collection: CollectionSummary) => Promise<CollectionContents>;
   loadAdded: () => Promise<void>;
   startSaving: (picked: Partial<PickedParts>, name: string) => void;
   stopSaving: () => void;
@@ -76,7 +75,6 @@ export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
   added: [],
   saving: null,
   adding: null,
-  addFailure: null,
   busy: null,
 
   load: async () => {
@@ -91,9 +89,11 @@ export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
   },
 
   loadContents: async ({ id, version }) => {
-    if (get().contents[version]) return;
+    const held = get().contents[version];
+    if (held) return held;
     const contents = await api.getCollection(id);
     set((s) => ({ contents: { ...s.contents, [contents.version]: contents } }));
+    return contents;
   },
 
   loadAdded: async () => {

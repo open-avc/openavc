@@ -69,10 +69,17 @@ export interface CollectionContents extends CollectionSummary, CollectionDrawing
   runs: Record<string, string[]>;
 }
 
+/** A file in the folder that cannot be used, and why. */
+export interface UnusableCollection {
+  id: string;
+  /** What it is called; empty when the file does not say. */
+  name: string;
+  why: string;
+}
+
 export interface CollectionList {
   collections: CollectionSummary[];
-  /** Files in the folder that cannot be used, and why. */
-  unusable: { id: string; why: string }[];
+  unusable: UnusableCollection[];
 }
 
 /** What to save: controls on a page or all of it (`controls` null), or macros or scripts. */
@@ -138,14 +145,21 @@ export interface NotRunning {
   detail: string;
 }
 
-export interface CollectionAdded {
+/** What a change to the project answers besides what it did. */
+export interface ProjectChanged {
+  /** The project as this change left it; empty when the server cannot say
+   *  (an add sent twice is answered the second time). */
+  revision: string;
+  not_running: NotRunning[];
+}
+
+export interface CollectionAdded extends ProjectChanged {
   id: string;
   name: string;
   parts: Partial<Record<PartKind, string[]>>;
   waiting: CollectionChoice[];
   /** Zones and channels kept as they were saved, with what to do about each. */
   to_check: { name: string; note: string }[];
-  not_running: NotRunning[];
 }
 
 export interface AddedCollection {
@@ -208,13 +222,13 @@ export const addedCollectionWaiting = async (id: string, answers: CollectionAnsw
   (await request<{ waiting: CollectionChoice[] }>(`${added(id)}/waiting`, json("POST", { answers }))).waiting;
 
 export const connectAddedCollection = (id: string, answers: CollectionAnswers, etag: string | null) =>
-  request<{ waiting: CollectionChoice[]; not_running: NotRunning[] }>(`${added(id)}/connect`, json("POST", { answers }, etag));
+  request<ProjectChanged & { waiting: CollectionChoice[] }>(`${added(id)}/connect`, json("POST", { answers }, etag));
 
 /** What taking it out would remove, and what would stay. */
 export const planTakeOut = (id: string) => request<TakeOut>(`${added(id)}/take-out`);
 
 export const takeOutAddedCollection = (id: string, etag: string | null) =>
-  request<TakeOut & { not_running: NotRunning[] }>(`${added(id)}/take-out`, json("POST", {}, etag));
+  request<TakeOut & ProjectChanged>(`${added(id)}/take-out`, json("POST", {}, etag));
 
 /** The questions an add was refused with, or null when it failed for another reason. */
 export function questionsAsked(e: unknown): CollectionChoice[] | null {

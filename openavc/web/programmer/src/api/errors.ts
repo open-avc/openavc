@@ -65,6 +65,14 @@ export function isNoAnswerError(e: unknown): boolean {
   return e instanceof TypeError && NO_ANSWER_MESSAGES.test(e.message);
 }
 
+/** What a gateway in front of the server answers when the server did not. */
+const NO_ANSWER_STATUS = new Set([502, 503, 504]);
+
+/** True when nothing says what the server did with a request, if it got it. */
+export function noAnswerCame(e: unknown): boolean {
+  return isNoAnswerError(e) || (e instanceof ApiError && NO_ANSWER_STATUS.has(e.status));
+}
+
 /**
  * Unwrap any thrown value to a clean, human-readable string. Handles the typed
  * `ApiError` directly, turns a fetch that got no answer into one sentence

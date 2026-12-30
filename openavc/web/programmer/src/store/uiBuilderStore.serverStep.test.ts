@@ -69,6 +69,24 @@ describe("a change the server made, in the history", () => {
     expect(words()).toEqual([["Add Zone audio"], []]);
   });
 
+  it("leaves the history when it can never be done, and what was undone before it goes with it", async () => {
+    const one = step();
+    builder().pushUndo({ pages: [] }, "Rename");
+    builder().pushStep(one, "Add Zone audio");
+    useUIBuilderStore.setState({ redoStack: [{ description: "Move", snapshot: {} }] });
+    builder().undo();
+    await one.answer("gone");
+    expect(words()).toEqual([["Rename"], []]);
+  });
+
+  it("goes with the project it was made in, and stays while only parts of that one change", () => {
+    const named = (uuid: string, name = "Now") => ({ ...project(name), project: { uuid } }) as unknown as ProjectConfig;
+    builder().pushStep(step(), "Add Zone audio");
+    expect(builder().clearUndoHistoryIfStale(named("a"), named("a", "Other"), ["ui"])).toBe(false);
+    expect(builder().clearUndoHistoryIfStale(named("a"), named("b"), ["macros"])).toBe(true);
+    expect(words()).toEqual([[], []]);
+  });
+
   it("drops the history when part of it stayed, since no other entry fits the project", async () => {
     const one = step();
     builder().pushUndo({ pages: [] }, "Rename");

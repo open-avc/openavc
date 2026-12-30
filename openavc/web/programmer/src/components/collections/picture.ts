@@ -4,7 +4,9 @@
  * draws them.
  *
  * Only how it looks goes to the frame that draws it: no bindings, macros or
- * scripts, and none of this project's devices.
+ * scripts, and none of this project's devices. Nothing is fetched to draw it,
+ * since a file from anyone can name any address: the images are the ones it
+ * carries (web/panel/modules/base_path.js), and a web page is an empty box.
  */
 import type { CollectionDrawing, ScreenBox } from "../../api/collectionsClient";
 import type { ProjectConfig, UIPage } from "../../api/types";
@@ -68,7 +70,7 @@ function addresses(images: Record<string, string>): Record<string, string> {
 }
 
 function onlyLooks(page: UIPage, source: ProjectConfig): ProjectConfig {
-  const still = { ...page, elements: page.elements.map((element) => ({ ...element, bindings: {} })) };
+  const still = { ...page, elements: page.elements.map((element) => ({ ...element, bindings: {}, url: undefined })) };
   return {
     openavc_version: source.openavc_version,
     settings: source.settings,

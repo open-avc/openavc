@@ -21,9 +21,9 @@ beforeEach(() => {
 
 describe("the collections kept here", () => {
   it("keeps the last list and says why when it cannot be read again", async () => {
-    api.listCollections.mockResolvedValueOnce({ collections: [summary()], unusable: [{ id: "x", why: "It is damaged." }] });
+    api.listCollections.mockResolvedValueOnce({ collections: [summary()], unusable: [{ id: "x", name: "Bar", why: "It is damaged." }] });
     await store().load();
-    expect(store()).toMatchObject({ loaded: true, error: null, unusable: [{ id: "x", why: "It is damaged." }] });
+    expect(store()).toMatchObject({ loaded: true, error: null, unusable: [{ id: "x", name: "Bar", why: "It is damaged." }] });
     api.listCollections.mockRejectedValueOnce(refused(500, { detail: "The folder cannot be read." }));
     await store().load();
     expect(store()).toMatchObject({ collections: [summary()], error: "The folder cannot be read." });
@@ -31,8 +31,8 @@ describe("the collections kept here", () => {
 
   it("reads what one holds once, and forgets the version it was before", async () => {
     api.getCollection.mockResolvedValueOnce(whole("v1"));
-    await store().loadContents(summary());
-    await store().loadContents(summary());
+    expect(await store().loadContents(summary())).toEqual(whole("v1"));
+    expect(await store().loadContents(summary())).toEqual(whole("v1"));
     expect(api.getCollection).toHaveBeenCalledExactlyOnceWith("c1");
     api.listCollections.mockResolvedValue({ collections: [summary({ version: "v2" })], unusable: [] });
     await store().load();

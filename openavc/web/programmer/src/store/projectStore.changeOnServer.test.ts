@@ -9,6 +9,7 @@ import type { ProjectConfig } from "../api/types";
 const { saveProject, getProject } = vi.hoisted(() => ({ saveProject: vi.fn(), getProject: vi.fn() }));
 vi.mock("../api/restClient", () => ({ saveProject, getProject, ConflictError: class ConflictError extends Error {} }));
 
+import { ApiError } from "../api/errors";
 import { useProjectStore } from "./projectStore";
 
 const store = () => useProjectStore.getState();
@@ -74,6 +75,16 @@ describe("a change the server makes for this tab", () => {
     useProjectStore.setState({ dirty: true });
     await store().save();
     expect(saveProject).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["no answer came", new TypeError("Failed to fetch")],
+    ["a gateway answered", new ApiError(502, "Bad Gateway")],
+    ["the project was newer", new ApiError(409, '{"code": "conflict"}')],
+    ["what it was about was gone", new ApiError(404, "{}")],
+  ])("reads the project again when %s, since it can have changed", async (_what, failure) => {
+    await expect(store().changeOnServer(() => Promise.reject(failure))).rejects.toBe(failure);
+    expect(store()).toMatchObject({ project: project(WITH_MACRO), etag: '"r3"', saving: false });
   });
 
   it.each([

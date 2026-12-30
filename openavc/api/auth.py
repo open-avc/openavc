@@ -876,14 +876,15 @@ async def require_claimed_auth(
     raise _not_signed_in(request)
 
 
-def refuse_code_unclaimed() -> None:
+def refuse_code_unclaimed(doing: str = "Creating or editing code") -> None:
     """THE refusal of code on an instance nobody has claimed: 403 with how to
-    claim it. For a route signed in to already that may bring code with it."""
+    claim it. For a route signed in to already that may bring code with it,
+    which says what it is ``doing``."""
     if not is_claimed():
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=(
-                "Creating or editing code needs a Programmer password. Set one "
+                f"{doing} needs a Programmer password. Set one "
                 "in Settings > Access > Programmer login."
             ),
         )

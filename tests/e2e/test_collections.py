@@ -9,6 +9,8 @@ was last told.
 
 from __future__ import annotations
 
+import base64
+import json
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +21,14 @@ pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import Locator, Page, expect  # noqa: E402
 
 RAIL_TIMEOUT = 20_000
+
+#: An address nothing answers at.
+ELSEWHERE = "http://192.0.2.1"
+
+#: Adding a script is adding code, which takes a Programmer password.
+PASSWORD = "acme-test-password"
+SIGNED_IN = {"OPENAVC_PROGRAMMER_USERNAME": "admin", "OPENAVC_PROGRAMMER_PASSWORD": PASSWORD, "OPENAVC_ALLOW_ANONYMOUS": "false"}
+AUTH = {"Authorization": "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode()).decode()}
 
 MIXER = '''
 from openavc.drivers.base import BaseDriver
@@ -127,7 +137,7 @@ def _hall() -> dict[str, Any]:
 @pytest.fixture
 def bar(server_factory):
     script = {"../scripts/notes.py": SCRIPT.encode()}  # beside the project, which the data folder is in
-    return server_factory(project_overrides=_bar(), drivers=DRIVERS, data_files=script)
+    return server_factory(project_overrides=_bar(), drivers=DRIVERS, data_files=script, env=SIGNED_IN)
 
 
 # --- Doing it as a person does ---
@@ -136,6 +146,9 @@ def bar(server_factory):
 def _builder(page: Page, base_url: str, waits_for: str) -> None:
     page.set_viewport_size({"width": 1600, "height": 1000})
     page.goto(f"{base_url}/programmer/", wait_until="domcontentloaded")
+    page.get_by_label("Username").fill("admin")
+    page.get_by_label("Password").fill(PASSWORD)
+    page.get_by_role("button", name="Sign In", exact=True).click()
     page.locator('nav button[aria-label="UI Builder"]').click(timeout=RAIL_TIMEOUT)
     page.locator(f'[data-canvas-element="{waits_for}"]').wait_for(state="visible")
     page.get_by_text("Collections", exact=True).click()
@@ -168,7 +181,7 @@ def _confirm(window: Locator) -> None:
 
 def _drag(page: Page, card: Locator, to: tuple[float, float]) -> dict[str, float]:
     """Drag a collection there, and the box its footprint showed."""
-    face = card.locator('[aria-roledescription="draggable"]').bounding_box()
+    face = card.locator("[data-drag-face]").bounding_box()
     page.mouse.move(face["x"] + 40, face["y"] + 40)
     page.mouse.down()
     page.mouse.move(face["x"] + 90, face["y"] + 60, steps=3)
@@ -180,7 +193,7 @@ def _drag(page: Page, card: Locator, to: tuple[float, float]) -> dict[str, float
 
 
 def _state(page: Page, base_url: str) -> dict[str, Any]:
-    return page.request.get(f"{base_url}/api/state").json()["state"]
+    return page.request.get(f"{base_url}/api/state", headers=AUTH).json()["state"]
 
 
 def _expect_state(page: Page, base_url: str, key: str, value: Any) -> None:
@@ -214,7 +227,7 @@ def test_controls_saved_in_one_project_work_in_another(bar, server_factory, page
     download.value.save_as(file)
     assert file.name == "Bar controls.json"
 
-    hall = server_factory(project_overrides=_hall(), drivers=DRIVERS)
+    hall = server_factory(project_overrides=_hall(), drivers=DRIVERS, env=SIGNED_IN)
     before = _scripts(hall.project_path)
     _builder(page, hall.base_url, "welcome")
     page.get_by_test_id("collection-file").set_input_files(file)
@@ -286,13 +299,59 @@ def test_what_is_left_for_later_is_listed_and_connected(bar, page: Page) -> None
 
     waiting = page.get_by_test_id("not-connected")
     expect(waiting).to_contain_text("Bar (zone 02)")
-    waiting.get_by_test_id("choice-child:mix:zone:02").click()
+    waiting.get_by_test_id("choice-child:mix:zone:not_connected_02").click()
     page.get_by_role("option").filter(has_text="Lobby").click()
     waiting.get_by_role("button", name="Connect").click()
     expect(waiting).to_have_count(0)
     panel = _panel(page, bar.base_url, "?page=two")
     panel.get_by_text("Mute").click()
     _expect_state(page, bar.base_url, "device.mix.zone.01.muted", True)
+
+
+def test_the_picture_of_one_from_a_file_asks_for_no_address_in_it(bar, page: Page, tmp_path: Path) -> None:
+    _builder(page, bar.base_url, "mute")
+    _save_both(page, "Bar controls")
+    [kept] = page.request.get(f"{bar.base_url}/api/collections", headers=AUTH).json()["collections"]
+    held = page.request.get(f"{bar.base_url}/api/collections/{kept['id']}/file", headers=AUTH).json()
+    [collection] = held["collections"]
+    collection["name"] = "From somewhere"
+    collection["controls"]["elements"] += [
+        {"id": "photo", "type": "image", "src": f"{ELSEWHERE}/photo.png"},
+        {"id": "face", "type": "button", "label": "Face", "style": {"background_image": f"{ELSEWHERE}/face.png"}},
+        {"id": "site", "type": "web", "url": f"{ELSEWHERE}/page"},
+        {"id": "ours", "type": "image", "src": "/api/system/from-the-picture"},
+    ]
+    placements = collection["controls"]["layouts"][0]["placements"]
+    placements |= {id_: {"x": 60, "y": 10 + 20 * n, "w": 15, "h": 15} for n, id_ in enumerate(["photo", "face", "site", "ours"])}
+    file = tmp_path / "From somewhere.json"
+    file.write_text(json.dumps(held), encoding="utf-8")
+
+    asked: list[str] = []
+    page.on("request", lambda request: asked.append(request.url))
+    page.get_by_test_id("collection-file").set_input_files(file)
+    card = page.get_by_test_id("collection-card").filter(has_text="From somewhere")
+    drawn = card.frame_locator("iframe")
+    expect(drawn.get_by_text("Face")).to_be_visible()
+    page.wait_for_timeout(500)
+    assert [url for url in asked if url.startswith(ELSEWHERE) or "from-the-picture" in url] == []
+
+
+def test_a_key_pressed_twice_adds_one(bar, page: Page) -> None:
+    _builder(page, bar.base_url, "mute")
+    page.locator('[data-canvas-element="start"]').click()
+    page.get_by_role("button", name="Save selection").click()
+    window = page.get_by_role("dialog", name="Save as collection")
+    window.get_by_label("Name").fill("Start show")
+    window.get_by_role("button", name="Save", exact=True).click()
+    window.wait_for(state="detached")
+    page.get_by_text("Second", exact=True).first.click()
+    page.get_by_test_id("collection-card").get_by_role("button", name="Add", exact=True).focus()
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(120)
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("button", name="Added to this project (1)")).to_be_visible()
+    page.wait_for_timeout(500)
+    expect(page.get_by_role("button", name="Added to this project (1)")).to_be_visible()
 
 
 def test_a_macro_alone_is_saved_from_macros_and_goes_there(bar, page: Page) -> None:
@@ -311,5 +370,5 @@ def test_a_macro_alone_is_saved_from_macros_and_goes_there(bar, page: Page) -> N
     expect(page.get_by_text("Show was added to Macros.")).to_be_visible()
     page.get_by_role("button", name="Show", exact=True).click()
     expect(page.get_by_text("Show 2").first).to_be_visible()
-    macros = page.request.get(f"{bar.base_url}/api/project").json()["macros"]
+    macros = page.request.get(f"{bar.base_url}/api/project", headers=AUTH).json()["macros"]
     assert [step["device"] for macro in macros for step in macro["steps"][:1]] == ["tv", "tv"]

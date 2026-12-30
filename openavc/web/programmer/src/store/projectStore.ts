@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { ProjectConfig } from "../api/types";
 import * as api from "../api/restClient";
-import { ApiError, apiErrorCode, isNoAnswerError, parseApiError } from "../api/errors";
+import { ApiError, apiErrorCode, isNoAnswerError, noAnswerCame, parseApiError } from "../api/errors";
 import { newClientId } from "../api/clientId";
 import { NO_CONFLICT, runSaveWithRetry, type SaveFailureKind } from "./projectStoreSave";
 
@@ -102,6 +102,13 @@ function continuesRun(last: UndoEntry | undefined, run: string | undefined, patc
   return Object.keys(patch).every((key) => key in last.snapshot);
 }
 
+/** Whether the project can be another than the one this tab holds after this
+ *  failure: no answer says what was done, or the answer is that it is newer,
+ *  or that what the change was about is gone. */
+function mayHaveMoved(e: unknown): boolean {
+  return noAnswerCame(e) || apiErrorCode(e) === "conflict" || (e instanceof ApiError && e.status === 404);
+}
+
 /** Whether undoing any of these would write a section as it was before a
  *  change the server made to it. */
 function heldBefore(entries: UndoEntry[], before: ProjectConfig | null, after: ProjectConfig | null): boolean {
@@ -187,8 +194,9 @@ interface ProjectStore {
    *  way, with any asked for meanwhile waiting for it, and the notice of it
    *  read as this tab's own. `change` gets the revision to name; when it is
    *  done the store takes in the project it left, and drops this store's undo
-   *  history where undoing would write a section back over it. Unsaved edits
-   *  are the caller's to save first (`saveNow`). */
+   *  history where undoing would write a section back over it. The same
+   *  follows a failure the project can have changed behind (`mayHaveMoved`). Unsaved edits are the
+   *  caller's to save first (`saveNow`). */
   changeOnServer: <T>(change: (etag: string | null) => Promise<T>) => Promise<T>;
   debouncedSave: (delay?: number) => void;
   flushSave: () => void;
@@ -320,11 +328,19 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set({ saving: true });
     const work = (async () => {
       const before = get().project;
-      const answer = await change(get().etag);
-      await get().load();
-      const { project, undoStack, redoStack } = get();
-      if (heldBefore([...undoStack, ...redoStack], before, project)) set({ undoStack: [], redoStack: [] });
-      return answer;
+      const takeIn = async () => {
+        await get().load();
+        const { project, undoStack, redoStack } = get();
+        if (heldBefore([...undoStack, ...redoStack], before, project)) set({ undoStack: [], redoStack: [] });
+      };
+      try {
+        const answer = await change(get().etag);
+        await takeIn();
+        return answer;
+      } catch (e) {
+        if (mayHaveMoved(e)) await takeIn();
+        throw e;
+      }
     })().finally(() => {
       _saveInFlight = false;
       set({ saving: false });

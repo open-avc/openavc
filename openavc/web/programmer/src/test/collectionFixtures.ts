@@ -43,7 +43,7 @@ export function choice(over: Partial<CollectionChoice> = {}): CollectionChoice {
 
 /** What the server answers an add with. */
 export function cameIn(over: Partial<CollectionAdded> = {}): CollectionAdded {
-  return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], to_check: [], not_running: [], ...over };
+  return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], to_check: [], not_running: [], revision: "", ...over };
 }
 
 export function added(over: Partial<AddedCollection> = {}): AddedCollection {

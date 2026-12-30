@@ -18,7 +18,10 @@ import { LAYER } from "./layers";
  *
  * Closing is the caller's: it owns which row is open, and a menu that closed
  * itself would fight that. This closes on an outside click, Escape, scroll and
- * resize by calling `onClose`.
+ * resize by calling `onClose`. A click on the trigger is the caller's.
+ *
+ * The keyboard's focus goes to the menu's first row, and back to the trigger
+ * when the menu goes away with it, so a dialog a row opens returns there too.
  */
 export function AnchoredMenu({
   anchorRef,
@@ -62,6 +65,9 @@ export function AnchoredMenu({
     setPos({ top, left });
   }, [anchorRef, align]);
 
+  useMenuFocus(menuRef, anchorRef, pos !== null);
+  useClickOutside(menuRef, anchorRef, onClose);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -102,4 +108,32 @@ export function AnchoredMenu({
     </div>,
     document.body,
   );
+}
+
+type ElementRef = React.RefObject<HTMLElement | null>;
+
+/** The focus on the menu's first row once it is `placed` (until then it is
+ *  hidden, and nothing hidden takes it), and back on the trigger after. */
+function useMenuFocus(menuRef: ElementRef, anchorRef: ElementRef, placed: boolean) {
+  useLayoutEffect(() => {
+    if (placed) menuRef.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, [menuRef, placed]);
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    const anchor = anchorRef.current;
+    return () => {
+      if (menu?.contains(document.activeElement)) anchor?.focus({ preventScroll: true });
+    };
+  }, [menuRef, anchorRef]);
+}
+
+function useClickOutside(menuRef: ElementRef, anchorRef: ElementRef, onClose: () => void) {
+  useEffect(() => {
+    const onPointer = (e: PointerEvent) => {
+      const at = e.target as Node;
+      if (![menuRef, anchorRef].some((ref) => ref.current?.contains(at))) onClose();
+    };
+    document.addEventListener("pointerdown", onPointer, true);
+    return () => document.removeEventListener("pointerdown", onPointer, true);
+  }, [menuRef, anchorRef, onClose]);
 }

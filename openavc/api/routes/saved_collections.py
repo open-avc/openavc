@@ -99,7 +99,7 @@ def _revision(if_match: str | None) -> str | None:
 
 def _applied(response: Response, outcome: Any) -> dict[str, Any]:
     response.headers["ETag"] = f'"{outcome.revision}"'
-    return {"not_running": describe_not_running(outcome.failed)}
+    return {"revision": outcome.revision, "not_running": describe_not_running(outcome.failed)}
 
 
 # --- The ones kept here ---
@@ -111,7 +111,7 @@ async def list_collections() -> dict[str, Any]:
     kept, broken = await _asked(_ours().library.all)
     return {
         "collections": [summary(entry) for entry in kept],
-        "unusable": [{"id": entry.id, "why": entry.why} for entry in broken],
+        "unusable": [{"id": entry.id, "name": entry.name, "why": entry.why} for entry in broken],
     }
 
 
@@ -242,13 +242,14 @@ def _check_can_add(kept: Kept, version: str) -> None:
     if version and version != kept.version:
         raise StructuredApiError(409, "This collection has been changed since. Add it again.", code="changed")
     if kept.collection.scripts:
-        refuse_code_unclaimed()
+        refuse_code_unclaimed("Adding a collection that has a script")
 
 
 def _added_before(ours: ProjectCollections, add_id: str, response: Response) -> dict[str, Any]:
-    """The same answer again, for one that was lost on the way."""
+    """The same answer again, for one that was lost on the way. Its
+    ``revision`` is empty: the project may have changed again since."""
     response.headers["ETag"] = f'"{_get_engine()._project_revision}"'
-    return {**added_answer(ours.record(add_id), ours.waiting(add_id)), "not_running": []}
+    return {**added_answer(ours.record(add_id), ours.waiting(add_id)), "revision": "", "not_running": []}
 
 
 # --- What has been added to the project ---

@@ -17,7 +17,9 @@ export function basePath() {
 /**
  * The images a picture of something outside the project is drawn with, by name
  * (the Programmer's picture of a collection, whose images are not among the
- * project's), or null when the panel draws the project.
+ * project's), or null when the panel draws the project. Such a picture is
+ * drawn with these and no others: what it shows can come from a file anybody
+ * made, and an address in it would be asked for as soon as it is looked at.
  */
 let pictureImages = null;
 
@@ -26,7 +28,8 @@ export function setPictureImages(images) {
 }
 
 /** One of those as an address, '' when it is not there or not an image. */
-function pictureImage(name) {
+function pictureImage(ref) {
+    const name = ref.startsWith('assets://') ? ref.slice('assets://'.length) : '';
     const url = Object.hasOwn(pictureImages, name) ? pictureImages[name] : '';
     return typeof url === 'string' && /^data:image\/[a-z0-9.+-]+;base64,/.test(url) ? url : '';
 }
@@ -43,8 +46,8 @@ function pictureImage(name) {
  */
 export function assetUrl(ref) {
     if (typeof ref !== 'string' || !ref) return '';
+    if (pictureImages) return pictureImage(ref);
     if (ref.startsWith('assets://')) {
-        if (pictureImages) return pictureImage(ref.slice('assets://'.length));
         const name = encodeURIComponent(ref.slice('assets://'.length));
         return `${basePath()}/api/projects/default/assets/${name}`;
     }

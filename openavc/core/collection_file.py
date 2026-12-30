@@ -39,6 +39,7 @@ MAX_FILE = 4 * 1024 * 1024
 MAX_COLLECTIONS = 32
 MAX_SCRIPT = 128 * 1024
 _MAX_DEPTH = 64
+_NAME_MOST = 100
 
 #: The page a lifted selection sits on, in the file only.
 SELECTION_PAGE = "controls"
@@ -99,7 +100,7 @@ class CollectionScript(_Strict):
 
 class Collection(_Strict):
     id: str = Field(pattern="^[a-f0-9]{32}$", default_factory=lambda: uuid4().hex)
-    name: str = Field(min_length=1, max_length=100)
+    name: str = Field(min_length=1, max_length=_NAME_MOST)
     description: str = Field(default="", max_length=2000)
     #: Controls lifted off a page, to be placed on another.
     controls: UIPage | None = None
@@ -180,6 +181,16 @@ def open_one(raw: bytes) -> Collection:
     if len(opened.collections) != 1:
         raise CollectionUnusable("This file holds more than one collection.")
     return opened.collections[0]
+
+
+def name_in(raw: bytes) -> str:
+    """What the collection in a file is called, for one that cannot be used;
+    empty when the file does not say."""
+    try:
+        name = _read_json(raw)["collections"][0]["name"]
+    except (CollectionUnusable, LookupError, TypeError):
+        return ""
+    return name[:_NAME_MOST] if isinstance(name, str) else ""
 
 
 def _once_each(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
