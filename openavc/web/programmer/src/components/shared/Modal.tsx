@@ -188,7 +188,10 @@ export function Modal({
       }
       if (e.key === "Tab" && panelRef.current) {
         const focusable = panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE);
-        if (focusable.length === 0) return;
+        if (focusable.length === 0) {
+          e.preventDefault(); // nowhere to go in here, and nothing behind is reachable
+          return;
+        }
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
         if (e.shiftKey && document.activeElement === first) {

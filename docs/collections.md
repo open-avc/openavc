@@ -18,10 +18,10 @@ Give it a name and press **Save**. Everything the controls use is found and save
 Before you save, the window shows:
 
 - **Bring these too?** Things that belong with the collection but that nothing in it needs, such as the page a button goes to. Tick the ones to include.
-- **Not saved with it.** What has to stay behind and why, such as a plugin's own control or a look that comes from the project's stylesheet. Click a control's name to go to it.
+- **Not saved with it.** What has to stay behind and why, such as a plugin's own control, a value from a plugin or another system, or a look that comes from the project's stylesheet. Click a control's name to go to it.
 - **What comes along.** Everything included, and what uses it. Here you can also set what each device is called when the collection asks which one it is, and stop it asking about a zone or channel that is the same in every space.
 
-A device's address, its settings and its login are never saved in a collection.
+A device's address, its settings and its login are never saved in a collection. Neither is a password or other private value that a control or macro sends: enter it again after adding. A web page's address is saved without any login that is part of it.
 
 ## Add a Collection
 
@@ -31,11 +31,15 @@ Each device the collection uses is matched to one in your project. If only one f
 
 ![The window that asks which mixer and which zone a collection works with](images/collection-add.png)
 
+What you choose is used everywhere in the collection: its controls, its macros, its scripts and the rows of a matrix.
+
 Choose **Connect later** for anything the project does not have yet.
+
+A collection with a script in it can be added only on a system that has a Programmer password. Set one in **Settings > Access > Programmer login**.
 
 Add the same collection again for another zone and the two are separate: each has its own controls, macros and variables, and each controls the zone you chose for it.
 
-**Undo** takes out everything an add brought, its scripts and images included. **Redo** puts it back.
+**Undo** takes out everything an add brought, its scripts and images included. **Redo** puts it back. If you have changed the collection since, **Redo** adds it as it is now.
 
 ### Connect something later
 
@@ -45,7 +49,7 @@ What is still not connected is listed at the top of the Collections tab under **
 
 Open **Added to this project** at the bottom of the Collections tab. Each entry shows the page it is on and the devices it uses, which tells two copies apart. Click it to go to it.
 
-**Remove** shows what goes and what stays before anything changes. A part you have changed stays, and so does anything something else in the project uses.
+**Remove** shows what goes and what stays before anything changes. A part you have changed stays, and so does anything something else in the project uses. You cannot undo a removal, or the changes you made before it.
 
 What a collection added belongs to the project. Edit it like anything else you made. Changing or deleting the collection afterwards does not change any project.
 
@@ -59,7 +63,7 @@ The same menu has **Rename or describe** and **Delete**.
 
 ## Limits
 
-A collection can be up to 4 MB and hold up to 512 controls. Each image in it can be up to 2 MB, and about 4096 by 4096 pixels.
+A collection can be up to 4 MB and hold up to 512 controls. Each image in it can be up to 2 MB, and about 4096 by 4096 pixels. Together, its matrices can be as large as one with 128 sources and 128 outputs.
 
 A collection saved in a newer version of OpenAVC does not open in an older one. The message says which version it needs.
 
