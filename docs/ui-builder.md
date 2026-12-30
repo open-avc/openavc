@@ -6,7 +6,7 @@ Design touch panel pages for your AV spaces using the visual UI Builder.
 
 ## Layout
 
-**Left panel: Element Palette.** Drag elements onto the canvas. Use the search box at the top to filter elements by name. Hover over an element to see a description tooltip. Switch to the **Outline** tab for a tree of everything on the current page, where you can search by ID, fold containers away, drag controls in and out of them, and manage z-order and lock.
+**Left panel: Element Palette.** Drag elements onto the canvas. Use the search box at the top to filter elements by name. Hover over an element to see a description tooltip. Switch to the **Outline** tab for a tree of everything on the current page, where you can search by ID, fold containers away, drag controls in and out of them, and manage z-order and lock. The **Collections** tab has the controls and pages you saved to use again: see [Collections](collections.md).
 - **Controls**: Button, Slider, Fader, Color Picker, Select, Text Input, Keypad, List
 - **Display**: Label, Status LED, Image, Clock, Container
 - **Data**: Gauge, Level Meter, Matrix
@@ -17,7 +17,7 @@ Toggle the palette with **Ctrl+E**.
 **Center panel: Canvas.** Visual representation of the panel page:
 - Drag elements anywhere, drag the handles to resize
 - Grid overlay shows the snap increment. The grid button only shows or hides this ruler; whether dragging actually snaps is the checkbox in the Snap popover next to it, where the column and row counts also live
-- Page tabs across the top row (with page type icons). Hovering a tab shows rename, duplicate and delete buttons; right-click any tab for the full page menu (rename, duplicate, set as home, move, group, delete). Deleting a page also clears what pointed at it: a page nav button aimed at it is left with no target, and every action that opens it is removed, including Off Actions, Long Press Actions, the action a dropdown choice runs, a matrix destination's own route and the actions on master elements, along with the macro steps that open it and its place in page groups. A button whose only action opened the page keeps its Off Action or Long Press Action. If it was the Idle Page, the first regular page left becomes the Idle Page
+- Page tabs across the top row (with page type icons). Hovering a tab shows rename, duplicate and delete buttons; right-click any tab for the full page menu (rename, duplicate, save as collection, set as home, move, group, delete). Deleting a page also clears what pointed at it: a page nav button aimed at it is left with no target, and every action that opens it is removed, including Off Actions, Long Press Actions, the action a dropdown choice runs, a matrix destination's own route and the actions on master elements, along with the macro steps that open it and its place in page groups. A button whose only action opened the page keeps its Off Action or Long Press Action. If it was the Idle Page, the first regular page left becomes the Idle Page
 - The tools row below them: arrangement switcher (Landscape / Portrait), screen preset selector (7" Tablet, 10" Tablet, iPad, 1080p), grid and snap controls, the alignment tools, undo/redo, save, and preview
 - Preview mode toggle (**Ctrl+P**) to test interactions with live state
 
@@ -1094,7 +1094,7 @@ If the container does not light up, the control is not entirely inside it yet an
 
 A container cannot be moved inside itself or inside anything already inside it, so the Outline refuses those drops. Deleting a container does not delete its contents: they come back out to the level above, keeping the position they had.
 
-**Duplicating a container copies its contents.** Right-click a container and choose Duplicate, or press Ctrl+D, and you get the container, every control inside it, and anything nested deeper, each holding the position it had in the original. The copy lands down and right of the original. Build one card, duplicate it seven times, and you have eight. Bindings between controls in the copy point at the copy, so the second card reads the second card's state rather than the first card's. One Ctrl+Z takes the whole copy back.
+**Duplicating a container copies its contents.** Right-click a container and choose Duplicate, or press Ctrl+D, and you get the container, every control inside it, and anything nested deeper, each holding the position it had in the original. The copy lands down and right of the original. Build one card, duplicate it seven times, and you have eight. Bindings between controls in the copy point at the copy, so the second card reads the second card's state rather than the first card's. One Ctrl+Z takes the whole copy back. To use the card in another project, or for another device or zone, save it as a [collection](collections.md).
 
 Copy and paste behave the same way. Copying a container puts its contents on the clipboard with it, and pasting rebuilds them inside the pasted container. Copy a control without its container and you get that control on its own, pasted onto the page at the size it was drawn.
 
@@ -1119,7 +1119,7 @@ Multi-selected elements show a dashed blue outline (vs. solid for single selecti
 
 - The Properties panel shows common editable properties (font size, padding, colors) with "Apply to all"
 - The alignment, match-size and distribute buttons in the toolbar light up
-- Right-click for a context menu with Delete All, Duplicate All, and alignment options
+- Right-click for a context menu with Delete All, Duplicate All, Save as Collection, and alignment options
 
 Dragging any element in the selection moves the whole selection together. If you have a container and something inside it selected at the same time, only the container moves: its contents are positioned relative to it, so they come along automatically.
 
@@ -1367,4 +1367,5 @@ Press **Ctrl+/** anywhere in the Programmer IDE to open the keyboard shortcuts r
 
 - [Programmer IDE Overview](programmer-overview.md). IDE layout, state concepts, and typical workflow.
 - [Macros and Triggers](macros-and-triggers.md). Command sequences and automation conditions.
+- [Collections](collections.md). Saving controls and pages to use in other projects.
 - [Variables and State](variables-and-state.md). User variables, device states, and activity monitoring.

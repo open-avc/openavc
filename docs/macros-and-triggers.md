@@ -48,7 +48,7 @@ Reorder steps by dragging the grip handle on the left side of each step. Toggle 
 
 **Step Templates:** Click the **Templates** dropdown in the step toolbar to insert pre-built multi-step patterns: Volume Ramp, Source Switch, and Power Sequence. Templates add several coordinated steps at once and are a fast way to build common sequences.
 
-**Copy and Paste Steps:** Right-click a step (or use the step menu) to copy it. Paste into the same macro or a different one. This works across macros, so you can reuse steps without rebuilding them.
+**Copy and Paste Steps:** Right-click a step (or use the step menu) to copy it. Paste into the same macro or a different one. This works across macros, so you can reuse steps without rebuilding them. To use a whole macro in another project, press **Save as Collection** above it: see [Collections](collections.md).
 
 **Plugin Actions:** Installed plugins can add their own step types. They appear at the bottom of the Add Step menu under **Plugin Actions**, grouped by plugin name. Examples: an Audio Player plugin contributes `Play Sound`; an MQTT bridge plugin contributes `Publish Message`. Each plugin action shows the plugin's parameter form, supports dynamic `$var.foo` values just like built-in steps, and can be reordered, copied, and used inside conditionals like any other step. If you remove a plugin that a macro is using, the affected steps show a "Missing plugin" warning until you reinstall it or delete the steps.
 
@@ -483,6 +483,7 @@ Use the search box at the top of the script list to filter by file name.
 - File tree on the left showing project scripts (files with load errors show a red icon)
 - Monaco editor with Python syntax highlighting and autocomplete
 - Autocomplete for the OpenAVC API with return types, parameter types, and one-line examples
+- **Save as Collection** to use the script in other projects (see [Collections](collections.md))
 - **Save** to write changes, **Save & Reload Script** to hot-reload without restarting (**Ctrl+Shift+R** for keyboard shortcut)
 - Console panel showing script output and full error tracebacks with clickable line numbers
 

@@ -15,8 +15,8 @@
  * The preview iframe is served from this same origin; each message targets it
  * explicitly rather than "*" so credential-bearing project config isn't
  * broadcast. The panel reads a matrix as two finished lists and has no
- * expander, so what goes over is the resolved copy. The post
- * is a statement, never the arrow's value, for the reason Canvas gives.
+ * expander, so what goes over is the resolved copy. The post is a statement,
+ * never the arrow's value, for the reason Canvas gives.
  */
 import { useEffect, useRef } from "react";
 import { getTunnelPrefix, type ThemeDefinition } from "../../api/restClient";

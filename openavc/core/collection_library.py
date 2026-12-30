@@ -37,7 +37,7 @@ class NameTaken(ValueError):
     """Another collection has the name. ``id`` is the one that has it."""
 
     def __init__(self, id_: str, name: str) -> None:
-        super().__init__(f"You already have a collection named {name}.")
+        super().__init__(f"You already have a collection called {name}.")
         self.id = id_
 
 
