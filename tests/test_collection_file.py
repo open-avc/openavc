@@ -1,7 +1,6 @@
 """The collections file: brought up to date, refused when newer, judged one by one."""
 
 import json
-import time
 
 import pytest
 
@@ -91,14 +90,13 @@ def test_more_of_one_kind_than_a_system_can_take_is_refused(kind, held):
     assert open_file(_raw(data)).unusable[0][1] == f"It holds more than 512 {kind}."
 
 
-@pytest.mark.parametrize("axis", [{"from": {"count": 1_500_000}}, {"from": {"count": "1500000"}}, list(range(20_000))])
+@pytest.mark.parametrize("axis", [{"from": {"count": 10**15}}, {"from": {"count": str(10**15)}}, list(range(20_000))])
 def test_a_matrix_no_panel_can_draw_is_refused_without_working_it_out(axis):
+    """Worked out, the first two would not fit in memory."""
     data = _file()
     data["collections"][0]["controls"]["elements"].append(
         {"id": "routes", "type": "matrix", "matrix_config": {"sources": [1], "destinations": axis}})
-    started = time.perf_counter()
     assert "matrices" in open_file(_raw(data)).unusable[0][1]
-    assert time.perf_counter() - started < 1
 
 
 def test_a_script_whose_name_no_file_can_have_is_refused():

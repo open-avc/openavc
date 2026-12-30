@@ -244,6 +244,7 @@ NAME_LIST_READERS: dict[str, str] = {
     "support/problem_report.py": "a problem report",
     "core/device_logins.py":
         "the login file, for a device whose driver is not installed: it keeps a likely login out of the project",
+    "core/collection_private.py": "a web address in a collection, which goes to other systems",
 }
 
 

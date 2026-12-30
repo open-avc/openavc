@@ -311,6 +311,7 @@ def test_every_way_a_login_is_written_into_an_address_is_left_out(address, kept)
 
 @pytest.mark.parametrize("address", [
     "http://host/image@2x.png", "http://host:8080/x@y", "http://[fe80::1]/a@b", "sip:room@acme.example", "see http://host/a or b@c",
+    "see http://cam:x/y or email help@acme.example", "//host:abc;" * 3,
 ])
 def test_an_address_with_no_login_is_saved_as_it_is(address):
     result = saved(project(page("main", control("cam", "web", url=address))), "cam")

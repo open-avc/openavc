@@ -27,6 +27,9 @@ _AUTHORITY = re.compile(r"[^\s/?#\"'<>]*")
 # A host alone, with its port or without, an IPv6 one in its brackets.
 _HOST = re.compile(r"\[.*|[^:]*(?::\d+)?")
 
+# As far into an address as a login typed into it can reach.
+_LOGIN_MOST = 1000
+
 # The scheme typed in front of an address (``http://``), when there is one.
 _SCHEME = re.compile(r"\s*[a-z][a-z0-9+.\-]*://", re.IGNORECASE)
 
@@ -55,24 +58,24 @@ def without_url_login(text: str) -> str:
     """``text`` with the login of any URL in it left out, one with no password
     too, since it may be a key: ``http://admin:secret@cam.local/live`` reads
     ``http://cam.local/live``."""
-    kept, done = "", 0
+    kept, done, begins = [], 0, len(text) - len(text.lstrip())
     while address := _ADDRESS.search(text, done):
-        kept += text[done:address.end()]
-        done = _host_start(text, address.end())
-    return kept + text[done:]
+        kept.append(text[done:address.end()])
+        done = address.end() + _login_length(text, address.end(), alone=address.start() == begins)
+    return "".join([*kept, text[done:]])
 
 
-def _host_start(text: str, start: int) -> int:
-    """Where the host of the address at ``start`` is: after its last ``@``. One
-    whose colon has no port after it is a login too, whose password holds a
-    character that ends an address (``admin:pa/ss@cam``)."""
+def _login_length(text: str, start: int, *, alone: bool) -> int:
+    """How long the login of the address at ``start`` is, its ``@`` included. A
+    colon with no port after it is a login's too, whose password holds a
+    character that ends an address (``admin:pa/ss@cam``): a space as well when
+    the text is the address ``alone``, and not words around one."""
     authority = _AUTHORITY.match(text, start)
     address = authority.group() if authority else ""
-    if "@" in address:
-        return start + address.rindex("@") + 1
-    if _HOST.fullmatch(address):
-        return start
-    return max(start, text.rfind("@", start) + 1)
+    if "@" not in address and not _HOST.fullmatch(address):
+        reach = text[start:start + _LOGIN_MOST]
+        address = reach if alone else reach.split(maxsplit=1)[0]
+    return address.rfind("@") + 1
 
 
 # The connection field an address is typed into, with or without a scheme.
