@@ -31,7 +31,7 @@ export function VariableColorField({ name, variable, onChange }: VariableColorFi
           value={variable.color_form}
           choices={choices}
           onChange={onChange}
-          title="Whether this variable holds a light's color or brightness"
+          title="Whether this variable holds a color, or a light's brightness"
           testId={`variable-color-${name}`}
         />
       }

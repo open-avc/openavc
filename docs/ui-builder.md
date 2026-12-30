@@ -211,8 +211,8 @@ Choosing a light turns the bar on when the light has a dimmer. Uncheck **Brightn
 | To set | Do this |
 |--------|---------|
 | **A device that is not a light**, such as a microphone's light or a display's text | Choose it under **Device**, as for a light |
-| **A variable**, for a macro, a script or another control to use | Under **Shows > Color**, choose the variable and check **Two-way**. Every panel then shows the same color |
-| **Another control on the panel** | Under **Does > On color change**, choose **Set Variable**, set the key to `ui.<element_id>.bg_color` or `ui.<element_id>.text_color`, and the value to `$value` |
+| **A variable**, for a macro, a script or another control to use | Under **Shows > Color**, click **Pick any state key instead**, choose the variable and check **Two-way**. Every panel then shows the same color |
+| **Another control on the panel** | Under **Does > On color change**, choose **Set Variable or Control**, pick the control's **Background color** or **Text color**, and check **Use element's selected value** |
 | **Anything a macro or a script does** | Under **Does > On color change**, choose the macro or the script. [The color an action gets](#the-color-an-action-gets) lists the forms it can read |
 
 ### A device that is not in the list

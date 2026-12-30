@@ -101,7 +101,7 @@ const INTERACTION_HELP: Record<string, string> = {
 /** The line under an interaction's heading: when it runs, and the values it hands over. */
 export function interactionHelp(type: string, interaction: string): string | undefined {
   if (type === "color_picker" && interaction === "change") {
-    return "Runs when a color is picked. Choose the command that sets the light's color, and the picked color is filled in.";
+    return "Runs when a color is picked. Choose a command that takes a color, and the picked color is filled in.";
   }
   return INTERACTION_HELP[interaction];
 }

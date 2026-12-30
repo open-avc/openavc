@@ -625,7 +625,6 @@ the device reports, so the picker shows the light's real color.
   project keeps, `show.value` on a variable with `write_back` true is all it
   needs, and every panel shows the same one. To color a control on the panel,
   write `$value` to `ui.<element id>.bg_color` or `text_color` with `state.set`.
-
 - **The light's dimmer** is the picker's brightness bar, never a slider beside
   it. When the device has a command that sets its brightness, set
   `show_brightness` to true, put that command in `do.brightness` with the level
