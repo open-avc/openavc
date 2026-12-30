@@ -465,7 +465,9 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
             self.keep_update_notes(update_notes, replace=True)
             return outcome
 
-    async def apply_project_edit(self, mutate, *, files: ChangeFiles | None = None) -> ApplyOutcome:
+    async def apply_project_edit(
+        self, mutate, *, files: ChangeFiles | None = None, expected_revision: str | None = None,
+    ) -> ApplyOutcome:
         """Apply an edit built from the current project, atomically.
 
         Callers that copy ``engine.project``, mutate the copy, and then call
@@ -481,9 +483,13 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
         nothing applied. Returns its outcome. The change door
         (:meth:`_change_locked`), reconciled; ``files`` is what ``mutate``
         writes and removes beside the project with it
-        (``core/change_files.py``), once no backup is reading them.
+        (``core/change_files.py``), once no backup is reading them. An edit
+        a person made looking at the project they had names that revision
+        (``expected_revision``), and is refused as :meth:`apply_project`
+        refuses one when the project has moved past it.
         """
         async with self._lock_for_a_change():
+            self._check_revision(expected_revision)
             await self._files_free_to_change(files)
             return await self._change_locked(mutate, reconcile=True, files=files)
 

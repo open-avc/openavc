@@ -658,3 +658,59 @@ class ProblemReportRequest(BaseModel):
     email: str = Field(default="", max_length=320)
     leave_out_serial: bool = False
     context: ProblemReportContext | None = None
+
+
+class PickedParts(BaseModel):
+    """What to save as a collection: controls on a page or the whole page
+    (``controls`` left out), or macros or scripts by id. ``also`` is each offer
+    taken, as ``[kind, id]``."""
+
+    page: str = ""
+    controls: list[str] | None = None
+    macros: list[str] = []
+    scripts: list[str] = []
+    also: list[tuple[str, str]] = []
+
+
+class CollectionPreviewRequest(BaseModel):
+    picked: PickedParts
+    name: str = Field(default="Collection", min_length=1, max_length=100)
+
+
+class CollectionSaveRequest(BaseModel):
+    """``clash`` is what to do about one that has the name: ``replace`` or
+    ``keep_both``. ``devices`` renames what a device is asked for as, and
+    ``fixed`` names the kinds of zone or channel that always stay the same."""
+
+    picked: PickedParts
+    name: str = Field(min_length=1, max_length=100)
+    description: str = Field(default="", max_length=2000)
+    clash: Literal["", "replace", "keep_both"] = ""
+    devices: dict[str, str] = {}
+    fixed: dict[str, list[str]] = {}
+
+
+class CollectionChangeRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=2000)
+
+
+class CollectionAnswers(BaseModel):
+    """What was chosen for each thing asked, by its key. An empty answer
+    leaves it to be connected later."""
+
+    under: str = ""
+    answers: dict[str, str] = {}
+
+
+class CollectionAddRequest(CollectionAnswers):
+    """One add. ``id`` is the sender's own name for it: the same add sent
+    again is answered with what it did. ``version`` is the collection's, when
+    only that version will do."""
+
+    id: str = Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")
+    page: str = ""
+    x: float | None = Field(default=None, allow_inf_nan=False)
+    y: float | None = Field(default=None, allow_inf_nan=False)
+    container: str = ""
+    version: str = ""

@@ -24,11 +24,14 @@ class Installed:
 
 @dataclass(frozen=True)
 class Files:
-    """A script's source by its id, None when it cannot be read, and an
-    image's bytes by its name, None when there is none."""
+    """A script's source by its id, None when it cannot be read; an image's
+    bytes by its name, None when there is none; and the source of a ``.py`` in
+    the scripts folder by its file name, one no script of the project's runs
+    from included."""
 
     script: Callable[[str], str | None]
     image: Callable[[str], bytes | None]
+    beside: Callable[[str], str | None] = lambda name: None
 
 
 class Room:

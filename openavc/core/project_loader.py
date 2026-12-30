@@ -1159,6 +1159,18 @@ class ProjectSettings(_ForwardCompatModel):
     devices: DeviceSettings = Field(default_factory=DeviceSettings)
 
 
+class AddedCollection(_ForwardCompatModel):
+    """What one add of a collection brought, so that it can be taken out again
+    or connected later (``core/collection_record.py``)."""
+
+    id: str
+    name: str
+    # Each part by its kind and id, with what it was when it came in.
+    parts: dict[str, dict[str, str]] = Field(default_factory=dict)
+    # What it uses that this project did not have, by the name written in its place.
+    waiting: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
 class ProjectConfig(_ForwardCompatModel):
     # The version stamped on a freshly-created project, so it isn't immediately
     # "migrated" on reload. Taken FROM project_migration rather than written out
@@ -1188,6 +1200,7 @@ class ProjectConfig(_ForwardCompatModel):
     macros: list[MacroConfig] = Field(default_factory=list)
     ui: UIConfig = Field(default_factory=UIConfig)
     scripts: list[ScriptConfig] = Field(default_factory=list)
+    added_collections: list[AddedCollection] = Field(default_factory=list)
     isc: ISCConfig = Field(default_factory=ISCConfig)
 
     @field_validator("plugins")

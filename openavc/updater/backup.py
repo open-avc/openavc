@@ -266,9 +266,9 @@ def create_backup(
 
 
 #: The data folder's own trees an update's backup carries, a link in them
-#: left out. A rollback puts neither back: a driver or plugin installed since
-#: stays installed.
-_SYSTEM_TREES = ("driver_repo", "plugin_repo")
+#: left out. A rollback puts none of them back: a driver or plugin installed
+#: since stays installed, and a collection saved since stays saved.
+_SYSTEM_TREES = ("driver_repo", "plugin_repo", "collections")
 
 #: The files at the data root an update's backup carries. ``panel_devices.json``
 #: and ``device_logins.json`` (never its key: the copy opens only on the system

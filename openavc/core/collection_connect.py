@@ -1,0 +1,175 @@
+"""Connecting, later, what a collection used that the project did not have when
+it was added: the devices, zones, groups, pages and controls its record still
+waits for (``core/collection_record``).
+
+Only what that add brought is changed, so another add of the same collection
+keeps waiting, or stays with what it was connected to. What has come since
+under the very name that was written is connected already.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from openavc.core.collection_add import CHOSEN
+from openavc.core.collection_file import Children, Collection, DeviceRole, GroupRole
+from openavc.core.collection_match import Choice, Match, device_key, match
+from openavc.core.collection_record import content, drop, is_changed, mark, parts_of
+from openavc.core.collection_refs import (
+    CHILD, CONTROL, DEVICE, GROUP, MACRO, PAGE, SCRIPT, VARIABLE, Ref, References, Shape,
+)
+from openavc.core.collection_room import Room
+from openavc.core.collection_script import ScriptNames
+from openavc.core.project_loader import AddedCollection, MacroConfig, UIElement, UIPage, VariableConfig
+
+
+def waiting(room: Room, record: AddedCollection, answers: Mapping[str, str] | None = None) -> list[Choice]:
+    """What is still not connected, each with what it could be and the
+    likeliest chosen. Answering for a device adds the zones it uses."""
+    return [choice for choice in _match(room, record, answers).choices.values() if _is_open(choice)]
+
+
+def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> dict[str, str]:
+    """Connect what ``answers`` names, by a choice's key, with each zone of a
+    device it names that needs no answer. Changes the room's project and the
+    record; answers each script that changed, by its id, for the caller to write."""
+    chosen = _match(room, record, answers)
+    done = _settled(chosen, answers)
+    untouched = [part for part in parts_of(record) if not is_changed(room, record, part)]
+    scripts = _rewrite(room, record, {key: choice.chosen for key, choice in done.items()})
+    for part in untouched:
+        held = scripts.get(part.id) if part.kind == SCRIPT else None
+        record.parts[part.kind][part.id] = mark(held if held is not None else content(room, part))
+    record.waiting = _still(record, chosen, done)
+    return scripts
+
+
+def _roles(room: Room, record: AddedCollection) -> tuple[dict[str, DeviceRole], dict[str, str]]:
+    """Each device to connect, or with a zone to connect, as a collection uses
+    one, and for the second kind that it is the device it is."""
+    roles = {name: DeviceRole.model_validate(_role(about)) for name, about in _waits(record, DEVICE)}
+    settled: dict[str, str] = {}
+    for name, about in _waits(record, CHILD):
+        device, child_type, used = name.split(":", 2)
+        if there := room.devices.get(device):
+            role = roles.setdefault(device, DeviceRole(name=there.name, driver=there.driver))
+            role.children.setdefault(child_type, Children()).used[used] = about["name"]
+            settled[device_key(device)] = device
+    return roles, settled
+
+
+def _waits(record: AddedCollection, wanted: str) -> list[tuple[str, dict[str, Any]]]:
+    """What waits of one kind: its name in the project, and what is known of it."""
+    held = [(key.partition(":"), about) for key, about in record.waiting.items()]
+    return [(name, about) for (kind, _, name), about in held if kind == wanted]
+
+
+def _role(about: dict[str, Any]) -> dict[str, Any]:
+    return {"name": about["name"], **about.get("role", {})}
+
+
+def _match(room: Room, record: AddedCollection, answers: Mapping[str, str] | None) -> Match:
+    roles, settled = _roles(room, record)
+    groups = {name: GroupRole.model_validate(_role(about)) for name, about in _waits(record, GROUP)}
+    outside = [Ref(kind, name) for kind in (PAGE, CONTROL) for name, _about in _waits(record, kind)]
+    wants = Collection(name=record.name, devices=roles, groups=groups)
+    come = {key: key.partition(":")[2] for key in record.waiting}
+    return match(wants, _without_its_own(room, record), outside=outside, answers={**come, **(answers or {}), **settled})
+
+
+def _without_its_own(room: Room, record: AddedCollection) -> Room:
+    """The project as it is without this add, whose own controls neither use
+    up a zone nor are one it could connect to."""
+    project = room.project.model_copy(update={"ui": room.project.ui.model_copy()})
+    drop(project, set(parts_of(record)))
+    return Room(project, room.installed, room.files)
+
+
+def _is_open(choice: Choice) -> bool:
+    """Whether a choice is for a person: not when it is what is written already,
+    nor when a zone has only one answer."""
+    kind, _, name = choice.key.partition(":")
+    if kind == CHILD:
+        return choice.ask or choice.chosen != name.split(":", 2)[2]
+    return choice.chosen != name
+
+
+def _settled(chosen: Match, answers: Mapping[str, str]) -> dict[str, Choice]:
+    """What is answered, what is here under the very name, and the one zone a
+    device among these could mean."""
+    held = {key: choice for key, choice in chosen.choices.items() if choice.chosen}
+    done = {key: choice for key, choice in held.items() if key in answers or key == f"{_kind(key)}:{choice.chosen}"}
+    return done | {key: held[key] for key in _zones_of(done, held) if not held[key].ask}
+
+
+def _kind(key: str) -> str:
+    return key.partition(":")[0]
+
+
+def _zones_of(done: Mapping[str, Choice], choices: Mapping[str, Choice]) -> list[str]:
+    """The choices that are zones of the devices in ``done``."""
+    return [key for key in choices if _kind(key) == CHILD and device_key(key.split(":")[1]) in done]
+
+
+def _still(record: AddedCollection, chosen: Match, done: Mapping[str, Choice]) -> dict[str, dict[str, Any]]:
+    """What is waiting once ``done`` is connected: the zones of a device just
+    connected that were not chosen join it, under the device they are now on."""
+    still = {key: about for key, about in record.waiting.items() if key not in done}
+    for key in _zones_of(done, chosen.choices):
+        _child, device, rest = key.split(":", 2)
+        if key not in done:
+            still.setdefault(f"{CHILD}:{done[device_key(device)].chosen}:{rest}", {"name": chosen.choices[key].name})
+    return still
+
+
+def _rewrite(room: Room, record: AddedCollection, new: Mapping[str, str]) -> dict[str, str]:
+    """Write each connected name in place of the one that waited, in what the add brought."""
+    def visit(ref: Ref, where: str) -> str:
+        key = CHOSEN.get(ref.kind)
+        return new.get(key(ref), ref.name) if key else ref.name
+
+    roles, _settled = _roles(room, record)
+    shapes = {
+        name: Shape({t: {"id_format": c.id_format} for t, c in role.children.items()}, role.child_params)
+        for name, role in roles.items() if name not in room.devices
+    }
+    walk = References(visit, lambda device: shapes.get(device) or room.shape(device))
+    ids = {kind: set(held) for kind, held in record.parts.items()}
+    _rewrite_pages(room, walk, ids)
+    project = room.project
+    project.macros = [_read(walk.macro, m, MacroConfig) if m.id in ids.get(MACRO, ()) else m for m in project.macros]
+    project.variables = [
+        _read(walk.variable, v, VariableConfig) if v.id in ids.get(VARIABLE, ()) else v for v in project.variables
+    ]
+    return _rewritten_scripts(room, walk, ids.get(SCRIPT, set()), shapes)
+
+
+def _rewrite_pages(room: Room, walk: References, ids: Mapping[str, set[str]]) -> None:
+    controls, pages = ids.get(CONTROL, set()), ids.get(PAGE, set())
+    for index, page in enumerate(room.project.ui.pages):
+        page.elements = [_read(walk.control, e, UIElement) if e.id in controls else e for e in page.elements]
+        if page.id in pages:
+            data = page.model_dump(mode="json")
+            walk.page(data)
+            room.project.ui.pages[index] = UIPage.model_validate(data)
+
+
+def _read(walk: Any, held: Any, model: Any) -> Any:
+    data = held.model_dump(mode="json")
+    walk(data)
+    return model.model_validate(data)
+
+
+def _rewritten_scripts(room: Room, walk: References, ids: set[str], waited: Mapping[str, Shape]) -> dict[str, str]:
+    """The scripts that name something connected, as they are now."""
+    changed: dict[str, str] = {}
+    for script in room.project.scripts:
+        source = room.files.script(script.id) if script.id in ids else None
+        if source is None:
+            continue
+        written = ScriptNames(source, walk, lambda name: name in waited or room.is_device(name), "").rewritten()
+        if written != source:
+            changed[script.id] = written
+    return changed
+

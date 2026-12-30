@@ -174,6 +174,9 @@ class Engine(
         from openavc.core.file_staging import STAGING_DIRNAME, FileStaging
         self.file_staging = FileStaging(get_data_dir() / STAGING_DIRNAME)
         self.command_runs = CommandRuns(self, self.file_staging)
+        # The collections kept here, and adding one to the running project.
+        from openavc.core.project_collections import ProjectCollections
+        self.collections = ProjectCollections(self)
         # Settings the device fills in (config fields with learned_from).
         self.learned_config = LearnedConfig(self)
 

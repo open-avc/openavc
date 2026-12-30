@@ -57,13 +57,16 @@ class ChangeFiles:
         self._written: list[_Written] = []
         self._removed: list[Path] = []
 
-    def write(self, path: Path, text: str) -> None:
-        """Put ``text`` at ``path`` now, its folder made if missing; put back
-        when the change is not applied. Raises when the write fails, with
-        nothing written."""
+    def write(self, path: Path, content: str | bytes, mode: int | None = None) -> None:
+        """Put ``content`` at ``path`` now, its folder made if missing; put back
+        when the change is not applied. ``mode`` is the file's permissions, its
+        owner's only without one. Raises when the write fails, with nothing written."""
         path.parent.mkdir(parents=True, exist_ok=True)
         replaced = _read(path)
-        atomic_write_text(path, text)
+        if isinstance(content, str):
+            atomic_write_text(path, content, mode)
+        else:
+            atomic_write_bytes(path, content, mode)
         self._written.append(_Written(path, replaced))
 
     def remove(self, path: Path) -> None:

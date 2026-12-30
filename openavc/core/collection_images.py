@@ -8,9 +8,12 @@ import binascii
 from pathlib import Path
 
 from openavc.core.asset_tree import IMAGE_EXTENSIONS, svg_problem
+from openavc.core.image_pixels import pixels
 from openavc.utils.paths import is_link, passes_through_link, plain_file_in
 
 MAX_IMAGE = 2 * 1024 * 1024
+#: A small file can unpack into more than a panel has memory to draw.
+MAX_PIXELS = 4096 * 4096
 
 
 def image_problem(name: str, data: bytes) -> str | None:
@@ -21,6 +24,9 @@ def image_problem(name: str, data: bytes) -> str | None:
         return "it is empty"
     if len(data) > MAX_IMAGE:
         return "it is larger than 2 MB"
+    wide, high = pixels(data) or (0, 0)
+    if wide * high > MAX_PIXELS:
+        return f"it is {wide} by {high} pixels, and the most is about 4096 by 4096"
     return svg_problem(data) if name.lower().endswith(".svg") else None
 
 

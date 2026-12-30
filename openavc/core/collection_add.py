@@ -46,6 +46,8 @@ class Added:
     scripts: dict[str, str] = field(default_factory=dict)
     images: dict[str, bytes] = field(default_factory=dict)
     waiting: list[Choice] = field(default_factory=list)
+    #: The same, by the name written in its place, with what it has to be able to do.
+    wanted: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def outside(collection: Collection) -> list[Ref]:
@@ -55,13 +57,17 @@ def outside(collection: Collection) -> list[Ref]:
     return [Ref(kind, name) for kind in (PAGE, CONTROL) for name in sorted(names.used[kind] - held[kind])]
 
 
+class NoPage(ValueError):
+    """Controls with no page to go on."""
+
+
 def add(room: Room, collection: Collection, match: Match, spot: Spot | None = None) -> Added:
-    """Put the collection in the room's project. A ``ValueError`` when its
+    """Put the collection in the room's project. :class:`NoPage` when its
     controls have no page to go on, with nothing changed."""
     spot = spot or Spot("")
     page = next((p for p in room.project.ui.pages if p.id == spot.page), None)
     if collection.controls is not None and page is None:
-        raise ValueError("Choose the page to put these controls on.")
+        raise NoPage("Choose the page to put these controls on.")
     adder = _Adder(room, collection, match)
     adder.scripts()
     content = adder.content()
@@ -69,7 +75,7 @@ def add(room: Room, collection: Collection, match: Match, spot: Spot | None = No
     adder.whole_pages(content["pages"])
     if page is not None and content["controls"]:
         adder.controls(page, content["controls"], spot)
-    adder.added.waiting = match.waiting
+    adder.added.waiting, adder.added.wanted = match.waiting, adder.wanted()
     return adder.added
 
 
@@ -175,6 +181,7 @@ class _Adder:
         self.room, self.project, self.collection, self.match = room, room.project, collection, match
         self.added = Added()
         self.new: dict[tuple[str, str], str] = {}
+        self._left_open = False
         self._rename()
 
     # --- Names ---
@@ -224,7 +231,7 @@ class _Adder:
         own = self.new.get((ref.kind, ref.name))
         if own is not None:
             return own
-        key = _CHOSEN.get(ref.kind)
+        key = CHOSEN.get(ref.kind)
         if key is None:
             return ref.name
         return self.match.chosen(key(ref)) or self._unconnected(ref)
@@ -232,22 +239,46 @@ class _Adder:
     def _unconnected(self, ref: Ref) -> str:
         """A name for what is not connected: its own, unless the project has
         something else of that name, which it would quietly work instead."""
+        self._left_open = True
         return _free(ref.name, self._held(ref.kind))
+
+    def wanted(self) -> dict[str, dict[str, Any]]:
+        """What is not connected, for connecting it later (``core/collection_connect``)."""
+        held: dict[str, dict[str, Any]] = {}
+        for choice in self.match.waiting:
+            kind, _, name = choice.key.partition(":")
+            about: dict[str, Any] = {"name": choice.name}
+            if kind == CHILD:
+                role, child_type, used = name.split(":", 2)
+                key = child_key(self.match.chosen(device_key(role)), child_type, used)
+            else:
+                key = outside_key(kind, self._unconnected(Ref(kind, name)))
+                role_there = {DEVICE: self.collection.devices, GROUP: self.collection.groups}.get(kind, {}).get(name)
+                about |= {"role": role_there.model_dump(mode="json", exclude_defaults=True)} if role_there else {}
+            held[key] = about
+        return held
 
     # --- Pieces ---
 
     def scripts(self) -> None:
         """Each script with the project's names in it, under its own name, or the
-        project's own when that is the same script."""
+        project's own when that is the same script. One with something in it to
+        connect later is never shared, since connecting changes it."""
         held: dict[str, str | None] = {s.id: self.room.files.script(s.id) for s in self.project.scripts}
         references = References(self.visit, shapes(self.collection))
         for id_, script in self.collection.scripts.items():
+            self._left_open = False
             source = ScriptNames(script.source, references, self.collection.devices.__contains__, id_).rewritten()
-            name = next(n for n in _numbered(id_) if n not in held or held[n] == source)
+            shared = set() if self._left_open else {name for name, there in held.items() if there == source}
+            name = next(n for n in _numbered(id_) if n in shared or n not in held and self._is_free(n, source))
             self.new[SCRIPT, id_] = name
             if name not in held:
                 held[name] = self.added.scripts[f"{name}.py"] = source
                 self.project.scripts.append(ScriptConfig(id=name, file=f"{name}.py", description=script.description))
+
+    def _is_free(self, name: str, source: str) -> bool:
+        """Whether a script can have this name: no other file is in its place."""
+        return self.room.files.beside(f"{name}.py") in (None, source)
 
     def content(self) -> dict[str, Any]:
         """The pages, macros and variables with every name in them the project's."""
@@ -304,7 +335,8 @@ class _Adder:
         return page
 
 
-_CHOSEN: dict[str, Callable[[Ref], str]] = {
+#: The key an answer names a reference by, for what a collection does not hold.
+CHOSEN: dict[str, Callable[[Ref], str]] = {
     DEVICE: lambda ref: device_key(ref.name),
     CHILD: lambda ref: child_key(ref.device, ref.child_type, ref.name),
     GROUP: lambda ref: outside_key(GROUP, ref.name),

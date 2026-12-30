@@ -1,0 +1,98 @@
+"""What one add of a collection brought, kept in the project
+(``added_collections``): each part with a mark of what it was, so that a part
+somebody has changed since is known, and what it still waits for.
+
+A control's place on a page is not part of the control. Everything on a page
+that came whole, its arrangement included, is part of that page.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Set
+from typing import Any, NamedTuple
+
+from openavc.core.collection_add import Added
+from openavc.core.collection_page import without
+from openavc.core.collection_refs import CONTROL, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, in_words
+from openavc.core.collection_room import Room
+from openavc.core.project_loader import AddedCollection, ProjectConfig
+
+
+class Part(NamedTuple):
+    kind: str
+    id: str
+
+
+def record_of(room: Room, id_: str, name: str, added: Added) -> AddedCollection:
+    """The record of an add that is in the room's project now."""
+    on_whole = {element.id for page in room.project.ui.pages if page.id in added.pages for element in page.elements}
+    came = {
+        PAGE: added.pages, CONTROL: [id_ for id_ in added.controls if id_ not in on_whole], MACRO: added.macros, VARIABLE: added.variables,
+        SCRIPT: [file.removesuffix(".py") for file in added.scripts], IMAGE: list(added.images),
+    }
+    brought = {**{(SCRIPT, f.removesuffix(".py")): s for f, s in added.scripts.items()},
+               **{(IMAGE, name): data for name, data in added.images.items()}}
+    parts = {
+        kind: {id_: mark(brought.get((kind, id_)) or content(room, Part(kind, id_))) for id_ in ids}
+        for kind, ids in came.items() if ids
+    }
+    return AddedCollection(id=id_, name=name, parts=parts, waiting=added.wanted)
+
+
+def parts_of(record: AddedCollection) -> list[Part]:
+    return [Part(kind, id_) for kind, ids in record.parts.items() for id_ in ids]
+
+
+def is_changed(room: Room, record: AddedCollection, part: Part) -> bool:
+    """Whether somebody has changed a part that is still here since it came in."""
+    return mark(content(room, part)) != record.parts[part.kind][part.id]
+
+
+def mark(held: Any) -> str:
+    """A short word for some content, another one for any other content."""
+    if isinstance(held, str):
+        held = held.replace("\r\n", "\n").encode()
+    if not isinstance(held, bytes):
+        held = json.dumps(held, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(held).hexdigest()[:16]
+
+
+def content(room: Room, part: Part) -> Any:
+    """A part as the project holds it now, None when it is gone."""
+    if part.kind == SCRIPT:
+        return room.files.script(part.id)
+    if part.kind == IMAGE:
+        return room.files.image(part.id)
+    found = next((held for held in _held(room, part.kind) if held.id == part.id), None)
+    return found.model_dump(mode="json") if found is not None else None
+
+
+def _held(room: Room, kind: str) -> list[Any]:
+    project = room.project
+    return {
+        CONTROL: [element for page in project.ui.pages for element in page.elements],
+        PAGE: project.ui.pages, MACRO: project.macros, VARIABLE: project.variables,
+    }[kind]
+
+
+def drop(project: ProjectConfig, parts: Set[Part]) -> None:
+    """The project without some parts, and no arrangement naming their controls."""
+    def left(kind: str, held: list[Any]) -> list[Any]:
+        return [item for item in held if Part(kind, item.id) not in parts]
+
+    controls = {part.id for part in parts if part.kind == CONTROL}
+    project.ui.pages = [without(page, controls) for page in left(PAGE, project.ui.pages)]
+    project.macros, project.variables = left(MACRO, project.macros), left(VARIABLE, project.variables)
+    project.scripts = left(SCRIPT, project.scripts)
+
+
+def words(room: Room, part: Part) -> str:
+    """A part as a person knows it."""
+    if part.kind == SCRIPT:
+        return f"{part.id}.py"
+    held = content(room, part) if part.kind != IMAGE else None
+    if held is None:
+        return part.id
+    return in_words(held) if part.kind == CONTROL else held.get("name") or held.get("label") or part.id

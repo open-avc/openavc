@@ -260,6 +260,19 @@ def _groups(project: Any) -> dict[str, list[str]]:
     }
 
 
+def commands_of(device: Any, connection: Any) -> dict[str, Any]:
+    """The commands a project's device declares, its own protocol merged,
+    from its settings as its driver is handed them; none for a driver that
+    is not installed."""
+    driver_id = _get(device, "driver")
+    cls = get_driver_class(driver_id) if isinstance(driver_id, str) else None
+    config = layered_config(
+        get_driver_default_config(driver_id) if cls is not None else {},
+        _mapping(_get(device, "config")), _mapping(connection),
+    )
+    return device_commands(cls, config)
+
+
 def _held_in_the_clear(value: Any) -> bool:
     return isinstance(value, str) and value != "" and not value.startswith("$") and not is_marker(value, ANY)
 
@@ -273,18 +286,9 @@ class _Secrets:
         self._commands: dict[str, dict[str, Any]] = {}
 
     def _declared(self, device_id: Any) -> dict[str, Any]:
-        """The commands device ``device_id`` declares, its own protocol
-        merged, from its settings as its driver is handed them."""
+        """The commands device ``device_id`` declares (:func:`commands_of`)."""
         if device_id not in self._commands:
-            device = self._devices.get(device_id)
-            driver_id = _get(device, "driver")
-            cls = get_driver_class(driver_id) if isinstance(driver_id, str) else None
-            config = layered_config(
-                get_driver_default_config(driver_id) if cls is not None else {},
-                _mapping(_get(device, "config")),
-                _mapping(self._connections.get(device_id)),
-            )
-            self._commands[device_id] = device_commands(cls, config)
+            self._commands[device_id] = commands_of(self._devices.get(device_id), self._connections.get(device_id))
         return self._commands[device_id]
 
     def clear_in(self, holder: Any) -> list[str]:

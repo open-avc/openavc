@@ -85,6 +85,7 @@ Override with the `OPENAVC_DATA_DIR` environment variable.
 ├── projects/          # .avc project files + scripts
 ├── driver_repo/       # Community and custom drivers (installed from the IDE)
 ├── plugin_repo/       # Community and custom plugins (installed from the IDE)
+├── collections/       # The collections saved on this system
 ├── backups/           # Automatic pre-update backups
 ├── logs/              # Log files (rotated)
 ├── status/            # The ports the server listens on, whether it is starting, running or stopping, and why it last failed to start

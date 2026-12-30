@@ -1,0 +1,318 @@
+"""Collections through the server's own doors: saved, added, connected and taken out of a running project."""
+
+from __future__ import annotations
+
+import errno
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from openavc.api import rest
+from openavc.core.collection_library import Library
+from openavc.core.engine import Engine
+from openavc.core.project_loader import load_project
+from openavc.drivers.base import BaseDriver
+from openavc.drivers.registry import register_driver
+from openavc.main import app
+from tests.collection_helpers import DISPLAY, MIXER, control, device, page, press, project, send, shows
+
+PNG = b"\x89PNG\r\n\x1a\n one"
+SCRIPT = 'from openavc import devices, on_event\n\n\n@on_event("custom.ready")\nasync def hear(event):\n    await devices.send("display", "power_on")\n'
+ADD = "add-0001"
+
+
+def _driver(id_: str, info: dict) -> type[BaseDriver]:
+    async def send_command(self, command, params=None):
+        return None
+
+    return type(id_, (BaseDriver,), {"DRIVER_INFO": {"id": id_, "transport": "tcp", **info}, "send_command": send_command})
+
+
+@pytest.fixture
+def folder(tmp_path: Path) -> Path:
+    """A page whose button starts a macro of its own, which sets off a script; a fader on a zone."""
+    room = tmp_path / "room"
+    go = control("go", icon="assets://go.png", bindings=press({"action": "macro", "macro": "start"}))
+    level = control("level", "fader", bindings={
+        "do": {"change": [send("mixer", "set_level", zone=2, level="$value")]}, "show": {"value": {"key": "device.mixer.zone.02.level"}}})
+    held = project(
+        page("main", go, level), page("other", control("lamp", "label", bindings=shows("device.display.power"))),
+        devices=(device("display", "acme_display"), device("mixer", "acme_mixer", zones=4)),
+        macros=[{"id": "start", "name": "Start", "steps": [send("display", "power_on"), {"action": "event.emit", "event": "custom.ready"}]}],
+        scripts=[{"id": "room", "file": "room.py"}],
+    )
+    for path, data in {"project.avc": json.dumps(held.model_dump(mode="json")).encode(), "scripts/room.py": SCRIPT.encode(),
+                       "assets/go.png": PNG}.items():
+        (room / path).parent.mkdir(parents=True, exist_ok=True)
+        (room / path).write_bytes(data)
+    return room
+
+
+@pytest.fixture
+def engine(folder: Path, tmp_path: Path):
+    register_driver(_driver("acme_display", DISPLAY))
+    register_driver(_driver("acme_mixer", MIXER))
+    running = Engine(str(folder / "project.avc"))
+    running.project = load_project(running.project_path)
+    running._start_variables()
+    running.collections._library = Library(tmp_path)
+    rest.set_engine(running)
+    yield running
+    rest.set_engine(None)
+    running.persister.stop()
+
+
+@pytest.fixture
+def client(engine: Engine) -> TestClient:
+    return TestClient(app)
+
+
+def _ok(answer):
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def _save(client, *controls: str, name: str = "Piece", **more) -> dict:
+    picked = {"page": "main", "controls": list(controls) or None}
+    return _ok(client.post("/api/collections", json={"picked": picked, "name": name, **more}))
+
+
+def _add(client, collection: dict, id_: str = ADD, headers: dict | None = None, **more):
+    return client.post(f"/api/collections/{collection['id']}/add", json={"id": id_, "page": "other", **more}, headers=headers or {})
+
+
+def _on_disk(folder: Path) -> dict:
+    """The project and every file beside it, as they are on disk."""
+    return {
+        "project": json.loads((folder / "project.avc").read_text(encoding="utf-8")),
+        "files": {str(p.relative_to(folder)): p.read_bytes() for d in ("scripts", "assets") for p in (folder / d).glob("*")},
+    }
+
+
+# --- Saving ---
+
+
+def test_what_saving_would_hold_is_shown_first_and_nothing_is_kept(client):
+    shown = _ok(client.post("/api/collections/preview", json={"picked": {"page": "main", "controls": ["go"]}}))
+    assert shown["counts"] == {"control": 1, "page": 0, "macro": 1, "script": 1, "variable": 0, "image": 1}
+    assert {(c["kind"], c["name"]) for c in shown["contents"]} == {("macro", "Start"), ("script", "room.py"), ("image", "go.png")}
+    assert [d["name"] for d in shown["devices"]] == ["Display"] and shown["spans"].keys() == {"landscape", "portrait"}
+    assert shown["images"].keys() == {"go.png"} and shown["pages"][0]["elements"][0]["id"] == "go"
+    assert _ok(client.get("/api/collections"))["collections"] == []
+
+
+def test_a_saved_one_is_listed_opened_renamed_and_deleted(client):
+    kept = _save(client, "level", description=" For the lobby ")
+    listed, = _ok(client.get("/api/collections"))["collections"]
+    assert listed == kept and (kept["name"], kept["description"], kept["unread"]) == ("Piece", "For the lobby", False)
+    assert _ok(client.get(f"/api/collections/{kept['id']}"))["pages"][0]["elements"][0]["id"] == "level"
+    assert _ok(client.patch(f"/api/collections/{kept['id']}", json={"name": "Level"}))["name"] == "Level"
+    _ok(client.delete(f"/api/collections/{kept['id']}"))
+    assert client.get(f"/api/collections/{kept['id']}").status_code == 404
+
+
+def test_a_name_that_is_taken_is_asked_about(client):
+    first = _save(client, "level")
+    body = {"picked": {"page": "main", "controls": ["go"]}, "name": "piece"}
+    taken = client.post("/api/collections", json=body)
+    assert (taken.status_code, taken.json()["code"], taken.json()["id"]) == (409, "name_taken", first["id"])
+    assert _ok(client.post("/api/collections", json={**body, "clash": "replace"}))["id"] == first["id"]
+    assert _ok(client.post("/api/collections", json={**body, "clash": "keep_both"}))["name"] == "piece 2"
+
+
+def test_the_words_a_device_is_asked_for_by_and_a_zone_that_never_changes(client):
+    kept = _save(client, "level", devices={"mixer": "Room audio"}, fixed={"mixer": ["zone"]})
+    assert kept["devices"][0]["name"] == "Room audio" and kept["devices"][0]["children"][0]["fixed"]
+    assert _ok(client.post(f"/api/collections/{kept['id']}/questions", json={}))["choices"][1]["ask"] is False
+
+
+@pytest.mark.parametrize("picked, name", [({"page": "nope"}, "x"), ({"page": "main", "controls": ["nope"]}, "x")])
+def test_nothing_to_save_is_said(client, picked, name):
+    answer = client.post("/api/collections", json={"picked": picked, "name": name})
+    assert (answer.status_code, answer.json()["code"]) == (422, "nothing_to_save")
+
+
+def test_a_blank_name_is_refused(client):
+    assert client.post("/api/collections", json={"picked": {"page": "main"}, "name": "   "}).status_code == 422
+
+
+# --- As a file ---
+
+
+def test_downloaded_and_opened_it_is_the_same_and_its_scripts_are_new_here(client):
+    kept = _save(client, "go")
+    download = client.get(f"/api/collections/{kept['id']}/file")
+    assert 'filename="Piece.json"' in download.headers["content-disposition"]
+    assert client.post("/api/collections/file", content=download.content).json()["code"] == "name_taken"
+    opened = _ok(client.post("/api/collections/file?clash=keep_both", content=download.content))
+    assert (opened["name"], opened["unread"]) == ("Piece 2", True)
+    _ok(_add(client, opened))
+    assert _ok(client.get(f"/api/collections/{opened['id']}"))["unread"] is False
+
+
+@pytest.mark.parametrize("raw, status", [(b"{}", 422), (b"not a file", 422), (b"x" * (4 * 1024 * 1024 + 1), 413)],
+                         ids=["empty", "not_json", "too_large"])
+def test_a_file_that_is_not_a_collection_is_refused_with_why(client, raw, status):
+    answer = client.post("/api/collections/file", content=raw)
+    assert answer.status_code == status and answer.json()["detail"]
+    assert _ok(client.get("/api/collections"))["collections"] == []
+
+
+# --- Adding ---
+
+
+def test_added_with_its_files_and_taken_out_again(client, engine, folder):
+    kept = _save(client, "go")
+    (folder / "scripts" / "room.py").write_bytes(SCRIPT.replace("power_on", "power_off").encode())
+    (folder / "assets" / "go.png").write_bytes(PNG + b" two")
+    before = _on_disk(folder)
+    answer = _add(client, kept)
+    added = _ok(answer)
+    assert added["parts"] == {"control": ["go_2"], "macro": ["start_2"], "script": ["room_2"], "image": ["go_2.png"]}
+    assert answer.headers["etag"] == f'"{engine._project_revision}"' and added["not_running"] == [] and added["waiting"] == []
+    now = _on_disk(folder)
+    assert now["files"]["assets/go_2.png"] == PNG and "scripts/room_2.py" in now["files"]
+    assert now["project"]["added_collections"][0]["id"] == ADD
+    plan = _ok(client.get(f"/api/project/collections/{ADD}/take-out"))
+    assert plan["stays"] == [] and set(plan["goes"]) == {"Go", "Start 2", "room_2.py", "go_2.png"} and _on_disk(folder) == now
+    _ok(client.post(f"/api/project/collections/{ADD}/take-out"))
+    after = _on_disk(folder)
+    assert after["files"] == before["files"] and after["project"]["ui"] == before["project"]["ui"]
+    assert after["project"]["macros"] == before["project"]["macros"] and after["project"]["added_collections"] == []
+
+
+def test_a_question_is_asked_and_nothing_is_changed(client, folder):
+    kept = _save(client, "level")
+    before = _on_disk(folder)
+    answer = _add(client, kept)
+    question, = answer.json()["questions"]
+    assert (answer.status_code, answer.json()["code"], question["key"]) == (409, "needs_answer", "child:mixer:zone:02")
+    assert _on_disk(folder) == before
+    _ok(_add(client, kept, answers={question["key"]: "03"}))
+    element = _on_disk(folder)["project"]["ui"]["pages"][1]["elements"][-1]
+    assert element["bindings"]["show"]["value"]["key"] == "device.mixer.zone.03.level"
+
+
+def test_sent_again_after_a_lost_reply_it_is_added_once(client, engine, folder):
+    kept, revision = _save(client, "go"), f'"{engine._project_revision}"'
+    first = _add(client, kept, headers={"If-Match": revision})
+    once = _on_disk(folder)
+    again = _add(client, kept, headers={"If-Match": revision})
+    assert _ok(again) == _ok(first) and again.headers["etag"] == first.headers["etag"]
+    assert _on_disk(folder) == once
+
+
+def test_a_project_changed_underneath_is_left_as_it_is(client, engine, folder):
+    kept, revision = _save(client, "go"), f'"{engine._project_revision}"'
+    _ok(_add(client, kept, "add-other"))
+    before = _on_disk(folder)
+    answer = _add(client, kept, headers={"If-Match": revision})
+    assert (answer.status_code, answer.json()["code"]) == (409, "conflict") and _on_disk(folder) == before
+
+
+def test_a_collection_saved_over_since_is_not_added_in_place_of_the_one_asked_for(client, folder):
+    kept = _save(client, "go")
+    _save(client, "level", clash="replace")
+    before = _on_disk(folder)
+    answer = _add(client, kept, version=kept["version"])
+    assert (answer.status_code, answer.json()["code"]) == (409, "changed") and _on_disk(folder) == before
+
+
+@pytest.mark.parametrize("fails", ["project_file", "beside"])
+def test_a_disk_that_fills_leaves_the_project_whole(client, engine, folder, monkeypatch, fails):
+    kept = _save(client, "go")
+    (folder / "assets" / "go.png").write_bytes(PNG + b" two")
+    (folder / "scripts" / "room.py").write_bytes(SCRIPT.replace("power_on", "power_off").encode())
+    before, held = _on_disk(folder), engine.project.model_dump()
+
+    def full(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    if fails == "beside":
+        monkeypatch.setattr("openavc.core.change_files.atomic_write_bytes", full)
+    else:
+        monkeypatch.setattr("openavc.core.project_loader.atomic_write_bytes", full)
+    answer = _add(client, kept)
+    assert answer.status_code == 500 and "full" in answer.json()["detail"]
+    assert _on_disk(folder) == before and engine.project.model_dump() == held
+
+
+def test_controls_need_a_page(client):
+    kept = _save(client, "go")
+    answer = _add(client, kept, page="gone")
+    assert answer.status_code == 422 and "page" in answer.json()["detail"]
+
+
+def test_a_script_file_nothing_runs_from_is_never_written_over(client, engine, folder):
+    kept = _save(client, "go")
+    _ok(client.delete("/api/scripts/room"))
+    (folder / "scripts" / "room.py").write_text("# somebody's notes\n", encoding="utf-8")
+    assert _ok(_add(client, kept))["parts"]["script"] == ["room_2"]
+    assert (folder / "scripts" / "room.py").read_text(encoding="utf-8") == "# somebody's notes\n"
+
+
+def test_the_zones_a_running_device_has_are_offered_by_their_own_names(client, engine):
+    kept = _save(client, "level")
+
+    class Live:
+        def get_child_entity_types(self):
+            return MIXER["child_entity_types"]
+
+        def list_children(self, child_type):
+            return [7, 8]
+
+        def format_child_id(self, child_type, id_):
+            return f"{id_:02d}"
+
+        def get_child_state(self, child_type, id_):
+            return {"label": "Balcony"} if id_ == 7 else {}
+
+    engine.devices._devices["mixer"] = Live()
+    choice = _ok(client.post(f"/api/collections/{kept['id']}/questions", json={}))["choices"][1]
+    del engine.devices._devices["mixer"]
+    assert [(o["id"], o["name"]) for o in choice["options"]][-2:] == [("07", "Balcony"), ("08", "zone 08")]
+
+
+# --- Connecting later ---
+
+
+def test_what_was_not_here_is_listed_and_connected_when_it_is(client, engine, folder):
+    kept = _save(client, "go")
+    bare = {**_on_disk(folder)["project"], "devices": []}
+    _ok(client.put("/api/project", json=bare))
+    assert [w["key"] for w in _ok(_add(client, kept))["waiting"]] == ["device:display"]
+    listed, = _ok(client.get("/api/project/collections"))["added"]
+    assert (listed["id"], listed["name"], listed["waiting"][0]["options"]) == (ADD, "Piece", [])
+    document = _on_disk(folder)["project"]
+    document["devices"] = [device("lobby", "acme_display")]
+    _ok(client.put("/api/project", json=document))
+    asked = _ok(client.post(f"/api/project/collections/{ADD}/waiting", json={}))["waiting"]
+    assert asked[0]["chosen"] == "lobby"
+    done = _ok(client.post(f"/api/project/collections/{ADD}/connect", json={"answers": {"device:display": "lobby"}}))
+    assert done["waiting"] == []
+    now = _on_disk(folder)
+    script = next(name for name in _record(now)["script"])
+    assert b'send("lobby"' in now["files"][f"scripts/{script}.py"]
+    assert next(m for m in now["project"]["macros"] if m["id"] in _record(now)["macro"])["steps"][0]["device"] == "lobby"
+
+
+def _record(now: dict) -> dict:
+    return now["project"]["added_collections"][0]["parts"]
+
+
+@pytest.mark.parametrize("path, method", [("take-out", "get"), ("take-out", "post"), ("connect", "post"), ("waiting", "post")])
+def test_one_that_is_no_longer_in_the_project(client, path, method):
+    how = {"json": {}} if path != "take-out" else {}
+    assert getattr(client, method)(f"/api/project/collections/gone/{path}", **how).status_code == 404
+
+
+def test_saved_reopened_and_restarted_an_add_can_still_be_taken_out(client, folder):
+    _ok(_add(client, _save(client, "go")))
+    again = Engine(str(folder / "project.avc"))
+    again.project = load_project(again.project_path)
+    again._start_variables()
+    rest.set_engine(again)
+    assert _ok(client.post(f"/api/project/collections/{ADD}/take-out"))["stays"] == []
+    again.persister.stop()

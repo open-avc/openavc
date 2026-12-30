@@ -49,6 +49,17 @@ def screen_share(page: UIPage) -> tuple[float, float]:
     return max(box["width"], 1.0) / 100, max(box["height"], 1.0) / 100
 
 
+def spans(controls: UIPage) -> dict[str, dict[str, float]]:
+    """The box round everything in a selection, by orientation, in percent of the screen."""
+    tops = {element.id for element in controls.elements if not element.parent}
+    found: dict[str, dict[str, float]] = {}
+    for layout in controls.layouts:
+        whole = _around(Box(b.x, b.y, b.w, b.h) for id_, b in layout.placements.items() if id_ in tops)
+        if whole is not None:
+            found.setdefault(layout.orientation, whole._asdict())
+    return found
+
+
 def place(page: UIPage, controls: UIPage, spot: Spot) -> None:
     """Give each control its box on the page. ``controls`` holds them under
     their new ids, and the page already has them among its elements."""

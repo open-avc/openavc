@@ -48,6 +48,7 @@ ROWS: dict[str, list[tuple[str, str]]] = {
     "Installed drivers and plugins": [
         ("data", "driver_repo/acme_widget.avcdriver"), ("data", "plugin_repo/acme_plugin/plugin.py"),
     ],
+    "Collections": [("data", "collections/0123456789abcdef0123456789abcdef.json")],
     "Project Library": [("data", "saved_projects/acme_other/project.avc")],
     "Plugin data": [("data", "plugin_data/acme_plugin/notes.json")],
     "The key the device logins are sealed with": [("data", "device_logins.key")],

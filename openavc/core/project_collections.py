@@ -1,0 +1,238 @@
+"""Collections and the running project: saving part of it as one, adding one
+to it, connecting what an add still waits for, and taking an add out again.
+
+Every change goes through the change door (``Engine.apply_project_edit``) with
+its scripts and images, so all of it happens or none does, and names the
+revision it was asked for against. An add is named by the id its sender gives
+it, which is its record's: sent again, because the answer was lost, it is
+answered with what it did.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from openavc.core import asset_tree, file_news
+from openavc.core.change_files import ChangeFiles
+from openavc.core.collection_add import Added, add, outside
+from openavc.core.collection_connect import connect, waiting
+from openavc.core.collection_file import Collection
+from openavc.core.collection_images import read_image
+from openavc.core.collection_library import Kept, Library
+from openavc.core.collection_match import Choice, Match, match
+from openavc.core.collection_place import Spot
+from openavc.core.collection_record import record_of
+from openavc.core.collection_refs import IMAGE, SCRIPT
+from openavc.core.collection_room import Files, Installed, Room
+from openavc.core.collection_save import Picked, Saved, save
+from openavc.core.collection_take_out import TakeOut, plan, take_out
+from openavc.core.project_loader import AddedCollection, DeviceConfig, ProjectConfig
+from openavc.core.project_revision import ProjectRevisionConflictError
+from openavc.core.saved_params import commands_of
+from openavc.core.themes import all_themes, project_themes_dir
+from openavc.system_config import get_data_dir
+from openavc.utils.paths import is_safe_script_filename, safe_path_within
+
+
+class NotInProject(LookupError):
+    """The project has no such add any more."""
+
+
+class AlreadyAdded(Exception):
+    """This very add is in the project: its answer was lost on the way."""
+
+
+class NeedsAnswer(Exception):
+    """An add with something only a person can say. ``match`` has the questions."""
+
+    def __init__(self, asked: Match) -> None:
+        super().__init__("Choose what this connects to.")
+        self.match = asked
+
+
+@dataclass(frozen=True)
+class Wording:
+    """What a person changed about the questions a saved collection asks: a
+    device's name, and the kinds of zone or channel that always stay the same."""
+
+    devices: Mapping[str, str] = field(default_factory=dict)
+    fixed: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+
+
+class Adding(NamedTuple):
+    """One add: the id its sender gave it, where it goes, the device it was
+    dropped under, and the answers given."""
+
+    id: str
+    spot: Spot
+    under: str = ""
+    answers: Mapping[str, str] = {}
+
+
+class ProjectCollections:
+    def __init__(self, engine: Any) -> None:
+        self._engine = engine
+        self._library: Library | None = None
+
+    @property
+    def library(self) -> Library:
+        if self._library is None:
+            self._library = Library(get_data_dir())
+        return self._library
+
+    # --- The project as saving and adding see it ---
+
+    def room(self, project: ProjectConfig | None = None) -> Room:
+        """``project``, the running one without one, with its files and devices."""
+        project = project or self._engine.project
+        folder = Path(self._engine.project_path).parent
+        files = {script.id: script.file for script in project.scripts}
+        return Room(
+            project,
+            Installed(lambda device: self._driver_info(project, device), self._children),
+            Files(
+                lambda id_: _script(folder, files.get(id_, "")),
+                lambda name: read_image(folder / asset_tree.ASSETS_DIR_NAME, name),
+                lambda name: _script(folder, name),
+            ),
+        )
+
+    def _driver_info(self, project: ProjectConfig, device: DeviceConfig) -> Mapping[str, Any]:
+        from openavc.drivers.registry import get_driver_class
+
+        cls = get_driver_class(device.driver)
+        if cls is None:
+            return {}
+        return {**cls.DRIVER_INFO, "commands": commands_of(device, project.connections.get(device.id))}
+
+    def _children(self, device: str, child_type: str) -> dict[str, str]:
+        """The zones or channels a running device has now, by the id its driver gives them."""
+        driver = self._engine.devices.get_driver(device)
+        if driver is None or child_type not in driver.get_child_entity_types():
+            return {}
+        return {
+            driver.format_child_id(child_type, id_): str(driver.get_child_state(child_type, id_).get("label") or "")
+            for id_ in driver.list_children(child_type)
+        }
+
+    # --- Saving ---
+
+    def preview(self, picked: Picked, name: str) -> Saved:
+        return save(self.room(), picked, name)
+
+    def keep(self, picked: Picked, about: Collection, wording: Wording, clash: str = "") -> Kept:
+        """Save what was picked under ``about``'s name and description."""
+        collection = save(self.room(), picked, about.name).collection
+        collection.description = about.description
+        for id_, role in collection.devices.items():
+            role.name = wording.devices.get(id_, "").strip() or role.name
+            for child_type in role.children.keys() & set(wording.fixed.get(id_, ())):
+                role.children[child_type].fixed = "It always uses the one it was saved with."
+        return self.library.keep(collection, clash)
+
+    # --- Adding ---
+
+    def questions(self, collection: Collection, under: str = "", answers: Mapping[str, str] | None = None) -> Match:
+        return match(collection, self.room(), outside=outside(collection), under=under, answers=answers)
+
+    def record(self, id_: str, project: ProjectConfig | None = None) -> AddedCollection:
+        held = (project or self._engine.project).added_collections
+        found = next((record for record in held if record.id == id_), None)
+        if found is None:
+            raise NotInProject("That collection is no longer in this project.")
+        return found
+
+    async def add(self, collection: Collection, adding: Adding, expected: str | None) -> tuple[Added, Any]:
+        """Put a collection in the project. With nothing changed, raises
+        :class:`NeedsAnswer` while a question has no answer, and
+        :class:`AlreadyAdded` for an add that is in the project."""
+        done: list[Added] = []
+
+        def change(project: ProjectConfig, files: ChangeFiles) -> None:
+            self._refuse_again(adding.id, project)
+            room = self.room(project)
+            chosen = match(collection, room, outside=outside(collection), under=adding.under, answers=adding.answers)
+            if chosen.questions:
+                raise NeedsAnswer(chosen)
+            added = add(room, collection, chosen, adding.spot)
+            self._write(files, added.scripts, added.images)
+            project.added_collections.append(record_of(room, adding.id, collection.name, added))
+            done.append(added)
+
+        try:
+            outcome = await self._change(change, expected)
+        except ProjectRevisionConflictError:
+            self._refuse_again(adding.id, self._engine.project)
+            raise
+        if done[0].images:
+            await file_news.assets_changed(self._engine)
+        return done[0], outcome
+
+    def _refuse_again(self, id_: str, project: ProjectConfig) -> None:
+        if any(record.id == id_ for record in project.added_collections):
+            raise AlreadyAdded
+
+    def waiting(self, id_: str, answers: Mapping[str, str] | None = None) -> list[Choice]:
+        return waiting(self.room(), self.record(id_), answers)
+
+    async def connect(self, id_: str, answers: Mapping[str, str], expected: str | None) -> Any:
+        def change(project: ProjectConfig, files: ChangeFiles) -> None:
+            sources = connect(self.room(project), self.record(id_, project), answers)
+            names = {script.id: script.file for script in project.scripts}
+            self._write(files, {names[script]: source for script, source in sources.items()}, {})
+
+        return await self._change(change, expected)
+
+    # --- Taking out ---
+
+    def plan_out(self, id_: str) -> TakeOut:
+        return plan(self.room(), self.record(id_))
+
+    async def take_out(self, id_: str, expected: str | None) -> tuple[TakeOut, Any]:
+        done: list[TakeOut] = []
+        themes = all_themes(project_themes_dir(self._engine.project_path))
+
+        def change(project: ProjectConfig, files: ChangeFiles) -> None:
+            names = {script.id: script.file for script in project.scripts}
+            out = take_out(self.room(project), self.record(id_, project), themes)
+            still_run = {script.file for script in project.scripts}
+            for part in out.goes:
+                if part.kind == SCRIPT and names[part.id] not in still_run:
+                    files.remove(self._folder("scripts") / names[part.id])
+                elif part.kind == IMAGE:
+                    files.remove(self._folder(asset_tree.ASSETS_DIR_NAME) / part.id)
+            done.append(out)
+
+        outcome = await self._change(change, expected)
+        if any(part.kind == IMAGE for part in done[0].goes):
+            await file_news.assets_changed(self._engine)
+        return done[0], outcome
+
+    # --- The change door ---
+
+    async def _change(self, change: Callable[[ProjectConfig, ChangeFiles], None], expected: str | None) -> Any:
+        files = ChangeFiles()
+        return await self._engine.apply_project_edit(
+            lambda project: change(project, files), files=files, expected_revision=expected,
+        )
+
+    def _folder(self, name: str) -> Path:
+        return Path(self._engine.project_path).parent / name
+
+    def _write(self, files: ChangeFiles, scripts: Mapping[str, str], images: Mapping[str, bytes]) -> None:
+        for name, source in scripts.items():
+            files.write(self._folder("scripts") / name, source)
+        for name, data in images.items():
+            files.write(self._folder(asset_tree.ASSETS_DIR_NAME) / name, data, 0o644)
+
+
+def _script(folder: Path, name: str) -> str | None:
+    """A script file's source, None when there is no such file to read."""
+    path = safe_path_within(folder / "scripts", name) if is_safe_script_filename(name) else None
+    try:
+        return path.read_text(encoding="utf-8") if path else None
+    except (OSError, UnicodeDecodeError):
+        return None
