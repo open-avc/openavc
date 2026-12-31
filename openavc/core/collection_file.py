@@ -186,7 +186,8 @@ class Opened:
 
 
 def write_file(collections: list[Collection]) -> bytes:
-    """The file, the same bytes for the same collections."""
+    """The file, the same bytes for the same collections, a value to a line so
+    that a change to one can be read."""
     if len(collections) > MAX_COLLECTIONS:
         raise CollectionUnusable(f"A driver can have up to {MAX_COLLECTIONS} collections.")
     data = {
@@ -195,7 +196,7 @@ def write_file(collections: list[Collection]) -> bytes:
         "saved_with": __version__,
         "collections": [c.model_dump(mode="json", exclude_defaults=True) for c in collections],
     }
-    text = json.dumps(data, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    text = json.dumps(data, sort_keys=True, ensure_ascii=False, allow_nan=False, indent=1)
     raw = (text + "\n").encode()
     if len(raw) > MAX_FILE:
         raise CollectionUnusable("This is over the 4 MB a collection can be. Use fewer or smaller images.")

@@ -190,13 +190,12 @@ class DriverCollections:
     def __init__(self, folders: Callable[[], list[Path]], info: Callable[[str], Mapping[str, Any]]) -> None:
         self._folders, self._info = folders, info
         self._shelves: dict[str, DriverShelf] = {}
-        self._ids: dict[Path, tuple[tuple[int, int], str]] = {}
 
     def all(self) -> list[DriverShelf]:
         """Each driver that has any or came with some, by its name. Only those
         driver files are read, however many there are."""
         mains = [main for folder in self._folders() for main in drivers_with_any(folder)]
-        shelves = [self.of(id_) for id_ in dict.fromkeys(self._id_in(main) for main in mains)]
+        shelves = [self.of(id_) for id_ in dict.fromkeys(_id_in(main) for main in mains)]
         return sorted((shelf for shelf in shelves if has_any(shelf.main)), key=lambda shelf: shelf.name.casefold())
 
     def of(self, driver_id: str) -> DriverShelf:
@@ -218,16 +217,12 @@ class DriverCollections:
         the whole library only when none is named for it."""
         stem = checked_driver_file_stem(driver_id)
         named = [folder / f"{stem}{kind}" for kind in KINDS for folder in reversed(self._folders())] if stem else []
-        found = next((path for path in named if path.is_file() and self._id_in(path) == driver_id), None)
+        found = next((path for path in named if path.is_file() and _id_in(path) == driver_id), None)
         found = found or serving_file(self._folders(), driver_id, refused_too=True)
         if found is None:
             raise NoSuchDriver("That driver is no longer installed.")
         return found
 
-    def _id_in(self, main: Path) -> str:
-        """The id a driver file declares, read again only when the file has changed."""
-        about = main.stat()
-        stamp = (about.st_mtime_ns, about.st_size)
-        if self._ids.get(main, (None,))[0] != stamp:
-            self._ids[main] = (stamp, driver_id_from_file(main) or main.stem)
-        return self._ids[main][1]
+
+def _id_in(main: Path) -> str:
+    return driver_id_from_file(main) or main.stem

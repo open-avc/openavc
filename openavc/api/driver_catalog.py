@@ -34,6 +34,7 @@ collections, a file of data that is never needed, go in after it
 (``CollectionsDownload``).
 """
 
+import asyncio
 import re
 from collections.abc import Callable, Mapping
 from pathlib import Path, PurePosixPath
@@ -313,9 +314,11 @@ class CollectionsDownload(NamedTuple):
     file: bytes | None = None
     problem: str = ""
 
-    def bring(self, main: Path) -> Arrived:
+    async def bring(self, main: Path) -> Arrived:
         """Put them beside the driver file ``main``, once it is in."""
-        return Arrived((), self.problem) if self.problem else bring(main, self.file, from_library=True)
+        if self.problem:
+            return Arrived((), self.problem)
+        return await asyncio.to_thread(bring, main, self.file, from_library=True)
 
 
 class CatalogDownload(NamedTuple):

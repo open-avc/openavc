@@ -31,6 +31,7 @@ by. Drivers > Installed's rows are `installed_drivers`, which the AI's
 get_installed_drivers answers too.
 """
 
+import asyncio
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -330,7 +331,7 @@ async def install_community_driver(body: CommunityDriverInstallRequest) -> dict[
             Gates(driver_class=lambda cls: _enforce_driver_id_match(cls, files.driver_id)),
             failed=f"Failed to load driver '{files.driver_id}'",
         )
-        arrived = download.collections.bring(files.path)
+        arrived = await download.collections.bring(files.path)
         outcome = await changed(body.driver_id)
         return {
             "status": "installed",
@@ -492,7 +493,7 @@ async def upload_driver_bundle(request: Request) -> dict[str, Any]:
             ),
             failed=f"Failed to load uploaded driver bundle '{raw_name}'",
         )
-        arrived = bring(driver_repo / main_name, collections, from_library=False)
+        arrived = await asyncio.to_thread(bring, driver_repo / main_name, collections, from_library=False)
         driver_id = admitted.driver_class.DRIVER_INFO.get("id", main_name)
         outcome = await changed(driver_id)
         return {
@@ -806,7 +807,7 @@ async def update_driver(driver_id: str, request: Request) -> dict[str, Any]:
         for name in admitted.removed:
             if name in download.unpublished:
                 log.info("Removed %s — no longer published for driver '%s'", name, driver_id)
-        arrived = download.collections.bring(files.path)
+        arrived = await download.collections.bring(files.path)
         # A device already running the driver was built from the old class and
         # goes on using it until it is built again, so an update only reaches the
         # fleet here.

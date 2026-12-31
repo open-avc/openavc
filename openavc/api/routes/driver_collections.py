@@ -6,6 +6,7 @@ One that is in a driver is listed, added, edited and removed where any is
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -64,7 +65,7 @@ async def get_driver_collections(driver_id: str, request: Request) -> dict[str, 
         came = await files.collections()
         if came.problem:
             raise HTTPException(status_code=502, detail="The driver's collections could not be downloaded. Try again.")
-        return await _told(driver_id, came.bring(installed))
+        return await _told(driver_id, await came.bring(installed))
 
 
 @router.post("/drivers/installed/{driver_id}/collections/as-they-came")
@@ -75,7 +76,7 @@ async def put_back_driver_collections(driver_id: str) -> dict[str, Any]:
         installed = await _installed(driver_id)
         if as_it_came(installed) is None:
             raise HTTPException(status_code=404, detail="This driver came with no collections.")
-        return await _told(driver_id, put_back(installed))
+        return await _told(driver_id, await asyncio.to_thread(put_back, installed))
 
 
 async def _installed(driver_id: str) -> Path:
