@@ -42,8 +42,12 @@ def alike(names: Iterable[str], others: Mapping[str, str]) -> Alike:
     same = [id_ for id_, its in said.items() if its & wanted]
     if len(same) == 1:
         return Alike(same[0], sure=True)
-    near = [id_ for id_, its in said.items() if any(a < b or b < a for a in wanted for b in its)]
+    near = [id_ for id_, its in said.items() if _is_near(wanted, its)]
     return Alike(near[0]) if not same and len(near) == 1 else Alike()
+
+
+def _is_near(wanted: set[frozenset[str]], its: set[frozenset[str]]) -> bool:
+    return any(a < b or b < a for a in wanted for b in its)
 
 
 def closest_first(names: Iterable[str], others: Mapping[str, str]) -> list[str]:

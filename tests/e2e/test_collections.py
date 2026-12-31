@@ -83,7 +83,13 @@ class AcmeDisplay(BaseDriver):
         self.set_state("power", "on")
 '''
 
-DRIVERS = {"acme_mixer.py": MIXER, "acme_display.py": DISPLAY}
+RIVAL = DISPLAY.replace("AcmeDisplay", "RivalDisplay").replace("acme_display", "rival_display").replace(
+    '"power_on": {"label": "Power on", "params": {}}', '"wake": {"label": "Wake", "params": {}}, "sleep": {"label": "Sleep", "params": {}}',
+).replace('"power": {"type": "string", "label": "Power"}', '"power": {"type": "string"}, "sent": {"type": "string"}').replace(
+    'self.set_state("power", "on")', 'self.set_state("sent", command)',
+)
+
+DRIVERS = {"acme_mixer.py": MIXER, "acme_display.py": DISPLAY, "rival_display.py": RIVAL}
 SCRIPT = '''from openavc import on_event, state
 
 
@@ -306,6 +312,48 @@ def test_what_is_left_for_later_is_listed_and_connected(bar, page: Page) -> None
     panel = _panel(page, bar.base_url, "?page=two")
     panel.get_by_text("Mute").click()
     _expect_state(page, bar.base_url, "device.mix.zone.01.muted", True)
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["when added", "later"])
+def test_what_is_picked_is_what_the_buttons_do(bar, server_factory, page: Page, tmp_path: Path, later: bool) -> None:
+    """On a project with two mixers and another make of display, answered while
+    adding, or left and answered on the tab."""
+    _builder(page, bar.base_url, "mute")
+    _save_both(page, "Bar controls")
+    [kept] = page.request.get(f"{bar.base_url}/api/collections", headers=AUTH).json()["collections"]
+    file = tmp_path / "bar.json"
+    file.write_bytes(page.request.get(f"{bar.base_url}/api/collections/{kept['id']}/file", headers=AUTH).body())
+
+    other = _hall()
+    other["devices"] = [*(d for d in other["devices"] if d["driver"] == "acme_mixer"), _device("screen", "rival_display", "Rival Screen")]
+    hall = server_factory(project_overrides=other, drivers=DRIVERS, env=SIGNED_IN)
+    _builder(page, hall.base_url, "welcome")
+    page.get_by_test_id("collection-file").set_input_files(file)
+    page.get_by_test_id("collection-card").get_by_role("button", name="Add", exact=True).click()
+    window = page.get_by_role("dialog", name="Add Bar controls")
+    expect(window).to_contain_text("notes.py")
+    window.get_by_role("button", name="Add", exact=True).click()
+    asked_in, waits = window, ""
+    if later:
+        _choose(window, "device:mix", "Connect later")
+        expect(window.get_by_test_id("choice-device:tv")).to_contain_text("Connect later")
+        _confirm(window)
+        asked_in, waits = page.get_by_test_id("not-connected"), "not_connected_"
+    _choose(asked_in, f"device:{waits}mix", "West Mixer")
+    _choose(asked_in, f"child:{waits}mix:zone:02", "Patio")
+    _choose(asked_in, f"device:{waits}tv", "Rival Screen")
+    _choose(asked_in, f"command:{waits}tv:power_on", "Wake")
+    if later:
+        asked_in.get_by_role("button", name="Connect").click()
+        expect(asked_in).to_have_count(0)
+    else:
+        _confirm(window)
+
+    panel = _panel(page, hall.base_url)
+    panel.get_by_text("Mute").click()
+    panel.get_by_text("Start show").click()
+    _expect_state(page, hall.base_url, "device.west.zone.03.muted", True)
+    _expect_state(page, hall.base_url, "device.screen.sent", "wake")
 
 
 def test_the_picture_of_one_from_a_file_asks_for_no_address_in_it(bar, page: Page, tmp_path: Path) -> None:

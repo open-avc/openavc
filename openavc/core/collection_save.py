@@ -259,6 +259,7 @@ class _Follower:
             self.devices[device] = DeviceRole(
                 name=config.name if config else closed_name(device), driver=driver,
                 driver_name=str(self.room.info(device).get("name") or driver),
+                category=str(self.room.info(device).get("category") or ""),
             )
         return self.devices[device]
 

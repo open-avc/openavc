@@ -313,6 +313,9 @@ def test_naming_the_device_brings_up_its_zones_and_both_are_connected():
     _join(place, device("dsp", "acme_mixer", zones=3))
     assert [c.key for c in waiting(place.room, record, {"device:not_connected_mixer": "dsp"})] == [
         "device:not_connected_mixer", "child:not_connected_mixer:zone:02"]
+    # One that was answered is still there, as it was answered, until it is connected.
+    both = {"device:not_connected_mixer": "dsp", "child:not_connected_mixer:zone:02": "03"}
+    assert {c.key: c.chosen for c in waiting(place.room, record, both)} == both
     place.connect(record, device__not_connected_mixer="dsp", child__not_connected_mixer__zone__02="03")
     assert _uses(place) == ("dsp", 3, "device.dsp.zone.03.level") and record.waiting == {}
 

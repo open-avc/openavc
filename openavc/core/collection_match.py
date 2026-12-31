@@ -181,13 +181,14 @@ class _Devices:
                 self.unsure.add(role.driver)
 
     def _choice(self, role_id: str, role: DeviceRole) -> Choice:
-        fits, short, others, partly = self._candidates(role)
+        fits, short, others, partly, rest = self._candidates(role)
         choice = Choice(device_key(role_id), role.name, _role_words(role), [
             *(Option(d.id, d.name) for d in fits),
             *(Option(d.id, d.name, f"It has no {_some(self._lacks(d, role))}.") for d in short),
             *(Option(d.id, d.name, "It uses another driver.") for d in others),
-            *(Option(d.id, d.name, f"It uses another driver, with no {_some(self._lacks(d, role))}.") for d in partly),
+            *(Option(d.id, d.name, f"It uses another driver, with no {_some(self._lacks(d, role))}.") for d in [*partly, *rest]),
         ])
+        choice.ask = len(choice.options) > len(rest)
         free = [d for d in fits or others if d.id not in self.taken]
         self._likeliest(choice, role, free, asked=not fits)
         return choice
@@ -196,25 +197,28 @@ class _Devices:
         """Choose the likeliest of the devices it could be that no other one
         took, and whether a person has to look at it."""
         if any(d.id == self.under for d in free):
-            choice.chosen = self.under
+            choice.chosen, choice.ask = self.under, False
         elif free:
             found = _named(choice.key.partition(":")[2], role.name, free)
             choice.chosen = (found or free[0]).id
             choice.ask = asked or not self._sure(role, free, found)
-        else:
-            choice.ask = bool(choice.options)
 
     def _candidates(self, role: DeviceRole) -> tuple[list[DeviceConfig], ...]:
         """The devices on its driver that can do all of it, those that cannot,
-        those on another driver that can, and those that can do some of it."""
-        found: tuple[list[DeviceConfig], ...] = ([], [], [], [])
+        those on another driver that can, those that can do some of it or are the
+        same sort of device, and every other one, which is there to pick and is
+        no reason to ask."""
+        found: tuple[list[DeviceConfig], ...] = ([], [], [], [], [])
         for device in self.room.project.devices:
             other, lacks = device.driver != role.driver, self._lacks(device, role)
-            does_some = len(lacks) < max(_asked_of(role), 1)
-            if does_some or not other:
-                found[2 * other + bool(lacks)].append(device)
+            if not other or self.room.info(device.id):
+                unlike = other and len(lacks) >= max(_asked_of(role), 1) and not self._same_sort(device, role)
+                found[4 if unlike else 2 * other + bool(lacks)].append(device)
         found[3].sort(key=lambda device: len(self._lacks(device, role)))
         return found
+
+    def _same_sort(self, device: DeviceConfig, role: DeviceRole) -> bool:
+        return role.category != "" and self.room.info(device.id).get("category") == role.category
 
     def _sure(self, role: DeviceRole, free: list[DeviceConfig], found: DeviceConfig | None) -> bool:
         """Whether nobody has to be asked which of ``free`` it is: there is one

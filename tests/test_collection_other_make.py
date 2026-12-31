@@ -24,7 +24,7 @@ def children(**readings):
 
 
 ACME = {
-    "name": "Acme TV",
+    "name": "Acme TV", "category": "display",
     "commands": {
         "power_on": {"label": "Power On"},
         "set_input": {"label": "Set Input", "params": {"input": values(("hdmi1", "HDMI 1"), ("vga", "VGA"), ("dp", "DisplayPort"))}},
@@ -39,7 +39,7 @@ ACME = {
     "child_entity_types": {"zone": children(level=1)},
 }
 RIVAL = {
-    "name": "Rival TV",
+    "name": "Rival TV", "category": "display",
     "commands": {
         "power_on": {"label": "Power On"},
         "set_input": {"label": "Set Input", "params": {"source": values(("31", "HDMI 1"), ("15", "PC"), ("90", "USB"))}},
@@ -116,9 +116,21 @@ def test_a_device_that_can_do_some_of_it_is_offered_with_what_it_lacks_and_never
     assert [(o.id, o.note) for o in choice.options] == [("wall", "It uses another driver, with no Focus In.")]
 
 
-def test_a_device_with_nothing_in_common_is_not_offered():
+@pytest.mark.parametrize("category, ask", [("display", True), ("audio", False), ("", False)])
+def test_a_device_with_nothing_in_common_can_be_picked_and_is_asked_about_when_it_is_the_same_sort(category, ask):
     piece = piece_of(button(send("tv", "focus_in")))
-    assert asked(piece, rival_room()).choices[TV].options == []
+    assert piece.devices["tv"].category == "display"
+    room = Room(rival_room(), Installed(lambda one: {**RIVAL, "category": category}), NO_FILES)
+    choice = match(piece, room).choices[TV]
+    assert (choice.chosen, choice.ask) == ("", ask)
+    assert [(o.id, o.note) for o in choice.options] == [("wall", "It uses another driver, with no Focus In.")]
+    picked = match(piece, room, answers={TV: "wall", "command:tv:focus_in": "audio_mute_on"})
+    assert picked.questions == [] and picked.stand_ins
+
+
+def test_one_whose_driver_is_not_installed_is_not_offered():
+    piece = piece_of(button(send("tv", "focus_in")))
+    assert match(piece, Room(rival_room(), Installed(lambda _one: {}), NO_FILES)).choices[TV].options == []
 
 
 def test_the_one_that_can_do_the_most_comes_first():
@@ -264,6 +276,18 @@ def test_connected_later_to_another_make_it_is_worked_out_the_same_way():
     linked = connect(now, record, given)
     assert pressed(room) == ("set_input", {"source": "31"}) and record.waiting == {}
     assert [tuple(c) for c in linked.to_check] == [("Go", "Wall TV has no Focus In. Choose another command for it.")]
+
+
+def test_what_was_answered_stays_on_the_list_until_it_is_connected():
+    room = project()
+    piece = piece_of(button(send("tv", "power_on"), send("tv", "mute_on"), send("tv", "focus_in")))
+    done = add(Room(room, INSTALLED, NO_FILES), piece, asked(piece, room), Spot("main"))
+    record = record_of(Room(room, INSTALLED, NO_FILES), "one", "Piece", done)
+    room.devices.append(rival_room().devices[0])
+    given = {
+        "device:not_connected_tv": "wall", "command:not_connected_tv:mute_on": "audio_mute_on", "command:not_connected_tv:focus_in": "",
+    }
+    assert {c.key: c.chosen for c in waiting(Room(room, INSTALLED, NO_FILES), record, given)} == given
 
 
 def test_the_answers_make_the_very_same_add_again():

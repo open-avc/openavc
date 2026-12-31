@@ -81,12 +81,12 @@ def test_another_driver_that_can_do_it_all_is_chosen_and_asked_about():
     assert ([o.id for o in question.options][0], question.chosen) == ("rival", "rival")
 
 
-@pytest.mark.parametrize("reading, offered", [("connected", ["rival"]), ("offline_reason", ["rival"]), ("lamp_hours", [])])
-def test_another_driver_has_what_openavc_reads_for_every_device(reading, offered):
+@pytest.mark.parametrize("reading, chosen", [("connected", "rival"), ("offline_reason", "rival"), ("lamp_hours", "")])
+def test_another_driver_has_what_openavc_reads_for_every_device(reading, chosen):
     lamp = control("lamp", "label", bindings=shows(f"device.display.{reading}"))
     collection = saved(project(page("main", lamp), devices=(device("display", "acme_display"),))).collection
     choice = matched(collection, project(devices=(device("rival", "rival_display"),))).choices["device:display"]
-    assert [o.id for o in choice.options] == offered
+    assert ([o.id for o in choice.options], choice.chosen) == (["rival"], chosen)
 
 
 def test_a_device_on_the_driver_without_the_command_is_not_taken():

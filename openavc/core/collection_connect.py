@@ -32,9 +32,10 @@ class ChoiceGone(LookupError):
 
 def waiting(room: Room, record: AddedCollection, answers: Mapping[str, str] | None = None) -> list[Choice]:
     """What is still not connected, each with what it could be and the
-    likeliest chosen. Answering for a device adds the zones it uses."""
+    likeliest chosen. Answering for a device adds the zones it uses. What was
+    answered is not connected until :func:`connect`, so it stays on the list."""
     choices = _match(room, record, answers).choices
-    return [choice for key, choice in choices.items() if key in record.waiting or choice.ask]
+    return [choice for key, choice in choices.items() if key in record.waiting or choice.ask or key in (answers or {})]
 
 
 class Connected(NamedTuple):

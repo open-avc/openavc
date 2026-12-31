@@ -94,6 +94,7 @@ class DeviceRole(_Strict):
     name: str
     driver: str = ""
     driver_name: str = ""
+    category: str = ""
     commands: list[str] = Field(default_factory=list)
     readings: list[str] = Field(default_factory=list)
     children: dict[str, Children] = Field(default_factory=dict)
