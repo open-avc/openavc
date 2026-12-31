@@ -104,10 +104,11 @@ export function collectionsToGet(
   entry: CommunityDriver | undefined,
   runningVersion: string,
 ): string | null {
-  if (!installed || !entry || blockedByPlatform(runningVersion, entry.min_platform_version)) return null;
-  const hash = entry.files?.[collectionsFile(entry.file)];
-  if (!hash || hash === installed.collections_hash || (installed.version ?? "") !== entry.version) return null;
-  return `${DRIVER_CATALOG_BASE_URL}${entry.file}`;
+  if (!installed || !entry) return null;
+  const hash = entry.files?.[collectionsFile(entry.file)] ?? installed.collections_hash;
+  const isNew = hash !== installed.collections_hash;
+  const isForThisOne = entry.version === (installed.version ?? "") && !blockedByPlatform(runningVersion, entry.min_platform_version);
+  return isNew && isForThisOne ? `${DRIVER_CATALOG_BASE_URL}${entry.file}` : null;
 }
 
 /** A plugin's update as the server's update rule answers it. */

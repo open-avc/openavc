@@ -30,18 +30,34 @@ export interface DriverCollectionsSectionProps {
 
 export function DriverCollectionsSection({ driver, installed }: DriverCollectionsSectionProps) {
   const home = useCollectionsStore((s) => s.drivers.find((one) => one.driver === driver.id));
-  const [isAdding, setAdding] = useState(false);
   useEffect(() => { void useCollectionsStore.getState().load(); }, []);
   const held = home?.collections ?? [];
   if (!installed && held.length === 0) return null;
   return (
     <div className={styles.stack}>
       <div className={styles.label}>{held.length > 0 ? WHERE : NONE}</div>
-      {home && held.map((collection) => <InDriver key={collection.id} collection={collection} home={home} />)}
-      {home?.unusable.map((file) => <Unusable key={file.id} {...file} canDelete={home.can_change} />)}
+      {home && <Held home={home} />}
       {installed && <ToGet driver={driver} installed={installed} />}
-      {home?.can_change && !home.as_they_came && <PutBack driver={driver} />}
-      {installed && <div><button className={styles.button} onClick={() => setAdding(true)}><Plus size={14} /> Add a collection</button></div>}
+      {home && <PutBack home={home} />}
+      {installed && <AddOne driver={driver} />}
+    </div>
+  );
+}
+
+function Held({ home }: { home: DriverCollections }) {
+  return (
+    <>
+      {home.collections.map((collection) => <InDriver key={collection.id} collection={collection} home={home} />)}
+      {home.unusable.map((file) => <Unusable key={file.id} {...file} canDelete={home.can_change} />)}
+    </>
+  );
+}
+
+function AddOne({ driver }: { driver: { id: string; name: string } }) {
+  const [isAdding, setAdding] = useState(false);
+  return (
+    <div>
+      <button className={styles.button} onClick={() => setAdding(true)}><Plus size={14} /> Add a collection</button>
       {isAdding && <AddToDriverDialog driver={driver} onClose={() => setAdding(false)} />}
     </div>
   );
@@ -82,18 +98,20 @@ function ToGet({ driver, installed }: { driver: { id: string; name: string }; in
   );
 }
 
-function PutBack({ driver }: { driver: { id: string; name: string } }) {
+/** For one with some that were changed or removed here. */
+function PutBack({ home }: { home: DriverCollections }) {
   const [isAsking, setAsking] = useState(false);
+  if (home.as_they_came || !home.can_change) return null;
   return (
     <div>
       <span className={styles.muted}>You changed or removed some of what this driver came with. </span>
       <button className={styles.link} onClick={() => setAsking(true)}>Use the ones it came with</button>
       {isAsking && (
         <ConfirmDialog
-          title={`Use the collections ${driver.name} came with?`}
+          title={`Use the collections ${home.name} came with?`}
           message="Those you changed or removed are put back as they came, and your changes to them are lost. The ones you added stay, and so does what projects already have."
           confirmLabel="Use the ones it came with" destructive
-          onConfirm={() => { setAsking(false); void haveAsTheyCame(driver); }} onCancel={() => setAsking(false)}
+          onConfirm={() => { setAsking(false); void haveAsTheyCame({ id: home.driver, name: home.name }); }} onCancel={() => setAsking(false)}
         />
       )}
     </div>

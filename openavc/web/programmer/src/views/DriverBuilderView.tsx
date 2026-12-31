@@ -2,15 +2,13 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { useDriverBuilderStore } from "../store/driverBuilderStore";
 import { importedDriverCopy, parseDriverDefinition } from "../store/driverBuilderStore.helpers";
 import type { DriverDefinition } from "../api/types";
-import { useProjectStore } from "../store/projectStore";
 import { DriverList } from "../components/driver-builder/DriverList";
 import { DriverEditor } from "../components/driver-builder/DriverEditor";
 import { CommunityBrowser } from "../components/driver-builder/CommunityBrowser";
 import { InstalledDriversView } from "../components/driver-builder/InstalledDriversView";
+import { OverExisting, useZipImport } from "../components/driver-builder/DriverImport";
 import { useDriverExport } from "../components/collections/useDriverExport";
-import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { ChangedElsewhereDialog } from "../components/shared/ChangedElsewhereDialog";
-import { devicesOnDriver } from "../components/shared/driverInUse";
 import { useBuilderDelete } from "../components/driver-builder/useBuilderDelete";
 import { Modal } from "../components/shared/Modal";
 import { ClipboardCheck } from "lucide-react";
@@ -45,7 +43,6 @@ export function DriverPanel() {
     updateDraft,
     save,
     importDriver,
-    importZip,
     exportDriver,
     duplicateDriver,
   } = useDriverBuilderStore();
@@ -53,8 +50,7 @@ export function DriverPanel() {
   const builderDelete = useBuilderDelete();
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [pendingImport, setPendingImport] = useState<DriverDefinition | null>(null);
-  const [pendingZip, setPendingZip] = useState<File | null>(null);
-  const devices = useProjectStore((state) => state.project?.devices);
+  const zip = useZipImport();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -84,24 +80,17 @@ export function DriverPanel() {
     setPendingImport(null);
     await importDriver(definition, !asCopy);
   };
-  const importTarget = pendingImport && definitions.find((item) => item.id === pendingImport.id);
-  const importReadOnly = importTarget?.source === "builtin";
-  const affectedDevices = pendingImport ? devicesOnDriver(devices, pendingImport.id) : [];
 
   const handleImportFile = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      if (file.name.toLowerCase().endsWith(".zip")) {
-        setPendingZip(file);
-        setShowImportDialog(false);
-        e.target.value = "";
-        return;
-      }
       try {
-        const text = await file.text();
-        const definition = await parseDriverDefinition(text);
-        await handleDefinition(definition);
+        if (zip.offer(file)) {
+          setShowImportDialog(false);
+        } else {
+          await handleDefinition(await parseDriverDefinition(await file.text()));
+        }
       } catch (err) {
         useDriverBuilderStore.setState({
           error: `Failed to import: ${parseApiError(err)}`,
@@ -110,7 +99,7 @@ export function DriverPanel() {
       // Reset the input so the same file can be re-selected
       if (fileInputRef.current) fileInputRef.current.value = "";
     },
-    [handleDefinition]
+    [handleDefinition, zip]
   );
 
   const exporting = useDriverExport();
@@ -279,40 +268,15 @@ export function DriverPanel() {
       )}
 
       {pendingImport && (
-        <ConfirmDialog
-          title={importReadOnly ? "Import a Driver Copy" : "Update Existing Driver"}
-          message={
-            <>
-              <p>
-                {importReadOnly
-                  ? `“${importTarget?.name}” is a built-in driver. Import this file as a separate editable copy?`
-                  : `Replace the saved definition of “${importTarget?.name ?? pendingImport.name}” (${pendingImport.id}) with this file?`}
-              </p>
-              {!importReadOnly && <p style={{ marginTop: "var(--space-md)" }}>
-                {affectedDevices.length > 0
-                  ? `The ${affectedDevices.length === 1 ? "device" : "devices"} using it in this project will reconnect: ${affectedDevices.map((device) => device.name).join(", ")}. Their IDs and connection settings stay the same.`
-                  : "No devices in this project use this driver."}
-              </p>}
-            </>
-          }
-          confirmLabel={importReadOnly ? "Import a Copy" : "Update Driver"}
-          extraActionLabel={importReadOnly ? undefined : "Import a Copy"}
-          onExtraAction={importReadOnly ? undefined : () => { void finishImport(true); }}
-          onConfirm={() => { void finishImport(importReadOnly); }}
+        <OverExisting
+          definition={pendingImport}
+          existing={definitions.find((item) => item.id === pendingImport.id)}
+          onImport={(asCopy) => void finishImport(asCopy)}
           onCancel={() => setPendingImport(null)}
         />
       )}
 
-      {pendingZip && (
-        <ConfirmDialog
-          title={`Import ${pendingZip.name}?`}
-          message="The driver in it is installed with everything in the file. If you have that driver already, it is replaced and the devices using it reconnect. Collections you changed in it stay as they are."
-          confirmLabel="Import"
-          onConfirm={() => { setPendingZip(null); void importZip(pendingZip); }}
-          onCancel={() => setPendingZip(null)}
-        />
-      )}
-
+      {zip.asking}
       {builderDelete.dialogs}
       {exporting.asking}
 

@@ -580,27 +580,27 @@ def _bundle_named_for_its_id(
     Python companions and its collections under the driver's declared id, as at
     the single-file door. A YAML driver's companion keeps its name: the YAML
     names it. Collections under any other name are refused, being nobody's."""
-    strays = {name for name in entries if name.endswith(COLLECTIONS_SUFFIX)} - {collections_file(main_name)}
-    if strays:
-        raise HTTPException(
-            status_code=422,
-            detail=f"{strays.pop()} is not this driver's. Its collections go in {collections_file(main_name)}.",
-        )
+    _refuse_collections_of_another(entries, main_name)
     named = _named_for_its_id(main_name, entries[main_name])
     if named is None or named == main_name:
         return entries, main_name
     new_stem = PurePosixPath(named).stem
+    new_names = {main_name: named, collections_file(main_name): collections_file(named)}
     renamed: dict[str, bytes] = {}
     for name, data in entries.items():
         suffix = _python_companion_suffix(name, main_name)
-        if name == main_name:
-            name = named
-        elif name == collections_file(main_name):
-            name = collections_file(named)
-        elif suffix:
-            name = f"{new_stem}{suffix}"
-        renamed[name] = data
+        new_name = f"{new_stem}{suffix}" if suffix else new_names.get(name, name)
+        renamed[new_name] = data
     return renamed, named
+
+
+def _refuse_collections_of_another(entries: dict[str, bytes], main_name: str) -> None:
+    for name in entries:
+        if name.endswith(COLLECTIONS_SUFFIX) and name != collections_file(main_name):
+            raise HTTPException(
+                status_code=422,
+                detail=f"{name} is not this driver's. Its collections go in {collections_file(main_name)}.",
+            )
 
 
 def _python_companion_suffix(name: str, main_name: str) -> str | None:

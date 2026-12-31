@@ -162,6 +162,12 @@ function joinChanged(
   return new Set([...(sofar ?? []), ...changed]);
 }
 
+function listDriversAgain() {
+  useDriverBuilderStore.getState().refreshDriverLists().catch(console.error);
+  const collections = useCollectionsStore.getState();
+  if (collections.loaded) void collections.load();
+}
+
 export function useWebSocket() {
   const setConnected = useConnectionStore((s) => s.setConnected);
   const applyStateUpdate = useConnectionStore((s) => s.applyStateUpdate);
@@ -558,11 +564,7 @@ export function useWebSocket() {
       // door (Discovery, a device page, the assistant, an upload, a project
       // that brought its drivers). Drivers > Installed and the Builder follow,
       // and so do the collections in the drivers, once they have been listed.
-      if (msg.type === "drivers.changed") {
-        useDriverBuilderStore.getState().refreshDriverLists().catch(console.error);
-        const collections = useCollectionsStore.getState();
-        if (collections.loaded) void collections.load();
-      }
+      if (msg.type === "drivers.changed") listDriversAgain();
 
       // Plugin events — refresh plugin list AND macro builder's plugin
       // actions cache so newly-enabled plugins show up in Add Step without

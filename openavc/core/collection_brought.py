@@ -101,7 +101,8 @@ def put_back(main: Path) -> Arrived:
 
 def brought(theirs: bytes | None, known: Known) -> Brought:
     mine, before = known.mine, known.before
-    if theirs == mine or mine is None and before is None or mine == before and known.drops:
+    is_untouched = mine == before and (known.drops or mine is None)
+    if theirs == mine or is_untouched:
         return _instead(theirs, mine)
     try:
         its = _by_id(theirs)
@@ -113,7 +114,7 @@ def brought(theirs: bytes | None, known: Known) -> Brought:
         why = f"The collections that are here cannot be used, and were left as they are. {error}"
         return Brought(theirs) if known.replace else Brought(mine, Arrived((), why))
     try:
-        return _put_together(theirs, its, own, _readable(before), known)
+        return _put_together(theirs, _Sides(its, own, _readable(before), known))
     except CollectionUnusable as error:
         return _left_out(mine, error)
 
@@ -132,22 +133,35 @@ def _instead(theirs: bytes | None, mine: bytes | None) -> Brought:
     return Brought(theirs)
 
 
-def _put_together(
-    file: bytes | None, theirs: dict[str, Collection], mine: dict[str, Collection], before: dict[str, Collection], known: Known,
-) -> Brought:
-    kept, stayed = dict[str, Collection](), []
-    for id_ in dict.fromkeys([*theirs, *mine]):
-        its, own, was = theirs.get(id_), mine.get(id_), before.get(id_)
-        is_changed_here = not _alike(own, was)
-        takes_its = its is not None and (known.replace or not is_changed_here)
-        if takes_its or own is None and not is_changed_here:
-            kept |= {id_: its} if its is not None else {}
-        elif own is not None and (is_changed_here or not known.drops):
-            kept[id_] = own
-            stayed += [own.name] if its is not None and not _alike(own, its) else []
+class _Sides(NamedTuple):
+    """The collections the driver brings, those here now and those that came in
+    last, each by its id."""
+
+    theirs: dict[str, Collection]
+    mine: dict[str, Collection]
+    before: dict[str, Collection]
+    known: Known
+
+    def is_kept(self, id_: str) -> bool:
+        """Whether what is here of this one stays, which may be that it was removed."""
+        if self.known.replace and id_ in self.theirs:
+            return False
+        is_dropped = id_ in self.theirs or self.known.drops
+        return not is_dropped or not _alike(self.mine.get(id_), self.before.get(id_))
+
+    def stayed(self, id_: str) -> bool:
+        """Whether one is here where the driver brought another."""
+        return id_ in self.mine and id_ in self.theirs and self.is_kept(id_) and not _alike(self.mine[id_], self.theirs[id_])
+
+
+def _put_together(file: bytes | None, sides: _Sides) -> Brought:
+    theirs, mine = sides.theirs, sides.mine
+    chosen = {id_: (mine if sides.is_kept(id_) else theirs).get(id_) for id_ in dict.fromkeys([*theirs, *mine])}
+    kept = {id_: collection for id_, collection in chosen.items() if collection is not None}
     if kept.keys() == theirs.keys() and all(_alike(kept[id_], theirs[id_]) for id_ in kept):
         return Brought(file)
-    return Brought(write_file(_named_apart(kept.values(), theirs)) if kept else None, Arrived(tuple(stayed)))
+    stayed = tuple(mine[id_].name for id_ in kept if sides.stayed(id_))
+    return Brought(write_file(_named_apart(kept.values(), theirs)) if kept else None, Arrived(stayed))
 
 
 def _alike(one: Collection | None, other: Collection | None) -> bool:

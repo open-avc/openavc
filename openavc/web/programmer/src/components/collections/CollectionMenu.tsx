@@ -35,13 +35,7 @@ export function CollectionMenu({ collection, home, onChoose }: CollectionMenuPro
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
-  const { id, name } = collection;
-  const canChange = home?.can_change ?? true;
-
-  const download = () => {
-    close();
-    api.downloadCollection(id, name).catch((e) => showError(`${name} could not be downloaded: ${parseApiError(e)}`));
-  };
+  const { name } = collection;
   const saveMine = async (clash: CollectionSave["clash"] = "") => {
     close();
     const done = await saveAsMine(collection, clash);
@@ -63,20 +57,40 @@ export function CollectionMenu({ collection, home, onChoose }: CollectionMenuPro
       </button>
       {open === "menu" && (
         <AnchoredMenu anchorRef={trigger} onClose={close}>
-          {onChoose && <Row icon={Cable} says="Choose devices, then add" onClick={() => { close(); onChoose(); }} />}
-          {canChange && <Row icon={Pencil} says="Edit" onClick={() => { close(); void editCollection(collection); }} />}
-          {canChange && <Row icon={Tag} says="Rename or describe" onClick={() => setOpen("describe")} />}
-          {home
-            ? <Row icon={Save} says="Save to my collections" onClick={() => void saveMine()} />
-            : <Row icon={Cpu} says="Add to a driver" onClick={() => setOpen("driver")} />}
-          <Row icon={Download} says="Download" onClick={download} />
-          {canChange && <Row icon={Trash2} says={home ? "Remove from the driver" : "Delete"} danger onClick={() => setOpen("delete")} />}
+          <Rows collection={collection} home={home} onChoose={onChoose} onOpen={setOpen} onSaveMine={() => void saveMine()} />
         </AnchoredMenu>
       )}
       {open === "describe" && <DescribeDialog collection={collection} onClose={close} />}
       {open === "driver" && <AddToDriverDialog collection={collection} onClose={close} />}
       {open === "delete" && <Removing collection={collection} home={home} onClose={close} />}
       {open === "taken" && <NameTaken what={name} onAnswer={(clash) => void saveMine(clash)} onCancel={close} />}
+    </>
+  );
+}
+
+interface RowsProps extends CollectionMenuProps {
+  /** Go on to a window, or to none. */
+  onOpen: (next: Open) => void;
+  onSaveMine: () => void;
+}
+
+function Rows({ collection, home, onChoose, onOpen, onSaveMine }: RowsProps) {
+  const { id, name } = collection;
+  const canChange = home?.can_change ?? true;
+  const download = () => {
+    onOpen(null);
+    api.downloadCollection(id, name).catch((e) => showError(`${name} could not be downloaded: ${parseApiError(e)}`));
+  };
+  return (
+    <>
+      {onChoose && <Row icon={Cable} says="Choose devices, then add" onClick={() => { onOpen(null); onChoose(); }} />}
+      {canChange && <Row icon={Pencil} says="Edit" onClick={() => { onOpen(null); void editCollection(collection); }} />}
+      {canChange && <Row icon={Tag} says="Rename or describe" onClick={() => onOpen("describe")} />}
+      {home
+        ? <Row icon={Save} says="Save to my collections" onClick={onSaveMine} />
+        : <Row icon={Cpu} says="Add to a driver" onClick={() => onOpen("driver")} />}
+      <Row icon={Download} says="Download" onClick={download} />
+      {canChange && <Row icon={Trash2} says={home ? "Remove from the driver" : "Delete"} danger onClick={() => onOpen("delete")} />}
     </>
   );
 }

@@ -74,26 +74,45 @@ function Putting({ title, label, fits, others, none, made, into, onClose }: Putt
     <Dialog title={title} onClose={onClose}>
       <div className={styles.window}>
         {all.length === 0 ? <div className={styles.label}>{none}</div> : (
-          <label>
-            <div className={styles.label}>{label}</div>
-            <select className={styles.input} value={one?.id ?? ""} onChange={(e) => { setChosen(e.target.value); setAnswer(null); }}>
-              {!one && <option value="">Choose one</option>}
-              <Group label={made} of={fits} />
-              <Group label="Others" of={others} />
-            </select>
-          </label>
+          <>
+            <label>
+              <div className={styles.label}>{label}</div>
+              <select className={styles.input} value={one?.id ?? ""} onChange={(e) => { setChosen(e.target.value); setAnswer(null); }}>
+                {!one && <option value="">Choose one</option>}
+                <Group label={made} of={fits} />
+                <Group label="Others" of={others} />
+              </select>
+            </label>
+            <div className={styles.muted}>{WHAT_IT_DOES}</div>
+          </>
         )}
-        {all.length > 0 && <div className={styles.muted}>Every device on this driver then has it on the Collections tab, and it goes with the driver when you export it. Yours stays as it is.</div>}
         <Answer answer={answer} />
         <div className={styles.actions}>
           <button className={styles.button} onClick={onClose}>Cancel</button>
-          {answer?.is === "taken" && <button className={styles.button} disabled={isBusy} onClick={() => void put("keep_both")}>Keep both</button>}
-          {answer?.is === "taken"
-            ? <button className={styles.primary} disabled={isBusy} onClick={() => void put("replace")}>Replace it</button>
-            : <button className={styles.primary} disabled={isBusy || !one} onClick={() => void put()}>Add</button>}
+          <Put isTaken={answer?.is === "taken"} isBusy={isBusy} canPut={!!one} onPut={(clash) => void put(clash)} />
         </div>
       </div>
     </Dialog>
+  );
+}
+
+const WHAT_IT_DOES = "Every device on this driver then has it on the Collections tab, and it goes with the driver when you export it. Yours stays as it is.";
+
+interface PutProps {
+  /** Whether the driver has one of its name, and which stays was asked. */
+  isTaken: boolean;
+  isBusy: boolean;
+  canPut: boolean;
+  onPut: (clash?: CollectionSave["clash"]) => void;
+}
+
+function Put({ isTaken, isBusy, canPut, onPut }: PutProps) {
+  if (!isTaken) return <button className={styles.primary} disabled={isBusy || !canPut} onClick={() => onPut()}>Add</button>;
+  return (
+    <>
+      <button className={styles.button} disabled={isBusy} onClick={() => onPut("keep_both")}>Keep both</button>
+      <button className={styles.primary} disabled={isBusy} onClick={() => onPut("replace")}>Replace it</button>
+    </>
   );
 }
 

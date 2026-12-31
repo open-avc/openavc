@@ -2,14 +2,15 @@ import { useEffect, useState, useCallback } from "react";
 import { Search, CheckCircle, Download, RefreshCw, AlertTriangle, Shield, X, PlayCircle, ArrowUpCircle, Loader2 } from "lucide-react";
 import { useDriverBuilderStore } from "../../store/driverBuilderStore";
 import { useConnectionStore } from "../../store/connectionStore";
+import { CompatibleModels, ModelCount } from "./CompatibleModels";
 import { HasCollections } from "../collections/HasCollections";
 import { Modal } from "../shared/Modal";
 import { hasUpdate } from "../../api/types";
-import { DRIVER_CATEGORY_IDS, type CommunityDriver, type ConfidenceLevel } from "../../api/types";
+import { DRIVER_CATEGORY_IDS, type CommunityDriver } from "../../api/types";
 import type { CatalogCategoryId } from "./driverCategories";
 import { parseApiError } from "../../api/errors";
 import { blockedByPlatform, DRIVER_CATALOG_BASE_URL } from "../shared/catalogUpdates";
-import { CONFIDENCE_WORDS, confidenceRank } from "../shared/confidenceLevels";
+import { confidenceRank } from "../shared/confidenceLevels";
 import { findsEveryWord, searchWords } from "../shared/searchWords";
 
 /** The filter that shows every category. */
@@ -780,12 +781,7 @@ function DriverCard({
 
       <HasCollections names={driver.collections} />
 
-      {compatibleModelCount > 0 && (
-        <div style={{ fontSize: "11px", color: "#888" }}>
-          Compatible with {compatibleModelCount}{" "}
-          {compatibleModelCount === 1 ? "model" : "models"}
-        </div>
-      )}
+      <ModelCount count={compatibleModelCount} />
 
       {/* Install error */}
       {installError && (
@@ -951,10 +947,6 @@ function CommunityDriverDetail({
 }) {
   const catColor = categoryColor(driver.category);
   const transportColor = TRANSPORT_COLORS[driver.transport.toLowerCase()] || "#888";
-  const confidenceLabel = (c: string) =>
-    CONFIDENCE_WORDS[c as ConfidenceLevel] ?? CONFIDENCE_WORDS.untested;
-  const confidenceColor = (c: string) =>
-    c === "full" ? "#10b981" : c === "partial" ? "#f59e0b" : "#94a3b8";
 
   return (
     <Modal
@@ -1154,55 +1146,9 @@ function CommunityDriverDetail({
           </div>
         )}
 
-        {driver.collections && <div style={{ marginTop: "var(--space-md)" }}><HasCollections names={driver.collections} /></div>}
+        <HasCollections names={driver.collections} style={{ marginTop: "var(--space-md)" }} />
 
-        {/* Compatible models */}
-        {driver.compatible_models && driver.compatible_models.length > 0 && (
-          <div style={{ marginTop: "var(--space-md)" }}>
-            <div style={{ fontSize: "var(--font-size-xs)", color: "var(--text-muted)", marginBottom: 4, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-              Compatible Devices
-            </div>
-            {driver.compatible_models.map((cm, idx) => (
-              <div
-                key={idx}
-                style={{
-                  marginTop: idx === 0 ? 0 : "var(--space-sm)",
-                  padding: "var(--space-sm) var(--space-md)",
-                  background: "rgba(255,255,255,0.03)",
-                  borderRadius: "var(--radius)",
-                  border: "1px solid var(--border-color)",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", marginBottom: 4 }}>
-                  <span style={{ fontSize: "var(--font-size-sm)", fontWeight: 600, color: "#ccc" }}>
-                    {cm.manufacturer}
-                  </span>
-                  <span
-                    style={{
-                      padding: "1px 6px",
-                      borderRadius: "3px",
-                      fontSize: "10px",
-                      fontWeight: 500,
-                      background: `${confidenceColor(cm.confidence)}22`,
-                      color: confidenceColor(cm.confidence),
-                      border: `1px solid ${confidenceColor(cm.confidence)}44`,
-                    }}
-                  >
-                    {confidenceLabel(cm.confidence)}
-                  </span>
-                </div>
-                <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: 1.5 }}>
-                  {cm.models.join(", ")}
-                </div>
-                {cm.notes && (
-                  <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: 4, fontStyle: "italic" }}>
-                    {cm.notes}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+        <CompatibleModels models={driver.compatible_models} />
 
         {/* Note about help */}
         <div

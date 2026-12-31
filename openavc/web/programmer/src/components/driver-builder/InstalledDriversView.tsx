@@ -1,14 +1,12 @@
 import { useState, useEffect } from "react";
-import { Search, Trash2, Pencil, Copy, Code, Download } from "lucide-react";
+import { Search, Trash2, Pencil, Copy, Code } from "lucide-react";
 import { useDriverBuilderStore } from "../../store/driverBuilderStore";
 import { useProjectStore } from "../../store/projectStore";
 import { useNavigationStore } from "../../store/navigationStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { parseApiError } from "../../api/errors";
-import * as api from "../../api/restClient";
-import { useCollectionsStore } from "../../store/collectionsStore";
 import { DriverCollectionsSection } from "../collections/DriverCollectionsSection";
-import { useDriverExport } from "../collections/useDriverExport";
+import { ExportDriver, UninstallQuestion } from "./InstalledDriverActions";
 import { InlineError } from "../shared/InlineError";
 import { DriverInUseNotice } from "../shared/DriverInUseNotice";
 import { PartOfPlugin } from "../shared/PartOfPlugin";
@@ -45,6 +43,14 @@ export function driverMatchesSearch(
 ): boolean {
   return matchesSearch([driver.name, driver.manufacturer, driver.category], query);
 }
+
+const setupStyle: React.CSSProperties = {
+  margin: 0,
+  whiteSpace: "pre-wrap",
+  fontFamily: "inherit",
+  lineHeight: 1.6,
+  color: "var(--text-muted)",
+};
 
 const headerBtnStyle: React.CSSProperties = {
   display: "flex",
@@ -100,7 +106,6 @@ export function InstalledDriversView({
   const selectedId = useDriverBuilderStore((s) => s.installedDriverId);
   const setSelectedId = useDriverBuilderStore((s) => s.setInstalledDriverId);
 
-  const exporting = useDriverExport();
   const [searchQuery, setSearchQuery] = useState("");
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [uninstalling, setUninstalling] = useState(false);
@@ -175,13 +180,6 @@ export function InstalledDriversView({
       setUpdateErrors((prev) => ({ ...prev, [update.id]: parseApiError(e) }));
     }
   };
-
-  const handleExport = (id: string) => void exporting.start({
-    id,
-    save: (withCollections) => (isPython
-      ? api.downloadDriverBundle(id, withCollections)
-      : useDriverBuilderStore.getState().exportDriver(id, withCollections)),
-  });
 
   const handleUninstall = async () => {
     if (!selectedDriver) return;
@@ -331,7 +329,6 @@ export function InstalledDriversView({
                   ? () => handleOpenInCodeEditor(selectedDriver.id, selectedInstalled?.filename)
                   : undefined
               }
-              onExport={selectedInstalled ? () => handleExport(selectedDriver.id) : undefined}
               onRequestUninstall={() => {
                 setUninstallError(null);
                 setConfirmUninstall(true);
@@ -366,7 +363,6 @@ export function InstalledDriversView({
             </p>
           </div>
         )}
-        {exporting.asking}
       </div>
     </div>
   );
@@ -387,7 +383,6 @@ export function DriverDetailPanel({
   onOpenInBuilder,
   onCustomizeCopy,
   onOpenInCodeEditor,
-  onExport,
   onRequestUninstall,
   onConfirmUninstall,
   onCancelUninstall,
@@ -411,8 +406,6 @@ export function DriverDetailPanel({
   onOpenInBuilder?: () => void;
   onCustomizeCopy?: () => void;
   onOpenInCodeEditor?: () => void;
-  /** Save the driver as a file; unset for one that is not this system's own. */
-  onExport?: () => void;
   onRequestUninstall: () => void;
   onConfirmUninstall: () => void;
   onCancelUninstall: () => void;
@@ -431,7 +424,6 @@ export function DriverDetailPanel({
   const deviceSettings = driver.device_settings || {};
   const childTypes = driver.child_entity_types || {};
   const inUse = devicesUsingDriver.length > 0;
-  const collections = useCollectionsStore((s) => s.drivers.find((one) => one.driver === driver.id)?.collections.length ?? 0);
 
   return (
     <div>
@@ -476,19 +468,13 @@ export function DriverDetailPanel({
                   <Copy size={14} /> Customize a Copy
                 </button>
               )}
-              {onExport && (
-                <button onClick={onExport} title="Save this driver as a file, for another system" style={headerBtnStyle}>
-                  <Download size={14} /> Export
-                </button>
-              )}
+              <ExportDriver installed={installed} style={headerBtnStyle} />
             </>
           )}
           {canUninstall && (
             confirmUninstall ? (
               <div style={{ display: "flex", alignItems: "center", gap: "var(--space-xs)" }}>
-                <span style={{ fontSize: "var(--font-size-sm)", color: "var(--color-error, var(--danger))" }}>
-                  {collections > 0 ? `Uninstall this driver and its ${collections === 1 ? "collection" : `${collections} collections`}?` : "Uninstall this driver?"}
-                </span>
+                <UninstallQuestion driverId={driver.id} />
                 <button
                   onClick={onConfirmUninstall}
                   disabled={uninstalling}
@@ -626,17 +612,7 @@ export function DriverDetailPanel({
       {/* Setup instructions */}
       {help?.setup && (
         <Section title="Setup Instructions">
-          <pre
-            style={{
-              margin: 0,
-              whiteSpace: "pre-wrap",
-              fontFamily: "inherit",
-              lineHeight: 1.6,
-              color: "var(--text-muted)",
-            }}
-          >
-            {help.setup}
-          </pre>
+          <pre style={setupStyle}>{help.setup}</pre>
         </Section>
       )}
 

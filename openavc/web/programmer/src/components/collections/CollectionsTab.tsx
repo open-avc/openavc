@@ -52,32 +52,54 @@ export function CollectionsTab({ page }: { page: UIPage | null }) {
 function Kept({ page }: { page: UIPage | null }) {
   const [search, setSearch] = useState("");
   const own = useCollectionsStore((s) => s.collections);
-  const unusable = useCollectionsStore((s) => s.unusable);
-  const loaded = useCollectionsStore((s) => s.loaded);
   const drivers = useDriversHere();
-  const found = (some: CollectionSummary[], driver = "") => some.filter((one) => foundBy(one, search, driver));
-  const mine = found(own);
-  const theirs = drivers.map((home) => ({ home, collections: found(home.collections, home.name) }));
-  const count = [mine, ...theirs.map(({ collections }) => collections)].flat().length;
-  const isAny = own.length > 0 || drivers.length > 0;
+  if (own.length + drivers.length === 0) return <><NoneOfYourOwn /><UnusableOfYourOwn /></>;
+
+  const mine = own.filter((one) => foundBy(one, search));
+  const theirs = drivers.map((home) => found(home, search)).filter((home) => home.collections.length + home.unusable.length > 0);
+  const count = [mine, ...theirs.map((home) => home.collections)].flat().length;
   return (
     <>
-      {isAny && <input className={styles.input} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search collections..." />}
-      {count > 0 && <div className={styles.muted}>Drag one onto the page, or choose Add.</div>}
-      {isAny && search && count === 0 && <div className={styles.muted}>No collections match &ldquo;{search}&rdquo;.</div>}
-      {drivers.length > 0 && (mine.length > 0 || !search) && <h4 className={styles.heading}>My collections</h4>}
-      {loaded && own.length === 0 && !search && (drivers.length > 0 ? <NoneOfYourOwn /> : <Empty />)}
+      <input className={styles.input} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search collections..." />
+      <Hint count={count} search={search} />
+      {drivers.length > 0 && <OwnHeading isListed={mine.length > 0 || !search} isAny={own.length > 0} />}
       <Cards collections={mine} page={page} />
-      {unusable.map((file) => <Unusable key={file.id} {...file} />)}
-      {theirs.filter(({ home, collections }) => collections.length > 0 || (!search && home.unusable.length > 0)).map(({ home, collections }) => (
-        <section key={home.driver} className={styles.stack} aria-label={home.name}>
-          <DriverHeading home={home} />
-          <Cards collections={collections} home={home} page={page} />
-          {home.unusable.map((file) => <Unusable key={file.id} {...file} canDelete={home.can_change} />)}
-        </section>
-      ))}
+      <UnusableOfYourOwn />
+      {theirs.map((home) => <InDriver key={home.driver} home={home} page={page} />)}
     </>
   );
+}
+
+function Hint({ count, search }: { count: number; search: string }) {
+  if (count === 0 && !search) return null;
+  return <div className={styles.muted}>{count > 0 ? "Drag one onto the page, or choose Add." : `No collections match \u201c${search}\u201d.`}</div>;
+}
+
+/** Above your own where drivers have some too, with how to make the first. */
+function OwnHeading({ isListed, isAny }: { isListed: boolean; isAny: boolean }) {
+  if (!isListed) return null;
+  return <><h4 className={styles.heading}>My collections</h4>{!isAny && <div className={styles.muted}>{NONE_YET}</div>}</>;
+}
+
+/** What of a driver's is found, and what of it cannot be used while nothing is searched for. */
+function found(home: DriverCollections, search: string): DriverCollections {
+  const collections = home.collections.filter((one) => foundBy(one, search, home.name));
+  return { ...home, collections, unusable: search && collections.length === 0 ? [] : home.unusable };
+}
+
+function InDriver({ home, page }: { home: DriverCollections; page: UIPage | null }) {
+  return (
+    <section className={styles.stack} aria-label={home.name}>
+      <DriverHeading home={home} />
+      <Cards collections={home.collections} home={home} page={page} />
+      {home.unusable.map((file) => <Unusable key={file.id} {...file} canDelete={home.can_change} />)}
+    </section>
+  );
+}
+
+function UnusableOfYourOwn() {
+  const unusable = useCollectionsStore((s) => s.unusable);
+  return unusable.map((file) => <Unusable key={file.id} {...file} />);
 }
 
 function Cards({ collections, home, page }: { collections: CollectionSummary[]; home?: DriverCollections; page: UIPage | null }) {
@@ -157,9 +179,9 @@ function SaveNew({ page, selected }: { page: UIPage | null; selected: string[] }
 
 const NONE_YET = "None yet. Select controls on the page, then choose Save selection above.";
 
-const NoneOfYourOwn = () => <div className={styles.muted}>{NONE_YET}</div>;
-
-function Empty() {
+/** While there is none at all, once that is known. */
+function NoneOfYourOwn() {
+  if (!useCollectionsStore((s) => s.loaded)) return null;
   return (
     <div className={styles.muted}>
       <p>
