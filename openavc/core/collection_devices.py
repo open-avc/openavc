@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import NamedTuple
 
-from openavc.core.collection_choice import Choice, Option, device_key
+from openavc.core.collection_choice import Choice, Option, device_key, role_of
 from openavc.core.collection_file import DeviceRole
 from openavc.core.collection_needs import Needs
 from openavc.core.collection_offer import Doing
@@ -80,7 +80,7 @@ class Devices:
         if any(device.id == self.under for device in free):
             choice.chosen, choice.ask = self.under, False
         elif free:
-            found = _named(choice.key.partition(":")[2], role.name, free)
+            found = _named(role_of(choice.key), role.name, free)
             choice.chosen = (found or free[0]).id
             choice.ask = asked or not self._is_sure(role, free, found)
 

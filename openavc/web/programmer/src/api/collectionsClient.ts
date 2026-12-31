@@ -130,6 +130,8 @@ export interface CollectionChoice {
   chosen: string;
   /** Only a person can say, and nobody has. */
   ask: boolean;
+  /** Connected already, and there only to say what the rest is on. */
+  settled: boolean;
   note: string;
   /** The controls, macros and scripts it is for. */
   used_by: string[];
@@ -178,6 +180,8 @@ export interface AddedParts {
   problems: ToCheck[];
   /** What only a person can tell works, until they say they have looked. */
   to_check: ToCheck[];
+  /** Some of what is left can be chosen by connecting it. */
+  can_connect: boolean;
 }
 
 export interface CollectionAdded extends AddedParts, ProjectChanged {
@@ -200,6 +204,8 @@ export interface AddedCollection extends AddedParts {
 export interface TakeOut {
   goes: string[];
   stays: { name: string; why: string }[];
+  /** How many of its parts somebody has changed since. */
+  changed: number;
 }
 
 const json = (method: string, body: unknown, etag?: string | null): RequestInit => ({
@@ -249,15 +255,24 @@ export const addedCollectionQuestions = async (id: string, answers: CollectionAn
 export const connectAddedCollection = (id: string, answers: CollectionAnswers, etag: string | null) =>
   request<CollectionConnected>(`${added(id)}/connect`, json("POST", { answers }, etag));
 
-/** Take what a note is about off the list, for each of `names`. */
-export const checkedAddedCollection = (id: string, note: string, names: string[], etag: string | null) =>
-  request<ProjectChanged>(`${added(id)}/checked`, json("POST", { note, names }, etag));
+/** One note on the list, for the parts of the project in `names`: `done` takes it off, else it is put back. */
+export interface Checked {
+  note: string;
+  names: string[];
+  done: boolean;
+}
+
+export const checkedAddedCollection = (id: string, checked: Checked, etag: string | null) =>
+  request<ProjectChanged>(`${added(id)}/checked`, json("POST", checked, etag));
+
+/** Taking it out, with what somebody has changed since or without. */
+const out = (id: string, changed: boolean) => `${added(id)}/take-out${changed ? "?changed=true" : ""}`;
 
 /** What taking it out would remove, and what would stay. */
-export const planTakeOut = (id: string) => request<TakeOut>(`${added(id)}/take-out`);
+export const planTakeOut = (id: string, changed: boolean) => request<TakeOut>(out(id, changed));
 
-export const takeOutAddedCollection = (id: string, etag: string | null) =>
-  request<TakeOut & ProjectChanged>(`${added(id)}/take-out`, json("POST", {}, etag));
+export const takeOutAddedCollection = (id: string, changed: boolean, etag: string | null) =>
+  request<TakeOut & ProjectChanged>(out(id, changed), json("POST", {}, etag));
 
 /** Everything there is to choose, which an add was refused with while one of
  *  them has no answer, or null when it failed for another reason. */

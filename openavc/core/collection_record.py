@@ -44,6 +44,10 @@ def record_of(room: Room, id_: str, name: str, added: Added) -> AddedCollection:
     )
 
 
+#: Set on what a person has said they looked at. It stays in the record, so that saying so can be undone.
+DONE = "done"
+
+
 def as_kept(checks: Iterable[Check]) -> list[dict[str, str]]:
     """What a person has to look at, as the project keeps it."""
     return [{name: value for name, value in one._asdict().items() if value} for one in checks]

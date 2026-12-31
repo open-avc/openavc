@@ -34,17 +34,17 @@ What you add belongs to the project. Edit it like anything else you made. Changi
 
 ### A different make of device
 
-You can choose a device on another driver. The window then lists each thing the collection does, which controls use it, and what it becomes on that device. Commands and values with the same name are filled in. Choose the rest from the list. The closest ones are first.
+You can choose a device on another driver. The window then lists each thing the collection does, which controls use it, and what it becomes on that device. Commands and values with the same name are filled in. Choose the rest from the list. The closest ones are first. Leave one empty to choose it later. Until then, that button does nothing.
 
 ![The window that asks what each control in a lighting collection does on another make of lighting device](images/collection-other-make.png)
 
 ### Left to do
 
-Anything that is not connected, or that does not work on the device you chose, is listed under **Left to do** at the top of the Collections tab. Press **Connect** to finish connecting it, or press the name of a control to go to it. A line goes away when it is fixed. Some lines only ask you to check something: try the control, then press **Done**.
+Anything that is not connected or not chosen yet, or that does not work on the device you chose, is listed under **Left to do** at the top of the Collections tab. Press **Connect** to choose what you left empty, or press the name of a control to go to it. A line goes away when it is fixed. Some lines only ask you to check something: try the control, then press **Done**.
 
 ## Remove What a Collection Added
 
-Open **Added to this project** at the bottom of the Collections tab and press **Remove**. You see what goes before anything changes. Anything you have edited, or that the rest of the project uses, stays.
+Open **Added to this project** at the bottom of the Collections tab and press **Remove**. You see what goes before anything changes. Anything the rest of the project uses stays, and so does anything you have edited unless you tick **Also remove what was changed since it was added**.
 
 ## Use a Collection on Another System
 

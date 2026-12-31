@@ -20,7 +20,7 @@ from collections.abc import Callable, Collection as Names, Iterable, Iterator, M
 from dataclasses import dataclass, field
 from typing import Any
 
-from openavc.core.collection_choice import Check, Choice, child_key, device_key, outside_key
+from openavc.core.collection_choice import Check, Choice, child_key, child_of, device_key, outside_key, role_of
 from openavc.core.collection_elsewhere import elsewhere
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import unpack
@@ -272,26 +272,27 @@ class _Adder:
         """What is not connected, for connecting it later (``core/collection_connect``)."""
         held: dict[str, dict[str, Any]] = {}
         for choice in [one for one in self.match.waiting if not self._is_read_again(one)]:
-            kind, _, name = choice.key.partition(":")
-            about: dict[str, Any] = {"name": choice.called}
-            if kind == CHILD:
-                role, child_type, used = name.split(":", 2)
-                there = self.match.child_type(role, child_type)
-                key = child_key(self.match.chosen(device_key(role)), there, open_name(used))
-            else:
-                key = outside_key(kind, open_name(name))
-                role_there = {
-                    DEVICE: self.collection.devices.get(name), GROUP: self.collection.groups.get(name),
-                }.get(kind, self.collection.outside.get(choice.key))
-                about |= {"role": role_there.model_dump(mode="json", exclude_defaults=True)} if role_there else {}
-            held[key] = about
+            key, role = self._wanted(choice)
+            held[key] = {"name": choice.called, **({"role": role.model_dump(mode="json", exclude_defaults=True)} if role else {})}
         return held
+
+    def _wanted(self, choice: Choice) -> tuple[str, Any]:
+        """The key one waits under in the project, and what the collection kept of it."""
+        kind, _, name = choice.key.partition(":")
+        if kind == CHILD:
+            role, child_type, used = child_of(choice.key)
+            there = self.match.child_type(role, child_type)
+            return child_key(self.match.chosen(device_key(role)), there, open_name(used)), None
+        if kind == DEVICE:
+            role = role_of(choice.key)
+            return device_key(open_name(role)), self.collection.devices.get(role)
+        held = self.collection.groups.get(name) if kind == GROUP else self.collection.outside.get(choice.key)
+        return outside_key(kind, open_name(name)), held
 
     def _is_read_again(self, choice: Choice) -> bool:
         """Whether it is a child entity of another make of device, which is
         known by that device (``Added.made_for``) and needs no word of its own."""
-        kind, _, name = choice.key.partition(":")
-        return kind == CHILD and name.partition(":")[0] in self.match.stand_ins
+        return choice.key.startswith(f"{CHILD}:") and role_of(choice.key) in self.match.stand_ins
 
     # --- Pieces ---
 

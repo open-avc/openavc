@@ -18,6 +18,7 @@ import type {
 } from "../api/collectionsClient";
 import { parseApiError } from "../api/errors";
 import type { Draft } from "./collectionAnswers";
+import { keepAnswers, readAnswers } from "./keptAnswers";
 
 /** Where to put a collection's controls: a page, and on it where they were
  *  dropped, in percent of the page, and the container that takes them. */
@@ -99,7 +100,7 @@ export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
   saving: null,
   adding: null,
   connecting: null,
-  drafts: {},
+  drafts: readAnswers(),
   busy: null,
 
   load: async () => {
@@ -138,6 +139,6 @@ export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
   startConnecting: (connecting) => set({ connecting }),
   stopConnecting: () => set({ connecting: null }),
   keepDraft: (window, draft) => set(({ drafts: { [window]: _old, ...others } }) => (
-    { drafts: draft ? { ...others, [window]: draft } : others }
+    { drafts: keepAnswers(draft ? { ...others, [window]: draft } : others) }
   )),
 }));

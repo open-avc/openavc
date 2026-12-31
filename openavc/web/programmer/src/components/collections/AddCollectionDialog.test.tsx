@@ -22,6 +22,7 @@ const ZONE = choice({
   options: [{ id: "02", name: "Bar (zone 02)", note: "" }, { id: "03", name: "Patio (zone 03)", note: "" }],
 });
 const add = () => fireEvent.click(screen.getByRole("button", { name: "Add" }));
+const read = () => fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
 async function show(over: Partial<PendingAdd>) {
   const pending: PendingAdd = { collection: summary(), spot: SPOT, answers: {}, choosing: false, questions: null, failure: null, ...over };
@@ -49,7 +50,7 @@ describe("a script that came in a file", () => {
     expect(screen.getByText("room.py")).toBeInTheDocument();
     expect(screen.getByText("async def hear(event): ...")).toBeInTheDocument();
     expect(screen.getByRole("listitem")).toHaveTextContent("hear runs by itself on the event custom.ready.");
-    add();
+    read();
     expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, {});
   });
 
@@ -61,7 +62,7 @@ describe("a script that came in a file", () => {
     const Shown = () => <AddCollectionDialog pending={useCollectionsStore((s) => s.adding)!} onClose={vi.fn()} />;
     await act(async () => { render(<Shown />); });
     expect(screen.getByText("# the new one")).toBeInTheDocument();
-    add();
+    read();
     expect(tryToAdd).toHaveBeenCalledExactlyOnceWith({ ...pending, collection: contents }, {});
   });
 
@@ -69,7 +70,7 @@ describe("a script that came in a file", () => {
     api.getCollection.mockRejectedValue(refused(404, { detail: "That collection is not on this system." }));
     await show({});
     expect(screen.getByText("That collection is not on this system.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
   });
 });
 
@@ -81,15 +82,16 @@ describe("the questions", () => {
   });
 
   it("bring up the zones of the device that is picked", async () => {
-    api.collectionQuestions.mockResolvedValue([choice({ chosen: "west", ask: false }), ZONE, choice({ key: "page:lobby", kind: "page", chosen: "east", ask: false })]);
+    const [lobby, bar] = ["lobby", "bar"].map((id) => choice({ key: `page:${id}`, kind: "page", chosen: "east", ask: false }));
+    api.collectionQuestions.mockResolvedValue([choice({ chosen: "west", ask: false }), ZONE, lobby, bar]);
     const pending = await show({ questions: [choice()] });
     await pick("device:mixer", "West Mixer");
     expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { "device:mixer": "west" });
-    // One settled by itself is not asked.
+    // Those matched by themselves are not asked.
     expect(screen.queryByTestId("choice-page:lobby")).toBeNull();
     await pick("child:mixer:zone:02", "Patio (zone 03)");
     add();
-    expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "west", "child:mixer:zone:02": "03", "page:lobby": "east" });
+    expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "west", "child:mixer:zone:02": "03", "page:lobby": "east", "page:bar": "east" });
   });
 
   it("go by the last device picked, whatever order the answers come in, and wait for its answer", async () => {
@@ -125,27 +127,49 @@ describe("the questions", () => {
     expect(row).toHaveTextContent("Set Mute: OnMute, All quiet, Night and 2 more");
     expect(screen.getByTitle("Mute, All quiet, Night, Bar, Patio")).toBeInTheDocument();
     expect(within(row).getByTestId(`choice-${instead.key}`)).toHaveTextContent("Set it later");
-    expect(screen.getByText(/Leave one empty to set it on the control later/)).toBeInTheDocument();
+    expect(screen.getByText(/does nothing until you set it/)).toBeInTheDocument();
     add();
     expect(tryToAdd).toHaveBeenLastCalledWith(pending, { "device:mixer": "west", [instead.key]: "" });
   });
 
   it("show the others, already matched, when they are asked for", async () => {
-    const [device, zone] = [choice({ chosen: "east", options: [choice().options[0]], ask: false }), { ...ZONE, ask: false }];
+    const other = { ...ZONE, key: "child:mixer:zone:03", ask: false };
     const page = choice({ key: "page:lobby", kind: "page", name: "Lobby", options: [{ id: "main", name: "Main", note: "" }] });
-    await show({ questions: [device, zone, page] });
+    await show({ questions: [choice({ chosen: "east", ask: false }), { ...ZONE, ask: false }, other, page] });
     expect(screen.queryByTestId(`choice-${ZONE.key}`)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show 1 more, already matched" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 more, already matched" }));
     expect(screen.getByTestId(`choice-${ZONE.key}`)).toHaveTextContent("Bar (zone 02)");
-    // The only device it can be is said, with nothing to pick.
-    expect(within(screen.getByRole("region", { name: device.name })).getByText("East Mixer")).toBeInTheDocument();
-    expect(screen.queryByTestId("choice-device:mixer")).toBeNull();
+  });
+
+  it("show one alone that is matched already, and always which device is used", async () => {
+    const device = choice({ chosen: "east", options: [{ id: "east", name: "East Mixer", note: "Acme Mixer" }], ask: false });
+    await show({ questions: [device, { ...ZONE, ask: false }] });
+    expect(screen.getByTestId(`choice-${ZONE.key}`)).toHaveTextContent("Bar (zone 02)");
+    expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
+    const one = within(screen.getByRole("region", { name: device.name }));
+    expect(one.getByText("Device in the collection")).toBeInTheDocument();
+    expect(one.getByTestId("choice-device:mixer")).toHaveTextContent("East Mixer");
+    expect(one.getByText("Acme Mixer")).toBeInTheDocument();
+  });
+
+  it("say why the last pick could not be worked out, and add nothing until it is", async () => {
+    api.collectionQuestions.mockRejectedValueOnce(refused(500, { detail: "The driver cannot be read." }));
+    const pending = await show({ questions: [choice()] });
+    await pick("device:mixer", "West Mixer");
+    expect(screen.getByText("The driver cannot be read.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    api.collectionQuestions.mockResolvedValue([choice({ chosen: "west" }), ZONE]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); });
+    expect(screen.queryByText("The driver cannot be read.")).toBeNull();
+    add();
+    expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "west", "child:mixer:zone:02": "02" });
   });
 
   it("do not say one is matched that waits for another to be answered", async () => {
-    const [first, second] = [1, 2].map((n) => choice({ key: `do:mixer:recall?preset=${n}`, kind: "do", name: `Recall: ${n}`, ask: n === 1 }));
-    await show({ questions: [choice({ chosen: "east" }), first, second] });
-    fireEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
+    const recall = (n: number) => choice({ key: `do:mixer:recall?preset=${n}`, kind: "do", name: `Recall: ${n}`, ask: n === 1 });
+    const [first, second, third] = [1, 2, 3].map(recall);
+    await show({ questions: [choice({ chosen: "east" }), first, second, third] });
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
     expect(screen.getByTestId(`choice-${second.key}`)).toHaveTextContent("Set it later");
   });
 

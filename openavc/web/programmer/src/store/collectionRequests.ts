@@ -129,7 +129,7 @@ export const sendAdd = ({ id, name }: CollectionSummary, add: CollectionAdd): Pr
 /** What an add brought; what is left to do is on the Collections tab. */
 function asParts({ id, name, parts }: InProject): AddedParts & ProjectChanged {
   const ids = Object.fromEntries(Object.entries(parts).map(([kind, held]) => [kind as PartKind, Object.keys(held)]));
-  return { id, name, parts: ids, waiting: [], problems: [], to_check: [], not_running: [], revision: "" };
+  return { id, name, parts: ids, waiting: [], problems: [], to_check: [], can_connect: false, not_running: [], revision: "" };
 }
 
 export function sendConnect(id: string, name: string, answers: CollectionAnswers): Promise<CollectionConnected> {
@@ -142,9 +142,9 @@ export function sendConnect(id: string, name: string, answers: CollectionAnswers
 }
 
 /** Once is as good as twice: what is off the list stays off. */
-export const sendChecked = (id: string, name: string, note: string, names: string[]): Promise<ProjectChanged> => change({
+export const sendChecked = (id: string, name: string, checked: api.Checked): Promise<ProjectChanged> => change({
   doing: `Updating ${name}`,
-  ask: (etag) => api.checkedAddedCollection(id, note, names, etag),
+  ask: (etag) => api.checkedAddedCollection(id, checked, etag),
   made: () => false,
   asMade: () => ({ not_running: [], revision: "" }),
 });
@@ -156,16 +156,16 @@ function isConnected(id: string, answers: CollectionAnswers): boolean {
 }
 
 /** One that is no longer in the project is out, whoever took it out. */
-export function sendTakeOut(id: string, name: string): Promise<TakeOut & ProjectChanged> {
+export function sendTakeOut(id: string, name: string, changed: boolean): Promise<TakeOut & ProjectChanged> {
   let came: InProject | undefined;
   return change({
     doing: `Taking out ${name}`,
     ask: (etag) => {
       came ??= inProject(id);
-      return api.takeOutAddedCollection(id, etag);
+      return api.takeOutAddedCollection(id, changed, etag);
     },
     made: (refusal) => !inProject(id) && (!!came || isNotThere(refusal)),
-    asMade: () => ({ goes: [], stays: stillHere(came), not_running: [], revision: "" }),
+    asMade: () => ({ goes: [], stays: stillHere(came), changed: 0, not_running: [], revision: "" }),
   });
 }
 

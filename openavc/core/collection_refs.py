@@ -299,6 +299,11 @@ class References:
             parts[1] = "*"
         return Shown(device, ".".join(parts), None)
 
+    def shown_by(self, control: Mapping[str, Any]) -> Shown | None:
+        """What a device reports that a control shows as its value."""
+        show = mapping(mapping(control.get("bindings")).get("show"))
+        return self.reading_of(mapping(show.get("value")).get("key"))
+
     def _look_for_any(self, operator: str, one: Shown, where: str) -> Any:
         """What stands for a condition with no value, that the reading is on or
         is not: the word it says so with there, None where it needs none."""

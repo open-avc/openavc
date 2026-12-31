@@ -28,7 +28,7 @@ function InOne({ one }: { one: AddedCollection }) {
         <div className={styles.name}>{one.name}</div>
         <div className={styles.muted}>{whereItIs(one)}</div>
       </button>
-      {one.waiting.length > 0 && <NotConnected one={one} />}
+      {one.can_connect && <ToConnect one={one} />}
       {byNote(one.problems).map((about) => <Note key={about[0].note} about={about} />)}
       {byNote(one.to_check).map((about) => (
         <Note key={about[0].note} about={about} onDone={() => void markChecked(one, about)} />
@@ -37,10 +37,16 @@ function InOne({ one }: { one: AddedCollection }) {
   );
 }
 
-function NotConnected({ one }: { one: AddedCollection }) {
+/** What can be chosen in one window, for all of it that is left. */
+function ToConnect({ one }: { one: AddedCollection }) {
   return (
     <div className={styles.todo}>
-      <div>Not connected yet: {one.waiting.map((choice) => choice.name).join(", ")}</div>
+      {one.waiting.length > 0 && (
+        <div>
+          Not connected yet:
+          <ul className={styles.lines}>{one.waiting.map((choice) => <li key={choice.key}>{choice.name}</li>)}</ul>
+        </div>
+      )}
       <button className={styles.primary} onClick={() => useCollectionsStore.getState().startConnecting(one)}>Connect…</button>
     </div>
   );

@@ -45,16 +45,39 @@ export function AddedList({ added }: { added: AddedCollection[] }) {
   );
 }
 
-function RemoveDialog({ one, onClose }: { one: AddedCollection; onClose: () => void }) {
-  const [plan, setPlan] = useState<TakeOut | null>(null);
+/** What removing one would do, with what was changed since or without. There is
+ *  none while it is worked out again, and nothing is removed until there is. */
+function usePlan(id: string, changed: boolean) {
+  const [found, setFound] = useState<{ plan: TakeOut; changed: boolean } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
-    planRemoval(one.id).then(setPlan, (e) => setFailure(parseApiError(e)));
-  }, [one.id]);
+    let live = true;
+    planRemoval(id, changed).then(
+      (plan) => { if (live) setFound({ plan, changed }); },
+      (e) => { if (live) setFailure(parseApiError(e)); },
+    );
+    return () => { live = false; };
+  }, [id, changed]);
+  return { plan: found?.changed === changed ? found.plan : null, failure, setFailure };
+}
+
+function WithChanged({ isOffered, changed, onChange }: { isOffered: boolean; changed: boolean; onChange: (too: boolean) => void }) {
+  if (!isOffered) return null;
+  return (
+    <label className={styles.row}>
+      <input type="checkbox" checked={changed} onChange={(e) => onChange(e.target.checked)} />
+      Also remove what was changed since it was added
+    </label>
+  );
+}
+
+function RemoveDialog({ one, onClose }: { one: AddedCollection; onClose: () => void }) {
+  const [changed, setChanged] = useState(false);
+  const { plan, failure, setFailure } = usePlan(one.id, changed);
   const undoable = useUIBuilderStore((s) => s.undoStack.length > 0);
 
   const remove = async () => {
-    const problem = await removeAdded(one.id, one.name);
+    const problem = await removeAdded(one.id, one.name, changed);
     if (problem) setFailure(problem);
     else onClose();
   };
@@ -66,6 +89,7 @@ function RemoveDialog({ one, onClose }: { one: AddedCollection; onClose: () => v
         <h3 style={{ fontSize: "var(--font-size-lg)" }}>Remove {one.name}?</h3>
         <div className={styles.muted}>{whereItIs(one)}</div>
         {plan && <Plan {...plan} />}
+        <WithChanged isOffered={changed || !!plan?.changed} changed={changed} onChange={setChanged} />
         <div className={styles.muted}>
           This cannot be undone.{undoable && " Changes you made before it can no longer be undone either."}
         </div>

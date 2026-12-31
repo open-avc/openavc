@@ -17,14 +17,14 @@ export interface Draft {
 export const NO_DRAFT: Draft = { answers: {}, byDevice: {}, byMake: {} };
 
 /** The kinds of choice that belong to a device. */
-const ON_A_DEVICE = ["do", "setting", "reading", "value", "child"];
+const ON_A_DEVICE = ["do", "setting", "with", "reading", "value", "child"];
 
 /** The device a choice is about, by the collection's own name for it; "" for any other. */
 export function deviceOf({ kind, key }: Pick<CollectionChoice, "kind" | "key">): string {
   return kind === "device" || ON_A_DEVICE.includes(kind) ? key.split(":")[1] : "";
 }
 
-/** What another make of device may have nothing for: left alone, it stays as it was saved. */
+/** What another make of device may have nothing for: left alone, it does nothing until it is set. */
 export const isInstead = ({ kind }: Pick<CollectionChoice, "kind">) => ON_A_DEVICE.includes(kind) && kind !== "child";
 
 /** The answers left once a choice is picked again: those that belonged to a device go with it. */
@@ -40,10 +40,11 @@ export function answeredOver(before: CollectionAnswers, now: CollectionAnswers):
   return { ...Object.keys(now).filter((key) => now[key] !== before[key]).reduce(withoutItsOwn, before), ...now };
 }
 
-/** Where what is picked on a device is remembered. */
+/** Where what is picked on a device is remembered. Its make goes with the
+ *  device, which can be on another driver the next time. */
 function placesOf(device: CollectionChoice, id: string) {
-  const said = device.options.find((option) => option.id === id)?.note ?? "";
-  return { own: `${device.key}=${id}`, make: `${device.key}=${said}` };
+  const make = `${device.key}=${device.options.find((option) => option.id === id)?.note ?? ""}`;
+  return { own: `${make} ${id}`, make };
 }
 
 /** Pick a device. What was picked on it before, or on another of its make, comes back. */

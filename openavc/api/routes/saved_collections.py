@@ -298,21 +298,27 @@ async def connect_added(
 
 @router.post("/project/collections/{add_id}/checked")
 async def checked_added(add_id: str, body: CollectionChecked, response: Response, if_match: IfMatch = None) -> dict[str, Any]:
-    """Take one thing to look at (``to_check``) off the list, for each of ``names``."""
+    """Take one thing to look at (``to_check``) off the list, for each of
+    ``names``, or put it back with ``done`` false."""
     with _answered():
-        return _applied(response, await _ours().checked(add_id, body.note, body.names, _revision(if_match)))
+        return _applied(response, await _ours().checked(add_id, body.note, body.names, body.done, _revision(if_match)))
 
 
 @router.get("/project/collections/{add_id}/take-out")
-async def plan_take_out(add_id: str) -> dict[str, Any]:
-    """What taking this add out would remove, and what would stay, with why."""
+async def plan_take_out(add_id: str, changed: bool = False) -> dict[str, Any]:
+    """What taking this add out would remove, and what would stay, with why.
+    ``changed`` in the answer is how many of its parts somebody has changed
+    since; asked for, those go too."""
     with _answered():
-        return take_out_answer(_ours().plan_out(add_id))
+        return take_out_answer(_ours().plan_out(add_id, changed))
 
 
 @router.post("/project/collections/{add_id}/take-out")
-async def take_out_added(add_id: str, response: Response, if_match: IfMatch = None) -> dict[str, Any]:
-    """Take out what this add brought that nobody has changed and nothing else uses."""
+async def take_out_added(
+    add_id: str, response: Response, changed: bool = False, if_match: IfMatch = None,
+) -> dict[str, Any]:
+    """Take out what this add brought that nothing else uses, and that nobody
+    has changed since unless ``changed`` asks for that too."""
     with _answered():
-        done, outcome = await _ours().take_out(add_id, _revision(if_match))
+        done, outcome = await _ours().take_out(add_id, changed, _revision(if_match))
     return {**take_out_answer(done), **_applied(response, outcome)}

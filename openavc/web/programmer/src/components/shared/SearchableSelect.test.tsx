@@ -190,4 +190,14 @@ describe("SearchableSelect", () => {
     expect(screen.queryByPlaceholderText("Search...")).toBeNull();
     expect(onDialogClose).not.toHaveBeenCalled();
   });
+
+  it("Tab closes the list with nothing picked, and goes on from its button", () => {
+    const onChange = vi.fn();
+    render(<SearchableSelect value="" onChange={onChange} options={OPTIONS} placeholder="Pick..." />);
+    open("Pick...");
+    const isLeftToTheBrowser = fireEvent.keyDown(screen.getByPlaceholderText("Search..."), { key: "Tab" });
+    expect(screen.queryByPlaceholderText("Search...")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Pick..." }));
+    expect([isLeftToTheBrowser, onChange.mock.calls]).toEqual([true, []]);
+  });
 });

@@ -16,7 +16,6 @@ from openavc.core.collection_carry import by_name, can_take, carried, to_carry
 from openavc.core.collection_offer import Doing, Offer
 from openavc.core.collection_scale import scale_of
 from openavc.core.collection_there import Command, Listed, Setting, There
-from openavc.drivers.usable_number import usable_number
 
 #: The most ways of giving a command its values that are listed one by one.
 _MOST_WAYS = 100
@@ -83,16 +82,23 @@ def _can_be_done(doing: Doing, way: Offer) -> bool:
 def in_full(doing: Doing, way: Offer) -> str:
     """A way to do it in words, with what a person has to know before picking
     it: what is not sent, what is given nothing, and a number it does not take."""
-    lost = way.without(doing)
-    can = {id(there) for one in lost for there in way.empty if can_take(there, one, doing)}
-    nowhere = [one.called for one in lost if doing.given(one) is None and not any(can_take(there, one, doing) for there in way.empty)]
-    nothing = [one.called for one in way.empty if id(one) not in can and not one.is_required and not _has_its_own(way, one)]
-    said = [
-        f"{_and(nowhere)} {'is' if len(nowhere) == 1 else 'are'} not sent" if nowhere else "",
-        f"no {_and(nothing[:_MOST_SAID])}" if nothing else "", *_too_far(doing, way),
-    ]
-    told = "; ".join(filter(None, said))
+    told = "; ".join([*_not_sent(doing, way), *_given_nothing(doing, way), *_too_far(doing, way)])
     return way.called(doing) + (f" ({told})" if told else "")
+
+
+def _not_sent(doing: Doing, way: Offer) -> Iterator[str]:
+    lost = [one for one in way.without(doing) if doing.given(one) is None]
+    nowhere = [one.called for one in lost if not any(can_take(there, one, doing) for there in way.empty)]
+    if nowhere:
+        yield f"{_and(nowhere)} {'is' if len(nowhere) == 1 else 'are'} not sent"
+
+
+def _given_nothing(doing: Doing, way: Offer) -> Iterator[str]:
+    free = [one for one in way.empty if not one.is_required and not _has_its_own(way, one)]
+    lost = way.without(doing)
+    nothing = [one.called for one in free if not any(can_take(one, setting, doing) for setting in lost)]
+    if nothing:
+        yield f"no {_and(nothing[:_MOST_SAID])}"
 
 
 #: How many settings that are given nothing are named.
@@ -111,8 +117,7 @@ def _has_its_own(way: Offer, setting: Setting) -> bool:
 
 def _too_far(doing: Doing, way: Offer) -> Iterator[str]:
     """How far each setting goes that would be given a number outside it."""
-    for setting, value in doing.written:
-        scale = scale_of(way.command.settings[way.names[setting.id]]) if setting.id in way.names else None
-        number = usable_number(value.text)
-        if scale and number is not None and not scale.low <= number <= scale.high:
+    for setting, value in [one for one in doing.written if one[0].id in way.names]:
+        scale = scale_of(way.command.settings[way.names[setting.id]])
+        if scale and not scale.has(value.text):
             yield f"takes {scale}"

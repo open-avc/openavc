@@ -42,13 +42,15 @@ class Reports:
         for reading in [one for one in want.reads if one not in PLATFORM_DEVICE_KEYS]:
             self._read(reading, want.reads[reading])
         for (reading, value), by in want.shown.items():
-            there, was = self.there.readings.get(self._readings.get(reading, "")), self.was(reading)
-            if there is not None:
-                self._show(_Compared(reading, was, there, was.value(value)), by)
+            self._show(self._compared(reading, self.was(reading).value(value)), by)
         for (reading, value), by in want.any.items():
-            there, was = self.there.readings.get(self._readings.get(reading, "")), self.was(reading)
-            if there is not None and _is_on_by_a_word(was, there):
-                self._show(_Compared(reading, was, there, _ON_OR_OFF[value]), by)
+            one = self._compared(reading, _ON_OR_OFF[value])
+            self._show(one if one and _is_on_by_a_word(one.was, one.there) else None, by)
+
+    def _compared(self, reading: str, meant: Listed) -> _Compared | None:
+        """None for a reading that is not set."""
+        there = self.there.readings.get(self._readings.get(reading, ""))
+        return None if there is None else _Compared(reading, self.was(reading), there, meant)
 
     def reading(self, reading: str) -> str:
         if self.between.is_same_driver or reading in PLATFORM_DEVICE_KEYS:
@@ -107,7 +109,9 @@ class Reports:
 
     # --- What it is compared with ---
 
-    def _show(self, one: _Compared, by: list[str]) -> None:
+    def _show(self, one: _Compared | None, by: list[str]) -> None:
+        if one is None:
+            return
         found = one.there.the_one(one.meant)
         if found is None:
             sent = self._as_it_is_sent(one)

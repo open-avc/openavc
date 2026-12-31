@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { ViewContainer } from "../components/layout/ViewContainer";
 import { MacroList } from "../components/macros/MacroList";
 import { MacroEditor } from "../components/macros/MacroEditor";
@@ -19,15 +19,25 @@ function macroName(macros: MacroConfig[], id: string): string {
   return macros.find((m) => m.id === id)?.name || id;
 }
 
+/** The macro that is open, and the one a link asks for. The link is taken once
+ *  the screen is up: a first draw can be thrown away and done again, and would
+ *  take the link with it. */
+function useSelectedMacro() {
+  const asked = useNavigationStore((s) => (s.pendingFocus?.type === "macro" ? s.pendingFocus.id : null));
+  const [selectedId, setSelectedId] = useState<string | null>(asked);
+  useEffect(() => {
+    if (!asked) return;
+    useNavigationStore.getState().consumeFocus();
+    setSelectedId(asked);
+  }, [asked]);
+  return [selectedId, setSelectedId] as const;
+}
+
 export function MacroView() {
   const update = useProjectStore((s) => s.update);
   const updateWithUndo = useProjectStore((s) => s.updateWithUndo);
 
-  // Consume pending focus from navigation store (on mount)
-  const [selectedId, setSelectedId] = useState<string | null>(() => {
-    const focus = useNavigationStore.getState().consumeFocus();
-    return focus?.type === "macro" ? focus.id : null;
-  });
+  const [selectedId, setSelectedId] = useSelectedMacro();
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [scriptPreview, setScriptPreview] = useState<{ source: string; scriptId: string; fileName: string; warnings: string[] } | null>(null);

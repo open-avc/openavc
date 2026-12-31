@@ -11,8 +11,7 @@ import { answeredOver } from "../../store/collectionAnswers";
 import { tryToAdd } from "../../store/collectionChanges";
 import { addingWindow, useCollectionsStore, type PendingAdd } from "../../store/collectionsStore";
 import { InlineError } from "../shared/InlineError";
-import { ChoiceTable } from "./ChoiceTable";
-import { QuestionsWindow } from "./QuestionsWindow";
+import { isBehind, Questions, QuestionsWindow } from "./QuestionsWindow";
 import { useChoices } from "./useChoices";
 import styles from "./collections.module.css";
 
@@ -34,18 +33,17 @@ function ToAnswer({ pending, questions: start, onClose }: AddCollectionDialogPro
   });
   return (
     <QuestionsWindow title={`Add ${collection.name}`} action="Add" onAction={() => void tryToAdd(pending, questions.answers())}
-      disabled={questions.asking} onClose={onClose}>
-      <ChoiceTable questions={questions} />
-      <InlineError message={failure ?? questions.failure} />
+      disabled={isBehind(questions)} onClose={onClose}>
+      <Questions questions={questions} failure={failure} />
     </QuestionsWindow>
   );
 }
 
 function ToRead({ pending, onClose }: AddCollectionDialogProps) {
-  const { collection, choosing, failure } = pending;
+  const { collection, failure } = pending;
   const isShown = useCollectionsStore((s) => !!s.contents[collection.version]);
   return (
-    <QuestionsWindow title={`Add ${collection.name}`} action={choosing ? "Next" : "Add"} onAction={() => void tryToAdd(pending, {})}
+    <QuestionsWindow title={`Add ${collection.name}`} action="Continue" onAction={() => void tryToAdd(pending, {})}
       disabled={!isShown} onClose={onClose}>
       <Scripts pending={pending} />
       <InlineError message={failure} />

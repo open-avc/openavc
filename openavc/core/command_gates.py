@@ -205,7 +205,7 @@ def _not_secret_here(driver: Any, command: str, key: str, device_name: str) -> C
 def refuse_not_connected(device_id: str, command: str, params: dict[str, Any] | None) -> None:
     """Refuse what an added collection has not been connected or set for yet
     (``core/not_connected``), whatever the driver would make of the name."""
-    if is_open(command) or is_open(device_id) or any(map(is_open, (params or {}).values())):
+    if any(map(is_open, (device_id, command, *(params or {}).values()))):
         raise CommandParamError("This is not set up yet. Finish it on the Collections tab of the UI Builder.")
 
 

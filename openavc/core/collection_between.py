@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from openavc.core.collection_choice import Choice
+from openavc.core.collection_choice import Choice, key_of
 from openavc.core.collection_file import DeviceRole
 from openavc.core.collection_there import There
 
@@ -37,4 +37,4 @@ class Between:
             self.types = dict(self.types)
 
     def key(self, kind: str, rest: str) -> str:
-        return f"{kind}:{self.id}:{rest}"
+        return key_of(kind, self.id, rest)

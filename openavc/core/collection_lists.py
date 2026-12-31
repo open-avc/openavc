@@ -83,8 +83,7 @@ class Lists:
     @property
     def lit(self) -> Shown | None:
         """What a device reports that says which of its choices is on."""
-        show = mapping(mapping(self.element.get("bindings")).get("show"))
-        return self.walk.reading_of(mapping(show.get("value")).get("key"))
+        return self.walk.shown_by(self.element)
 
     def lights(self) -> Iterator[tuple[Shown, list[Row]]]:
         """Each thing a device reports that says which of some rows is on: one
@@ -103,15 +102,17 @@ class Lists:
         command that sends them, by its place, None for one that is not set."""
         said = {id(one.node): self.walk.tell(self._told(one), self.where) for one in self._sent}
         now = {id(one.node): self._now(one, said[id(one.node)]) for one in self._sent}
-        rows, taken = {id(row): row for one in self._sent for held in one.rows.values() for row in held}, dict[int, Any]()
-        for one in sorted(self._sent, key=lambda one: any(rows[row]["value"] != value for row, value in now[id(one.node)])):
-            fits = _fitting(now[id(one.node)], taken)
-            said[id(one.node)] = said[id(one.node)] if fits is not None else None
-            taken |= fits or {}
+        rows = self._rows_sent()
+        in_order = sorted(now, key=lambda node: any(rows[row]["value"] != value for row, value in now[node]))
+        taken, clash = _taken({node: now[node] for node in in_order})
         for row, value in taken.items():
             rows[row]["value"] = value
         self._show([row for row in self._lists.get(_VALUE, ()) if id(row) not in rows])
-        return said
+        return said | dict.fromkeys(clash)
+
+    def _rows_sent(self) -> dict[int, Row]:
+        """Each row that something sends, by its place."""
+        return {id(row): row for one in self._sent for held in one.rows.values() for row in held}
 
     def _told(self, sent: Sent) -> Told:
         """A command with the rows it can send, a child entity's apart."""
@@ -120,15 +121,16 @@ class Lists:
 
     def _now(self, sent: Sent, said: Said | None) -> list[tuple[int, Any]]:
         """What one command needs each row to be, by the row's place."""
-        found: list[tuple[int, Any]] = []
-        for name, rows in sent.rows.items() if said else ():
-            as_is = [row["value"] for row in rows]
-            if name in sent.children:
-                values: Iterable[Any] = [self.walk.child(_child(sent, name), value, self.where) for value in as_is]
-            else:
-                values = said.rows.get(name, as_is)
-            found += zip(map(id, rows), values)
-        return found
+        if said is None:
+            return []
+        return [one for name, rows in sent.rows.items() for one in zip(map(id, rows), self._values(sent, said, name))]
+
+    def _values(self, sent: Sent, said: Said, name: str) -> Iterable[Any]:
+        """What the rows of one setting are now."""
+        as_is = [row["value"] for row in sent.rows[name]]
+        if name in sent.children:
+            return [self.walk.child(_child(sent, name), value, self.where) for value in as_is]
+        return said.rows.get(name, as_is)
 
     def _show(self, rows: list[Row]) -> None:
         """The rows that nothing sends, lit by what a device reports, and what
@@ -149,6 +151,18 @@ def _gives(node: Any, token: str) -> bool:
     if isinstance(node, (dict, list)):
         return any(_gives(inner, token) for inner in (node.values() if isinstance(node, dict) else node))
     return node == token
+
+
+def _taken(now: Mapping[int, list[tuple[int, Any]]]) -> tuple[dict[int, Any], list[int]]:
+    """What each row is, the commands having them in turn, and the commands
+    that need one of them to be something else."""
+    taken: dict[int, Any] = {}
+    clash: list[int] = []
+    for node, needs in now.items():
+        fits = _fitting(needs, taken)
+        clash += [node] if fits is None else []
+        taken |= fits or {}
+    return taken, clash
 
 
 def _fitting(now: Iterable[tuple[int, Any]], taken: Mapping[int, Any]) -> dict[int, Any] | None:

@@ -268,6 +268,28 @@ describe("what has been added", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("removes what was changed since too, when that is asked for", async () => {
+    const stays = [{ name: "Mute", why: "It has been changed since it was added." }];
+    changes.planRemoval.mockImplementation(async (_id, too) => (too ? { goes: ["Level", "Mute"], stays: [], changed: 1 } : { goes: ["Level"], stays, changed: 1 }));
+    changes.removeAdded.mockResolvedValue(null);
+    await show({ here: [added()] });
+    await press("Added to this project (1)");
+    await press("Remove");
+    const dialog = within(screen.getByRole("dialog", { name: "Remove Zone audio" }));
+    await act(async () => { fireEvent.click(dialog.getByRole("checkbox", { name: "Also remove what was changed since it was added" })); });
+    expect(dialog.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Level", "Mute"]);
+    await act(async () => { fireEvent.click(dialog.getByRole("button", { name: "Remove" })); });
+    expect(changes.removeAdded).toHaveBeenCalledExactlyOnceWith("a1", "Zone audio", true);
+  });
+
+  it("does not offer that where nothing was changed", async () => {
+    changes.planRemoval.mockResolvedValue({ goes: ["Level"], stays: [], changed: 0 });
+    await show({ here: [added()] });
+    await press("Added to this project (1)");
+    await press("Remove");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
   it("says before removing that it cannot be undone, and what else cannot be then", async () => {
     changes.planRemoval.mockResolvedValue({ goes: ["Level"], stays: [] });
     useUIBuilderStore.setState({ undoStack: [{ description: "Move", snapshot: {} }] });
@@ -314,8 +336,8 @@ describe("what is left to do", () => {
     const zone = choice({ key: "child:mixer:zone:02", kind: "child", name: "Bar (zone 02)", chosen: "02", options: [{ id: "02", name: "Bar (zone 02)", note: "" }] });
     api.addedCollectionQuestions.mockResolvedValue([choice(), zone]);
     changes.connectAdded.mockResolvedValueOnce("The disk is full.").mockResolvedValueOnce(null);
-    await showWithWindows([added({ waiting: [choice()] })]);
-    expect(left().getByText("Not connected yet: House Mixer (Acme Mixer)")).toBeInTheDocument();
+    await showWithWindows([added({ waiting: [choice()], can_connect: true })]);
+    expect(left().getByRole("listitem")).toHaveTextContent("House Mixer (Acme Mixer)");
     await press("Connect…");
     expect(api.addedCollectionQuestions).toHaveBeenCalledWith("a1", {});
     fireEvent.click(connecting().getByTestId("choice-device:mixer"));
@@ -329,9 +351,31 @@ describe("what is left to do", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("opens it again for what was left empty on a device that is connected", async () => {
+    const amp = choice({ key: "device:bar", name: "Bar Amp", chosen: "bar", ask: false, settled: true, options: [{ id: "bar", name: "Bar Amp", note: "Rival Amp" }] });
+    const mute = choice({ key: "do:bar:set_mute", kind: "do", name: "Set Mute", options: [{ id: "mute_on", name: "Mute On", note: "" }] });
+    const unmute = { ...mute, key: "do:bar:unmute", name: "Unmute" };
+    api.addedCollectionQuestions.mockResolvedValue([amp, mute, unmute]);
+    changes.connectAdded.mockResolvedValue(null);
+    await showWithWindows([added({ problems: [problem("Mute", "Choose what Set Mute does on Bar Amp.")], can_connect: true })]);
+    await press("Connect…");
+    // The device is said, with nothing to pick, and is not sent.
+    expect(connecting().getByText("Rival Amp")).toBeInTheDocument();
+    expect(connecting().queryByTestId("choice-device:bar")).toBeNull();
+    fireEvent.click(connecting().getByTestId("choice-do:bar:set_mute"));
+    await act(async () => { fireEvent.click(screen.getByText("Mute On")); });
+    await act(async () => { fireEvent.click(connecting().getByRole("button", { name: "Connect" })); });
+    expect(changes.connectAdded).toHaveBeenCalledExactlyOnceWith("a1", "Zone audio", { "do:bar:set_mute": "mute_on", "do:bar:unmute": "" });
+  });
+
+  it("has nothing to connect where only the control itself can be put right", async () => {
+    await show({ here: [added({ problems: [problem("Mute")] })] });
+    expect(left().queryByRole("button", { name: "Connect…" })).toBeNull();
+  });
+
   it("keeps what was picked when the window is closed, and connects nothing while nothing is picked", async () => {
     api.addedCollectionQuestions.mockResolvedValue([choice()]);
-    await showWithWindows([added({ waiting: [choice()] })]);
+    await showWithWindows([added({ waiting: [choice()], can_connect: true })]);
     await press("Connect…");
     expect(connecting().getByRole("button", { name: "Connect" })).toBeDisabled();
     fireEvent.click(connecting().getByTestId("choice-device:mixer"));
@@ -344,7 +388,7 @@ describe("what is left to do", () => {
   it("says what to do when the project has nothing to connect to", async () => {
     const none = choice({ options: [] });
     api.addedCollectionQuestions.mockResolvedValue([none]);
-    await showWithWindows([added({ waiting: [none] })]);
+    await showWithWindows([added({ waiting: [none], can_connect: true })]);
     await press("Connect…");
     expect(connecting().getByText(/Add one in Devices, then connect it here/)).toBeInTheDocument();
   });

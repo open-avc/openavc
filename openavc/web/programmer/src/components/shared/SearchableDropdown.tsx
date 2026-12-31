@@ -19,7 +19,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { useAnchoredPanel } from "./AnchoredPanel";
+import { useAnchoredPanel, type AnchoredPanel } from "./AnchoredPanel";
 
 export interface SearchableDropdownProps {
   /** What the collapsed trigger reads. */
@@ -48,6 +48,9 @@ export interface SearchableDropdownProps {
   /** Keys typed in the search box, for a caller that draws a highlight.
    *  Escape is handled here first and never forwarded. */
   onSearchKeyDown?: (e: KeyboardEvent<HTMLInputElement>, close: () => void) => void;
+  /** Tab closes the panel and moves on, as it does a native list: for a panel
+   *  with nothing in it that Tab has to reach. */
+  tabCloses?: boolean;
   /** Told when the panel opens and closes, for work a picker defers until then. */
   onOpenChange?: (open: boolean) => void;
   /** Style for the outer container. */
@@ -65,6 +68,25 @@ function useOpenAtFirst(wanted: boolean | undefined, openPanel: () => void) {
   }, []);
 }
 
+/** Close the list on the keys that do. Answers whether this was one of them. */
+function closedBy(e: KeyboardEvent, panel: AnchoredPanel<HTMLButtonElement>, tabCloses?: boolean): boolean {
+  if (e.key === "Escape") {
+    // It stops there: these panels open inside dialogs whose Modal listens for
+    // Escape on `document`, and one keypress must not both close the list and
+    // dismiss the dialog behind it.
+    e.stopPropagation();
+    panel.close();
+    return true;
+  }
+  if (e.key === "Tab" && tabCloses) {
+    // The key goes on from the button: the search box goes with the list.
+    panel.triggerRef.current?.focus();
+    panel.close();
+    return true;
+  }
+  return false;
+}
+
 export function SearchableDropdown({
   display,
   empty = false,
@@ -77,6 +99,7 @@ export function SearchableDropdown({
   search: controlledSearch,
   onSearchChange,
   onSearchKeyDown,
+  tabCloses,
   style,
   testId,
 }: SearchableDropdownProps) {
@@ -145,16 +168,7 @@ export function SearchableDropdown({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
-                // Escape closes the list, and stops there: these panels open
-                // inside dialogs whose Modal listens for Escape on `document`,
-                // and one keypress must not both close the list and dismiss
-                // the dialog behind it.
-                if (e.key === "Escape") {
-                  e.stopPropagation();
-                  panel.close();
-                  return;
-                }
-                onSearchKeyDown?.(e, panel.close);
+                if (!closedBy(e, panel, tabCloses)) onSearchKeyDown?.(e, panel.close);
               }}
               placeholder={searchPlaceholder}
               style={searchInputStyle}

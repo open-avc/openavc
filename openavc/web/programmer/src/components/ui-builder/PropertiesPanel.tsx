@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, Trash2, Undo2, Link } from "lucide-react";
+import { Trash2, Undo2, Link } from "lucide-react";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { NumericInput } from "../shared/NumericInput";
 import { PAGE_TYPE_LABELS, isRegularPage, isSubpage, pageTypeOf, type PageType } from "../shared/pageType";
@@ -15,6 +15,7 @@ import { StyleSection } from "./PropertySections/StyleSection";
 import { BindingProperties } from "./PropertySections/BindingProperties";
 import { ownClassNames } from "./automatic/behaviors";
 import { AssetPicker } from "./AssetPicker";
+import { Section } from "./Section";
 import { InlineColorPicker } from "../shared/InlineColorPicker";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import {
@@ -408,7 +409,7 @@ export function PropertiesPanel({
         />
       </Section>
 
-      <Section title="Bindings" defaultOpen highlight icon={<Link size={12} style={{ color: "var(--accent)" }} />}>
+      <Section title="Bindings" of={element.id} defaultOpen highlight icon={<Link size={12} style={{ color: "var(--accent)" }} />}>
         <BindingProperties
           element={element}
           project={project}
@@ -1213,62 +1214,6 @@ function PageProperties({
       >
         {pageNote(page)}
       </div>
-    </div>
-  );
-}
-
-function Section({
-  title,
-  defaultOpen,
-  icon,
-  highlight,
-  children,
-}: {
-  title: string;
-  defaultOpen?: boolean;
-  icon?: React.ReactNode;
-  highlight?: boolean;
-  children: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(defaultOpen ?? true);
-
-  return (
-    <div
-      style={{
-        border: `1px solid ${highlight ? "var(--accent)" : "var(--border-color)"}`,
-        borderRadius: "var(--border-radius)",
-        overflow: "hidden",
-      }}
-    >
-      <button
-        onClick={() => setOpen(!open)}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "var(--space-xs)",
-          width: "100%",
-          padding: "6px 8px",
-          fontSize: "var(--font-size-sm)",
-          fontWeight: 600,
-          background: highlight ? "rgba(138,180,147,0.06)" : "var(--bg-surface)",
-          color: "var(--text-primary)",
-          textAlign: "left",
-        }}
-      >
-        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        {icon}
-        {title}
-      </button>
-      {open && (
-        <div
-          style={{
-            padding: "var(--space-sm)",
-            background: "var(--bg-elevated)",
-          }}
-        >
-          {children}
-        </div>
-      )}
     </div>
   );
 }

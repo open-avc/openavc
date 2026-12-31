@@ -33,6 +33,11 @@ describe("another device", () => {
     expect(pickedDevice(forTheNext(answered), AMP, "patio").answers).toEqual({ "device:amp": "patio", [MUTE.key]: "mute_on" });
   });
 
+  it("on another driver since has none of what was picked for the last one", () => {
+    const changed = { ...AMP, options: AMP.options.map((option) => ({ ...option, note: "New Amp. Nothing matches by name." })) };
+    expect(pickedDevice(answered, changed, "bar").answers).toEqual({ "page:lobby": "main", "device:amp": "bar" });
+  });
+
   it("drops what was answered for the one before it, of that device alone", () => {
     const before = { "device:amp": "gone", [ZONE.key]: "05", [MUTE.key]: "x", "device:display": "wall", "do:display:on": "y" };
     expect(answeredOver(before, { "device:amp": "bar" })).toEqual({ "device:amp": "bar", "device:display": "wall", "do:display:on": "y" });

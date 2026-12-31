@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 from openavc.core.collection_there import Setting
+from openavc.drivers.usable_number import usable_number
 
 #: The travel of one that says none of its own, and of a level meter.
 _USUAL, _METER = (0, 100), (-60, 0)
@@ -20,6 +21,14 @@ class Scale(NamedTuple):
 
     def holds(self, other: Scale) -> bool:
         return self.low <= other.low and other.high <= self.high
+
+    def goes_past(self, other: Scale) -> bool:
+        return self != other and self.holds(other)
+
+    def has(self, value: Any, otherwise: bool = True) -> bool:
+        """Whether a number is on it, ``otherwise`` for what is no number."""
+        number = usable_number(value)
+        return otherwise if number is None else self.low <= number <= self.high
 
 
 def scale_of(setting: Setting) -> Scale | None:

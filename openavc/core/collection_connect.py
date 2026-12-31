@@ -15,12 +15,12 @@ from functools import cached_property
 from typing import Any, NamedTuple
 
 from openavc.core.collection_add import CHOSEN
-from openavc.core.collection_choice import Check, Choice, child_key, device_key, outside_key, role_of
+from openavc.core.collection_choice import Check, Choice, Option, child_key, child_of, device_key, outside_key, role_of, without_role
 from openavc.core.collection_file import Children, Collection, DeviceRole, GroupRole, OutsideRole
 from openavc.core.collection_match import Match, match
 from openavc.core.collection_needs import Needs
 from openavc.core.collection_notes import Notes
-from openavc.core.collection_record import Part, as_kept, drop, is_changed, mark, parts_of, read_parts, set_in
+from openavc.core.collection_record import DONE, Part, as_kept, drop, is_changed, mark, parts_of, read_parts, set_in
 from openavc.core.collection_names import CHILD, CONTROL, DEVICE, GROUP, MACRO, PAGE, READING, SCRIPT, VARIABLE, Ref
 from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
@@ -66,34 +66,52 @@ def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> 
     device it names that needs no answer. Changes the room's project and the
     record."""
     still = _Open(room, record)
-    chosen = still.match(answers)
-    if any(answer and chosen.chosen(key) != answer for key, answer in answers.items()):
-        raise ChoiceGone("Something you chose is no longer in this project. Choose again.")
+    chosen = _matched(still, answers)
     new = _settled(chosen, answers, still.others)
     untouched = [part for part in parts_of(record) if not is_changed(room, record, part)]
     writer = _Writer(still, chosen, new)
     scripts = writer.write()
     _mark(room, record, untouched, scripts)
     record.waiting = {key: about for key, about in still.waits.items() if key not in new} | _left_open(chosen, new)
-    for device, made in chosen.made_for(still.roles).items():
-        if device:
-            record.made_for[device] = _with_the_last(record.made_for.get(device), made)
-    kept = [Check(choice.name, choice.note) for choice in chosen.unsure if choice.key in new]
-    record.to_check += [one for one in as_kept([*kept, *writer.notes.found]) if one not in record.to_check]
+    _keep_made_for(record, chosen, still.roles)
+    _keep_checks(record, [*(Check(choice.name, choice.note) for choice in chosen.unsure if choice.key in new), *writer.notes.found])
     on = {role for role in still.roles if device_key(role) in new}
     every = {key: new.get(key, "") for key in chosen.choices if key in answers or role_of(key) in on}
     return Connected(scripts, {**answers, **every})
+
+
+def _matched(still: _Open, answers: Mapping[str, str]) -> Match:
+    chosen = still.match(answers)
+    if any(answer and chosen.chosen(key) != answer for key, answer in answers.items()):
+        raise ChoiceGone("Something you chose is no longer in this project. Choose again.")
+    return chosen
+
+
+def _keep_made_for(record: AddedCollection, chosen: Match, roles: Mapping[str, DeviceRole]) -> None:
+    """Keep what each device is instead of the one it was saved with. An
+    answer that was cleared is none."""
+    made = {device: held for device, held in chosen.made_for(roles).items() if device}
+    record.made_for |= {device: _with_the_last(record.made_for.get(device), held) for device, held in made.items()}
+    cleared = [key for key, choice in chosen.choices.items() if not choice.chosen]
+    for key in [one for one in cleared if role_of(one) in record.made_for]:
+        record.made_for[role_of(key)].answers.pop(without_role(key), None)
+
+
+def _keep_checks(record: AddedCollection, checks: list[Check]) -> None:
+    """Add what a person has to look at now. What they said is done stays so."""
+    listed = [{name: held for name, held in one.items() if name != DONE} for one in record.to_check]
+    record.to_check += [one for one in as_kept(checks) if one not in listed]
 
 
 def _settled(chosen: Match, answers: Mapping[str, str], others: Mapping[str, Unset]) -> dict[str, str]:
     """What everything is connected to now, by its choice's key: what is
     answered, and on the devices among it what needs no answer."""
     held = {key: choice for key, choice in chosen.choices.items() if choice.chosen}
-    on = {role_of(key) for key in held if key.partition(":")[0] == DEVICE and (key in answers or role_of(key) in others)}
-    return {
-        key: choice.chosen for key, choice in held.items()
-        if key in answers or role_of(key) in on and not (choice.ask and _kind(key) == CHILD)
-    }
+    devices = {role_of(key) for key in held if _kind(key) == DEVICE}
+    on = (devices & others.keys()) | {role for role in devices if device_key(role) in answers}
+    asked = {key for key, choice in held.items() if choice.ask and _kind(key) == CHILD}
+    by_itself = {key for key in held.keys() - asked if role_of(key) in on}
+    return {key: choice.chosen for key, choice in held.items() if key in answers.keys() | by_itself}
 
 
 def _with_the_last(before: MadeFor | None, now: MadeFor) -> MadeFor:
@@ -122,6 +140,11 @@ def _kind(key: str) -> str:
     return key.partition(":")[0]
 
 
+def _name(key: str) -> str:
+    """What a choice outside any device is about."""
+    return key.partition(":")[2]
+
+
 def _role(about: dict[str, Any]) -> dict[str, Any]:
     return {"name": about["name"], **about.get("role", {})}
 
@@ -129,12 +152,12 @@ def _role(about: dict[str, Any]) -> dict[str, Any]:
 def _left_open(chosen: Match, new: Mapping[str, str]) -> dict[str, dict[str, Any]]:
     """The child entities of a device just connected that were not chosen,
     under that device. On another make they are known by its record."""
+    on = {role: new[device_key(role)] for role in map(role_of, new) if device_key(role) in new and role not in chosen.stand_ins}
     left: dict[str, dict[str, Any]] = {}
-    for key, choice in chosen.choices.items():
-        role = role_of(key)
-        if _kind(key) == CHILD and key not in new and device_key(role) in new and role not in chosen.stand_ins:
-            _child, _device, child_type, used = key.split(":", 3)
-            left[child_key(new[device_key(role)], child_type, open_name(used))] = {"name": choice.called}
+    for key in [one for one in chosen.choices if _kind(one) == CHILD and one not in new]:
+        role, child_type, used = child_of(key)
+        if role in on:
+            left[child_key(on[role], child_type, open_name(used))] = {"name": chosen.choices[key].called}
     return left
 
 
@@ -166,13 +189,12 @@ class _Open:
         self.waits = {key: about for key, about in record.waiting.items() if key in named.keys}
 
     def _waits(self, wanted: str) -> list[tuple[str, dict[str, Any]]]:
-        """What waits of one kind: its name in the project, and what is known of it."""
-        held = [(key.partition(":"), about) for key, about in self.waits.items()]
-        return [(name, about) for (kind, _, name), about in held if kind == wanted]
+        """What waits of one kind, by its key, and what is known of it."""
+        return [(key, about) for key, about in self.waits.items() if _kind(key) == wanted]
 
     @cached_property
     def waited(self) -> dict[str, DeviceRole]:
-        return {name: DeviceRole.model_validate(_role(about)) for name, about in self._waits(DEVICE)}
+        return {role_of(key): DeviceRole.model_validate(_role(about)) for key, about in self._waits(DEVICE)}
 
     @cached_property
     def known(self) -> Room:
@@ -201,8 +223,8 @@ class _Open:
         """The devices to connect, those with something to set, and those with
         a child entity to connect."""
         roles = {**self.waited, **{id_: one.role for id_, one in self.others.items() if id_ in self.wants}}
-        for name, about in self._waits(CHILD):
-            device, child_type, used = name.split(":", 2)
+        for key, about in self._waits(CHILD):
+            device, child_type, used = child_of(key)
             there = self.room.devices.get(device)
             if there and device not in self.others:
                 role = roles.setdefault(device, DeviceRole(name=there.name, driver=there.driver))
@@ -212,8 +234,8 @@ class _Open:
     # --- Asking it ---
 
     def match(self, answers: Mapping[str, str]) -> Match:
-        groups = {name: GroupRole.model_validate(_role(about)) for name, about in self._waits(GROUP)}
-        outside = {Ref(kind, name): about for kind in (PAGE, CONTROL) for name, about in self._waits(kind)}
+        groups = {_name(key): GroupRole.model_validate(_role(about)) for key, about in self._waits(GROUP)}
+        outside = {Ref(kind, _name(key)): about for kind in (PAGE, CONTROL) for key, about in self._waits(kind)}
         wants = Collection(name=self.record.name, devices=self.roles, groups=groups, outside={
             outside_key(ref.kind, ref.name): OutsideRole.model_validate(_role(about)) for ref, about in outside.items()
         })
@@ -234,20 +256,26 @@ class _Open:
         settled = {**self._settled, **self._known_already}
         for key, choice in choices.items():
             choice.ask = choice.ask or key in self.not_connected
-            if key in self._settled or key in settled and _kind(key) in _WRITTEN:
-                choice.options = [one for one in choice.options if one.id == choice.chosen]
-            if key in self._settled:
-                choice.options = [one._replace(note=self.room.there(one.id).driver_name) for one in choice.options]
-        return [choice for key, choice in choices.items() if choice.ask or self._is_used(key)]
+            choice.settled = key in settled and _kind(key) in _WRITTEN
+        for name in [one for one in self.roles if one in self.room.devices]:
+            device, there = choices[device_key(name)], self.room.there(name)
+            device.options = [Option(name, there.name, there.driver_name)]
+        return [choice for key, choice in choices.items() if self._is_shown(key, choice)]
+
+    def _is_shown(self, key: str, choice: Choice) -> bool:
+        """What is written already is not chosen again: only its device is
+        shown, to say what the rest is on."""
+        if choice.settled and _kind(key) != DEVICE:
+            return False
+        return choice.ask or self._is_used(key)
 
     def _is_used(self, key: str) -> bool:
         """Whether something that is not set needs it: a child entity can be
         one that everything has."""
-        role = role_of(key)
-        if _kind(key) != CHILD or role not in self.others:
+        if _kind(key) != CHILD or role_of(key) not in self.others:
             return True
-        _child, _role, child_type, used = key.split(":", 3)
-        return (child_type, used) in self.wants[role].children
+        role, *child = child_of(key)
+        return tuple(child) in self.wants[role].children
 
     @cached_property
     def _without_its_own(self) -> Room:
@@ -262,7 +290,7 @@ class _Open:
 
 
 #: What is written once it is answered, and would not change by another answer.
-_WRITTEN = (CHILD, READING)
+_WRITTEN = (DEVICE, CHILD, READING)
 
 
 class _Asked(Wants):
@@ -277,11 +305,13 @@ class _Asked(Wants):
 
     def visit(self, ref: Ref, where: str) -> str:
         one = self.others.get(ref.device) if ref.kind in (READING, CHILD) else None
-        mine = one.ref(ref) if one else ref
+        if one is None:
+            return super().visit(ref, where)
+        mine = one.ref(ref)
         if mine is not None:
             super().visit(mine, where)
-        if one and mine and mine.kind == CHILD and not is_open(ref.child_type):
-            self.children.add(child_key(mine.device, mine.child_type, mine.name))
+            is_set = mine.kind == CHILD and not is_open(ref.child_type)
+            self.children |= {child_key(mine.device, mine.child_type, mine.name)} if is_set else set()
         return ref.name
 
     def tell(self, told: Told, where: str) -> Said:

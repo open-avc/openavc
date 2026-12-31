@@ -705,10 +705,11 @@ class CollectionAnswers(BaseModel):
 
 class CollectionChecked(BaseModel):
     """One thing a person had to look at, as it is listed, and the names of
-    what it was listed for."""
+    what it was listed for. ``done`` false puts it back on the list."""
 
     note: str
     names: list[str]
+    done: bool = True
 
 
 class CollectionAddRequest(CollectionAnswers):

@@ -464,6 +464,27 @@ def test_what_was_set_by_hand_or_deleted_is_not_asked_any_more():
     assert left(record, room) == {} and problems_in(in_room(room), record) == []
 
 
+def test_an_answer_taken_back_is_asked_again():
+    """One of a list answered and the other not, so none of it is written, and then the first is cleared."""
+    piece, room = piece_of(dropdown("1", "0", send_="set_blackout", name="state")), rival_room()
+    record = recorded(piece, room, {ON: "blackout_on", OFF: ""})
+    on, off = (key.replace(":lights:", ":hall:") for key in (ON, OFF))
+    assert left(record, room) == {off: ""}
+    connect(in_room(room), record, {on: ""})
+    assert left(record, room) == {on: "", off: ""}
+
+
+def test_a_device_with_a_colon_in_its_id_is_asked_about_and_finished_like_any_other():
+    lights = project(page("main", go({**tell("fade", seconds=2), "device": "rack:1"})), devices=(device("rack:1", "acme_dimmer", "Lights"),))
+    piece, room = saved_from(lights), rival_room(device("hall:2", "rival_lights", "Hall"))
+    choice, = [key for key in match(piece, in_room(room), needs_of(piece)).choices if key.startswith("device:")]
+    record = record_of(in_room(room), "one", "Piece", add(
+        in_room(room), piece, match(piece, in_room(room), needs_of(piece), answers={choice: "hall:2"}), Spot("main")))
+    fade, = left(record, room)
+    connect(in_room(room), record, {fade: "blackout_on"})
+    assert does(room) == [("blackout_on", {})] and left(record, room) == {}
+
+
 def test_half_an_answer_sets_nothing_and_the_rest_is_asked_later():
     """The command is picked, and which setting the number goes to is not."""
     installed = lights_like(go_to=command("Go To", step=number(1, 99), bank=number(1, 99)))

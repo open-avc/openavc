@@ -29,6 +29,7 @@ import { addCollection, connectAdded, markChecked, planRemoval, removeAdded, sho
 import { useCollectionsStore } from "./collectionsStore";
 import { useNavigationStore } from "./navigationStore";
 import { useProjectStore } from "./projectStore";
+import { useShownBindings } from "./shownBindings";
 import { useToastStore, type Toast } from "./toastStore";
 import { useUIBuilderStore } from "./uiBuilderStore";
 
@@ -126,6 +127,7 @@ beforeEach(() => {
   useCollectionsStore.setState({ adding: null, busy: null, collections: [], unusable: [], contents: {}, drafts: {} });
   useToastStore.setState({ toasts: [] });
   toasts.clear();
+  useShownBindings.setState({ of: null });
   getProject.mockImplementation(async () => server.project());
   api.addCollectionToProject.mockImplementation(async (id, add) => server.add(id, add));
   api.takeOutAddedCollection.mockImplementation(async (id) => server.takeOut(id));
@@ -367,7 +369,7 @@ describe("undo and redo", () => {
 
   it("takes it out on the server and has it added again as it was asked for", async () => {
     await press("undo");
-    expect(api.takeOutAddedCollection).toHaveBeenCalledWith(sent(0)[1].id, '"r2"');
+    expect(api.takeOutAddedCollection).toHaveBeenCalledWith(sent(0)[1].id, false, '"r2"');
     expect(useProjectStore.getState().project).toMatchObject(BEFORE);
     // Nothing that is gone stays selected.
     expect(builder().selectedElementIds).toEqual([]);
@@ -513,23 +515,45 @@ describe("the list of what was added", () => {
     const note = (name: string) => ({ name, note: "Sends 0 to 100.", kind: "control" as const, id: name });
     api.checkedAddedCollection.mockResolvedValueOnce({ not_running: [], revision: "r1" });
     await done(markChecked(added(), [note("Bar"), note("Patio")]));
-    expect(api.checkedAddedCollection).toHaveBeenCalledExactlyOnceWith("a1", "Sends 0 to 100.", ["Bar", "Patio"], '"r1"');
+    const both = { note: "Sends 0 to 100.", names: ["Bar", "Patio"], done: true };
+    expect(api.checkedAddedCollection).toHaveBeenCalledExactlyOnceWith("a1", both, '"r1"');
     api.checkedAddedCollection.mockRejectedValue(CONFLICT);
     await done(markChecked(added(), [note("Bar")]));
     expect(said()).toEqual(["The project was just changed somewhere else, so it is still on the list. Try again."]);
   });
 
+  it("puts a note back on the list when saying it is done is undone", async () => {
+    const note = { name: "Bar", note: "Sends 0 to 100.", kind: "control" as const, id: "bar" };
+    api.checkedAddedCollection.mockResolvedValue({ not_running: [], revision: "r1" });
+    await done(markChecked(added(), [note]));
+    expect(entries()).toEqual({ undo: ["Done in Zone audio"], redo: [] });
+    await press("undo");
+    await press("redo");
+    expect(api.checkedAddedCollection.mock.calls.map(([, checked]) => checked.done)).toEqual([true, false, true]);
+    expect(entries()).toEqual({ undo: ["Done in Zone audio"], redo: [] });
+  });
+
+  it("asks for a control's actions to be brought into view, and not for a page's", () => {
+    useProjectStore.setState({ project: AFTER });
+    showPart({ name: "x", note: "y", kind: "page", id: "other" });
+    expect(useShownBindings.getState().of).toBeNull();
+    showPart({ name: "x", note: "y", kind: "control", id: "lamp" });
+    expect(useShownBindings.getState().of).toBe("lamp");
+  });
+
   it("works out what would go once this tab's edits are saved", async () => {
     useProjectStore.setState({ dirty: true });
     saveProject.mockResolvedValue({ etag: '"r2"' });
-    api.planTakeOut.mockImplementation(async () => { expect(saveProject).toHaveBeenCalledOnce(); return { goes: ["Level"], stays: [] }; });
-    expect(await done(planRemoval("a1"))).toEqual({ goes: ["Level"], stays: [] });
+    api.planTakeOut.mockImplementation(async () => { expect(saveProject).toHaveBeenCalledOnce(); return { goes: ["Level"], stays: [], changed: 0 }; });
+    expect(await done(planRemoval("a1", true))).toEqual({ goes: ["Level"], stays: [], changed: 0 });
+    expect(api.planTakeOut).toHaveBeenCalledExactlyOnceWith("a1", true);
   });
 
   it("removes one and the history made while it was there", async () => {
     server.add("c1", { id: "a1" } as CollectionAdd);
     builder().pushUndo({ pages: BEFORE.ui.pages }, "Move");
-    expect(await done(removeAdded("a1", "Zone audio"))).toBeNull();
+    expect(await done(removeAdded("a1", "Zone audio", true))).toBeNull();
+    expect(api.takeOutAddedCollection.mock.calls[0].slice(0, 2)).toEqual(["a1", true]);
     expect(entries().undo).toEqual([]);
   });
 
@@ -538,7 +562,7 @@ describe("the list of what was added", () => {
     await useProjectStore.getState().load();
     builder().pushUndo({ pages: BEFORE.ui.pages }, "Move");
     api.takeOutAddedCollection.mockRejectedValue(refused(507, { detail: "The disk is full." }));
-    expect(await done(removeAdded("a1", "Zone audio"))).toBe("The disk is full.");
+    expect(await done(removeAdded("a1", "Zone audio", false))).toBe("The disk is full.");
     expect(entries().undo).toEqual(["Move"]);
   });
 });
@@ -560,6 +584,16 @@ describe("connecting", () => {
     expect(entries()).toEqual({ undo: ["Add Zone audio"], redo: [] });
   });
 
+  it("is still part of the add when only notes were looked at in between", async () => {
+    await done(addCollection(summary(), HOME));
+    const { id } = sent(0)[1];
+    api.checkedAddedCollection.mockImplementation(async () => ({ not_running: [], revision: `r${server.revision}` }));
+    await done(markChecked(added({ id }), [{ name: "Bar", note: "z", kind: "control", id: "level" }]));
+    expect(await connect(id)).toBeNull();
+    expect(entries().undo).toEqual(["Add Zone audio", "Done in Zone audio"]);
+    expect(said()).toContain("Zone audio is connected.");
+  });
+
   it("says so when redo cannot connect it again, and drops what was undone after it", async () => {
     await done(addCollection(summary(), HOME));
     await connect(sent(0)[1].id);
@@ -569,7 +603,7 @@ describe("connecting", () => {
     await press("undo");
     api.connectAddedCollection.mockRejectedValue(refused(409, { code: "changed", detail: "Something you chose is no longer in this project. Choose again." }));
     await press("redo");
-    expect(said()[0]).toBe("Something you chose is no longer in this project. Choose again.");
+    expect(said()).toContain("Something you chose is no longer in this project. Choose again.");
     expect(entries()).toEqual({ undo: ["Add Zone audio"], redo: [] });
   });
 
@@ -578,7 +612,7 @@ describe("connecting", () => {
     builder().pushUndo({ pages: BEFORE.ui.pages }, "Move");
     expect(await connect("a1")).toBeNull();
     expect(entries().undo).toEqual([]);
-    expect(said()).toEqual(["Connected. Changes made before this can no longer be undone."]);
+    expect(said()).toEqual(["Zone audio is connected. Changes made before this can no longer be undone."]);
   });
 
   it("forgets what was picked, and says how much is still left to do", async () => {
@@ -587,7 +621,7 @@ describe("connecting", () => {
     api.connectAddedCollection.mockResolvedValue(cameIn({ problems: [{ name: "Mute", note: "Bar Amp has no Set Mute.", kind: "control", id: "mute" }] }));
     expect(await connect("a1")).toBeNull();
     expect(collections().drafts).toEqual({});
-    expect(said()).toContain("Zone audio is connected. 1 thing is left to do.");
+    expect(said()).toContain("Saved. 1 thing is left to do in Zone audio.");
   });
 
   it("answers why it could not", async () => {

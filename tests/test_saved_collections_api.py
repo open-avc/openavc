@@ -187,6 +187,21 @@ def test_added_with_its_files_and_taken_out_again(client, engine, folder):
     assert after["project"]["macros"] == before["project"]["macros"] and after["project"]["added_collections"] == []
 
 
+def test_what_somebody_changed_goes_only_when_that_is_asked_for(client, folder):
+    kept = _save(client, "go")
+    parts = _ok(_add(client, kept))["parts"]
+    document = _on_disk(folder)["project"]
+    next(m for m in document["macros"] if m["id"] in parts["macro"])["name"] = "Mine"
+    _ok(client.put("/api/project", json=document))
+    out = f"/api/project/collections/{ADD}/take-out"
+    plan, whole = _ok(client.get(out)), _ok(client.get(f"{out}?changed=true"))
+    assert "Mine" in {one["name"] for one in plan["stays"]} and (plan["changed"], whole["changed"]) == (1, 1)
+    assert whole["stays"] == [] and "Mine" in whole["goes"]
+    assert _ok(client.post(f"{out}?changed=true"))["stays"] == []
+    left = _on_disk(folder)["project"]
+    assert left["added_collections"] == [] and not {m["id"] for m in left["macros"]} & set(parts["macro"])
+
+
 def test_a_question_is_asked_and_nothing_is_changed(client, folder):
     kept = _save(client, "level")
     before = _on_disk(folder)
@@ -416,6 +431,10 @@ def test_what_was_looked_at_goes_off_the_list_and_stays_off(client, engine):
         assert done.headers["etag"] == f'"{_ok(done)["revision"]}"'
         listed, = _ok(client.get("/api/project/collections"))["added"]
         assert len(listed["to_check"]) == left
+    # Said by mistake, it is put back.
+    again = {"note": note, "names": ["Zone 02"], "done": False}
+    _ok(client.post(f"/api/project/collections/{ADD}/checked", json=again))
+    assert len(_ok(client.get("/api/project/collections"))["added"][0]["to_check"]) == 1
     gone = client.post("/api/project/collections/gone/checked", json={"note": note, "names": []})
     assert gone.status_code == 404
 

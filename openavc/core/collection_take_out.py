@@ -1,6 +1,7 @@
 """Taking out what one add of a collection brought: THE rule Undo and Remove share.
 
-A part goes when nobody has changed it since and nothing that stays uses it.
+A part goes when nothing that stays uses it and nobody has changed it since,
+or when a person asks for those to go too.
 What stays keeps what it uses, and of the same add what it sets off (the macro a
 button's press starts), and so on to the end. A page that came whole goes or
 stays with everything on it. Each part that stays is said, with why.
@@ -34,16 +35,20 @@ class TakeOut:
     goes: list[Part] = field(default_factory=list)
     stays: list[Stays] = field(default_factory=list)
     names: list[str] = field(default_factory=list)
+    #: How many of the parts somebody has changed since they came in.
+    changed: int = 0
 
     def ids(self, kind: str) -> list[str]:
         """What goes of one kind."""
         return [part.id for part in self.goes if part.kind == kind]
 
 
-def plan(room: Room, record: AddedCollection) -> TakeOut:
-    """What taking an add out would do, with nothing changed."""
+def plan(room: Room, record: AddedCollection, with_changed: bool = False) -> TakeOut:
+    """What taking an add out would do, with nothing changed. What somebody
+    has changed since goes only ``with_changed``."""
     here = [part for part in parts_of(record) if content(room, part) is not None]
-    why = {part: "It has been changed since it was added." for part in here if is_changed(room, record, part)}
+    changed = [part for part in here if is_changed(room, record, part)]
+    why = {} if with_changed else dict.fromkeys(changed, "It has been changed since it was added.")
     owners = list(_owners(room, set(record.parts.get(PAGE, ()))))
     going = set(here) - why.keys()
     while kept := _kept(owners, going, why):
@@ -51,7 +56,7 @@ def plan(room: Room, record: AddedCollection) -> TakeOut:
         going -= kept.keys()
     goes = [part for part in here if part in going]
     return TakeOut(goes, [Stays(words(room, part), why[part]) for part in here if part in why],
-                   [words(room, part) for part in goes])
+                   [words(room, part) for part in goes], len(changed))
 
 
 def _kept(owners: list[_Owner], going: set[Part], why: Mapping[Part, str]) -> dict[Part, str]:
@@ -69,10 +74,10 @@ def _needed(owner: _Owner, owners: list[_Owner], came_with_it: bool) -> set[Part
     return owner.uses | woken
 
 
-def take_out(room: Room, record: AddedCollection, themes: Any = None) -> TakeOut:
+def take_out(room: Room, record: AddedCollection, themes: Any = None, with_changed: bool = False) -> TakeOut:
     """Take an add out of the room's project, its record too. The files that
     go with it are the caller's to remove (its SCRIPT and IMAGE parts)."""
-    done, project = plan(room, record), room.project
+    done, project = plan(room, record, with_changed), room.project
     drop(project, set(done.goes))
     project.added_collections = [held for held in project.added_collections if held.id != record.id]
     done.goes = [part for part in done.goes if part.kind != IMAGE or not asset_users(project, part.id, themes=themes)]

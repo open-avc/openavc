@@ -15,8 +15,8 @@ from typing import Any, NamedTuple
 
 from openavc.core.collection_choice import Check, trace
 from openavc.core.collection_lists import Lists
-from openavc.core.collection_names import CONTROL, READING, SCRIPT, Ref, mapping
-from openavc.core.collection_record import read_parts
+from openavc.core.collection_names import CONTROL, READING, SCRIPT, Ref
+from openavc.core.collection_record import DONE, read_parts
 from openavc.core.collection_refusals import refusals
 from openavc.core.collection_room import Room
 from openavc.core.collection_scale import scale_of, scale_sent, scale_shown
@@ -60,7 +60,7 @@ class _Problems:
 
     def read(self) -> Left:
         read_parts(self.room, self.record, self.walk)
-        kept = [Check(**one) for one in self.record.to_check]
+        kept = [Check(**one) for one in self.record.to_check if not one.get(DONE)]
         return Left(list(self.found), [one for one in kept if not one.about or one.about in self._does], self._can_be_set)
 
     def _say(self, where: str, *notes: str) -> None:
@@ -87,13 +87,21 @@ class _Problems:
             self._say(where, f"{there.name} has no {there.reading_called(ref.name)} to show.")
 
     def _shown(self, shown: Shown, where: str) -> Any:
-        reading = self.room.there(shown.device).readings.get(shown.reading) if shown.device in self.others else None
         self._does.add(trace(shown.device, shown.reading, as_text(shown.value)))
-        if reading and is_open(shown.value):
-            self._to_set(where, f"Choose which {self._on(shown, reading)} means {self._meant(shown)}.")
-        elif reading and not shown.is_any and not reading.can_be(shown.value):
-            self._say(where, f"{self._on(shown, reading)} is never {as_text(shown.value)}. Choose another value for it.")
+        reading = self._there(shown)
+        if reading is not None:
+            self._compared(shown, reading, where)
         return shown.value
+
+    def _compared(self, shown: Shown, reading: Setting, where: str) -> None:
+        if is_open(shown.value):
+            self._to_set(where, f"Choose which {self._on(shown, reading)} means {self._meant(shown)}.")
+        elif not shown.is_any and not reading.can_be(shown.value):
+            self._say(where, f"{self._on(shown, reading)} is never {as_text(shown.value)}. Choose another value for it.")
+
+    def _there(self, shown: Shown | None) -> Setting | None:
+        """What a device of another make reports, as its driver has it."""
+        return self.room.there(shown.device).readings.get(shown.reading) if shown and shown.device in self.others else None
 
     def _on(self, shown: Shown, reading: Setting) -> str:
         return f"{reading.called} on {self.room.there(shown.device).name}"
@@ -111,27 +119,20 @@ class _Problems:
             return
         self._drawn.add(self.walk.at)
         for lit, rows in Lists(self.walk, self.walk.element, "").lights():
-            self._never_lit(lit, rows, where)
+            reading = self._there(lit)
+            never = _never_lit(reading, rows) if reading else ""
+            self._say(where, *([f"{self._on(lit, reading)} {never}"] if never else []))
         self._goes_past(where)
-
-    def _never_lit(self, lit: Shown, rows: list[dict[str, Any]], where: str) -> None:
-        """A list that sends one thing and is lit by another."""
-        reading = self.room.there(lit.device).readings.get(lit.reading) if lit.device in self.others else None
-        written = [row for row in rows if is_written(row["value"]) and not is_open(row["value"])]
-        never = [str(row.get("label") or row["value"]) for row in written if reading and not reading.can_be(row["value"])]
-        if never and len(never) == len(written):
-            self._say(where, f"{self._on(lit, reading)} has none of its choices, so it does not show which one is on.")
-        elif never:
-            self._say(where, f"{self._on(lit, reading)} is never {', '.join(never)}, so it does not show when that is on.")
 
     def _goes_past(self, where: str) -> None:
         """A level that goes further than the control that shows it. One that
         sends it too is told so by what it sends."""
         control = self.walk.element
-        shown = self.walk.reading_of(mapping(mapping(mapping(control.get("bindings")).get("show")).get("value")).get("key"))
-        reading = self.room.there(shown.device).readings.get(shown.reading) if shown and shown.device in self.others else None
-        there, here = scale_of(reading) if reading else None, scale_shown(control)
-        if there and here and not here.holds(there) and not scale_sent(control):
+        here = None if scale_sent(control) else scale_shown(control)
+        shown = self.walk.shown_by(control) if here else None
+        reading = self._there(shown)
+        there = scale_of(reading) if reading else None
+        if there and not here.holds(there):
             self._say(where, f"{self._on(shown, reading)} goes from {there}, and this control shows {here}.")
 
     # --- What it does ---
@@ -171,3 +172,13 @@ class _Problems:
             self._say(where, f"{', '.join(lack)} in {group.name} {'has' if len(lack) == 1 else 'have'} no {Command(told.command).called}.")
         for there in [one for one in members if told.command in one.defined]:
             self._say(where, *refusals(there, told, {}))
+
+
+def _never_lit(reading: Setting, rows: list[dict[str, Any]]) -> str:
+    """What a status never is of what a list has, where the list sends one
+    thing and is lit by another. Empty when it can be all of it."""
+    written = [row for row in rows if is_written(row["value"]) and not is_open(row["value"])]
+    never = [str(row.get("label") or row["value"]) for row in written if not reading.can_be(row["value"])]
+    if never and len(never) == len(written):
+        return "has none of its choices, so it does not show which one is on."
+    return f"is never {', '.join(never)}, so it does not show when that is on." if never else ""

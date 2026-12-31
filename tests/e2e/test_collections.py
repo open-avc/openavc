@@ -186,6 +186,10 @@ def _builder(page: Page, base_url: str, waits_for: str) -> None:
     page.get_by_label("Username").fill("admin")
     page.get_by_label("Password").fill(PASSWORD)
     page.get_by_role("button", name="Sign In", exact=True).click()
+    _collections_tab(page, waits_for)
+
+
+def _collections_tab(page: Page, waits_for: str) -> None:
     page.locator('nav button[aria-label="UI Builder"]').click(timeout=RAIL_TIMEOUT)
     page.locator(f'[data-canvas-element="{waits_for}"]').wait_for(state="visible")
     page.get_by_text("Collections", exact=True).click()
@@ -288,7 +292,7 @@ def test_controls_saved_in_one_project_work_in_another(bar, server_factory, page
     window = page.get_by_role("dialog", name="Add Bar controls")
     expect(window).to_contain_text("notes.py")
     expect(window).to_contain_text("note runs by itself on the event custom.show_started.")
-    window.get_by_role("button", name="Add", exact=True).click()
+    window.get_by_role("button", name="Continue", exact=True).click()
     # The one display is found; which of two mixers, and which zone, is asked.
     expect(window.get_by_test_id("choice-device:mix")).to_contain_text("East Mixer")
     expect(window.get_by_test_id("choice-device:tv")).to_contain_text("Wall")
@@ -348,7 +352,7 @@ def test_what_is_left_for_later_is_listed_and_connected(bar, page: Page) -> None
     _confirm(window)
 
     left = page.get_by_test_id("left-to-do")
-    expect(left).to_contain_text("Not connected yet: Bar (zone 02)")
+    expect(left.get_by_role("listitem")).to_have_text("Bar (zone 02)")
     window = _connect(page)
     _choose(window, "child:mix:zone:not_connected_02", "Lobby")
     _confirm(window, "Connect")
@@ -371,7 +375,7 @@ def test_what_is_picked_is_what_the_buttons_do(bar, server_factory, page: Page, 
     _open_saved(page, bar.base_url, hall.base_url, tmp_path / "bar.json")
     window = _add(page.get_by_test_id("collection-card"))
     expect(window).to_contain_text("notes.py")
-    window.get_by_role("button", name="Add", exact=True).click()
+    window.get_by_role("button", name="Continue", exact=True).click()
     waits = ""
     if later:
         _choose(window, "device:mix", "Connect later")
@@ -394,8 +398,9 @@ def test_what_is_picked_is_what_the_buttons_do(bar, server_factory, page: Page, 
 def test_another_make_does_what_was_picked_and_what_was_not_is_listed_with_its_control(
     bar, server_factory, page: Page, tmp_path: Path,
 ) -> None:
-    """What was picked for a make is there again after the window was closed,
-    and for the next device of that make, which has its own outputs to pick."""
+    """What was picked for a make is there again after the window was closed and
+    the page loaded again, and for the next device of that make, which has its
+    own outputs to pick. What was not is finished from the list."""
     _builder(page, bar.base_url, "mute")
     _save_both(page, "Bar controls")
     other = _hall()
@@ -404,7 +409,7 @@ def test_another_make_does_what_was_picked_and_what_was_not_is_listed_with_its_c
     _open_saved(page, bar.base_url, hall.base_url, tmp_path / "bar.json")
     card, mute, output = page.get_by_test_id("collection-card"), "do:mix:set_mute?muted=true&zone=", "child:mix:zone:02"
     window = _add(card)
-    window.get_by_role("button", name="Add", exact=True).click()
+    window.get_by_role("button", name="Continue", exact=True).click()
     _choose(window, "device:mix", "Amp One")
     row = window.get_by_role("row").filter(has_text="Set mute: On")
     expect(row).to_contain_text("Mute")
@@ -414,20 +419,32 @@ def test_another_make_does_what_was_picked_and_what_was_not_is_listed_with_its_c
     _choose(window, "device:tv", "Rival Screen")
     window.get_by_role("button", name="Cancel").click()
 
+    page.reload(wait_until="domcontentloaded")
+    _collections_tab(page, "welcome")
     window = _add(card)
-    window.get_by_role("button", name="Add", exact=True).click()
+    window.get_by_role("button", name="Continue", exact=True).click()
     expect(window.get_by_test_id(f"choice-{output}")).to_contain_text("Foyer")
     _confirm(window)
     left = page.get_by_test_id("left-to-do")
-    expect(left).to_contain_text("Rival Screen has no Power On. Choose another command for it.")
+    expect(left).to_contain_text("Choose what Power on does on Rival Screen.")
     left.get_by_role("button", name="Show, step 1").click()
     expect(page.locator('nav button[aria-label="Macros"]')).to_have_attribute("aria-current", "page")
+    expect(page.locator('input[value="Show"]')).to_be_visible()
     panel = _panel(page, hall.base_url)
     panel.get_by_text("Mute").click()
     _expect_state(page, hall.base_url, "device.one.output.2.quiet", True)
+    assert not _state(page, hall.base_url).get("device.screen.sent")
 
     page.bring_to_front()
     page.locator('nav button[aria-label="UI Builder"]').click()
+    window = _connect(page)
+    _choose(window, "do:screen:power_on", "Wake")
+    _confirm(window, "Connect")
+    expect(left).to_have_count(0)
+    panel.get_by_text("Start show").click()
+    _expect_state(page, hall.base_url, "device.screen.sent", "wake")
+
+    page.bring_to_front()
     window = _add(card)
     _choose(window, "device:mix", "Amp Two")
     expect(window.get_by_test_id(f"choice-{mute}")).to_contain_text("Silence")

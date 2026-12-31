@@ -45,12 +45,17 @@ def _refused(command: Command, told: Told) -> Generator[str, None, Mapping[str, 
 
 def _not_listed(there: There, command: Command, told: Told, taken: Mapping[str, Any]) -> Iterator[str]:
     """Each value that is not one of those a setting lists."""
-    for name, setting in command.settings.items():
-        if name in told.params and setting.has_codes:
-            given = [one for one in told.rows.get(name, (taken.get(name),)) if is_written(one) and not is_open(one)]
-            wrong = [str(one) for one in given if str(one) and not setting.takes(one)]
-            if wrong:
-                yield f"{command.called} on {there.name} does not list {', '.join(wrong)}. Choose another value for it."
+    for setting in [one for name, one in command.settings.items() if name in told.params and one.has_codes]:
+        wrong = [str(one) for one in told.rows.get(setting.id, (taken.get(setting.id),)) if _is_wrong(setting, one)]
+        if wrong:
+            yield f"{command.called} on {there.name} does not list {', '.join(wrong)}. Choose another value for it."
+
+
+def _is_wrong(setting: Setting, value: Any) -> bool:
+    """Whether a value that is written out is none of those a setting lists."""
+    if not is_written(value) or is_open(value) or str(value) == "":
+        return False
+    return not setting.takes(value)
 
 
 def _too_far(command: Command, told: Told, control: Mapping[str, Any]) -> Iterator[str]:

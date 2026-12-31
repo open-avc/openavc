@@ -225,6 +225,7 @@ export function SearchableSelect({
         setHighlight(0);
       }}
       onSearchKeyDown={onSearchKeyDown}
+      tabCloses
       onClose={() => {
         setSearch("");
         setHighlight(null);

@@ -91,7 +91,7 @@ def _name(room: Room, kind: str, id_: str) -> str:
 def choice_answer(choice: Choice) -> dict[str, Any]:
     kind = choice.key.partition(":")[0]
     return {
-        "key": choice.key, "kind": kind, "name": choice.name, "chosen": choice.chosen, "ask": choice.ask,
+        "key": choice.key, "kind": kind, "name": choice.name, "chosen": choice.chosen, "ask": choice.ask, "settled": choice.settled,
         "note": choice.note, "used_by": choice.used_by, "options": [option._asdict() for option in choice.options],
     }
 
@@ -127,4 +127,4 @@ def listed_answer(room: Room, stands: Stands) -> dict[str, Any]:
 
 
 def take_out_answer(done: TakeOut) -> dict[str, Any]:
-    return {"goes": done.names, "stays": [stays._asdict() for stays in done.stays]}
+    return {"goes": done.names, "stays": [stays._asdict() for stays in done.stays], "changed": done.changed}

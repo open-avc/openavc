@@ -29,7 +29,7 @@ from openavc.core.collection_match import Match, match
 from openavc.core.collection_needs import needs_of
 from openavc.core.collection_place import Spot
 from openavc.core.collection_problems import Left, left_in
-from openavc.core.collection_record import record_of
+from openavc.core.collection_record import DONE, record_of
 from openavc.core.collection_names import IMAGE, SCRIPT
 from openavc.core.collection_room import Files, Installed, Room
 from openavc.core.collection_save import Picked, Saved, save
@@ -218,11 +218,14 @@ class ProjectCollections:
         is still to be looked at."""
         return left_in(room or self.room(), self.record(id_))
 
-    async def checked(self, id_: str, note: str, names: list[str], expected: str | None) -> Any:
-        """One thing a person had to look at is done with, in what ``names`` says."""
+    async def checked(self, id_: str, note: str, names: list[str], done: bool, expected: str | None) -> Any:
+        """One thing a person had to look at is ``done`` with, in what
+        ``names`` says, or is on the list again."""
         def change(project: ProjectConfig, files: ChangeFiles) -> None:
-            record = self.record(id_, project)
-            record.to_check = [one for one in record.to_check if one.get("note") != note or one.get("name") not in names]
+            for one in self.record(id_, project).to_check:
+                if one.get("note") == note and one.get("name") in names:
+                    one.pop(DONE, None)
+                    one |= {DONE: "yes"} if done else {}
 
         return await self._change(change, expected)
 
@@ -243,20 +246,21 @@ class ProjectCollections:
 
     # --- Taking out ---
 
-    def plan_out(self, id_: str) -> TakeOut:
-        return plan(self.room(), self.record(id_))
+    def plan_out(self, id_: str, changed: bool) -> TakeOut:
+        return plan(self.room(), self.record(id_), changed)
 
-    async def take_out(self, id_: str, expected: str | None) -> tuple[TakeOut, Any]:
-        return await self._once(("take out", id_), lambda: self._take_out(id_, expected))
+    async def take_out(self, id_: str, changed: bool, expected: str | None) -> tuple[TakeOut, Any]:
+        """``changed`` takes what somebody has changed since too."""
+        return await self._once(("take out", id_, changed), lambda: self._take_out(id_, changed, expected))
 
-    async def _take_out(self, id_: str, expected: str | None) -> tuple[Any, Any]:
+    async def _take_out(self, id_: str, changed: bool, expected: str | None) -> tuple[Any, Any]:
         self.record(id_)  # one taken out already is said to be, also when that changed the project since
         done: list[TakeOut] = []
         themes = all_themes(project_themes_dir(self._engine.project_path))
 
         def change(project: ProjectConfig, files: ChangeFiles) -> None:
             names = {script.id: script.file for script in project.scripts}
-            out = take_out(self.room(project), self.record(id_, project), themes)
+            out = take_out(self.room(project), self.record(id_, project), themes, changed)
             still_run = {script.file for script in project.scripts}
             self._remove(files, {names[id_] for id_ in out.ids(SCRIPT)} - still_run, out.ids(IMAGE))
             done.append(out)

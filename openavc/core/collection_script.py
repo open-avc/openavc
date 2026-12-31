@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -345,11 +345,16 @@ class ScriptNames:
             self._loose.sent |= {sent.command} if id(sent.device) not in self._given else set()
             return
         self._skip |= {id(node) for node in (sent.said, *sent.named.values(), *_written_in(sent))}
-        said = self.references.tell(_told(sent, device), self.where)
-        carried = said.names if said is not None and self._write(sent, said) else None
-        if carried is None:
-            self._requote(sent.said, open_name(sent.command))
-        self._note_children(sent, device, {id(node) for name, node in sent.params.items() if name in (carried or ())})
+        carried = self._carried(sent, self.references.tell(_told(sent, device), self.where))
+        self._note_children(sent, device, {id(node) for name, node in sent.params.items() if name in carried})
+
+    def _carried(self, sent: _Sent, said: Said | None) -> Collection[str]:
+        """Write a command as it is there, or as one that is not set. Answers
+        the settings that go along."""
+        if said is not None and self._write(sent, said):
+            return said.names
+        self._requote(sent.said, open_name(sent.command))
+        return ()
 
     def _note_children(self, sent: _Sent, device: str, carried: set[int]) -> None:
         """Each child entity a command is sent: written as it is there when its

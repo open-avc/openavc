@@ -31,7 +31,7 @@ function EmptyOnes({ questions: { choices, isShown, valueOf } }: { questions: Ch
   if (!choices.filter(isInstead).some(isEmpty)) return null;
   return (
     <div className={styles.muted}>
-      Leave one empty to set it on the control later. It stays listed on the Collections tab until it works.
+      One you leave empty does nothing until you set it. It stays listed on the Collections tab.
     </div>
   );
 }
@@ -54,23 +54,40 @@ function OneDevice({ device, questions }: { device: CollectionChoice; questions:
   const here = optionOf(device, questions);
   return (
     <section className={styles.stack} aria-label={device.name}>
-      <div className={styles.device}>
-        <div className={styles.name}>{device.name}</div>
-        <div>
-          {isSettled(device) ? <div>{here?.name}</div> : <Picker choice={device} questions={questions} />}
-          <Note>{here?.note || device.note}</Note>
-        </div>
-      </div>
+      {device.settled ? <Connected name={here?.name} make={here?.note} /> : <WhichDevice device={device} questions={questions} />}
       {!isAlone && <Rows choices={its} here={`On ${here?.name ?? "the device"}`} questions={questions} />}
     </section>
   );
 }
 
+/** A device that is connected, over what is left to choose on it. */
+function Connected({ name, make }: { name?: string; make?: string }) {
+  return (
+    <div>
+      <span className={styles.name}>{name}</span> <span className={styles.muted}>{make}</span>
+    </div>
+  );
+}
+
+/** The device it was saved with, and the one to use for it. */
+function WhichDevice({ device, questions }: { device: CollectionChoice; questions: Choices }) {
+  return (
+    <div className={styles.device}>
+      <div>
+        <div className={styles.label}>Device in the collection</div>
+        <div className={styles.name}>{device.name}</div>
+      </div>
+      <div>
+        <div className={styles.label}>Device to use here</div>
+        <Picker choice={device} questions={questions} />
+        <Note>{optionOf(device, questions)?.note || device.note}</Note>
+      </div>
+    </div>
+  );
+}
+
 /** The option a choice is on. */
 const optionOf = (choice: CollectionChoice, { valueOf }: Choices) => choice.options.find((option) => option.id === valueOf(choice));
-
-/** Whether a device is the only one it can be. */
-const isSettled = ({ options, chosen, ask }: CollectionChoice) => options.length === 1 && chosen !== "" && !ask;
 
 /** One line each, `here` heading what it is in this project. */
 function Rows({ choices, here, questions }: { choices: CollectionChoice[]; here: string; questions: Choices }) {

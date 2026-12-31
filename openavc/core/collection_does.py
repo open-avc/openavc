@@ -76,11 +76,12 @@ class Does:
 
     def _left_blank(self, told: Told, said: Said) -> dict[str, str]:
         """A place for each setting that is given nothing, which clears a text."""
-        info, settings = self.between.role.command_info.get(told.command) or CommandInfo(), self.there.command(said.command).settings
+        info = self.between.role.command_info.get(told.command) or CommandInfo()
+        used = {*said.names.values(), *said.values}
+        free = [one for id_, one in self.there.command(said.command).settings.items() if id_ not in used]
         blank = [name for name, value in told.params.items() if value in (None, "") and name not in said.names]
-        was = {name: Setting.saved(name, info.settings.get(name) or SettingInfo()).named for name in blank}
-        free = [one for id_, one in settings.items() if id_ not in {*said.names.values(), *said.values}]
-        return {name: found[0] for name in blank if len(found := [one.id for one in free if one.named.is_same(was[name])]) == 1}
+        places = {name: _the_same_of(free, Setting.saved(name, info.settings.get(name) or SettingInfo())) for name in blank}
+        return {name: place for name, place in places.items() if place}
 
     # --- Which way ---
 
@@ -101,13 +102,17 @@ class Does:
             self._as_the_first(choice, doing, held)
         choice = self.between.add(choice)
         self._first.setdefault(doing.family, choice)
-        if not choice.chosen:
+        return self._taken(choice, Answer(doing, held[choice.chosen], tuple(by))) if choice.chosen else None
+
+    def _taken(self, choice: Choice, answer: Answer) -> Offer | None:
+        """The way that is picked, once all it needs to know is answered."""
+        offer = self._with_the_rest(answer)
+        if offer is None:
+            self.half.add(choice.key)
             return None
-        offer = self._with_the_rest(Answer(doing, held[choice.chosen], tuple(by)))
-        self.half |= {choice.key} if offer is None else set()
-        self._map_types(doing.use, offer)
-        if offer and offer.fixed:
-            self._picked[doing.use.command] = offer.command.id
+        self._map_types(answer.doing.use, offer)
+        if offer.fixed:
+            self._picked[answer.doing.use.command] = offer.command.id
         return offer
 
     def _choice(self, doing: Doing, held: Mapping[str, Offer], by: list[str]) -> Choice:
@@ -192,6 +197,12 @@ class Does:
         self._placed[key] = choice
         choice.used_by += [one for one in answer.by if one not in choice.used_by]
         return choice.chosen if choice.chosen in {LEFT_OUT, *(one.id for one in can)} else ""
+
+
+def _the_same_of(settings: list[Setting], was: Setting) -> str:
+    """The one of ``settings`` that has the name of another, empty for none or for several."""
+    found = [one.id for one in settings if one.named.is_same(was.named)]
+    return found[0] if len(found) == 1 else ""
 
 
 def _as_it_is(doing: Doing, there: There) -> Offer:

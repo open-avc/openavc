@@ -20,7 +20,10 @@ export interface Choices {
   showAll: () => void;
   /** What a choice is on: what was picked here, else the likeliest. */
   valueOf: (choice: CollectionChoice) => string;
+  /** Why the last pick could not be worked out: what is shown is from before it. */
   failure: string | null;
+  /** Ask that again. */
+  retry: () => void;
   /** The server is working out what the last pick brings up. */
   asking: boolean;
   pick: (choice: CollectionChoice, value: string) => void;
@@ -85,12 +88,17 @@ export function useChoices({ name, start, isPart = false, all = false, ask }: Wi
     const on = choices.find((one) => one.kind === "device" && deviceOf(one) === deviceOf(choice));
     return askWith(pickedOn(draft, choice, value, on, on && valueOf(on)));
   };
+  const isAsked = (choice: CollectionChoice) =>
+    everything || asked.has(choice.key) || choice.key in draft.answers || isOneOfSeveral(choice);
+  const others = choices.filter((choice) => choice.kind !== "device" && !isAsked(choice));
   return {
     choices, valueOf, failure, asking,
-    isShown: (choice) => everything || asked.has(choice.key) || choice.key in draft.answers || isOneOfSeveral(choice),
+    // One alone is shown rather than counted.
+    isShown: (choice) => isAsked(choice) || (others.length === 1 && choice === others[0]),
     showAll: () => setEverything(true),
+    retry: () => void askWith(draft),
     pick: (choice, value) => void pick(choice, value),
-    answers: () => Object.fromEntries(choices.map((choice) => [choice.key, valueOf(choice)])),
+    answers: () => Object.fromEntries(choices.filter((choice) => !choice.settled).map((choice) => [choice.key, valueOf(choice)])),
   };
 }
 

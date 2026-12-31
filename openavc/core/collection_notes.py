@@ -13,7 +13,7 @@ from openavc.core.collection_choice import Check, device_key, trace
 from openavc.core.collection_file import DeviceRole
 from openavc.core.collection_match import Match
 from openavc.core.collection_offer import Doing
-from openavc.core.collection_names import SCRIPT, mapping
+from openavc.core.collection_names import SCRIPT
 from openavc.core.collection_refs import References
 from openavc.core.collection_scale import Scale, is_other_level, scale_of, scale_sent, scale_shown
 from openavc.core.collection_stand_in import StandIn
@@ -62,19 +62,19 @@ class Notes:
     def shown(self, shown: Shown, new: Any, where: str) -> None:
         """A value compared with what the device reports, where nothing says
         that it reports that, or counts the same way."""
-        looked = self._reading(shown.device, shown.reading)
-        if looked is None or shown.is_any or is_open(new):
+        looked = None if shown.is_any or is_open(new) else self._reading(shown.device, shown.reading)
+        if looked is None:
             return
         about = trace(self._device(shown.device), self.match.stand_ins[shown.device].reading(shown.reading), as_text(new))
         self.add(*(Check(where, note, *self.walk.at, about) for note in looked.compared(shown.value, new)))
 
     def reads(self, role: str, reading: str, where: str) -> None:
         """A level a control shows, as far as it went on the old device."""
-        control = self.walk.element
-        shown = self.walk.reading_of(mapping(mapping(mapping(control.get("bindings")).get("show")).get("value")).get("key"))
+        control, here = self.walk.element, scale_shown(self.walk.element)
+        shown = None if here is None or scale_sent(control) else self.walk.shown_by(control)
         looked = self._reading(role, reading) if shown and shown[:2] == (role, reading) else None
-        for note in looked.drawn(scale_shown(control)) if looked and not scale_sent(control) else ():
-            self.add(Check(where, note, *self.walk.at))
+        if looked and here:
+            self.add(*(Check(where, note, *self.walk.at) for note in looked.drawn(here)))
 
     def script(self, id_: str, roles: Iterable[str]) -> None:
         """A script written for one kind of device and used with another."""
@@ -120,16 +120,20 @@ class _Looked(NamedTuple):
             meant = self.was.value(str(value)).called if new == value else str(new)
             yield f"Depends on {self.now.called} being {meant}. Check that {self.name} reports exactly that."
         elif self.now.is_number and usable_number(value) is not None:
-            scales = _on_another_scale(self.was, self.now)
-            if scales == "?":
-                yield f"Compares {self.now.called} with a number. Check that {self.name} counts the same way."
-            elif scales:
-                yield f"Compares {self.now.called} with {value}, which {scales}. On {self.name} it goes from {scale_of(self.now)}."
+            yield from self._counted(value)
 
-    def drawn(self, here: Scale | None) -> Iterator[str]:
+    def _counted(self, value: Any) -> Iterator[str]:
+        """A number, which can count another way there."""
+        scales = _on_another_scale(self.was, self.now)
+        if scales == "?":
+            yield f"Compares {self.now.called} with a number. Check that {self.name} counts the same way."
+        elif scales:
+            yield f"Compares {self.now.called} with {value}, which {scales}. On {self.name} it goes from {scale_of(self.now)}."
+
+    def drawn(self, here: Scale) -> Iterator[str]:
         """A control that showed all of it, and shows more than there is now."""
         there = scale_of(self.now)
-        if here and there and here == scale_of(self.was) and here != there and here.holds(there):
+        if there and here == scale_of(self.was) and here.goes_past(there):
             yield f"Shows {here}. {self.now.called} on {self.name} goes from {there}."
 
 
@@ -146,26 +150,28 @@ class _Sent:
         elif self.was.is_listed or self.there.is_any_text:
             yield f"Sends {self.value} to {self.on}. Check that this is what {self.there.called} takes."
         elif _takes(self.there, self.value):
-            yield from self._on_another_scale()
+            yield from self._counted()
 
     def _as_it_runs(self, control: Mapping[str, Any]) -> Iterator[str]:
         """A slider that goes as far as the old command did, or a value from
         somewhere else for a setting that lists its own."""
-        here, now = scale_sent(control) if self.value == "$value" else None, scale_of(self.there)
-        if here and now is None and self.there.is_number:
-            yield f"Sends {here} to {self.on}. Check that this is as far as {self.there.called} goes."
-        elif here and self._goes_further_now(here):
-            yield f"Sends {here}. {self.on} takes {now}."
+        here = scale_sent(control) if self.value == "$value" else None
+        found = self._as_it_slides(here) if here else ""
+        if found:
+            yield found
         elif self.was.has_codes or self.there.has_codes:
             yield f"Gives {self.on} a value as it runs. Check that {self.there.called} takes the same values."
 
-    def _goes_further_now(self, here: Scale) -> bool:
-        """Whether a slider that went as far as the old command, or nobody
-        knows how far, goes only part of the way."""
+    def _as_it_slides(self, here: Scale) -> str:
+        """A slider that went as far as the old command, or nobody knows how
+        far, and goes only part of the way now."""
         was, now = scale_of(self.was), scale_of(self.there)
-        return now is not None and was in (None, here) and now != here and now.holds(here)
+        if now is None:
+            return f"Sends {here} to {self.on}. Check that this is as far as {self.there.called} goes." if self.there.is_number else ""
+        return f"Sends {here}. {self.on} takes {now}." if was in (None, here) and now.goes_past(here) else ""
 
-    def _on_another_scale(self) -> Iterator[str]:
+    def _counted(self) -> Iterator[str]:
+        """A number, which can count another way there."""
         scales = _on_another_scale(self.was, self.there)
         if scales == "?":
             yield f"Sends a number to {self.on}. Check that {self.there.called} counts the same way."
@@ -175,5 +181,5 @@ class _Sent:
 
 def _takes(setting: Setting, value: Any) -> bool:
     """Whether a number is one a setting goes to: any other is refused, and said so."""
-    scale, number = scale_of(setting), usable_number(value)
-    return scale is None or number is not None and scale.low <= number <= scale.high
+    scale = scale_of(setting)
+    return scale is None or scale.has(value, otherwise=False)

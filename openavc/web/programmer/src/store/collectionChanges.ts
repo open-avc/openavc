@@ -22,7 +22,8 @@ import { addingWindow, connectingWindow, useCollectionsStore, type CollectionSpo
 import { useNavigationStore } from "./navigationStore";
 import { useProjectStore } from "./projectStore";
 import { saveNow } from "./saveState";
-import { showError, showInfo, useToastStore } from "./toastStore";
+import { showBindings } from "./shownBindings";
+import { showError, showInfo, showSuccess, useToastStore } from "./toastStore";
 import { useUIBuilderStore, type ServerStep, type StepOutcome } from "./uiBuilderStore";
 import { repairSelection } from "./uiBuilderStore.helpers";
 
@@ -138,17 +139,18 @@ function outermost(page: UIPage, ids: Set<string>): string[] {
  *  script that came alone. */
 function sayWhatCame(added: CollectionAdded) {
   const elsewhere = notOnAPage(added.parts);
-  if (sayWhatIsLeft(`${added.name} was added.`, added) || !elsewhere) return;
+  if (sayWhatIsLeft(added, (left) => `${added.name} was added. ${left}.`) || !elsewhere) return;
   const show = { label: "Show", run: elsewhere.show };
   useToastStore.getState().addToast(`${added.name} was added to ${elsewhere.called}.`, "success", 8000, show);
 }
 
-/** Say how much is left to do, which the Collections tab lists. */
-function sayWhatIsLeft(done: string, { waiting, problems, to_check: toCheck }: AddedParts): boolean {
+/** Say how much is left to do, which the Collections tab lists: `said` puts it
+ *  in a sentence. Answers whether there is any. */
+function sayWhatIsLeft({ waiting, problems, to_check: toCheck }: AddedParts, said: (left: string) => string): boolean {
   const left = waiting.length + problems.length + toCheck.length;
   if (left === 0) return false;
   const show = { label: "Show", run: () => showBuilderTab("collections") };
-  useToastStore.getState().addToast(`${done} ${left} ${left === 1 ? "thing is" : "things are"} left to do.`, "warning", 12000, show);
+  useToastStore.getState().addToast(said(`${left} ${left === 1 ? "thing is" : "things are"} left to do`), "warning", 12000, show);
   return true;
 }
 
@@ -170,7 +172,10 @@ export function showAdded({ parts }: AddedCollection) {
 
 /** Show the part of the project that something on the list is about. */
 export function showPart({ kind, id }: ToCheck) {
-  if (kind === "control" || kind === "page") select({ [kind]: [id] });
+  if (kind === "control" || kind === "page") {
+    select({ [kind]: [id] });
+    if (kind === "control") showBindings(id);
+  }
   else if (kind === "macro" || kind === "script") notOnAPage({ [kind]: [id] })?.show();
   else useNavigationStore.getState().navigateTo("variables");
 }
@@ -183,6 +188,8 @@ interface Made {
   step: ServerStep;
   added: CollectionAdded;
   connected: CollectionAnswers[];
+  /** Each time something on its list was said to be done. */
+  checks: Set<ServerStep>;
 }
 
 /** Each of them, by its id. */
@@ -191,7 +198,7 @@ const made = new Map<string, Made>();
 function stepOf(request: AddRequest, added: CollectionAdded): ServerStep {
   const { collection: { name }, add: { id } } = request;
   const one: Made = {
-    added, connected: [],
+    added, connected: [], checks: new Set(),
     step: {
       back: () => stepped(async () => {
         const { stays } = await takeOut(id, name);
@@ -270,8 +277,8 @@ async function stepped(take: () => Promise<StepOutcome>, nothing: string): Promi
 
 // --- Taking out ---
 
-async function takeOut(id: string, name: string): Promise<TakeOut> {
-  const out = await sendTakeOut(id, name);
+async function takeOut(id: string, name: string, changed = false): Promise<TakeOut> {
+  const out = await sendTakeOut(id, name, changed);
   repairWhatIsSelected();
   sayWhatStayed(name, out.stays);
   return out;
@@ -293,18 +300,18 @@ function sayWhatStayed(name: string, stays: TakeOut["stays"]) {
 const STILL_BUSY = "Another change to the project is still being made. Try again.";
 
 /** What taking one out would remove and what would stay, with this tab's edits
- *  counted. */
-export async function planRemoval(id: string): Promise<TakeOut> {
+ *  counted. `changed` takes what somebody has changed since too. */
+export async function planRemoval(id: string, changed: boolean): Promise<TakeOut> {
   if (!(await saveNow())) throw new Error(why(new Unsaved(), "what would go is not known"));
-  return api.planTakeOut(id);
+  return api.planTakeOut(id, changed);
 }
 
 /** Take out what one add brought, from the list of what has been added.
  *  Answers why it could not, or null. */
-export async function removeAdded(id: string, name: string): Promise<string | null> {
+export async function removeAdded(id: string, name: string, changed: boolean): Promise<string | null> {
   if (useCollectionsStore.getState().busy) return STILL_BUSY;
   try {
-    await takeOut(id, name);
+    await takeOut(id, name, changed);
   } catch (e) {
     return why(e, "nothing was removed");
   }
@@ -322,34 +329,47 @@ export async function connectAdded(id: string, name: string, answers: Collection
   const before = project();
   try {
     const done = await sendConnect(id, name, answers);
-    keepHistoryThatFits(id, done.connected, before);
+    const undo = keepHistoryThatFits(id, done.connected, before) ? "" : " Changes made before this can no longer be undone.";
     useCollectionsStore.getState().keepDraft(connectingWindow(id), null);
-    sayWhatIsLeft(`${name} is connected.`, done);
+    if (!sayWhatIsLeft(done, (left) => `Saved. ${left} in ${name}.${undo}`)) showSuccess(`${name} is connected.${undo}`);
     return null;
   } catch (e) {
     return why(e, "nothing was connected");
   }
 }
 
-/** Take one note about what an add brought off the list, for each it is about. */
-export async function markChecked(one: AddedCollection, about: ToCheck[]): Promise<void> {
+/** Take one note about what an add brought off the list, for each it is about.
+ *  Undo puts it back. */
+export async function markChecked({ id, name }: AddedCollection, about: ToCheck[]): Promise<void> {
   if (useCollectionsStore.getState().busy) return;
+  const mark = (done: boolean) => sendChecked(id, name, { note: about[0].note, names: about.map((part) => part.name), done });
   try {
-    await sendChecked(one.id, one.name, about[0].note, about.map((part) => part.name));
+    await mark(true);
   } catch (e) {
     showError(why(e, "it is still on the list"));
+    return;
   }
+  const step: ServerStep = {
+    back: () => stepped(async () => { await mark(false); return "done"; }, "it is still off the list"),
+    again: () => stepped(async () => { await mark(true); return "done"; }, "it is still on the list"),
+  };
+  made.get(id)?.checks.add(step);
+  builder().pushStep(step, `Done in ${name}`);
+}
+
+/** Whether nothing was done since one was added but look at what it brought. */
+function isTheLast({ step, checks }: Made): boolean {
+  const others = builder().undoStack.filter((entry) => !entry.step || !checks.has(entry.step));
+  return others[others.length - 1]?.step === step;
 }
 
 /** Connecting has no undo of its own. Right after the add it is part of it,
  *  undone and made again with it; later, entries that would write a page back
- *  as it was before go. */
-function keepHistoryThatFits(id: string, connected: CollectionAnswers, before: ProjectConfig | null) {
+ *  as it was before go. Answers whether all of them are kept. */
+function keepHistoryThatFits(id: string, connected: CollectionAnswers, before: ProjectConfig | null): boolean {
   const mine = made.get(id);
   mine?.connected.push(connected);
-  const { undoStack } = builder();
-  if (mine && undoStack[undoStack.length - 1]?.step === mine.step) useUIBuilderStore.setState({ redoStack: [] });
-  else if (builder().clearUndoHistoryIfStale(before, project())) {
-    showInfo("Connected. Changes made before this can no longer be undone.", 8000);
-  }
+  if (!mine || !isTheLast(mine)) return !builder().clearUndoHistoryIfStale(before, project());
+  useUIBuilderStore.setState({ redoStack: [] });
+  return true;
 }
