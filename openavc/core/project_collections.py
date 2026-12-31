@@ -181,28 +181,12 @@ class ProjectCollections:
         """``project``, the running one without one, with its files and devices,
         and those that are not here of a collection that is ``being_changed``."""
         project = project or self._engine.project
-        folder = Path(self._engine.project_path).parent
-        files = {script.id: script.file for script in project.scripts}
         return Room(
             project,
-            Installed(lambda device: self._driver_info(project, device), self._children, self._reports),
-            Files(
-                lambda id_: _script(folder, files.get(id_, "")),
-                lambda name: read_image(folder / asset_tree.ASSETS_DIR_NAME, name),
-                lambda name: _script(folder, name),
-                _code_in(folder / UI_DIR_NAME),
-                lambda name: os.path.lexists(folder / asset_tree.ASSETS_DIR_NAME / name),
-            ),
+            Installed(lambda device: driver_info(project, device), self._children, self._reports),
+            files_beside(project, Path(self._engine.project_path).parent),
             waited(being_changed) if being_changed else None,
         )
-
-    def _driver_info(self, project: ProjectConfig, device: DeviceConfig) -> Mapping[str, Any]:
-        from openavc.drivers.registry import get_driver_class
-
-        cls = get_driver_class(device.driver)
-        if cls is None:
-            return {}
-        return {**cls.DRIVER_INFO, "commands": commands_of(device, project.connections.get(device.id))}
 
     def _children(self, device: str, child_type: str) -> dict[str, str]:
         """The zones or channels a running device has now, by the id its driver
@@ -514,6 +498,29 @@ class ProjectCollections:
             files.remove(self._folder("scripts") / name)
         for name in images:
             files.remove(self._folder(asset_tree.ASSETS_DIR_NAME) / name)
+
+
+def driver_info(project: ProjectConfig, device: DeviceConfig) -> Mapping[str, Any]:
+    """What a device's driver declares, with the commands this one has, empty
+    when the driver is not installed."""
+    from openavc.drivers.registry import get_driver_class
+
+    cls = get_driver_class(device.driver)
+    if cls is None:
+        return {}
+    return {**cls.DRIVER_INFO, "commands": commands_of(device, project.connections.get(device.id))}
+
+
+def files_beside(project: ProjectConfig, folder: Path) -> Files:
+    """What a project keeps in its ``folder``, read when it is asked for."""
+    files, assets = {script.id: script.file for script in project.scripts}, folder / asset_tree.ASSETS_DIR_NAME
+    return Files(
+        lambda id_: _script(folder, files.get(id_, "")),
+        lambda name: read_image(assets, name),
+        lambda name: _script(folder, name),
+        _code_in(folder / UI_DIR_NAME),
+        lambda name: os.path.lexists(assets / name),
+    )
 
 
 def _driver_folders() -> list[Path]:

@@ -18,6 +18,7 @@ from openavc.api.routes import drivers as doors
 from openavc.audit.driver_choice import driver_files
 from openavc.core import project_drivers, whole_project
 from openavc.core.collection_file import open_file, write_file
+from openavc.core.driver_collections_make import main as make_from_terminal
 from openavc.drivers.check import check_driver_file
 from openavc.drivers.driver_loader import load_driver_files, load_python_drivers
 from openavc.drivers.python_modules import forget_module
@@ -166,6 +167,16 @@ def test_one_put_in_a_driver_is_listed_with_it_and_works_as_any_other(client, en
     assert [choice["chosen"] for choice in asked["choices"]] == ["display"]
     ok(add(client, put, page="main"))
     assert [one["label"] for one in page_in(on_disk(folder)["project"], "main")["elements"]][-1] == "Lamp"
+
+
+def test_one_made_from_a_terminal_is_the_one_the_programmer_makes(client, engine, driver, folder):
+    ok(copy(client, from_driver(client)))
+    beside = driver.with_name(f"{ID}_collections.json")
+    by_hand = open_file(beside.read_bytes()).collections[0]
+    beside.unlink()
+    assert make_from_terminal(["save", str(driver), str(folder / "project.avc"), "--controls", "other", "Lamp", ""]) == 0
+    made = open_file(beside.read_bytes()).collections[0]
+    assert made.model_copy(update={"id": by_hand.id}).model_dump() == by_hand.model_dump()
 
 
 def test_one_in_a_driver_is_renamed_edited_and_taken_out(client, engine, driver, folder):
