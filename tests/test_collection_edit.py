@@ -5,7 +5,7 @@ import pytest
 from openavc.core.collection_edit import changed, open_apart, waited
 from openavc.core.collection_file import Collection
 from openavc.core.collection_room import Room
-from openavc.core.project_loader import MacroConfig, UIElement
+from openavc.core.project_loader import MacroConfig, PageBackground, UIElement
 from tests.collection_helpers import (
     INSTALLED, Place, control, device, element, files, page, press, project, saved, send, shows,
 )
@@ -177,6 +177,14 @@ def test_only_what_newly_stays_behind_is_said():
     place.put_on({"id": "own", "type": "custom", "label": "Own"})
     kept, left_out = place.kept()
     assert [one.where for one in left_out] == ["Own"] and [e.id for e in kept.controls.elements] == ["go"]
+
+
+def test_what_is_set_for_the_page_its_controls_are_on_is_said_to_stay_behind():
+    place = Opened(project()).open(saved(project(page("main", control("go"))), "go").collection)
+    place.page.snap.columns, place.page.name = 24, "Other"
+    assert place.kept()[1] == []
+    place.page.background = PageBackground(color="#112233")
+    assert [one.where for one in place.kept()[1]] == ["Other"]
 
 
 def test_with_nothing_left_there_is_nothing_to_keep():

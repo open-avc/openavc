@@ -27,9 +27,9 @@ from openavc.core.collection_needs import needs_of, shape_of
 from openavc.core.collection_put_back import Known, put_back
 from openavc.core.collection_record import record_of
 from openavc.core.collection_room import Room
-from openavc.core.collection_save import Picked, Saved, save
+from openavc.core.collection_save import LeftOut, Picked, Saved, save
 from openavc.core.not_connected import closed_name, open_name
-from openavc.core.project_loader import AddedCollection, DeviceConfig, OpenCollection, ProjectConfig
+from openavc.core.project_loader import AddedCollection, DeviceConfig, OpenCollection, ProjectConfig, UIPage
 
 #: What the project keeps of the collection itself while it is open.
 _ABOUT = {"name", "description", "devices", "groups", "outside"}
@@ -160,7 +160,9 @@ def changed(room: Room, record: AddedCollection) -> Saved:
     names = {(kind, name): own for kind, held in edit.names.items() for name, own in held.items()}
     called = {(kind, id_): (given, own) for kind, held in edit.called.items() for id_, (given, own) in held.items()}
     saved.collection = put_back(saved.collection, Known(names, called, _about(record)))
-    saved.left_out = [one for one in saved.left_out if list(one) not in edit.left_out]
+    saved.left_out = [
+        *(one for one in saved.left_out if list(one) not in edit.left_out), *_only_of_the_page(_own_page(room.project, record)),
+    ]
     return saved
 
 
@@ -170,15 +172,31 @@ def _saved(room: Room, record: AddedCollection) -> Saved:
 
 def _picked(project: ProjectConfig, record: AddedCollection) -> Picked:
     """Everything on its page, and what is left of what came with it."""
-    edit = _editing(record)
-    came_whole = edit.page in edit.names.get(PAGE, {})
-    own = next((page for page in project.ui.pages if page.id == edit.page and not came_whole), None)
+    own = _own_page(project, record)
     here = {MACRO: _ids(project.macros), SCRIPT: _ids(project.scripts), PAGE: _ids(project.ui.pages) - _ids([own] if own else [])}
     left = {kind: tuple(id_ for id_ in record.parts.get(kind, ()) if id_ in ids) for kind, ids in here.items()}
     return Picked(
         own.id if own else "", tuple(element.id for element in own.elements) if own else None,
         left[MACRO], left[SCRIPT], tuple((PAGE, id_) for id_ in left[PAGE]),
     )
+
+
+def _own_page(project: ProjectConfig, record: AddedCollection) -> UIPage | None:
+    """The page its controls were put on, which is not part of it; None for one that is whole pages."""
+    edit = _editing(record)
+    came_whole = edit.page in edit.names.get(PAGE, {})
+    return next((page for page in project.ui.pages if page.id == edit.page and not came_whole), None)
+
+
+#: What a page has that goes with the controls on it, or is only for placing them.
+_GOES_ALONG = {"id", "name", "elements", "layouts", "snap"}
+
+
+def _only_of_the_page(own: UIPage | None) -> list[LeftOut]:
+    """What was set for that page itself, such as its background."""
+    if own is None or not own.model_dump(exclude=_GOES_ALONG, exclude_defaults=True):
+        return []
+    return [LeftOut(own.name, "This collection is controls, to go on any page, so its page's own settings and background stay behind.")]
 
 
 def _ids(held: Iterable[Any]) -> set[str]:

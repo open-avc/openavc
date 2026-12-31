@@ -7,7 +7,7 @@ import { added, choice, leftToDo, projectOf, refused, summary } from "../../test
 // The Collections tab: what it says before there is anything on it, finding
 // and adding one, opening a file, what is not connected, and removing.
 
-const { api, changes, saving } = vi.hoisted(() => ({
+const { api, changes, edits, saving } = vi.hoisted(() => ({
   api: {
     listCollections: vi.fn(), getCollection: vi.fn(), listAddedCollections: vi.fn(), openCollectionFile: vi.fn(),
     deleteCollection: vi.fn(), describeCollection: vi.fn(), downloadCollection: vi.fn(),
@@ -17,10 +17,12 @@ const { api, changes, saving } = vi.hoisted(() => ({
     addCollection: vi.fn(), connectAdded: vi.fn(), removeAdded: vi.fn(), showAdded: vi.fn(), showPart: vi.fn(),
     markChecked: vi.fn(), planRemoval: vi.fn(),
   },
+  edits: { editCollection: vi.fn(), saveEdit: vi.fn() },
   saving: { saveControls: vi.fn(), savePage: vi.fn() },
 }));
 vi.mock("../../api/collectionsClient", () => api);
 vi.mock("../../store/collectionChanges", () => changes);
+vi.mock("../../store/collectionEdits", async (orig) => ({ ...(await orig<object>()), ...edits }));
 vi.mock("./startSaving", () => saving);
 vi.mock("./CollectionPicture", () => ({ CollectionPicture: () => null }));
 
@@ -53,7 +55,7 @@ async function show({ kept = [summary()], unusable = [] as UnusableCollection[],
 }
 
 beforeEach(() => {
-  for (const fn of [...Object.values(api), ...Object.values(changes), ...Object.values(saving)]) fn.mockReset();
+  for (const fn of [...Object.values(api), ...Object.values(changes), ...Object.values(edits), ...Object.values(saving)]) fn.mockReset();
   api.getCollection.mockResolvedValue({ ...summary(), pages: [], images: {}, scripts: {}, runs: {} });
   useCollectionsStore.setState({ collections: [], unusable: [], loaded: false, error: null, contents: {}, added: [], addedOpen: false, adding: null, connecting: null, drafts: {}, saving: null, busy: null });
   useUIBuilderStore.setState({ selectedElementIds: [], undoStack: [] });
@@ -125,6 +127,26 @@ describe("the collections kept here", () => {
     expect(controls).toBeDisabled();
     expect(controls).toHaveAttribute("title", expect.stringMatching(why));
     expect(macro).toBeEnabled();
+  });
+
+  it("opens one to be edited from its menu", async () => {
+    await show();
+    await press("More for Zone audio");
+    await press("Edit");
+    expect(edits.editCollection).toHaveBeenCalledExactlyOnceWith(summary());
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("says which one is being edited and leads to its page, where that one is what is saved", async () => {
+    await show({ kept: [summary(), summary({ id: "c2", version: "v2", name: "TV on" })] });
+    const one = { id: "a1", name: "Zone audio", parts: { page: { zone: "m" } }, waiting: {}, editing: { id: "c1", page: "zone" } };
+    const project = projectOf({ home: ["go"], zone: ["level"] }, { added_collections: [one] });
+    act(() => useProjectStore.setState({ project }));
+    await press("Being edited. Show it");
+    expect(useUIBuilderStore.getState().selectedPageId).toBe("zone");
+    await act(async () => { render(<CollectionsTab page={project.ui.pages[1]} />); });
+    await press("Save Zone audio");
+    expect(edits.saveEdit).toHaveBeenCalledExactlyOnceWith(one);
   });
 
   it("deletes one once it is confirmed", async () => {

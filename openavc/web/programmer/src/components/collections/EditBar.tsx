@@ -20,7 +20,7 @@ export function EditBar({ page }: { page: string | undefined }) {
         {elsewhere && <div className={styles.muted}>{elsewhere}</div>}
       </div>
       <button className={styles.button} onClick={() => void cancelEdit(edit)}>Cancel</button>
-      <button className={styles.primary} onClick={() => void saveEdit(edit)}>Save</button>
+      <button className={styles.primary} onClick={() => void saveEdit(edit)}>Save collection</button>
     </div>
   );
 }

@@ -42,7 +42,7 @@ const ON = { "device:mixer": "east", "child:mixer:zone:02": "05" };
 const ZONE = { "child:not_connected_mixer:zone:02": "06" };
 const NO_ANSWER = new TypeError("Failed to fetch");
 const CONFLICT = refused(409, { code: "conflict", detail: "x" });
-const CHANGED = refused(409, { code: "changed", detail: "This collection has been changed since. Add it again." });
+const CHANGED = refused(409, { code: "changed", detail: "This collection has been changed since. Try again." });
 
 const builder = () => useUIBuilderStore.getState();
 const collections = () => useCollectionsStore.getState();
@@ -300,7 +300,7 @@ describe("adding", () => {
     useCollectionsStore.setState({ adding: pending });
     await done(tryToAdd(pending, {}));
     expect(collections().adding).toMatchObject({
-      collection: now, questions: null, failure: "This collection has been changed since. Add it again.",
+      collection: now, questions: null, failure: "This collection has been changed since. Try again.",
     });
     await done(tryToAdd(collections().adding!, {}));
     expect(sent(1)[1].version).toBe("v2");

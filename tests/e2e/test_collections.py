@@ -213,6 +213,12 @@ def _open_saved(page: Page, base_url: str, there: str, file: Path) -> None:
     page.get_by_test_id("collection-file").set_input_files(file)
 
 
+def _left(page: Page) -> Locator:
+    """What is left to do, on the list of what was added, which is opened to see it."""
+    page.get_by_role("button", name="Added to this project").click()
+    return page.get_by_test_id("left-to-do")
+
+
 def _connect(page: Page) -> Locator:
     page.get_by_test_id("left-to-do").get_by_role("button", name="Connect…").click()
     return page.get_by_role("dialog", name="Connect Bar controls")
@@ -351,7 +357,7 @@ def test_what_is_left_for_later_is_listed_and_connected(bar, page: Page) -> None
     _choose(window, "child:mix:zone:02", "Connect later")
     _confirm(window)
 
-    left = page.get_by_test_id("left-to-do")
+    left = _left(page)
     expect(left.get_by_role("listitem")).to_have_text("Bar (zone 02)")
     window = _connect(page)
     _choose(window, "child:mix:zone:not_connected_02", "Lobby")
@@ -381,6 +387,7 @@ def test_what_is_picked_is_what_the_buttons_do(bar, server_factory, page: Page, 
         _choose(window, "device:mix", "Connect later")
         expect(window.get_by_test_id("choice-device:tv")).to_contain_text("Connect later")
         _confirm(window)
+        _left(page)
         window, waits = _connect(page), "not_connected_"
     _choose(window, f"device:{waits}mix", "West Mixer")
     _choose(window, f"child:{waits}mix:zone:02", "Patio")
@@ -425,7 +432,7 @@ def test_another_make_does_what_was_picked_and_what_was_not_is_listed_with_its_c
     window.get_by_role("button", name="Continue", exact=True).click()
     expect(window.get_by_test_id(f"choice-{output}")).to_contain_text("Foyer")
     _confirm(window)
-    left = page.get_by_test_id("left-to-do")
+    left = _left(page)
     expect(left).to_contain_text("Choose what Power on does on Rival Screen.")
     left.get_by_role("button", name="Show, step 1").click()
     expect(page.locator('nav button[aria-label="Macros"]')).to_have_attribute("aria-current", "page")

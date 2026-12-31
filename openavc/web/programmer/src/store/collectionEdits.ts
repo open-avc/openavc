@@ -55,17 +55,34 @@ const before = new Map<string, Before>();
 
 const NO_SPOT: CollectionSpot = { page: "", container: "" };
 
+let isUnderWay = false;
+
+/** One at a time: a button pressed again before its first press is done does nothing. */
+async function once(work: () => Promise<void>): Promise<void> {
+  if (isUnderWay) return;
+  isUnderWay = true;
+  try {
+    await work();
+  } finally {
+    isUnderWay = false;
+  }
+}
+
 /** Open one to change it, or go to it when it is open already. A script that
  *  came in a file is read first. */
 export async function editCollection(collection: CollectionSummary, isRead = !collection.unread): Promise<void> {
-  const open = editOf(project(), collection.id);
-  if (open) return show(open.editing.page);
+  const already = editOf(project(), collection.id);
+  if (already) return showEdit(already);
   if (!isRead) {
     useCollectionsStore.setState({
       adding: { collection, spot: NO_SPOT, choosing: false, editing: true, answers: {}, questions: null, failure: null },
     });
     return;
   }
+  await once(() => open(collection));
+}
+
+async function open(collection: CollectionSummary) {
   const was: Before = { page: builder().selectedPageId, undo: builder().undoStack, project: project() };
   try {
     const { id, page } = await sendOpen(collection, newClientId());
@@ -89,9 +106,13 @@ function show(page: string) {
   builder().selectElements([]);
 }
 
+type Named = Pick<OpenEdit, "id" | "name">;
+
 /** Save one as it is on its page, and close it. What a collection cannot hold
  *  is asked about first, unless `anyway`. */
-export async function saveEdit({ id, name }: Pick<OpenEdit, "id" | "name">, anyway = false): Promise<void> {
+export const saveEdit = (one: Named, anyway = false) => once(() => save(one, anyway));
+
+async function save({ id, name }: Named, anyway: boolean) {
   useCollectionsStore.setState({ closing: null });
   try {
     closed(id, name, await sendKeep(id, name, anyway));
@@ -107,7 +128,9 @@ export async function saveEdit({ id, name }: Pick<OpenEdit, "id" | "name">, anyw
 const EMPTY = "There is nothing on this page to save. Add a control, or choose Cancel.";
 
 /** Close one, asking first when that drops changes, unless `anyway`. */
-export async function cancelEdit({ id, name }: Pick<OpenEdit, "id" | "name">, anyway = false): Promise<void> {
+export const cancelEdit = (one: Named, anyway = false) => once(() => cancel(one, anyway));
+
+async function cancel({ id, name }: Named, anyway: boolean) {
   useCollectionsStore.setState({ closing: null });
   try {
     if (!anyway && (await planRemoval(id, true)).changed > 0) {

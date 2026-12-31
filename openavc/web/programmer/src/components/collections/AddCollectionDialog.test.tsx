@@ -6,12 +6,14 @@ import { choice, refused, summary } from "../../test/collectionFixtures";
 // What adding a collection asks a person: to read a script that came in a
 // file, and the questions only they can answer.
 
-const { api, tryToAdd } = vi.hoisted(() => ({
+const { api, tryToAdd, editCollection } = vi.hoisted(() => ({
   api: { collectionQuestions: vi.fn(), getCollection: vi.fn() },
   tryToAdd: vi.fn(),
+  editCollection: vi.fn(),
 }));
 vi.mock("../../api/collectionsClient", () => api);
 vi.mock("../../store/collectionChanges", () => ({ tryToAdd }));
+vi.mock("../../store/collectionEdits", () => ({ editCollection }));
 
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { AddCollectionDialog } from "./AddCollectionDialog";
@@ -35,7 +37,7 @@ const pick = async (key: string, option: string) => {
 };
 
 beforeEach(() => {
-  for (const fn of [...Object.values(api), tryToAdd]) fn.mockReset();
+  for (const fn of [...Object.values(api), tryToAdd, editCollection]) fn.mockReset();
   useCollectionsStore.setState({ contents: {}, drafts: {} });
 });
 
@@ -64,6 +66,15 @@ describe("a script that came in a file", () => {
     expect(screen.getByText("# the new one")).toBeInTheDocument();
     read();
     expect(tryToAdd).toHaveBeenCalledExactlyOnceWith({ ...pending, collection: contents }, {});
+  });
+
+  it("is read before the collection is opened to be edited too", async () => {
+    api.getCollection.mockResolvedValue({ ...summary(), pages: [], images: {}, scripts: { room: "# it" }, runs: { room: [] } });
+    const { collection } = await show({ editing: true });
+    expect(screen.getByRole("dialog", { name: "Edit Zone audio" })).toHaveTextContent(/A script runs as soon as it is opened, so read it first/);
+    read();
+    expect(editCollection).toHaveBeenCalledExactlyOnceWith(collection, true);
+    expect(tryToAdd).not.toHaveBeenCalled();
   });
 
   it("cannot be added unread: why it cannot be shown is said", async () => {
