@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { UnusableCollection } from "../../api/collectionsClient";
 import type { UIPage } from "../../api/types";
-import { added, choice, projectOf, refused, summary } from "../../test/collectionFixtures";
+import { added, choice, leftToDo, projectOf, refused, summary } from "../../test/collectionFixtures";
 
 // The Collections tab: what it says before there is anything on it, finding
 // and adding one, opening a file, what is not connected, and removing.
@@ -28,25 +28,34 @@ import { useCollectionsStore } from "../../store/collectionsStore";
 import { useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
+import { useAddedKept } from "./AddedCollections";
 import { CollectionDialogs } from "./CollectionDialogs";
 import { CollectionsTab } from "./CollectionsTab";
 
 const HOME = projectOf({ home: ["go", "mute"] }).ui.pages[0];
 const CUSTOM = { ...HOME, render_mode: "custom", custom_file: "own.html" } as unknown as UIPage;
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const HAS_ADDED = { added_collections: [{ id: "a1", name: "Zone audio", parts: {}, waiting: {} }] };
 const said = () => useToastStore.getState().toasts.map((t) => t.message);
 const press = async (name: string | RegExp) => { await act(async () => { fireEvent.click(button(name)); }); };
+
+/** The tab as the UI Builder has it, which keeps the list of what was added. */
+function Tab({ page }: { page: UIPage | null }) {
+  useAddedKept();
+  return <CollectionsTab page={page} />;
+}
 
 async function show({ kept = [summary()], unusable = [] as UnusableCollection[], here = [] as ReturnType<typeof added>[], page = HOME as UIPage | null } = {}) {
   api.listCollections.mockResolvedValue({ collections: kept, unusable });
   api.listAddedCollections.mockResolvedValue(here);
-  await act(async () => { render(<CollectionsTab page={page} />); });
+  if (here.length > 0) useProjectStore.setState({ project: projectOf({ home: ["go"] }, HAS_ADDED) });
+  await act(async () => { render(<Tab page={page} />); });
 }
 
 beforeEach(() => {
   for (const fn of [...Object.values(api), ...Object.values(changes), ...Object.values(saving)]) fn.mockReset();
   api.getCollection.mockResolvedValue({ ...summary(), pages: [], images: {}, scripts: {}, runs: {} });
-  useCollectionsStore.setState({ collections: [], unusable: [], loaded: false, error: null, contents: {}, added: [], adding: null, connecting: null, drafts: {}, saving: null, busy: null });
+  useCollectionsStore.setState({ collections: [], unusable: [], loaded: false, error: null, contents: {}, added: [], addedOpen: false, adding: null, connecting: null, drafts: {}, saving: null, busy: null });
   useUIBuilderStore.setState({ selectedElementIds: [], undoStack: [] });
   useProjectStore.setState({ project: projectOf({ home: ["go"] }), revision: "r1" });
   useToastStore.setState({ toasts: [] });
@@ -246,10 +255,18 @@ describe("what has been added", () => {
     expect(changes.showAdded).toHaveBeenCalledWith(expect.objectContaining({ id: "a2" }));
   });
 
-  it("reads the list again when the project changes", async () => {
+  it("reads the list again when the project changes, and not where nothing was added", async () => {
     await show();
     await act(async () => { useProjectStore.setState({ revision: "r2" }); });
+    expect(api.listAddedCollections).not.toHaveBeenCalled();
+    api.listAddedCollections.mockResolvedValue([added()]);
+    await act(async () => { useProjectStore.setState({ project: projectOf({ home: ["go"] }, HAS_ADDED) }); });
+    await act(async () => { useProjectStore.setState({ revision: "r3" }); });
     expect(api.listAddedCollections).toHaveBeenCalledTimes(2);
+    // Taken out again, the last of them is off the list.
+    api.listAddedCollections.mockResolvedValue([]);
+    await act(async () => { useProjectStore.setState({ project: projectOf({ home: ["go"] }), revision: "r4" }); });
+    expect(screen.queryByRole("button", { name: /Added to this project/ })).toBeNull();
   });
 
   it("shows what goes and what stays before removing", async () => {
@@ -301,22 +318,38 @@ describe("what has been added", () => {
 });
 
 describe("what is left to do", () => {
-  const problem = (name: string, note = "Bar Amp has no Set Mute. Choose another command for it.") => ({ name, note, kind: "control" as const, id: name.toLowerCase() });
+  const problem = (name: string, note = "Bar Amp has no Set Mute. Choose another command for it.") => leftToDo(name, { note });
   const left = () => within(screen.getByTestId("left-to-do"));
   const connecting = () => within(screen.getByRole("dialog", { name: "Connect Zone audio" }));
   async function showWithWindows(here: ReturnType<typeof added>[]) {
     api.listCollections.mockResolvedValue({ collections: [summary()], unusable: [] });
     api.listAddedCollections.mockResolvedValue(here);
-    await act(async () => { render(<><CollectionsTab page={HOME} /><CollectionDialogs /></>); });
+    useCollectionsStore.setState({ addedOpen: true });
+    useProjectStore.setState({ project: projectOf({ home: ["go"] }, HAS_ADDED) });
+    await act(async () => { render(<><Tab page={HOME} /><CollectionDialogs /></>); });
   }
+
+  it("is one line under the collections, which opens the list with it", async () => {
+    await show({ here: [added({ problems: [problem("Mute"), problem("Mic")] }), added({ id: "a2" })] });
+    expect(screen.queryByTestId("left-to-do")).toBeNull();
+    const line = button("! 2 things left to do");
+    expect(button("Add").compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(line);
+    expect(left().getByRole("button", { name: "Mic" })).toBeInTheDocument();
+    expect(screen.queryByText(/things left to do/)).toBeNull();
+    expect(button("Added to this project (2)")).toHaveAttribute("aria-expanded", "true");
+  });
 
   it("is not there while nothing is", async () => {
     await show({ here: [added()] });
+    expect(screen.queryByText(/left to do/)).toBeNull();
+    await press("Added to this project (1)");
     expect(screen.queryByTestId("left-to-do")).toBeNull();
   });
 
   it("says the same of several controls once, and shows the one that is pressed", async () => {
     await show({ here: [added({ problems: [problem("Mute"), problem("Unmute"), problem("Mic", "Bar Amp has no Gain to show.")] })] });
+    await press("Added to this project (1)");
     expect(left().getAllByText(/has no Set Mute/)).toHaveLength(1);
     fireEvent.click(left().getByRole("button", { name: "Unmute" }));
     expect(changes.showPart).toHaveBeenCalledExactlyOnceWith(problem("Unmute"));
@@ -325,8 +358,9 @@ describe("what is left to do", () => {
   });
 
   it("takes what a person has looked at off the list", async () => {
-    const [level, zone] = [problem("Level", "Sends 0 to 100."), { name: "Zone 02", note: "Kept as saved.", kind: "" as const, id: "" }];
+    const [level, zone] = [problem("Level", "Sends 0 to 100."), leftToDo("Zone 02", { note: "Kept as saved.", kind: "", id: "", controls: [] })];
     await show({ here: [added({ to_check: [level, zone] })] });
+    await press("Added to this project (1)");
     expect(left().queryByRole("button", { name: "Zone 02" })).toBeNull();
     fireEvent.click(left().getAllByRole("button", { name: "Done" })[0]);
     expect(changes.markChecked).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "a1" }), [level]);
@@ -336,7 +370,7 @@ describe("what is left to do", () => {
     const zone = choice({ key: "child:mixer:zone:02", kind: "child", name: "Bar (zone 02)", chosen: "02", options: [{ id: "02", name: "Bar (zone 02)", note: "" }] });
     api.addedCollectionQuestions.mockResolvedValue([choice(), zone]);
     changes.connectAdded.mockResolvedValueOnce("The disk is full.").mockResolvedValueOnce(null);
-    await showWithWindows([added({ waiting: [choice()], can_connect: true })]);
+    await showWithWindows([added({ waiting: [{ ...choice(), controls: [] }], can_connect: true })]);
     expect(left().getByRole("listitem")).toHaveTextContent("House Mixer (Acme Mixer)");
     await press("Connect…");
     expect(api.addedCollectionQuestions).toHaveBeenCalledWith("a1", {});
@@ -370,12 +404,13 @@ describe("what is left to do", () => {
 
   it("has nothing to connect where only the control itself can be put right", async () => {
     await show({ here: [added({ problems: [problem("Mute")] })] });
+    await press("Added to this project (1)");
     expect(left().queryByRole("button", { name: "Connect…" })).toBeNull();
   });
 
   it("keeps what was picked when the window is closed, and connects nothing while nothing is picked", async () => {
     api.addedCollectionQuestions.mockResolvedValue([choice()]);
-    await showWithWindows([added({ waiting: [choice()], can_connect: true })]);
+    await showWithWindows([added({ waiting: [{ ...choice(), controls: [] }], can_connect: true })]);
     await press("Connect…");
     expect(connecting().getByRole("button", { name: "Connect" })).toBeDisabled();
     fireEvent.click(connecting().getByTestId("choice-device:mixer"));
@@ -388,7 +423,7 @@ describe("what is left to do", () => {
   it("says what to do when the project has nothing to connect to", async () => {
     const none = choice({ options: [] });
     api.addedCollectionQuestions.mockResolvedValue([none]);
-    await showWithWindows([added({ waiting: [none], can_connect: true })]);
+    await showWithWindows([added({ waiting: [{ ...none, controls: [] }], can_connect: true })]);
     await press("Connect…");
     expect(connecting().getByText(/Add one in Devices, then connect it here/)).toBeInTheDocument();
   });

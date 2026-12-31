@@ -24,6 +24,11 @@ export const useBuilderSidebarStore = create<BuilderSidebarStore>((set) => ({
 /** Go to the UI Builder with a tab of its left panel open. */
 export function showBuilderTab(tab: SidebarTab) {
   useBuilderSidebarStore.setState({ open: true, tab });
+  showBuilder();
+}
+
+/** Go to the UI Builder, to work on a page rather than try it. */
+export function showBuilder() {
   if (useUIBuilderStore.getState().previewMode) useUIBuilderStore.getState().setPreviewMode(false);
   if (useNavigationStore.getState().activeView !== "ui-builder") useNavigationStore.getState().navigateTo("ui-builder");
 }

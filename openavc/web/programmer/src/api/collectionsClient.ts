@@ -101,6 +101,14 @@ export interface ToCheck {
   id: string;
 }
 
+/** One thing left to do in what was added. */
+export interface LeftToDo extends ToCheck {
+  /** Put right by choosing, where the collection is connected. */
+  choose: boolean;
+  /** The controls it is on, by way of a macro or a script they run too. */
+  controls: string[];
+}
+
 export interface CollectionPreview extends CollectionHolds, CollectionDrawing {
   contents: { kind: PartKind; id: string; name: string; used_by: string[] }[];
   /** What stays behind; `control` names one on the page being saved, or is empty. */
@@ -184,11 +192,11 @@ export interface AddedParts {
   name: string;
   parts: Partial<Record<PartKind, string[]>>;
   /** What is not connected yet. */
-  waiting: CollectionChoice[];
+  waiting: (CollectionChoice & Pick<LeftToDo, "controls">)[];
   /** What the devices it is on would not do, read from the project as it is. */
-  problems: ToCheck[];
+  problems: LeftToDo[];
   /** What only a person can tell works, until they say they have looked. */
-  to_check: ToCheck[];
+  to_check: LeftToDo[];
   /** Some of what is left can be chosen by connecting it. */
   can_connect: boolean;
 }
@@ -257,9 +265,10 @@ export const addCollectionToProject = (id: string, add: CollectionAdd, etag: str
 export const listAddedCollections = async () =>
   (await request<{ added: AddedCollection[] }>("/project/collections")).added;
 
-/** What there is to choose in connecting one, once `answers` are given; nothing is changed. */
-export const addedCollectionQuestions = async (id: string, answers: CollectionAnswers) =>
-  (await request<{ choices: CollectionChoice[] }>(`${added(id)}/questions`, json("POST", { answers }))).choices;
+/** What there is to choose in connecting one, once `answers` are given, or in what one `control` of it does and
+ *  shows; nothing is changed. */
+export const addedCollectionQuestions = async (id: string, answers: CollectionAnswers, control = "") =>
+  (await request<{ choices: CollectionChoice[] }>(`${added(id)}/questions`, json("POST", { answers, control }))).choices;
 
 export const connectAddedCollection = (id: string, answers: CollectionAnswers, etag: string | null) =>
   request<CollectionConnected>(`${added(id)}/connect`, json("POST", { answers }, etag));

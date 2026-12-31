@@ -1,7 +1,7 @@
 /**
- * The Collections tab of the UI Builder's left panel: what is left to do, the
- * collections kept on this system to add to the page or the project,
- * and what has been added.
+ * The Collections tab of the UI Builder's left panel: the collections kept on
+ * this system to add to the page or the project, and last what has been added,
+ * with what is left to do in it.
  */
 import { useEffect, useRef, useState } from "react";
 import { FolderOpen, Save } from "lucide-react";
@@ -16,9 +16,8 @@ import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { InlineError } from "../shared/InlineError";
 import { isCustomPage } from "../ui-builder/customPage";
-import { AddedList, useAdded } from "./AddedCollections";
+import { AddedList } from "./AddedCollections";
 import { CollectionCard } from "./CollectionCard";
-import { LeftToDo } from "./LeftToDo";
 import { saveControls, savePage } from "./startSaving";
 import { foundBy } from "./words";
 import styles from "./collections.module.css";
@@ -32,12 +31,11 @@ export function CollectionsTab({ page }: { page: UIPage | null }) {
   const unusable = useCollectionsStore((s) => s.unusable);
   const loaded = useCollectionsStore((s) => s.loaded);
   const error = useCollectionsStore((s) => s.error);
-  const added = useAdded();
+  const added = useCollectionsStore((s) => s.added);
   useEffect(() => { void useCollectionsStore.getState().load(); }, []);
 
   return (
     <div className={styles.tab}>
-      <LeftToDo added={added} />
       <div className={styles.row}>
         <SaveButton page={page} />
         <OpenFileButton />

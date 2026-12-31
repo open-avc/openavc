@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { ProjectConfig, UIPage } from "../../api/types";
+import { useCollectionsStore } from "../../store/collectionsStore";
+import { added, leftToDo } from "../../test/collectionFixtures";
 import { useCanvasWarnings } from "./canvasWarnings";
 import type { ThemeDefaults } from "./themeReferences";
 
@@ -34,5 +36,14 @@ describe("the canvas's warning badges", () => {
   it("measures a sub-page inside the border the theme gives every container", () => {
     expect(badge(sub, "go")).toContain("Measured at 200x100px");
     expect(badge(sub, "go", { subpage_container: { border_width: 1 } })).toContain("Measured at 172x72px");
+  });
+
+  it("says what a collection left to do on a control first, and what it draws wrong after", () => {
+    useCollectionsStore.setState({ added: [added({ problems: [leftToDo("Level"), leftToDo("Mute")] })] });
+    expect(badge(main, "mute")).toBe("Left to do:\nMute is not set yet.");
+    expect(badge(main, "level", { slider: { thumb_size: 5 } })).toMatch(/^Left to do:\nLevel is not set yet\.\n\n.*slider thumb is 70px/s);
+    const { result } = renderHook(() => useCanvasWarnings(main, null, { previewMode: true, masters: [], project, themeDefaults: undefined }));
+    expect(result.current.size).toBe(0);
+    useCollectionsStore.setState({ added: [] });
   });
 });

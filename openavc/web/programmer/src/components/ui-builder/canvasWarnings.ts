@@ -10,11 +10,16 @@
  * live, not just on Validate: a status light gets starved by dragging as
  * easily as by sizing, and the badge is the moment to notice. Each message
  * carries the pixels and the percentage of the real container to type instead.
+ *
+ * What a collection brought that is left to do on a control is said there too,
+ * and chosen in its properties (components/collections/LeftOnControl.tsx).
  */
 
 import { useMemo } from "react";
 import type { MasterElement, ProjectConfig, UIPage } from "../../api/types";
 import { pageFrames } from "./pageFrame";
+import { leftInWords } from "../../store/collectionLeft";
+import { useCollectionsStore } from "../../store/collectionsStore";
 import { reviewWarningsByElement } from "./pageReview";
 import type { ThemeDefaults } from "./themeReferences";
 
@@ -42,7 +47,7 @@ export function useCanvasWarnings(
 ): Map<string, string> {
   const ui = project?.ui;
   const macros = project?.macros;
-  return useMemo(
+  const reviewed = useMemo(
     () =>
       previewMode
         ? new Map<string, string>()
@@ -53,4 +58,12 @@ export function useCanvasWarnings(
           }),
     [page, previewMode, layoutId, themeDefaults, masters, ui, macros],
   );
+  const added = useCollectionsStore((s) => s.added);
+  return useMemo(() => (previewMode ? reviewed : together(leftInWords(added), reviewed)), [previewMode, reviewed, added]);
+}
+
+/** Both of what is said of a control, the first first. */
+function together(first: Map<string, string>, then: Map<string, string>): Map<string, string> {
+  const said = (id: string) => [first.get(id), then.get(id)].filter(Boolean).join("\n\n");
+  return new Map([...first.keys(), ...then.keys()].map((id) => [id, said(id)]));
 }

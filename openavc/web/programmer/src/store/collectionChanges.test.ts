@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { CollectionAdd, CollectionAnswers } from "../api/collectionsClient";
-import { added, cameIn, choice, projectOf, refused, summary } from "../test/collectionFixtures";
+import { added, cameIn, choice, leftToDo, projectOf, refused, summary } from "../test/collectionFixtures";
 
 // Adding a collection, taking it out and connecting it, as this tab asks the
 // server: what it waits for, what it asks again when no answer comes, what it
@@ -306,19 +306,27 @@ describe("adding", () => {
     expect(sent(1)[1].version).toBe("v2");
   });
 
-  it("says how much is left to do, shows where it is listed, and says what could not start", async () => {
-    const toCheck = { name: "Mute", note: "Bar Amp has no Set Mute.", kind: "control" as const, id: "mute" };
+  it("says how much is left to do, shows the first control it is on, and says what could not start", async () => {
+    const onLamp = leftToDo("Lamp");
     api.addCollectionToProject.mockResolvedValue(cameIn({
-      waiting: [choice()], problems: [toCheck], to_check: [toCheck],
+      waiting: [{ ...choice(), controls: [] }], problems: [onLamp], to_check: [onLamp],
       not_running: [{ kind: "script", id: "room", detail: "room.py could not start." }],
     }));
     await done(addCollection(summary(), HOME));
     expect(said()).toEqual(["room.py could not start.", "Zone audio was added. 3 things are left to do."]);
-    useBuilderSidebarStore.setState({ open: false, tab: "elements" });
+    useProjectStore.setState({ project: AFTER });
     useUIBuilderStore.setState({ previewMode: true });
     [...toasts.values()].at(-1)!.action!.run();
+    expect(builder()).toMatchObject({ previewMode: false, selectedPageId: "other", selectedElementIds: ["lamp"] });
+  });
+
+  it("shows the list of what was added for what is left to do on no control", async () => {
+    api.addCollectionToProject.mockResolvedValue(cameIn({ to_check: [leftToDo("Zone 02", { kind: "", id: "", controls: [] })] }));
+    await done(addCollection(summary(), HOME));
+    useBuilderSidebarStore.setState({ open: false, tab: "elements" });
+    [...toasts.values()].at(-1)!.action!.run();
     expect(useBuilderSidebarStore.getState()).toMatchObject({ open: true, tab: "collections" });
-    expect(builder().previewMode).toBe(false);
+    expect(collections().addedOpen).toBe(true);
   });
 
   it("asks for everything there is to choose first when the person is choosing", async () => {
@@ -500,7 +508,7 @@ describe("the list of what was added", () => {
     useProjectStore.setState({ project: AFTER });
     const navigateTo = vi.fn();
     useNavigationStore.setState({ navigateTo } as never);
-    const about = { name: "x", note: "y" };
+    const about = leftToDo("x");
     showPart({ ...about, kind: "control", id: "lamp" });
     expect(builder()).toMatchObject({ selectedPageId: "other", selectedElementIds: ["lamp"] });
     showPart({ ...about, kind: "macro", id: "start" });
@@ -512,7 +520,7 @@ describe("the list of what was added", () => {
   });
 
   it("takes a note off the list for each it is about, and says why when it cannot", async () => {
-    const note = (name: string) => ({ name, note: "Sends 0 to 100.", kind: "control" as const, id: name });
+    const note = (name: string) => leftToDo(name, { note: "Sends 0 to 100." });
     api.checkedAddedCollection.mockResolvedValueOnce({ not_running: [], revision: "r1" });
     await done(markChecked(added(), [note("Bar"), note("Patio")]));
     const both = { note: "Sends 0 to 100.", names: ["Bar", "Patio"], done: true };
@@ -523,7 +531,7 @@ describe("the list of what was added", () => {
   });
 
   it("puts a note back on the list when saying it is done is undone", async () => {
-    const note = { name: "Bar", note: "Sends 0 to 100.", kind: "control" as const, id: "bar" };
+    const note = leftToDo("Bar", { note: "Sends 0 to 100." });
     api.checkedAddedCollection.mockResolvedValue({ not_running: [], revision: "r1" });
     await done(markChecked(added(), [note]));
     expect(entries()).toEqual({ undo: ["Done in Zone audio"], redo: [] });
@@ -533,11 +541,12 @@ describe("the list of what was added", () => {
     expect(entries()).toEqual({ undo: ["Done in Zone audio"], redo: [] });
   });
 
-  it("asks for a control's actions to be brought into view, and not for a page's", () => {
+  it("asks for a control's actions to be brought into view, and not for a page's, nor where it is chosen", () => {
     useProjectStore.setState({ project: AFTER });
-    showPart({ name: "x", note: "y", kind: "page", id: "other" });
+    showPart(leftToDo("Other", { kind: "page" }));
+    showPart(leftToDo("Lamp", { choose: true }));
     expect(useShownBindings.getState().of).toBeNull();
-    showPart({ name: "x", note: "y", kind: "control", id: "lamp" });
+    showPart(leftToDo("Lamp"));
     expect(useShownBindings.getState().of).toBe("lamp");
   });
 
@@ -588,7 +597,7 @@ describe("connecting", () => {
     await done(addCollection(summary(), HOME));
     const { id } = sent(0)[1];
     api.checkedAddedCollection.mockImplementation(async () => ({ not_running: [], revision: `r${server.revision}` }));
-    await done(markChecked(added({ id }), [{ name: "Bar", note: "z", kind: "control", id: "level" }]));
+    await done(markChecked(added({ id }), [leftToDo("Level")]));
     expect(await connect(id)).toBeNull();
     expect(entries().undo).toEqual(["Add Zone audio", "Done in Zone audio"]);
     expect(said()).toContain("Zone audio is connected.");
@@ -618,7 +627,7 @@ describe("connecting", () => {
   it("forgets what was picked, and says how much is still left to do", async () => {
     server.added.set("a1", { "device:not_connected_mixer": {} });
     collections().keepDraft("connect a1", { answers: ANSWERS, byDevice: {}, byMake: {} });
-    api.connectAddedCollection.mockResolvedValue(cameIn({ problems: [{ name: "Mute", note: "Bar Amp has no Set Mute.", kind: "control", id: "mute" }] }));
+    api.connectAddedCollection.mockResolvedValue(cameIn({ problems: [leftToDo("Mute")] }));
     expect(await connect("a1")).toBeNull();
     expect(collections().drafts).toEqual({});
     expect(said()).toContain("Saved. 1 thing is left to do in Zone audio.");

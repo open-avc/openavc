@@ -1,46 +1,65 @@
-/** The collections added to this project, on the Collections tab, each with Remove. */
+/** The collections added to this project, last on the Collections tab, each
+ *  with what is left to do in it and Remove. */
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { AddedCollection, TakeOut } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
 import { planRemoval, removeAdded, showAdded } from "../../store/collectionChanges";
+import { howMuch, things } from "../../store/collectionLeft";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { useProjectStore } from "../../store/projectStore";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import { InlineError } from "../shared/InlineError";
 import { Modal } from "../shared/Modal";
+import { LeftToDo } from "./LeftToDo";
 import { whereItIs } from "./words";
 import styles from "./collections.module.css";
 
-/** What has been added, read again whenever the project is. */
-export function useAdded(): AddedCollection[] {
+/** Keeps the list of what has been added as the project is: read again
+ *  whenever that is, for the page, the properties and the Collections tab. */
+export function useAddedKept(): void {
   const generation = useProjectStore((s) => s.loadGeneration);
   const revision = useProjectStore((s) => s.revision);
-  useEffect(() => { void useCollectionsStore.getState().loadAdded(); }, [generation, revision]);
-  return useCollectionsStore((s) => s.added);
+  const some = useProjectStore((s) => (s.project?.added_collections?.length ?? 0) > 0);
+  useEffect(() => {
+    if (some || useCollectionsStore.getState().added.length > 0) void useCollectionsStore.getState().loadAdded();
+  }, [some, generation, revision]);
 }
 
-/** Each collection added to this project, with Remove. */
+/** Each collection added to this project, with what is left to do and Remove.
+ *  Closed, it says only how much there is. */
 export function AddedList({ added }: { added: AddedCollection[] }) {
-  const [open, setOpen] = useState(false);
+  const open = useCollectionsStore((s) => s.addedOpen);
   const [removing, setRemoving] = useState<AddedCollection | null>(null);
   if (added.length === 0) return null;
+  const setOpen = (addedOpen: boolean) => useCollectionsStore.setState({ addedOpen });
   const Arrow = open ? ChevronDown : ChevronRight;
+  const left = added.reduce((sum, one) => sum + howMuch(one), 0);
   return (
     <div className={styles.stack}>
       <button className={`${styles.link} ${styles.fold}`} onClick={() => setOpen(!open)} aria-expanded={open}>
         <Arrow size={14} style={{ flexShrink: 0 }} /> Added to this project ({added.length})
       </button>
-      {open && added.map((one) => (
-        <div key={one.id} className={styles.added}>
-          <button className={styles.show} onClick={() => showAdded(one)} title="Show it">
-            <div className={styles.name}>{one.name}</div>
-            <div className={styles.muted}>{whereItIs(one)}</div>
-          </button>
-          <button className={styles.button} onClick={() => setRemoving(one)}>Remove</button>
-        </div>
-      ))}
+      {!open && left > 0 && (
+        <button className={styles.quiet} onClick={() => setOpen(true)}><span className={styles.mark}>!</span> {things(left)} left to do</button>
+      )}
+      {open && added.map((one) => <OneAdded key={one.id} one={one} onRemove={() => setRemoving(one)} />)}
       {removing && <RemoveDialog one={removing} onClose={() => setRemoving(null)} />}
+    </div>
+  );
+}
+
+function OneAdded({ one, onRemove }: { one: AddedCollection; onRemove: () => void }) {
+  return (
+    <div>
+      <div className={styles.added}>
+        <button className={styles.show} onClick={() => showAdded(one)} title="Show it">
+          <div className={styles.name}>{one.name}</div>
+          <div className={styles.muted}>{whereItIs(one)}</div>
+        </button>
+        <button className={styles.button} onClick={onRemove}>Remove</button>
+      </div>
+      <LeftToDo one={one} />
     </div>
   );
 }

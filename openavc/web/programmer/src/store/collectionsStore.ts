@@ -58,6 +58,8 @@ interface CollectionsStore extends CollectionList {
   /** Everything in one, by its version, read when it is first drawn. */
   contents: Record<string, CollectionContents>;
   added: AddedCollection[];
+  /** The list of them is open, on the Collections tab. */
+  addedOpen: boolean;
   saving: SavingParts | null;
   adding: PendingAdd | null;
   /** One that was added, open to be connected. */
@@ -97,6 +99,7 @@ export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
   error: null,
   contents: {},
   added: [],
+  addedOpen: false,
   saving: null,
   adding: null,
   connecting: null,

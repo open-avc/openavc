@@ -6,6 +6,7 @@ import type {
   CollectionChoice,
   CollectionPreview,
   CollectionSummary,
+  LeftToDo,
 } from "../api/collectionsClient";
 import { ApiError } from "../api/errors";
 import type { ProjectConfig, UIPage } from "../api/types";
@@ -48,6 +49,12 @@ export function cameIn(over: Partial<CollectionAdded> = {}): CollectionAdded {
 
 export function added(over: Partial<AddedCollection> = {}): AddedCollection {
   return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], problems: [], to_check: [], can_connect: false, pages: ["Home"], uses: ["East Mixer"], ...over };
+}
+
+/** One thing left to do, on the control it names. */
+export function leftToDo(name: string, over: Partial<LeftToDo> = {}): LeftToDo {
+  const id = name.toLowerCase();
+  return { name, note: `${name} is not set yet.`, kind: "control", id, choose: false, controls: [id], ...over };
 }
 
 export const refused = (status: number, body: Record<string, unknown>) => new ApiError(status, JSON.stringify(body));

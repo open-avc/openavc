@@ -10,13 +10,14 @@
  */
 import * as api from "../api/collectionsClient";
 import type {
-  AddedCollection, AddedParts, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionSummary, TakeOut, ToCheck,
+  AddedCollection, AddedParts, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionSummary, LeftToDo, TakeOut,
 } from "../api/collectionsClient";
 import { newClientId } from "../api/clientId";
 import { ApiError, apiErrorCode } from "../api/errors";
 import type { ProjectConfig, UIPage } from "../api/types";
-import { showBuilderTab } from "./builderSidebarStore";
+import { showBuilder, showBuilderTab } from "./builderSidebarStore";
 import { answeredOver, forTheNext } from "./collectionAnswers";
+import { firstControl, howMuch, things } from "./collectionLeft";
 import { sendAdd, sendChecked, sendConnect, sendTakeOut, Unsaved, why } from "./collectionRequests";
 import { addingWindow, connectingWindow, useCollectionsStore, type CollectionSpot, type PendingAdd } from "./collectionsStore";
 import { useNavigationStore } from "./navigationStore";
@@ -144,14 +145,27 @@ function sayWhatCame(added: CollectionAdded) {
   useToastStore.getState().addToast(`${added.name} was added to ${elsewhere.called}.`, "success", 8000, show);
 }
 
-/** Say how much is left to do, which the Collections tab lists: `said` puts it
- *  in a sentence. Answers whether there is any. */
-function sayWhatIsLeft({ waiting, problems, to_check: toCheck }: AddedParts, said: (left: string) => string): boolean {
-  const left = waiting.length + problems.length + toCheck.length;
+/** Say how much is left to do: `said` puts it in a sentence. Answers whether
+ *  there is any. */
+function sayWhatIsLeft(added: AddedParts, said: (left: string) => string): boolean {
+  const left = howMuch(added);
   if (left === 0) return false;
-  const show = { label: "Show", run: () => showBuilderTab("collections") };
-  useToastStore.getState().addToast(said(`${left} ${left === 1 ? "thing is" : "things are"} left to do`), "warning", 12000, show);
+  const show = { label: "Show", run: () => showWhatIsLeft(added) };
+  useToastStore.getState().addToast(said(`${things(left)} ${left === 1 ? "is" : "are"} left to do`), "warning", 12000, show);
   return true;
+}
+
+/** Show the first control with something left to do, whose properties say
+ *  what, or the list where it is on none. */
+function showWhatIsLeft(added: AddedParts) {
+  const control = firstControl(added);
+  if (control) {
+    showBuilder();
+    select({ control: [control] });
+    return;
+  }
+  useCollectionsStore.setState({ addedOpen: true });
+  showBuilderTab("collections");
 }
 
 /** The view a macro or a script alone goes to; null for what is on a page. */
@@ -170,11 +184,12 @@ export function showAdded({ parts }: AddedCollection) {
   else select(parts);
 }
 
-/** Show the part of the project that something on the list is about. */
-export function showPart({ kind, id }: ToCheck) {
+/** Show the part of the project that something on the list is about. What is
+ *  chosen for a control is first in its properties; what it does is further down. */
+export function showPart({ kind, id, choose }: LeftToDo) {
   if (kind === "control" || kind === "page") {
     select({ [kind]: [id] });
-    if (kind === "control") showBindings(id);
+    if (kind === "control" && !choose) showBindings(id);
   }
   else if (kind === "macro" || kind === "script") notOnAPage({ [kind]: [id] })?.show();
   else useNavigationStore.getState().navigateTo("variables");
@@ -340,7 +355,7 @@ export async function connectAdded(id: string, name: string, answers: Collection
 
 /** Take one note about what an add brought off the list, for each it is about.
  *  Undo puts it back. */
-export async function markChecked({ id, name }: AddedCollection, about: ToCheck[]): Promise<void> {
+export async function markChecked({ id, name }: AddedCollection, about: LeftToDo[]): Promise<void> {
   if (useCollectionsStore.getState().busy) return;
   const mark = (done: boolean) => sendChecked(id, name, { note: about[0].note, names: about.map((part) => part.name), done });
   try {

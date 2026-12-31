@@ -16,6 +16,7 @@ import { BindingProperties } from "./PropertySections/BindingProperties";
 import { ownClassNames } from "./automatic/behaviors";
 import { AssetPicker } from "./AssetPicker";
 import { Section } from "./Section";
+import { LeftOnControl } from "../collections/LeftOnControl";
 import { InlineColorPicker } from "../shared/InlineColorPicker";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import {
@@ -313,25 +314,9 @@ export function PropertiesPanel({
         gap: "var(--space-xs)",
       }}
     >
-      {/* Header */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "var(--space-xs) var(--space-xs)",
-        }}
-      >
-        <span style={{
-          fontSize: "var(--font-size-sm)",
-          color: "var(--text-secondary)",
-          textTransform: "uppercase",
-          letterSpacing: "0.5px",
-          fontWeight: 600,
-        }}>
-          Properties
-        </span>
-      </div>
+      <Heading />
+
+      <LeftOnControl control={element.id} />
 
       <Section title="Basic" defaultOpen>
         <BasicProperties
@@ -416,6 +401,30 @@ export function PropertiesPanel({
           onChange={handleChange}
         />
       </Section>
+    </div>
+  );
+}
+
+/** What stands over a control's sections. */
+function Heading() {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        padding: "var(--space-xs) var(--space-xs)",
+      }}
+    >
+      <span style={{
+        fontSize: "var(--font-size-sm)",
+        color: "var(--text-secondary)",
+        textTransform: "uppercase",
+        letterSpacing: "0.5px",
+        fontWeight: 600,
+      }}>
+        Properties
+      </span>
     </div>
   );
 }
