@@ -680,7 +680,7 @@ class CollectionPreviewRequest(BaseModel):
 class CollectionSaveRequest(BaseModel):
     """``clash`` is what to do about one that has the name: ``replace`` or
     ``keep_both``. ``devices`` renames what a device is asked for as, and
-    ``fixed`` names the kinds of zone or channel that always stay the same."""
+    ``fixed`` names the types of child entity that always stay the same."""
 
     picked: PickedParts
     name: str = Field(min_length=1, max_length=100)
