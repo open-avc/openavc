@@ -66,11 +66,36 @@ def _definition(name: str, driver_id: str = DRIVER_ID) -> dict:
     }
 
 
+# What the doors have handed to a thread and not had back: they read the driver
+# files there, which takes as long as the computer takes.
+_on_threads: set[asyncio.Future] = set()
+
+
+@pytest.fixture(autouse=True)
+def _threads_watched(monkeypatch):
+    hand_over = asyncio.BaseEventLoop.run_in_executor
+
+    def _noted(loop, executor, func, *args):
+        work = hand_over(loop, executor, func, *args)
+        _on_threads.add(work)
+        work.add_done_callback(_on_threads.discard)
+        return work
+
+    monkeypatch.setattr(asyncio.BaseEventLoop, "run_in_executor", _noted)
+    yield
+    _on_threads.clear()
+
+
 async def _settle() -> None:
     """Let every task that can run, run, until each is waiting on something
-    outside the loop."""
-    for _ in range(50):
+    that neither the loop nor a thread will bring."""
+    turns = 0
+    while turns < 50:
+        if _on_threads:
+            await asyncio.wait(_on_threads)
+            turns = 0
         await asyncio.sleep(0)
+        turns += 1
 
 
 # --- the world ---------------------------------------------------------------
