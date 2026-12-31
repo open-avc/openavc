@@ -697,9 +697,10 @@ class CollectionChangeRequest(BaseModel):
 
 class CollectionAnswers(BaseModel):
     """What was chosen for each thing asked, by its key. An empty answer
-    leaves it to be connected later."""
+    leaves it to be connected later. ``first`` is the device to pick before
+    others that are as good, such as the one whose page was open."""
 
-    under: str = ""
+    first: str = ""
     answers: dict[str, str] = {}
 
 
@@ -750,11 +751,13 @@ class CollectionChecked(BaseModel):
 class CollectionAddRequest(CollectionAnswers):
     """One add. ``id`` is the sender's own name for it: the same add sent
     again is answered with what it did. ``version`` is the collection's, when
-    only that version will do."""
+    only that version will do. ``x`` and ``y`` are where it was dropped, in
+    the page's arrangement ``layout``, the main one where none is said."""
 
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")
     page: str = ""
     x: float | None = Field(default=None, allow_inf_nan=False)
     y: float | None = Field(default=None, allow_inf_nan=False)
     container: str = ""
+    layout: str = ""
     version: str = ""

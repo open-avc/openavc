@@ -58,6 +58,13 @@ describe("a collection dragged onto the page", () => {
     expect(footprint()).toBeNull();
   });
 
+  it("says which arrangement of the page it was dropped in", () => {
+    const drag = dragging(summary(), HOME, "tall");
+    drag.move(30, 40);
+    drag.drop();
+    expect(drag.onAddCollection.mock.calls[0][1]).toMatchObject({ page: "home", layout: "tall" });
+  });
+
   it("is kept whole on the page when dropped near its edge", () => {
     const drag = dragging(summary());
     drag.move(1, 99);

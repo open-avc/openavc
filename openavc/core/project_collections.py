@@ -120,12 +120,12 @@ class Wording:
 
 
 class Adding(NamedTuple):
-    """One add: the id its sender gave it, where it goes, the device it was
-    dropped under, and the answers given."""
+    """One add: the id its sender gave it, where it goes, the device to pick
+    before others as good, and the answers given."""
 
     id: str
     spot: Spot
-    under: str = ""
+    first: str = ""
     answers: Mapping[str, str] = {}
 
 
@@ -237,8 +237,8 @@ class ProjectCollections:
 
     # --- Adding ---
 
-    def questions(self, collection: Collection, under: str = "", answers: Mapping[str, str] | None = None) -> Match:
-        return match(collection, self.room(), needs_of(collection), under=under, answers=answers)
+    def questions(self, collection: Collection, first: str = "", answers: Mapping[str, str] | None = None) -> Match:
+        return match(collection, self.room(), needs_of(collection), first=first, answers=answers)
 
     def record(self, id_: str, project: ProjectConfig | None = None) -> AddedCollection:
         held = (project or self._engine.project).added_collections
@@ -256,7 +256,7 @@ class ProjectCollections:
         def change(project: ProjectConfig, files: ChangeFiles) -> None:
             self._refuse_again(adding.id, project)
             room = self.room(project)
-            chosen = match(collection, room, needs_of(collection), under=adding.under, answers=adding.answers)
+            chosen = match(collection, room, needs_of(collection), first=adding.first, answers=adding.answers)
             if chosen.questions:
                 raise NeedsAnswer(chosen)
             added = add(room, collection, chosen, adding.spot)

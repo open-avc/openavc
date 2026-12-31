@@ -186,7 +186,7 @@ function bringIn({ what, at }: Landed, { page, layoutId }: OnPage, { onAdd, onAd
   const { brings } = what;
   const into = at && dropLanding(page, at, layoutId);
   if ("collection" in brings) {
-    onAddCollection(brings.collection, { page: page.id, x: at?.x, y: at?.y, container: into?.parentId ?? "" });
+    onAddCollection(brings.collection, { page: page.id, x: at?.x, y: at?.y, layout: layoutId ?? undefined, container: into?.parentId ?? "" });
   } else if (into) {
     onAdd(brings.type, into);
   }

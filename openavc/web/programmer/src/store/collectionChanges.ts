@@ -15,6 +15,7 @@ import type {
 import { newClientId } from "../api/clientId";
 import { ApiError, apiErrorCode } from "../api/errors";
 import type { UIPage } from "../api/types";
+import { primaryLayout } from "../components/ui-builder/pageGeometry";
 import { showBuilder, showBuilderTab } from "./builderSidebarStore";
 import { answeredOver, forTheNext } from "./collectionAnswers";
 import { firstControl, howMuch, things } from "./collectionLeft";
@@ -56,7 +57,8 @@ export async function addCollection(collection: CollectionSummary, spot: Collect
   const press = JSON.stringify([collection.id, spot]);
   if (samePress(press)) return;
   last = { press, at: Date.now() };
-  const pending: PendingAdd = { collection, spot, choosing, answers: {}, questions: null, failure: null };
+  const first = useCollectionsStore.getState().cameFrom || undefined;
+  const pending: PendingAdd = { collection, spot, choosing, first, answers: {}, questions: null, failure: null };
   if (collection.unread) useCollectionsStore.setState({ adding: pending });
   else await tryToAdd(pending, {});
   // A window that opened has the focus; without one, the button has it back.
@@ -70,12 +72,12 @@ export async function tryToAdd(pending: PendingAdd, answers: CollectionAnswers):
   const { collection, spot } = pending;
   const all = answeredOver(pending.answers, answers);
   if (pending.choosing && !pending.questions) return askEverything(pending);
-  const request = { collection, spot, add: { ...spot, id: newClientId(), answers: all, version: collection.version } };
+  const request = { collection, spot, add: { ...spot, id: newClientId(), answers: all, first: pending.first, version: collection.version } };
   try {
     const added = await sendAdd(collection, request.add);
     select(added.parts);
     builder().pushStep(stepOf(request, added), `Add ${collection.name}`);
-    useCollectionsStore.setState({ adding: null });
+    useCollectionsStore.setState({ adding: null, cameFrom: "" });
     const { drafts, keepDraft } = useCollectionsStore.getState();
     const window = addingWindow(pending);
     if (drafts[window]) keepDraft(window, forTheNext(drafts[window]));
@@ -89,7 +91,7 @@ export async function tryToAdd(pending: PendingAdd, answers: CollectionAnswers):
 /** Show everything there is to choose, asked for or not. */
 async function askEverything(pending: PendingAdd) {
   try {
-    const questions = await api.collectionQuestions(pending.collection.id, pending.answers);
+    const questions = await api.collectionQuestions(pending.collection.id, pending.answers, pending.first);
     useCollectionsStore.setState({ adding: { ...pending, questions, failure: null } });
   } catch (e) {
     await notAdded(pending, e);
@@ -139,12 +141,21 @@ function outermost(page: UIPage, ids: Set<string>): string[] {
 /** Say what a person may not see or expect: that it is on a page of its own,
  *  what is left to do, or where a macro or a script that came alone is. */
 function sayWhatCame(added: CollectionAdded, { page }: CollectionSpot) {
-  const wanted = project()?.ui.pages.find((one) => one.id === page)?.name ?? "";
-  const apart = added.is_apart ? ` There is not enough room for it on ${wanted}, so it is on a page of its own.` : "";
-  if (sayWhatIsLeft(added, (left) => `${added.name} was added.${apart} ${left}.`)) return;
+  const room = aboutTheRoom(added, page);
+  if (sayWhatIsLeft(added, (left) => `${added.name} was added.${room} ${left}.`)) return;
   const elsewhere = notOnAPage(added.parts);
-  if (apart) showInfo(`${added.name} was added.${apart}`, 8000);
+  if (room) showInfo(`${added.name} was added.${room}`, 8000);
   else if (elsewhere) sayWithShow(`${added.name} was added to ${elsewhere.called}.`, "success", 8000, elsewhere.show);
+}
+
+/** That there was not enough room on the page, and what was done about it.
+ *  Which way round is said unless it is the page as it mainly is. */
+function aboutTheRoom({ is_apart: isApart, no_room: noRoom }: CollectionAdded, id: string): string {
+  const page = project()?.ui.pages.find((one) => one.id === id);
+  if (!page || noRoom.length === 0) return "";
+  const main = primaryLayout(page)?.orientation;
+  const way = isApart && noRoom.some((one) => one === main) ? "" : ` in ${noRoom.join(" and ")}`;
+  return ` There is not enough room for it on ${page.name}${way}, so it ${isApart ? "is on a page of its own" : "covers other controls there"}.`;
 }
 
 /** A message with Show, which goes once that is pressed. Answers its id. */
@@ -275,7 +286,7 @@ function changeStep({ id, name }: Named, made: string, again: () => Promise<stri
  *  to has changed, so it is added as a new one, what is no longer there asked
  *  again. */
 async function askedAfresh({ collection, spot, add }: AddRequest, refusal: unknown): Promise<boolean> {
-  const pending: PendingAdd = { collection, spot, choosing: false, answers: add.answers, questions: null, failure: null };
+  const pending: PendingAdd = { collection, spot, choosing: false, first: add.first, answers: add.answers, questions: null, failure: null };
   if (api.questionsAsked(refusal)) {
     await notAdded(pending, refusal);
     return true;

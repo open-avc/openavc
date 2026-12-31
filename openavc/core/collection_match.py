@@ -8,10 +8,11 @@ changed too; ``ask`` marks the few a person has to look at, with the likeliest
 already chosen. A choice left empty waits: it is added, and listed as not
 connected.
 
-A device is matched in this order (``core/collection_devices``): the one the
-collection was dropped under; the project's only one on the same driver, or the
-only one left; several on it, asked, unless each of the collection's is there
-under its own id or name; and with none, one on another driver, always asked.
+A device is matched in this order (``core/collection_devices``): the project's
+only one on the same driver, or the only one left; several on it, asked, unless
+each of the collection's is there under its own id or name; and with none, one
+on another driver, always asked. Of several that are as good, the one a person
+came from is picked to be looked at.
 What stands for each thing the collection does is then a choice too
 (``core/collection_stand_in``). One child entity is one question however many
 places use it.
@@ -110,17 +111,17 @@ class Match:
 
 
 def match(
-    collection: Collection, room: Room, needs: Needs, *, under: str = "", answers: Mapping[str, str] | None = None,
+    collection: Collection, room: Room, needs: Needs, *, first: str = "", answers: Mapping[str, str] | None = None,
     types: Mapping[str, Mapping[str, str]] | None = None, suggests: bool = True,
 ) -> Match:
     """``needs`` is what the collection asks of each device and names outside
-    itself, ``under`` the device it was dropped under, ``answers`` what the
+    itself, ``first`` the device to pick before others as good, ``answers`` what the
     programmer has chosen, by a choice's key, in the order they did, and
     ``types`` what is known already to stand for the types of child entity of
     each device. Without ``suggests`` nothing on another make is chosen that
     they did not."""
     matcher = _Matcher(room, answers or {}, types or {}, suggests)
-    Devices(room, collection.devices, needs, under).settle(matcher.add, matcher.answers)
+    Devices(room, collection.devices, needs, first).settle(matcher.add, matcher.answers)
     matcher.match.choices = {key: matcher.match.choices[key] for key in map(device_key, collection.devices)}
     for role_id, role in collection.devices.items():
         matcher.on_device(role_id, role, needs.by.get(role_id) or Want())

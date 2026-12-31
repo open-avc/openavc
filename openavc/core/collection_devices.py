@@ -58,10 +58,10 @@ class _Fit(NamedTuple):
 
 
 class Devices:
-    """``under`` is the one the collection was dropped under."""
+    """``first`` is the one to pick before any other that is as good."""
 
-    def __init__(self, room: Room, roles: Mapping[str, DeviceRole], needs: Needs, under: str) -> None:
-        self.room, self.roles, self.needs, self.under = room, roles, needs, under
+    def __init__(self, room: Room, roles: Mapping[str, DeviceRole], needs: Needs, first: str) -> None:
+        self.room, self.roles, self.needs, self.first = room, roles, needs, first
         self._taken: set[str] = set()
         self._before: dict[str, str] = {}
         self._unsure: set[str] = set()  # the drivers a question is open on
@@ -115,8 +115,8 @@ class Devices:
     def _choose(self, choice: Choice, role: DeviceRole, free: list[DeviceConfig], *, asked: bool) -> None:
         """Choose the likeliest of the devices no other one took, and whether a
         person has to look at it."""
-        if any(device.id == self.under for device in free):
-            choice.chosen, choice.ask = self.under, False
+        if any(device.id == self.first for device in free):
+            choice.chosen, choice.ask = self.first, asked or not self._is_sure(role, free, None)
         elif free:
             found = _named(role_of(choice.key), role.name, free)
             likeliest = free[0] if found is None or found.id in self.room.worked else found

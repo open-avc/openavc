@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { CollectionAdd, CollectionAnswers, Stays } from "../api/collectionsClient";
+import type { CollectionAdd, CollectionAdded, CollectionAnswers, Stays } from "../api/collectionsClient";
 import { added, cameIn, choice, leftToDo, projectOf, refused, summary } from "../test/collectionFixtures";
 
 // Adding a collection, taking it out and connecting it, as this tab asks the
@@ -329,12 +329,24 @@ describe("adding", () => {
     expect(builder()).toMatchObject({ previewMode: false, selectedPageId: "other", selectedElementIds: ["lamp"] });
   });
 
-  it("says that it is on a page of its own where there was no place for it", async () => {
-    api.addCollectionToProject.mockResolvedValueOnce(cameIn({ is_apart: true })).mockResolvedValueOnce(cameIn({ is_apart: true, problems: [leftToDo("Lamp")] }));
+  it.each<[string, Partial<CollectionAdded>, string]>([
+    ["at all", { is_apart: true, no_room: ["landscape"] }, "on home, so it is on a page of its own"],
+    ["in portrait alone", { is_apart: true, no_room: ["portrait"] }, "on home in portrait, so it is on a page of its own"],
+    ["in portrait, where it was dropped", { no_room: ["portrait"] }, "on home in portrait, so it covers other controls there"],
+  ])("says what was done with no room for it %s", async (_where, over, says) => {
+    api.addCollectionToProject.mockResolvedValueOnce(cameIn(over)).mockResolvedValueOnce(cameIn({ ...over, problems: [leftToDo("Lamp")] }));
     await done(addCollection(summary(), HOME));
     await done(addCollection(summary(), HOME));
-    const apart = "Zone audio was added. There is not enough room for it on home, so it is on a page of its own.";
-    expect(said()).toEqual([apart, `${apart} 1 thing is left to do.`]);
+    const came = `Zone audio was added. There is not enough room for it ${says}.`;
+    expect(said()).toEqual([came, `${came} 1 thing is left to do.`]);
+  });
+
+  it("picks the device whose page was open, for the first one alone", async () => {
+    useCollectionsStore.setState({ cameFrom: "east" });
+    api.addCollectionToProject.mockResolvedValue(cameIn());
+    await done(addCollection(summary(), HOME));
+    await done(addCollection(summary(), HOME));
+    expect(api.addCollectionToProject.mock.calls.map(([, add]) => add.first)).toEqual(["east", undefined]);
   });
 
   it("takes the message away once Show is pressed", async () => {

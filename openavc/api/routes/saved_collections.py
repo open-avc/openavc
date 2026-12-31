@@ -30,7 +30,7 @@ from openavc.api.models import (
     CollectionKeepRequest, CollectionOpenRequest, CollectionQuestions, CollectionSaveRequest, PickedParts,
 )
 from openavc.core.collection_add import NoPage
-from openavc.core.collection_brought import is_as_it_came
+from openavc.core.collection_brought import changed_since
 from openavc.core.collection_connect import ChoiceGone
 from openavc.core.collection_controls import Controls
 from openavc.core.collection_file import MAX_FILE, Collection, CollectionUnusable, open_one
@@ -131,8 +131,9 @@ async def list_collections() -> dict[str, Any]:
     """Every collection kept on this system, and each file here that cannot
     be used, with why. ``drivers`` has the same for each installed driver that
     has any or came with some: ``can_change`` is off for one that comes with
-    OpenAVC or a plugin, and ``as_they_came`` says that each one it came with
-    is as it was."""
+    OpenAVC or a plugin, and ``changed_here`` names those it came with that
+    were changed or removed since, each of them ``changed_here`` itself while
+    it is there."""
     ours = ours_now()
     return await asked(lambda: {**_listed(*ours.library.all()), "drivers": [_driver(shelf) for shelf in ours.drivers.all()]})
 
@@ -145,9 +146,13 @@ def _listed(kept: list[Kept], broken: list[Broken]) -> dict[str, Any]:
 
 
 def _driver(shelf: DriverShelf) -> dict[str, Any]:
+    changed, listed = changed_since(shelf.main), _listed(*shelf.all())
+    addresses = {f"{shelf.driver}.{id_}" for id_ in changed}
+    for collection in listed["collections"]:
+        collection["changed_here"] = collection["id"] in addresses
     return {
         "driver": shelf.driver, "name": shelf.name, "can_change": shelf.can_change,
-        "as_they_came": is_as_it_came(shelf.main), **_listed(*shelf.all()),
+        "changed_here": list(changed.values()), **listed,
     }
 
 
@@ -259,7 +264,7 @@ async def collection_questions(collection_id: str, body: CollectionAnswers) -> d
     are the ones only a person can say."""
     ours = ours_now()
     kept = await asked(lambda: ours.shelf(collection_id).get(collection_id))
-    chosen = ours.questions(kept.collection, body.under, body.answers)
+    chosen = ours.questions(kept.collection, body.first, body.answers)
     return {"choices": [choice_answer(choice) for choice in chosen.choices.values()]}
 
 
@@ -279,7 +284,7 @@ async def add_collection(
         return _added(ours, body.id, response)
     kept = await asked(lambda: ours.shelf(collection_id).get(collection_id))
     _check_can_add(kept, body.version)
-    adding = Adding(body.id, Spot(body.page, body.x, body.y, body.container), body.under, body.answers)
+    adding = Adding(body.id, Spot(body.page, body.x, body.y, body.container, body.layout), body.first, body.answers)
     with answered(), suppress(AlreadyAdded):
         await ours.add(kept.collection, adding, _revision(if_match))
     answer = _added(ours, body.id, response)
@@ -298,15 +303,16 @@ def _check_can_add(kept: Kept, version: str, doing: str = "Adding") -> None:
 def _added(ours: ProjectCollections, add_id: str, response: Response) -> dict[str, Any]:
     """What an add did, the same however often it is asked while the project
     is as it left it, with what everything was connected to, which makes the
-    very same add again. ``is_apart`` is on one whose controls had no room on
-    the page, and are on a page of their own. Once the project has changed,
+    very same add again. ``no_room`` is the ways round in which the page had no
+    place left for its controls: with ``is_apart`` they are on a page of their
+    own, and without, where they were dropped. Once the project has changed,
     ``revision`` is empty and ``connected`` is null."""
     answer, did = _stands(ours, add_id).answer(), ours.answered("add", add_id)
     if did is not None:
         added, outcome = did
-        return {**answer, "connected": added.connected, "is_apart": added.is_apart, **_applied(response, outcome)}
+        return {**answer, "connected": added.connected, "is_apart": added.is_apart, "no_room": added.no_room, **_applied(response, outcome)}
     response.headers["ETag"] = f'"{_get_engine()._project_revision}"'
-    return {**answer, "connected": None, "is_apart": False, "revision": "", "not_running": []}
+    return {**answer, "connected": None, "is_apart": False, "no_room": [], "revision": "", "not_running": []}
 
 
 def _stands(ours: ProjectCollections, add_id: str, room: Room | None = None) -> Stands:

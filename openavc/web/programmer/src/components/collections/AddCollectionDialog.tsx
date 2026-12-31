@@ -27,10 +27,10 @@ export function AddCollectionDialog(props: AddCollectionDialogProps) {
 }
 
 function ToAnswer({ pending, questions: start, onClose }: AddCollectionDialogProps & { questions: CollectionChoice[] }) {
-  const { collection, answers: before, choosing, failure } = pending;
+  const { collection, answers: before, choosing, first, failure } = pending;
   const questions = useChoices({
     name: addingWindow(pending), start, all: choosing,
-    ask: (answers) => api.collectionQuestions(collection.id, answeredOver(before, answers)),
+    ask: (answers) => api.collectionQuestions(collection.id, answeredOver(before, answers), first),
   });
   const add = async () => {
     const answers = await questions.ready();

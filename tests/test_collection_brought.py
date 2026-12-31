@@ -3,7 +3,7 @@ here stays, the rest follows the driver, and nothing is lost without a word."""
 
 import pytest
 
-from openavc.core.collection_brought import as_it_came, bring, put_back
+from openavc.core.collection_brought import as_it_came, bring, changed_since, put_back, put_one_back
 from openavc.core.collection_file import MAX_COLLECTIONS, open_file, write_file
 from openavc.drivers.collections_beside import file_beside, library_copy
 from tests.collection_helpers import control, device, page, press, project, saved, send
@@ -49,15 +49,15 @@ def _import(main, *collections, **how):
 
 def test_the_first_time_they_come_as_they_are(main):
     theirs = write_file([B, A])
-    assert bring(main, theirs, from_library=True) == ((), "")
+    assert bring(main, theirs, from_library=True) == ((), "", ("B", "A"))
     assert file_beside(main).read_bytes() == as_it_came(main) == theirs
 
 
 def test_an_update_changes_adds_and_drops_what_nobody_changed_here(main):
     _library(main, A, B)
-    assert _library(main, _other(A), C).stayed == ()
+    assert _library(main, _other(A), C) == ((), "", ("A", "C"))
     assert _here(main) == {"A": "Changed", "C": "Go"}
-    assert _library(main) == ((), "")
+    assert _library(main) == ((), "", ())
     assert not file_beside(main).exists()
 
 
@@ -67,6 +67,13 @@ def test_what_was_changed_added_or_removed_here_stays_and_only_a_real_choice_is_
     _mine(main, _other(A, "My A"), C, mine)
     assert _library(main, _other(A, "New A"), _other(B, "New B"), _other(C, "New C")).stayed == ("A",)
     assert _here(main) == {"A": "My A", "C": "New C", "Mine": "Go"}
+
+
+def test_what_stayed_is_said_of_a_file_somebody_brought_though_nothing_in_it_is_new(main):
+    _import(main, A, B)
+    _mine(main, _other(A, "My A"), B)
+    assert _import(main, A, B) == (("A",), "", ())
+    assert _library(main, A, B).stayed == ()
 
 
 def test_one_changed_here_that_the_library_dropped_stays(main):
@@ -80,8 +87,22 @@ def test_putting_them_back_takes_what_came_and_keeps_what_was_added(main):
     _library(main, A, B)
     _mine(main, _other(A, "My A"), _one("Mine"))
     _library(main, _other(A, "New A"), B)
-    assert put_back(main) == ((), "")
-    assert _here(main) == {"A": "New A", "B": "Go", "Mine": "Go"}
+    assert changed_since(main) == {A.id: "A", B.id: "B"}
+    assert put_back(main) == ((), "", ("A", "B"))
+    assert _here(main) == {"A": "New A", "B": "Go", "Mine": "Go"} and changed_since(main) == {}
+
+
+@pytest.mark.parametrize("bring_in", [_library, _import])
+def test_one_is_put_back_alone_and_has_its_own_name_again(main, bring_in):
+    bring_in(main, A, B, C)
+    renamed = _other(A, "My A").model_copy(update={"name": "Mine"})
+    _mine(main, renamed, _one("a", id_="1" * 32), _other(B, "My B"))
+    assert put_one_back(main, A.id).new == ("A",)
+    assert _here(main) == {"A": "Go", "a 2": "Go", "B": "My B"} and changed_since(main) == {B.id: "B", C.id: "C"}
+    put_one_back(main, C.id)
+    assert _here(main)["C"] == "Go"
+    with pytest.raises(KeyError):
+        put_one_back(main, "1" * 32)
 
 
 def test_what_the_driver_is_called_is_no_change(main):
@@ -94,7 +115,7 @@ def test_what_the_driver_is_called_is_no_change(main):
 
 def test_a_file_from_somebody_never_drops_one_and_one_without_any_changes_nothing(main):
     _library(main, A, B)
-    assert _import(main) == ((), "")
+    assert _import(main) == ((), "", ())
     assert _here(main) == {"A": "Go", "B": "Go"}
     _import(main, _other(A))
     assert _here(main) == {"A": "Changed", "B": "Go"}
@@ -128,7 +149,7 @@ def test_what_cannot_be_used_leaves_the_ones_here_and_says_why(main, damaged):
 def test_what_cannot_be_used_is_still_put_beside_a_driver_that_has_none(main):
     """A newer release can use it, so it is listed with why and is there after an update."""
     newer = write_file([A]).replace(b'"0.19.0"', b'"9.0.0"')
-    assert bring(main, newer, from_library=True) == ((), "")
+    assert bring(main, newer, from_library=True) == ((), "", ())
     assert file_beside(main).read_bytes() == newer
 
 

@@ -147,7 +147,7 @@ class _Problems:
             there, scale = self.room.there(told.device), scale_sent(self.walk.element)
             self._does |= {trace(told.device, told.command, name, value, scale) for name, value in told.params.items()}
             if not told.kept or told.command not in there.defined:
-                self._say(where, *refusals(there, told, self.walk.element))
+                self._say(where, *map(str, refusals(there, told, self.walk.element)))
         return Said.same(told)
 
     def _not_set(self, told: Told, where: str) -> None:
@@ -184,7 +184,7 @@ class _Problems:
         if lack:
             self._say(where, f"{', '.join(lack)} in {group.name} {'has' if len(lack) == 1 else 'have'} no {Command(told.command).called}.")
         for there in [one for one in members if told.command in one.defined]:
-            self._say(where, *refusals(there, told, {}))
+            self._say(where, *map(str, refusals(there, told, {})))
 
 
 def _never_lit(reading: Setting, rows: list[dict[str, Any]]) -> str:

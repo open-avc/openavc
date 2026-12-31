@@ -38,7 +38,7 @@ import {
 import type { MacroConfig, UIConfig, UIPage, PageGroup, SnapConfig } from "../../api/types";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import { useProjectStore } from "../../store/projectStore";
-import { saveNow } from "../../store/saveState";
+import { SaveNowButton } from "./SaveNowButton";
 import { SaveStatusWord } from "./SaveStatusWord";
 import { LayoutTab, OrientationIcon } from "./LayoutTab";
 import { isCustomPage } from "./customPage";
@@ -167,8 +167,6 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
 
   const ui = useProjectStore((s) => s.project?.ui);
   const update = useProjectStore((s) => s.update);
-  const dirty = useProjectStore((s) => s.dirty);
-  const error = useProjectStore((s) => s.error);
   const undo = useUIBuilderStore((s) => s.undo);
   const redo = useUIBuilderStore((s) => s.redo);
   const undoStack = useUIBuilderStore((s) => s.undoStack);
@@ -1112,24 +1110,7 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
         {/* Save state + manual Save button */}
         <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, flexShrink: 0 }}>
           <SaveStatusWord />
-          <button
-            onClick={saveNow}
-            disabled={!dirty && !error}
-            title="Save now (Ctrl+S)"
-            style={{
-              padding: "2px 8px",
-              fontSize: 11,
-              fontWeight: 600,
-              borderRadius: 3,
-              border: "1px solid var(--border-color)",
-              background: dirty || error ? "var(--accent-bg)" : "var(--bg-hover)",
-              color: dirty || error ? "#fff" : "var(--text-muted)",
-              cursor: dirty || error ? "pointer" : "default",
-              opacity: dirty || error ? 1 : 0.5,
-            }}
-          >
-            Save
-          </button>
+          <SaveNowButton />
         </div>
 
         {/* Validate project */}

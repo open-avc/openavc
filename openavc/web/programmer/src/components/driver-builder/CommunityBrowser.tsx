@@ -209,9 +209,12 @@ function cardFields(card: DisplayCard): WeightedField[] {
     [FIELD_WEIGHTS.id, d.id],
     [FIELD_WEIGHTS.description, d.description],
     ...card.brandModels.map((m): WeightedField => [FIELD_WEIGHTS.model, m]),
-    ...(d.tags ?? []).map((t): WeightedField => [FIELD_WEIGHTS.tag, t]),
+    ...[...(d.tags ?? []), ...collectionWords(d)].map((t): WeightedField => [FIELD_WEIGHTS.tag, t]),
   ];
 }
+
+/** A driver with collections is found by that word and by the name of each. */
+const collectionWords = ({ collections = [] }: CommunityDriver) => (collections.length > 0 ? ["collections", ...collections] : []);
 
 /** How well a card's best field matched one lowercased piece of text. */
 function bestFieldScore(fields: readonly WeightedField[], q: string): number {

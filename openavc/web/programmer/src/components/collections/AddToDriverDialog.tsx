@@ -89,7 +89,7 @@ function Putting({ title, label, fits, others, none, made, into, onClose }: Putt
         <Answer answer={answer} />
         <div className={styles.actions}>
           <button className={styles.button} onClick={onClose}>Cancel</button>
-          <Put isTaken={answer?.is === "taken"} isBusy={isBusy} canPut={!!one} onPut={(clash) => void put(clash)} />
+          <Put isTaken={answer?.is === "taken"} isBusy={isBusy} canPut={!!one && answer?.is !== "refused"} onPut={(clash) => void put(clash)} />
         </div>
       </div>
     </Dialog>

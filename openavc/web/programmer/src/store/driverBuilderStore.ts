@@ -2,8 +2,8 @@ import { create } from "zustand";
 import type { DriverDefinition, DriverInfo, CommunityDriver, InstalledDriver } from "../api/types";
 import * as api from "../api/restClient";
 import { apiErrorList, changedElsewhereRevision, parseApiError } from "../api/errors";
-import { tellArrived } from "./arrivedCollections";
-import { showError } from "./toastStore";
+import { tellArrived, withWhatArrived } from "./arrivedCollections";
+import { showError, useToastStore } from "./toastStore";
 import { inUseDevices, type DeviceOnDriver } from "../components/shared/driverInUse";
 import { announceImport } from "../components/driver-builder/installedDriverList";
 import type { SaveRefusal } from "../components/driver-builder/saveRefusal";
@@ -440,15 +440,19 @@ export const useDriverBuilderStore = create<DriverBuilderState>((set, get) => {
 
     importZip: async (file) => {
       if (!confirmDiscardDraft(get().dirty)) return;
+      const { addToast, removeToast } = useToastStore.getState();
+      const importing = addToast(`Importing ${file.name}...`, "info", 0);
       try {
         const { driver_id: id, collections, notices } = await api.importDriverBundle(file);
         await get().refreshDriverLists();
         applySelection(get().definitions.some((d) => d.id === id) ? id : null);
         const name = get().registeredDrivers.find((d) => d.id === id)?.name ?? id;
-        announceImport(name, "", notices ?? []);
+        announceImport(name, withWhatArrived(collections), notices ?? []);
         tellArrived(name, collections);
       } catch (e) {
         showError(`${file.name} was not imported: ${parseApiError(e)}`);
+      } finally {
+        removeToast(importing);
       }
     },
 

@@ -25,13 +25,16 @@ _STEP = 2.5
 @dataclass(frozen=True)
 class Spot:
     """Where to put the controls: a page, and on it a container, or a place for
-    the top left corner in percent of the page. With neither they go where
-    they were on their own page, or in the first open place (:func:`has_room`)."""
+    the top left corner in percent of the page, chosen in the arrangement
+    ``layout``, the main one where none is said. With neither they go where
+    they were on their own page, or in the first open place, which is where
+    they go in every other arrangement too (:func:`full_in`)."""
 
     page: str
     x: float | None = None
     y: float | None = None
     container: str = ""
+    layout: str = ""
 
 
 class Box(NamedTuple):
@@ -65,14 +68,18 @@ def spans(controls: UIPage) -> dict[str, dict[str, float]]:
     return found
 
 
-def has_room(page: UIPage, controls: UIPage, spot: Spot) -> bool:
-    """Whether they can go on the page and cover nothing, in its main
-    arrangement. A place that a person chose will do, whatever is there."""
-    if spot.container or spot.x is not None:
-        return True
-    layout = primary_layout(page)
-    found = _Landing(page, layout, _tops(controls), spot).look(_arrangement(controls, layout.orientation))
-    return found is None or found.corner is not None
+def full_in(page: UIPage, controls: UIPage, spot: Spot) -> list[str]:
+    """The ways round (``ORIENTATIONS``) in which the page has no place where
+    they would cover nothing. A place that a person chose will do, whatever is
+    there."""
+    if spot.container:
+        return []
+    tops = _tops(controls)
+    looked = {
+        layout.orientation: _Landing(page, layout, tops, spot).look(_arrangement(controls, layout.orientation))
+        for layout in _own_places(page)
+    }
+    return [orientation for orientation, found in looked.items() if found is not None and found.corner is None]
 
 
 def place(page: UIPage, controls: UIPage, spot: Spot) -> None:
@@ -152,21 +159,31 @@ class _Landing:
         was saved, or the first open place, looked for beside that first and
         never off the edge. None where there is none. Where it was saved, what
         is there already may be in between: it covers nothing there."""
-        if self.spot.x is not None and self.spot.y is not None:
-            return _kept_in(whole, inside, self.spot.x, self.spot.y)
-        x, y = _kept_in(whole, inside, whole.x, whole.y)
+        x, y = self._first(whole, inside)
+        if self._is_where_it_was_dropped():
+            return x, y
         if not any(_meets_any(box._replace(x=box.x + x - whole.x, y=box.y + y - whole.y), taken) for box in boxes):
             return x, y
         beside = ((left, y) for left in _steps(x, inside.x + inside.w - whole.w))
         places = chain(beside, _corners(whole, inside))
         return next((at for at in places if not _meets_any(whole._replace(x=at[0], y=at[1]), taken)), None)
 
+    def _first(self, whole: Box, inside: Box) -> tuple[float, float]:
+        """The place it is for, before anything there is looked at."""
+        x, y = self.spot.x, self.spot.y
+        return _kept_in(whole, inside, whole.x if x is None else x, whole.y if y is None else y)
+
+    def _is_where_it_was_dropped(self) -> bool:
+        """Whether a person chose the place in this very arrangement."""
+        shown = next((layout for layout in _own_places(self.page) if layout.id == self.spot.layout), primary_layout(self.page))
+        return self.spot.x is not None and self.layout is shown
+
     def take(self, source: Layout) -> None:
         found = self.look(source)
         if found is None:
             return
         boxes, whole, inside, corner = found
-        x, y = corner or _kept_in(whole, inside, whole.x, whole.y)
+        x, y = corner or self._first(whole, inside)
         for id_, box in boxes.items():
             moved = Box(box.x + x - whole.x, box.y + y - whole.y, box.w, box.h)
             self.layout.placements[id_] = _rounded(_within(moved, inside) if self.spot.container else moved)

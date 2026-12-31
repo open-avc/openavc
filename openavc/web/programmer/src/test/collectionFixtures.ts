@@ -21,7 +21,7 @@ const MIXER = {
 
 export function summary(over: Partial<CollectionSummary> = {}): CollectionSummary {
   return {
-    id: "c1", name: "Zone audio", description: "", version: "v1", changed: "2026-01-01T00:00:00Z", unread: false, misfits: [],
+    id: "c1", name: "Zone audio", description: "", version: "v1", changed: "2026-01-01T00:00:00Z", unread: false, misfits: [], changed_here: false,
     counts: { ...NONE, control: 2, macro: 1 }, devices: [MIXER],
     spans: { landscape: { x: 0, y: 0, w: 40, h: 50 }, portrait: { x: 0, y: 0, w: 60, h: 30 } },
     ...over,
@@ -45,7 +45,7 @@ export function choice(over: Partial<CollectionChoice> = {}): CollectionChoice {
 
 /** What the server answers an add with. */
 export function cameIn(over: Partial<CollectionAdded> = {}): CollectionAdded {
-  return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], problems: [], connected: {}, to_check: [], can_connect: false, not_running: [], revision: "", is_apart: false, ...over };
+  return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], problems: [], connected: {}, to_check: [], can_connect: false, not_running: [], revision: "", is_apart: false, no_room: [], ...over };
 }
 
 export function added(over: Partial<AddedCollection> = {}): AddedCollection {
@@ -68,6 +68,7 @@ export function projectOf(pages: Record<string, string[]>, over: Partial<Project
   const drawn = Object.entries(pages).map(([id, controls]) => ({
     id,
     name: id,
+    layouts: [{ id: "wide", orientation: "landscape", primary: true, placements: {} }],
     elements: controls.map((name) => {
       const [own, parent] = name.split(">").reverse();
       return { id: own, type: "button", ...(parent ? { parent } : {}) };

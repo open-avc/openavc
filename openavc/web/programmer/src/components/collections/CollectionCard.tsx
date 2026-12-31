@@ -15,7 +15,7 @@ import { useProjectStore } from "../../store/projectStore";
 import { CollectionMenu } from "./CollectionMenu";
 import { CollectionPicture } from "./CollectionPicture";
 import { Misfits } from "./Misfits";
-import { driversOf, holdsWords } from "./words";
+import { CHANGED_HERE, driversOf, holdsWords } from "./words";
 import styles from "./collections.module.css";
 
 const PICTURE_HEIGHT = 110;
@@ -53,6 +53,7 @@ export function CollectionCard({ collection, home, refusal, onAdd, onChoose }: C
         <div className={styles.muted}>{holdsWords(collection.counts)}</div>
         {drivers && !home && <div className={styles.muted}>Made with {drivers}</div>}
         {collection.description && <div className={styles.muted}>{collection.description}</div>}
+        {collection.changed_here && <div className={styles.muted}>{CHANGED_HERE}</div>}
       </div>
       <Misfits collection={collection} />
       <div className={styles.foot}>

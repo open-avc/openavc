@@ -47,7 +47,7 @@ UPDATED = "The driver was not updated. Its new file did not load, and the versio
 IMPORTED = "The driver was not imported. Fix the driver file first"
 BUNDLED = "The driver in the bundle was not imported. Fix its driver file first"
 #: What a door says of the collections of a driver that came with none.
-NO_COLLECTIONS = {"stayed": [], "problem": ""}
+NO_COLLECTIONS = {"stayed": [], "problem": "", "new": []}
 
 
 def _loader_refused(heading: str, filename: str, data: bytes) -> str:

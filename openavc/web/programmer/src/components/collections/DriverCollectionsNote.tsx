@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { showBuilder, showBuilderTab } from "../../store/builderSidebarStore";
+import { showBuilderTab } from "../../store/builderSidebarStore";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import styles from "./collections.module.css";
 
@@ -12,13 +12,13 @@ const keyOf = (driver: string) => `openavc-collections-note-${driver}`;
 
 const isPutAway = (driver: string) => localStorage.getItem(keyOf(driver)) === "1";
 
-export function DriverCollectionsNote({ driverId }: { driverId: string }) {
+export function DriverCollectionsNote({ driverId, deviceId }: { driverId: string; deviceId: string }) {
   const count = useCollectionsStore((s) => s.drivers.find((one) => one.driver === driverId)?.collections.length ?? 0);
   const [putAway, setPutAway] = useState(() => (isPutAway(driverId) ? driverId : ""));
   useEffect(() => { void useCollectionsStore.getState().load(); }, []);
   if (count === 0 || putAway === driverId || isPutAway(driverId)) return null;
   const show = () => {
-    showBuilder();
+    useCollectionsStore.setState({ cameFrom: deviceId });
     showBuilderTab("collections");
   };
   return (

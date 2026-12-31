@@ -18,7 +18,7 @@ A device's address, settings and login are never saved in a collection, and neit
 
 ## Add a Collection
 
-Drag it onto the page, or press **Add**. If the page has no room for it, it goes on a page of its own.
+Drag it onto the page, or press **Add**. If the page has no room for it, in landscape or in portrait, it goes on a page of its own. Dragged, it goes where you drop it, and you are told if that covers other controls the other way round.
 
 It connects to the devices in your project. If there is more than one it could use, you are asked which, and the same for a device's [child entities](devices-and-drivers.md#child-entities), such as its inputs, outlets or zones:
 
@@ -64,7 +64,7 @@ Open **Added to this project** at the bottom of the Collections tab and press **
 
 A driver can have collections for its device. When a device in your project uses that driver, its collections are on the Collections tab under the driver's name. Add them the same way as your own. To keep a copy of one as yours, open its **...** menu and choose **Save to my collections**.
 
-To put one of yours in a driver, open its **...** menu and choose **Add to a driver**. You can also open the driver under **Devices > Drivers > Installed** and choose **Add a collection**. Then:
+To put one of yours in a driver, open its **...** menu and choose **Add to a driver**. You can also open the driver under **Devices > Drivers > Installed** and choose **Add a collection to this driver**. Then:
 
 - Every project on this system that uses the driver has it, and so does a copy of the driver you customize.
 - It goes with the driver when you export it, or export a project that uses it.
@@ -76,7 +76,9 @@ If a driver changes and part of a collection no longer works with it, the collec
 
 ### When the Driver Is Updated
 
-New collections, and those you have not changed, come in with the update. Any you changed, added or removed stay as you left them, and you are told when the driver has a different version of one you changed. To take the driver's versions, open the driver's page and choose **Use the ones it came with**. The ones you added stay.
+New collections, and those you have not changed, come in with the update. Any you changed, added or removed stay as you left them, and you are told when the driver has a different version of one you changed.
+
+One you changed says so. To have it as the driver came with it, open its **...** menu and choose **Use the one it came with**. The driver's page does the same for all of them at once, with any you removed. The ones you added stay.
 
 The driver library can also have new collections for a driver that has not changed. The Collections tab and the driver's page then say so, with **Get them**. Your devices keep running.
 

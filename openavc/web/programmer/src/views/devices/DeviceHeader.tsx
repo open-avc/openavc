@@ -74,7 +74,7 @@ export function DeviceHeader(props: DeviceHeaderProps) {
       {manageable && away.presence !== "waiting_for_driver" && info?.driver && (
         <DriverUpdateLine driverId={info.driver} onUpdated={props.onDriverUpdated} />
       )}
-      {info?.driver && <DriverCollectionsNote driverId={info.driver} />}
+      {info?.driver && <DriverCollectionsNote driverId={info.driver} deviceId={deviceId} />}
     </div>
   );
 }

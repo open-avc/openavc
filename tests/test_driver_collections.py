@@ -155,7 +155,7 @@ def test_one_put_in_a_driver_is_listed_with_it_and_works_as_any_other(client, en
     put = ok(copy(client, mine))
     assert put["id"].startswith(f"{ID}.") and put["unread"] is False
     held = listed(client)[ID]
-    assert (held["name"], held["can_change"], held["as_they_came"]) == ("Acme Panel", True, True)
+    assert (held["name"], held["can_change"], held["changed_here"]) == ("Acme Panel", True, [])
     assert [(one["name"], one["misfits"]) for one in held["collections"]] == [("Lamp", [])]
     assert (driver.parent / f"{ID}_collections.json").is_file()
 
@@ -293,7 +293,7 @@ def test_a_driver_zip_takes_them_to_another_system(client, engine, driver, file,
     empty(repo)
     assert listed(client) == {}
     done = ok(client.post("/api/drivers/upload-bundle", files={"file": ("somebody.zip", bundle.content)}))
-    assert done["collections"] == {"stayed": [], "problem": ""}
+    assert done["collections"] == {"stayed": [], "problem": "", "new": ["Lamp"]}
     assert names(client) == ["Lamp"]
     ok(add(client, listed(client)[ID]["collections"][0]))
 
@@ -309,7 +309,7 @@ def test_a_newer_zip_keeps_what_was_changed_here_and_says_so(client, engine, dri
     ok(client.post("/api/drivers/upload-bundle", files={"file": ("a.zip", bundle)}))
     held = listed(client)[ID]["collections"][0]
     ok(client.patch(f"/api/collections/{held['id']}", json={"name": "My lamp"}))
-    assert listed(client)[ID]["as_they_came"] is False
+    assert listed(client)[ID]["changed_here"] == ["Lamp"] and listed(client)[ID]["collections"][0]["changed_here"]
     newer = io.BytesIO()
     with zipfile.ZipFile(newer, "w") as made:
         made.writestr(driver.name, source(kind, version="1.1.0"))
@@ -317,7 +317,7 @@ def test_a_newer_zip_keeps_what_was_changed_here_and_says_so(client, engine, dri
     done = ok(client.post("/api/drivers/upload-bundle", files={"file": ("b.zip", newer.getvalue())}))
     assert done["collections"]["stayed"] == ["My lamp"] and names(client) == ["My lamp"]
     ok(client.post(f"/api/drivers/installed/{ID}/collections/as-they-came"))
-    assert names(client) == ["Their lamp"] and listed(client)[ID]["as_they_came"] is True
+    assert names(client) == ["Their lamp"] and listed(client)[ID]["changed_here"] == []
 
 
 def test_the_ones_it_came_with_can_be_had_again_once_all_are_removed(client, engine, driver, file, repo):
@@ -327,12 +327,25 @@ def test_the_ones_it_came_with_can_be_had_again_once_all_are_removed(client, eng
     held = listed(client)[ID]
     # One that was added here is no reason to put anything back.
     ok(copy(client, held["collections"][0], clash="keep_both"))
-    assert listed(client)[ID]["as_they_came"] is True
+    assert listed(client)[ID]["changed_here"] == []
     for one in listed(client)[ID]["collections"]:
         ok(client.delete(f"/api/collections/{one['id']}"))
-    assert listed(client)[ID]["collections"] == [] and listed(client)[ID]["as_they_came"] is False
+    assert listed(client)[ID]["collections"] == [] and listed(client)[ID]["changed_here"] == ["Lamp"]
     ok(client.post(f"/api/drivers/installed/{ID}/collections/as-they-came"))
     assert names(client) == ["Lamp"]
+
+
+def test_one_can_be_had_again_as_it_came_and_not_one_that_was_added_here(client, engine, driver, file, repo):
+    bundle = client.get(f"/api/drivers/{ID}/bundle").content
+    empty(repo)
+    ok(client.post("/api/drivers/upload-bundle", files={"file": ("a.zip", bundle)}))
+    came = listed(client)[ID]["collections"][0]["id"]
+    added = ok(copy(client, listed(client)[ID]["collections"][0], clash="keep_both"))["id"]
+    ok(client.patch(f"/api/collections/{came}", json={"name": "My lamp"}))
+    again = f"/api/drivers/installed/{ID}/collections/as-they-came"
+    assert ok(client.post(again, params={"collection": came}))["new"] == ["Lamp"]
+    assert "Lamp" in names(client) and "My lamp" not in names(client)
+    assert client.post(again, params={"collection": added}).status_code == 404
 
 
 def test_somebody_elses_collections_in_a_zip_are_refused(client, repo, engine, kind, file):
@@ -370,7 +383,7 @@ def test_only_the_collections_are_got_and_the_driver_is_left_as_it_is(client, en
     before = driver.read_bytes()
     catalog.files = {f"{ID}{kind}": source(kind, name="Not this"), f"{ID}_collections.json": renamed(file, Lamp="Light")}
     (driver.parent / f"{ID}_collections.json").unlink()
-    assert ok(client.post(f"/api/drivers/installed/{ID}/collections", json={"file_url": f"{CATALOG}{ID}{kind}"})) == {"stayed": [], "problem": ""}
+    assert ok(client.post(f"/api/drivers/installed/{ID}/collections", json={"file_url": f"{CATALOG}{ID}{kind}"})) == {"stayed": [], "problem": "", "new": ["Light"]}
     assert names(client) == ["Light"] and driver.read_bytes() == before
 
 

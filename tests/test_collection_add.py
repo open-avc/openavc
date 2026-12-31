@@ -48,10 +48,15 @@ def test_several_on_the_driver_is_one_question_with_the_likeliest_first():
     assert matched(_one(), room, answers={"device:display": "left"}).questions == []
 
 
-def test_dropped_under_a_device_it_is_that_device():
-    room = project(devices=(device("left", "acme_display"), device("right", "acme_display")))
-    result = matched(_one(), room, under="right")
-    assert (result.chosen("device:display"), result.questions) == ("right", [])
+@pytest.mark.parametrize("drivers, first, chosen, is_asked", [
+    (("acme_display", "acme_display"), "right", "right", True),
+    (("acme_display", "acme_display"), "gone", "left", True),
+    (("acme_display", "rival_display"), "right", "left", False),
+])
+def test_the_device_a_person_came_from_is_picked_of_those_as_good(drivers, first, chosen, is_asked):
+    room = project(devices=(device("left", drivers[0]), device("right", drivers[1])))
+    result = matched(_one(), room, first=first)
+    assert (result.chosen("device:display"), bool(result.questions)) == (chosen, is_asked)
 
 
 def _pair(left: str = "acme_display"):
@@ -381,6 +386,36 @@ def test_with_no_room_on_the_page_it_is_on_one_of_its_own():
     assert [e.id for e in room.ui.pages[0].elements] == ["a"] and page_issues(room.ui.pages) == []
     dropped = added(_one(), room, spot=Spot("main", 10, 10))
     assert (dropped.is_apart, dropped.pages, dropped.controls) == (False, [], ["go_2"])
+
+
+def _full_when_tall():
+    """A page that follows its main arrangement when tall, with one control moved to cover it all there."""
+    main = page("main", control("a"))
+    main["layouts"][1] |= {"inherits": "wide", "placements": {"a": {"x": 0, "y": 0, "w": 100, "h": 95}}}
+    return project(main, devices=(device("display", "acme_display"),))
+
+
+def test_no_room_one_way_round_is_said_and_is_no_place_to_cover_anything():
+    room = _full_when_tall()
+    result = added(_one(), room)
+    assert (result.is_apart, result.no_room, [e.id for e in room.ui.pages[0].elements]) == (True, ["portrait"], ["a"])
+
+
+@pytest.mark.parametrize("layout, at, no_room", [("", (50, 50), ["portrait"]), ("tall", (10, 40), [])])
+def test_dropped_it_is_where_it_was_dropped_and_what_it_covers_the_other_way_round_is_said(layout, at, no_room):
+    room = _full_when_tall()
+    result = added(_one(), room, spot=Spot("main", *at, layout=layout))
+    assert (result.is_apart, result.no_room) == (False, no_room)
+    assert _box(room, "go", layout or "wide")[:2] == at
+
+
+def test_dropped_it_goes_round_what_is_there_in_the_other_arrangement():
+    """Over nothing where it was dropped, that place is taken when the screen is tall."""
+    room = project(page("main", control("a")), devices=(device("display", "acme_display"),))
+    room.ui.pages[0].layouts[1].placements["a"] = room.ui.pages[0].layouts[1].placements["a"].model_copy(update={"y": 50})
+    result = added(_one(), room, spot=Spot("main", 10, 50))
+    (_, top, _, high), (_, y, _, h) = _box(room, "a", "tall"), _box(room, "go", "tall")
+    assert result.no_room == [] and _box(room, "go")[:2] == (10, 50) and (y >= top + high or y + h <= top)
 
 
 @pytest.mark.parametrize("name, taken, called", [("Page 1", False, "Piece"), ("Lights", False, "Lights"), ("Lights", True, "Piece")])

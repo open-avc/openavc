@@ -1,24 +1,26 @@
 /**
  * The collections of a driver on its page under Devices, Drivers, Installed:
- * what it has, putting one in, and what the driver library has that is not here.
+ * what it has and where to add it to a page, putting one in, and what the
+ * driver library has that is not here.
  */
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import type { CollectionSummary, DriverCollections } from "../../api/collectionsClient";
 import type { InstalledDriver } from "../../api/types";
-import { haveAsTheyCame } from "../../store/driverCollections";
+import { showBuilderTab } from "../../store/builderSidebarStore";
 import { useCollectionsStore } from "../../store/collectionsStore";
-import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { useProjectStore } from "../../store/projectStore";
+import { devicesOnDriver } from "../shared/driverInUse";
 import { AddToDriverDialog } from "./AddToDriverDialog";
 import { CollectionMenu } from "./CollectionMenu";
 import { GetCollections, useToGet } from "./GetCollections";
 import { Misfits } from "./Misfits";
+import { PutBackDialog } from "./PutBackDialog";
 import { Unusable } from "./Unusable";
-import { holdsWords } from "./words";
+import { CHANGED_HERE, holdsWords } from "./words";
 import styles from "./collections.module.css";
 
 const WHAT = "A collection is a set of ready-made controls, or a whole page, that everyone who has this driver can add to a project.";
-const WHERE = "Add one to a page in the UI Builder, on the Collections tab.";
 
 export interface DriverCollectionsSectionProps {
   driver: { id: string; name: string };
@@ -34,11 +36,23 @@ export function DriverCollectionsSection({ driver, installed }: DriverCollection
   if (!installed && isEmpty) return null;
   return (
     <div className={styles.stack}>
-      <div className={styles.label}>{isEmpty ? `${offer ? "" : "None yet. "}${WHAT}` : WHERE}</div>
+      {isEmpty ? <div className={styles.label}>{offer ? "" : "None yet. "}{WHAT}</div> : <Where driver={driver.id} />}
       {home && <Held home={home} />}
       <GetCollections offer={offer} isFirst={isEmpty} />
       {home && <PutBack home={home} />}
       {installed && <AddOne driver={driver} />}
+    </div>
+  );
+}
+
+/** Where to add them to a page, which is only while a device here is on the driver. */
+function Where({ driver }: { driver: string }) {
+  const isUsed = useProjectStore((s) => devicesOnDriver(s.project?.devices, driver).length > 0);
+  if (!isUsed) return <div className={styles.label}>Once a device in this project uses this driver, you can add them to a page from the Collections tab in the UI Builder.</div>;
+  return (
+    <div className={styles.row}>
+      <span className={styles.label} style={{ margin: 0 }}>You can add them to a page from the Collections tab in the UI Builder.</span>
+      <button className={styles.link} onClick={() => showBuilderTab("collections")}>Show them there</button>
     </div>
   );
 }
@@ -56,7 +70,7 @@ function AddOne({ driver }: { driver: { id: string; name: string } }) {
   const [isAdding, setAdding] = useState(false);
   return (
     <div>
-      <button className={styles.button} onClick={() => setAdding(true)}><Plus size={14} /> Add a collection</button>
+      <button className={styles.button} onClick={() => setAdding(true)}><Plus size={14} /> Add a collection to this driver</button>
       {isAdding && <AddToDriverDialog driver={driver} onClose={() => setAdding(false)} />}
     </div>
   );
@@ -69,6 +83,7 @@ function InDriver({ collection, home }: { collection: CollectionSummary; home: D
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className={styles.name}>{collection.name}</div>
           <div className={styles.muted}>{holdsWords(collection.counts)}{collection.description && `. ${collection.description}`}</div>
+          {collection.changed_here && <div className={styles.muted}>{CHANGED_HERE}</div>}
         </div>
         <CollectionMenu collection={collection} home={home} />
       </div>
@@ -80,19 +95,13 @@ function InDriver({ collection, home }: { collection: CollectionSummary; home: D
 /** For one with some that were changed or removed here. */
 function PutBack({ home }: { home: DriverCollections }) {
   const [isAsking, setAsking] = useState(false);
-  if (home.as_they_came || !home.can_change) return null;
+  const { can_change: canChange, changed_here: names } = home;
+  if (names.length === 0 || !canChange) return null;
   return (
     <div>
-      <span className={styles.muted}>You changed or removed some of what this driver came with. </span>
-      <button className={styles.link} onClick={() => setAsking(true)}>Use the ones it came with</button>
-      {isAsking && (
-        <ConfirmDialog
-          title={`Use the collections ${home.name} came with?`}
-          message="Those you changed or removed are put back as they came, and your changes to them are lost. The ones you added stay, and so does what projects already have."
-          confirmLabel="Use the ones it came with" destructive
-          onConfirm={() => { setAsking(false); void haveAsTheyCame({ id: home.driver, name: home.name }); }} onCancel={() => setAsking(false)}
-        />
-      )}
+      <span className={styles.muted}>You changed or removed {names.join(", ")}. </span>
+      <button className={styles.link} onClick={() => setAsking(true)}>Use the {names.length === 1 ? "one" : "ones"} it came with</button>
+      {isAsking && <PutBackDialog home={home} onClose={() => setAsking(false)} />}
     </div>
   );
 }

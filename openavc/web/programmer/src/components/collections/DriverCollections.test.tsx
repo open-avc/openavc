@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { DriverCollections } from "../../api/collectionsClient";
 import type { CommunityDriver, InstalledDriver, ProjectConfig, UIPage } from "../../api/types";
 import { projectOf, refused, summary } from "../../test/collectionFixtures";
@@ -22,6 +22,7 @@ vi.mock("../../store/collectionChanges", async (orig) => ({ ...(await orig<objec
 vi.mock("./CollectionPicture", () => ({ CollectionPicture: () => null }));
 
 import { useCollectionsStore } from "../../store/collectionsStore";
+import { useBuilderSidebarStore } from "../../store/builderSidebarStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { useDriverBuilderStore } from "../../store/driverBuilderStore";
 import { useProjectStore } from "../../store/projectStore";
@@ -35,7 +36,7 @@ import { useDriverExport } from "./useDriverExport";
 const MIXER = { id: "acme_mixer", name: "Acme Mixer" };
 const THEIRS = summary({ id: "acme_mixer.d1", name: "Level", version: "d1" });
 const inDriver = (over: Partial<DriverCollections> = {}): DriverCollections => ({
-  driver: MIXER.id, name: MIXER.name, can_change: true, as_they_came: true, collections: [THEIRS], unusable: [], ...over,
+  driver: MIXER.id, name: MIXER.name, can_change: true, changed_here: [], collections: [THEIRS], unusable: [], ...over,
 });
 const installed = (over: Partial<InstalledDriver> = {}): InstalledDriver => ({
   ...MIXER, format: "avcdriver", filename: "acme_mixer.avcdriver", version: "1.0.0", collections_hash: "old", ...over,
@@ -68,7 +69,7 @@ beforeEach(() => {
   for (const fn of [...Object.values(api), ...Object.values(changes)]) fn.mockReset();
   drivers.listInstalledDrivers.mockResolvedValue([installed()]);
   api.getCollection.mockResolvedValue({ ...summary(), pages: [], images: {}, scripts: {}, runs: {} });
-  useCollectionsStore.setState({ collections: [], unusable: [], drivers: [], loaded: false, error: null, contents: {}, added: [] });
+  useCollectionsStore.setState({ collections: [], unusable: [], drivers: [], loaded: false, error: null, contents: {}, added: [], cameFrom: "" });
   useProjectStore.setState(withDevices(["East Mixer", "acme_mixer"], ["Screen", "acme_screen"]));
   useDriverBuilderStore.setState({ installedDrivers: [installed()], communityDrivers: [], communityLoaded: true });
   useConnectionStore.setState({ liveState: { "system.version": "1.0.0" } });
@@ -200,6 +201,7 @@ describe("putting one in a driver", () => {
     api.copyCollection.mockRejectedValue(refused(422, { detail: "It cannot be in Acme Mixer.", code: "not_for_driver", others: [{ name: "Mute", note: "It uses Screen." }] }));
     await add();
     expect(screen.getByRole("alert")).toHaveTextContent("It cannot be in Acme Mixer.Mute: It uses Screen.");
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Add" })).toBeDisabled();
     fireEvent.change(picker(), { target: { value: "rival" } });
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -214,7 +216,7 @@ describe("putting one in a driver", () => {
 
   it("starts from the driver too, with those made with it first", async () => {
     await show(<DriverCollectionsSection driver={MIXER} installed={installed()} />, { own: [summary({ id: "z", name: "Lights", devices: [] }), summary()] });
-    await press("Add a collection");
+    await press("Add a collection to this driver");
     expect([...picker().options].map((option) => option.text)).toEqual(["Zone audio", "Lights"]);
     api.copyCollection.mockResolvedValue(summary());
     await add();
@@ -223,7 +225,7 @@ describe("putting one in a driver", () => {
 
   it("says how to make one when there are none of your own", async () => {
     await show(<DriverCollectionsSection driver={MIXER} installed={installed()} />, { own: [] });
-    await press("Add a collection");
+    await press("Add a collection to this driver");
     expect(screen.getByText(/You have no collections of your own yet/)).toBeInTheDocument();
     expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Add" })).toBeDisabled();
   });
@@ -260,10 +262,10 @@ describe("on the driver's page", () => {
     useDriverBuilderStore.setState({ communityDrivers: [inLibrary()] });
     await show(section);
     expect(screen.getByText("The driver library has new or changed collections for this driver.")).toBeInTheDocument();
-    api.getDriverCollections.mockResolvedValue({ stayed: ["Level"], problem: "" });
+    api.getDriverCollections.mockResolvedValue({ stayed: ["Level"], problem: "", new: [] });
     await press("Get them");
     expect(api.getDriverCollections).toHaveBeenCalledWith("acme_mixer", expect.stringMatching(/main\/audio\/acme_mixer\.avcdriver$/));
-    expect(said()[0]).toMatch(/^Acme Mixer came with a newer version of Level\. Yours was kept/);
+    expect(said()[0]).toMatch(/^You changed Level, so yours was kept\. To have the one Acme Mixer came with instead/);
   });
 
   it.each([
@@ -277,14 +279,51 @@ describe("on the driver's page", () => {
     expect(screen.queryByRole("button", { name: "Get them" })).toBeNull();
   });
 
-  it("puts back what was changed here, once that is confirmed", async () => {
-    await show(section, { held: [inDriver({ as_they_came: false })] });
-    api.putBackDriverCollections.mockResolvedValue({ stayed: [], problem: "" });
-    await press("Use the ones it came with");
+  it.each([
+    ["every one", section, "Use the ones it came with", ["Level", "Mute"], undefined, "The collections Acme Mixer came with are back."],
+    ["the only one", section, "Use the one it came with", ["Level"], undefined, "Level is the one Acme Mixer came with again."],
+    ["one from its menu", section, "Use the one it came with", ["Level", "Mute"], THEIRS.id, "Level is the one Acme Mixer came with again."],
+  ])("puts back %s that was changed here, once that is confirmed", async (_which, page, says, changed, one, done) => {
+    await show(page, { held: [inDriver({ changed_here: changed, collections: [{ ...THEIRS, changed_here: true }] })] });
+    expect(screen.getByText(`You changed or removed ${changed.join(", ")}.`)).toBeInTheDocument();
+    expect(screen.getByText(/^Changed on this system/)).toBeInTheDocument();
+    api.putBackDriverCollections.mockResolvedValue({ stayed: [], problem: "", new: one || changed.length === 1 ? ["Level"] : changed });
+    if (one) await menuOf("Level");
+    await press(says);
     expect(api.putBackDriverCollections).not.toHaveBeenCalled();
-    fireEvent.click(screen.getAllByRole("button", { name: "Use the ones it came with" })[1]);
-    await act(async () => undefined);
-    expect(api.putBackDriverCollections).toHaveBeenCalledWith("acme_mixer");
+    const asked = screen.getByRole("alertdialog");
+    expect(asked).toHaveTextContent(one || changed.length === 1 ? "Level is put back as Acme Mixer came with it" : "Level, Mute are put back as Acme Mixer came with them");
+    await act(async () => { fireEvent.click(within(asked).getByRole("button", { name: says })); });
+    expect(api.putBackDriverCollections).toHaveBeenCalledExactlyOnceWith("acme_mixer", one);
+    expect(said()).toEqual([done]);
+  });
+
+  it("offers to put back none that is as it came", async () => {
+    await show(section);
+    expect(await rowsOf("Level")).not.toContain("Use the one it came with");
+    expect(screen.queryByText(/You changed or removed/)).toBeNull();
+  });
+
+  it("takes the message that yours was kept away once it is not", async () => {
+    useDriverBuilderStore.setState({ communityDrivers: [inLibrary()] });
+    await show(section, { held: [inDriver({ changed_here: ["Level"] })] });
+    api.getDriverCollections.mockResolvedValue({ stayed: ["Level"], problem: "", new: [] });
+    await press("Get them");
+    api.putBackDriverCollections.mockResolvedValue({ stayed: [], problem: "", new: ["Level"] });
+    await press("Use the one it came with");
+    await act(async () => { fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Use the one it came with" })); });
+    expect(said()).toEqual(["Level is the one Acme Mixer came with again."]);
+  });
+
+  it("goes to where they are added to a page, once a device here is on the driver", async () => {
+    await show(section);
+    await press("Show them there");
+    expect(useBuilderSidebarStore.getState().tab).toBe("collections");
+    cleanup();
+    useProjectStore.setState(withDevices(["Screen", "acme_screen"]));
+    await show(section);
+    expect(screen.queryByRole("button", { name: "Show them there" })).toBeNull();
+    expect(screen.getByText(/^Once a device in this project uses this driver/)).toBeInTheDocument();
   });
 
   it("does not offer to delete a damaged file of a driver that came with OpenAVC", async () => {
@@ -296,16 +335,27 @@ describe("on the driver's page", () => {
 
 describe("on a device's page", () => {
   it("says that the driver has some, until it is put away for good", async () => {
-    await show(<DriverCollectionsNote driverId="acme_mixer" />);
+    await show(<DriverCollectionsNote driverId="acme_mixer" deviceId="East Mixer" />);
     expect(screen.getByText(/This driver has a collection of ready-made controls/)).toBeInTheDocument();
     await press("Do not show this again");
     expect(screen.queryByText(/ready-made controls/)).toBeNull();
-    await show(<DriverCollectionsNote driverId="acme_mixer" />);
+    await show(<DriverCollectionsNote driverId="acme_mixer" deviceId="East Mixer" />);
     expect(screen.queryByText(/ready-made controls/)).toBeNull();
   });
 
+  it("goes to them for that device, until the tab is left", async () => {
+    await show(<DriverCollectionsNote driverId="acme_mixer" deviceId="East Mixer" />);
+    await press("Show in the UI Builder");
+    expect([useBuilderSidebarStore.getState().tab, useCollectionsStore.getState().cameFrom]).toEqual(["collections", "East Mixer"]);
+    const { unmount } = render(<CollectionsTab page={PAGE} />);
+    await act(async () => undefined);
+    expect(useCollectionsStore.getState().cameFrom).toBe("East Mixer");
+    unmount();
+    expect(useCollectionsStore.getState().cameFrom).toBe("");
+  });
+
   it("says nothing of a driver that has none", async () => {
-    await show(<DriverCollectionsNote driverId="acme_screen" />);
+    await show(<DriverCollectionsNote driverId="acme_screen" deviceId="Screen" />);
     expect(screen.queryByText(/ready-made controls/)).toBeNull();
   });
 });

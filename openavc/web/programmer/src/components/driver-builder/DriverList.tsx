@@ -242,7 +242,7 @@ export function DriverList({
                     e.stopPropagation();
                     onExport(def.id);
                   }}
-                  title="Export driver as .avcdriver file"
+                  title="Export this driver to a file"
                   style={{
                     padding: "2px",
                     borderRadius: "var(--border-radius)",

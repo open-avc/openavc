@@ -329,7 +329,7 @@ A driver that loaded but has a value of the wrong kind in its file (a number whe
 The body of the detail panel shows:
 
 - **Overview.** What the driver controls and which devices it supports.
-- **Collections.** Ready-made controls and pages that come with the driver, and **Add a collection** to put one of yours in it. See [Collections in a Driver](collections.md#collections-in-a-driver).
+- **Collections.** Ready-made controls and pages that come with the driver, and **Add a collection to this driver** to put one of yours in it. See [Collections in a Driver](collections.md#collections-in-a-driver).
 - **Setup instructions.** Step-by-step guide for connecting and configuring the device.
 - **Configuration.** The settings you need to provide (IP address, port, display ID, etc.).
 - **Commands.** All available commands with descriptions.

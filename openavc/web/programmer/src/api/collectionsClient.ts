@@ -64,6 +64,8 @@ export interface CollectionSummary extends CollectionHolds {
   unread: boolean;
   /** What it does that the driver it is in does not have any more. */
   misfits: Misfit[];
+  /** The driver it is in came with it, and it was changed here since. */
+  changed_here: boolean;
 }
 
 /** A place in a collection, and why a driver cannot do what it does. */
@@ -78,8 +80,8 @@ export interface DriverCollections {
   name: string;
   /** False for a driver that comes with OpenAVC or a plugin. */
   can_change: boolean;
-  /** Nothing in it was changed or removed here since it came. */
-  as_they_came: boolean;
+  /** Those it came with that were changed or removed here since, by name. */
+  changed_here: string[];
   collections: CollectionSummary[];
   unusable: UnusableCollection[];
 }
@@ -206,8 +208,12 @@ export interface CollectionAdd {
   /** The top left corner in percent of the page; without one, the first open place. */
   x?: number;
   y?: number;
+  /** The arrangement of the page that corner is in; without one, the main one. */
+  layout?: string;
   container: string;
   answers: CollectionAnswers;
+  /** The device to pick before others that are as good. */
+  first?: string;
   /** Only this version will do. */
   version: string;
 }
@@ -248,6 +254,8 @@ export interface CollectionAdded extends AddedParts, ProjectChanged {
   connected: CollectionAnswers | null;
   /** The page had not enough room for its controls, so they are on a page of their own. */
   is_apart: boolean;
+  /** The ways round in which there was not enough room on the page. */
+  no_room: ("landscape" | "portrait")[];
 }
 
 /** A change that can be undone, by the name it is asked for with; empty when it cannot be. */
@@ -377,6 +385,8 @@ export interface ArrivedCollections {
   stayed: string[];
   /** Why they could not be taken; empty when they were. */
   problem: string;
+  /** Those that are here now and were not, or not like this. */
+  new: string[];
 }
 
 const ofDriver = (driver: string) => `/drivers/installed/${encodeURIComponent(driver)}/collections`;
@@ -385,15 +395,16 @@ const ofDriver = (driver: string) => `/drivers/installed/${encodeURIComponent(dr
 export const getDriverCollections = (driver: string, fileUrl: string) =>
   request<ArrivedCollections>(ofDriver(driver), json("POST", { file_url: fileUrl }));
 
-/** Take a driver's collections as they came with it, over what was changed here. */
-export const putBackDriverCollections = (driver: string) =>
-  request<ArrivedCollections>(`${ofDriver(driver)}/as-they-came`, { method: "POST" });
+/** Take a driver's collections as they came with it, over what was changed here: all, or the `one`. */
+export const putBackDriverCollections = (driver: string, one = "") =>
+  request<ArrivedCollections>(`${ofDriver(driver)}/as-they-came${one && `?collection=${encodeURIComponent(one)}`}`, { method: "POST" });
 
 export const downloadCollection = (id: string, name: string) =>
   downloadFromApi(`${kept(id)}/file`, `${name}.collection.json`);
 
-export const collectionQuestions = async (id: string, answers: CollectionAnswers) =>
-  (await request<{ choices: CollectionChoice[] }>(`${kept(id)}/questions`, json("POST", { answers }))).choices;
+/** What there is to choose in adding one; `first` is the device to pick before others that are as good. */
+export const collectionQuestions = async (id: string, answers: CollectionAnswers, first?: string) =>
+  (await request<{ choices: CollectionChoice[] }>(`${kept(id)}/questions`, json("POST", { answers, first }))).choices;
 
 export const addCollectionToProject = (id: string, add: CollectionAdd, etag: string | null) =>
   request<CollectionAdded>(`${kept(id)}/add`, json("POST", add, etag));

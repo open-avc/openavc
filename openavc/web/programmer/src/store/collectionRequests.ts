@@ -123,7 +123,7 @@ export const sendAdd = ({ id, name }: CollectionSummary, add: CollectionAdd): Pr
   doing: `Adding ${name}`,
   ask: (etag) => api.addCollectionToProject(id, add, etag),
   made: () => !!inProject(add.id),
-  asMade: () => ({ ...asParts(inProject(add.id)!), connected: null, is_apart: false }),
+  asMade: () => ({ ...asParts(inProject(add.id)!), connected: null, is_apart: false, no_room: [] }),
 });
 
 /** What an add brought; what is left to do is on the Collections tab. */

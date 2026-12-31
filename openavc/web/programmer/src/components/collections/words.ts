@@ -22,6 +22,9 @@ export function byKind<T extends { kind: PartKind }>(parts: T[]): { title: strin
 }
 
 
+/** Of one its driver came with. */
+export const CHANGED_HERE = "Changed on this system since it came with the driver.";
+
 /** "2 pages, 1 macro". */
 export function holdsWords(counts: CollectionHolds["counts"]): string {
   return KINDS.filter(([kind]) => counts[kind] > 0)

@@ -62,6 +62,13 @@ describe("the toolbar's save state", () => {
 });
 
 describe("the toolbar's Save button", () => {
+  it("says that it is not what saves a collection, on a page that is one being edited", () => {
+    const p = useProjectStore.getState().project!;
+    const one = { id: "a1", name: "Zone audio", parts: { page: { main: "m" } }, waiting: {}, editing: { id: "c1", page: "main" } };
+    draw({ project: { ...p, added_collections: [one] } });
+    expect(screen.getByTitle(/^Save now \(Ctrl\+S\)\. .*choose Save collection\.$/)).toBeTruthy();
+  });
+
   it("is off with nothing to save, and on while changes are unsaved or the last save failed", () => {
     const r = draw({ dirty: false, error: null });
     expect(saveButton().disabled).toBe(true);

@@ -106,6 +106,12 @@ describe("matchQuality", () => {
 });
 
 describe("scoreCard", () => {
+  it("finds a driver with collections by that word, and by the name of one", () => {
+    const [has, none] = [{ collections: ["Room Level"] }, {}].map((over) => expandDriverToCards(driver({ id: "orb_amp", ...over }))[0]);
+    expect(["collection", "room level", "volume"].map((words) => scoreCard(has, words) > 0)).toEqual([true, true, false]);
+    expect(scoreCard(none, "collection")).toBe(0);
+  });
+
   it("puts a brand match above a description match", () => {
     const [brandCard] = expandDriverToCards(BRAND_PREFIX);
     const [proseCard] = expandDriverToCards(DESCRIPTION_ONLY);

@@ -1,10 +1,10 @@
 /**
  * The menu of one collection: to edit, rename, describe, download, copy or
  * remove it. One that is in a driver is copied to your own, one of your own
- * into a driver.
+ * into a driver, and one its driver came with put back as it was.
  */
 import { useRef, useState } from "react";
-import { Cable, Cpu, Download, MoreHorizontal, Pencil, Save, Tag, Trash2 } from "lucide-react";
+import { Cable, Cpu, Download, MoreHorizontal, Pencil, Save, Tag, Trash2, Undo2 } from "lucide-react";
 import * as api from "../../api/collectionsClient";
 import type { CollectionSave, CollectionSummary, DriverCollections } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
@@ -19,6 +19,7 @@ import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { AddToDriverDialog } from "./AddToDriverDialog";
 import { DescribeDialog } from "./DescribeDialog";
 import { NameTaken } from "./NameTaken";
+import { PutBackDialog } from "./PutBackDialog";
 import styles from "./collections.module.css";
 
 export interface CollectionMenuProps {
@@ -29,7 +30,7 @@ export interface CollectionMenuProps {
   onChoose?: () => void;
 }
 
-type Open = "menu" | "describe" | "delete" | "driver" | "taken" | null;
+type Open = "menu" | "describe" | "delete" | "driver" | "taken" | "back" | null;
 
 export function CollectionMenu({ collection, home, onChoose }: CollectionMenuProps) {
   const trigger = useRef<HTMLButtonElement>(null);
@@ -63,6 +64,7 @@ export function CollectionMenu({ collection, home, onChoose }: CollectionMenuPro
       {open === "describe" && <DescribeDialog collection={collection} onClose={close} />}
       {open === "driver" && <AddToDriverDialog collection={collection} onClose={close} />}
       {open === "delete" && <Removing collection={collection} home={home} onClose={close} />}
+      {open === "back" && home && <PutBackDialog home={home} one={collection} onClose={close} />}
       {open === "taken" && <NameTaken what={name} onAnswer={(clash) => void saveMine(clash)} onCancel={close} />}
     </>
   );
@@ -89,6 +91,7 @@ function Rows({ collection, home, onChoose, onOpen, onSaveMine }: RowsProps) {
       {home
         ? <Row icon={Save} says="Save to my collections" onClick={onSaveMine} />
         : <Row icon={Cpu} says="Add to a driver" onClick={() => onOpen("driver")} />}
+      {canChange && collection.changed_here && <Row icon={Undo2} says="Use the one it came with" onClick={() => onOpen("back")} />}
       <Row icon={Download} says="Download" onClick={download} />
       {canChange && <Row icon={Trash2} says={home ? "Remove from the driver" : "Delete"} danger onClick={() => onOpen("delete")} />}
     </>

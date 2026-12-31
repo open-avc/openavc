@@ -30,7 +30,7 @@ def summary(kept: Kept) -> dict[str, Any]:
     return {
         "id": held.id, "name": held.name, "description": held.description,
         "version": kept.version, "changed": kept.changed, "unread": kept.unread and bool(held.scripts),
-        "misfits": places(kept.misfits),
+        "misfits": places(kept.misfits), "changed_here": False,
         **_holds(held),
     }
 

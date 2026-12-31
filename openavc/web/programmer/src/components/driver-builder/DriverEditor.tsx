@@ -349,7 +349,7 @@ export function DriverEditor({
         {!isNew && (
           <button
             onClick={onExport}
-            title="Download this driver as a .avcdriver file"
+            title="Export this driver to a file"
             style={{
               display: "flex",
               alignItems: "center",

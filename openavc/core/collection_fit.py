@@ -101,8 +101,8 @@ class _Fit:
     def _tell(self, told: Told, where: str) -> Said:
         if told.device in self.roles and not is_open(told.command):
             if not told.kept or told.command not in self.there.defined:
-                for why in refusals(self.there, told, self.walk.element):
-                    self._say(where, why)
+                for refusal in refusals(self.there, told, self.walk.element):
+                    self._say(where, refusal.why)
         return Said.same(told)
 
 

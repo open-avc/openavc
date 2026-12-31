@@ -29,24 +29,28 @@ log = get_logger(__name__)
 
 class Arrived(NamedTuple):
     """The collections that ``stayed`` as they are here where the driver
-    brought another, by name, and why those it brought are not in."""
+    brought another, by name, why those it brought are not in, and those that
+    are ``new``: here now, and not before or not like this."""
 
     stayed: tuple[str, ...] = ()
     problem: str = ""
+    new: tuple[str, ...] = ()
 
     def answer(self) -> dict[str, object]:
-        return {"stayed": list(self.stayed), "problem": self.problem}
+        return {"stayed": list(self.stayed), "problem": self.problem, "new": list(self.new)}
 
 
 class Known(NamedTuple):
     """What there is to go by: the file here now, the one that came in last,
-    whether what is in that and not in this one was dropped, and whether what
-    comes in wins."""
+    whether what is in that and not in this one was dropped, whether what
+    comes in wins, and whether a person brought it: they are told what stayed
+    though it brings nothing that did not come before."""
 
     mine: bytes | None
     before: bytes | None = None
     drops: bool = False
     replace: bool = False
+    by_hand: bool = True
 
 
 class Brought(NamedTuple):
@@ -66,7 +70,7 @@ def bring(main: Path, theirs: bytes | None, *, from_library: bool, replace: bool
         return Arrived()
     library, imported = library_copy(main), imported_copy(main)
     was = library if library.is_file() else imported
-    known = Known(_read(file_beside(main)), _read(was), from_library and was == library, replace)
+    known = Known(_read(file_beside(main)), _read(was), from_library and was == library, replace, not from_library)
     file, arrived, came = brought(theirs, known)
     try:
         _write(file_beside(main), file)
@@ -76,7 +80,12 @@ def bring(main: Path, theirs: bytes | None, *, from_library: bool, replace: bool
     except OSError as error:
         log.warning("The collections of %s could not be saved: %s", main.name, error)
         return Arrived((), "The driver's collections could not be saved. The driver works without them.")
-    return arrived
+    return arrived._replace(new=_new_in(file, known.mine))
+
+
+def _new_in(file: bytes | None, mine: bytes | None) -> tuple[str, ...]:
+    here = _readable(mine)
+    return tuple(one.name for id_, one in _readable(file).items() if not _alike(one, here.get(id_)))
 
 
 def as_it_came(main: Path) -> bytes | None:
@@ -84,12 +93,12 @@ def as_it_came(main: Path) -> bytes | None:
     return _read(library_copy(main)) or _read(imported_copy(main))
 
 
-def is_as_it_came(main: Path) -> bool:
-    """Whether every collection that came in with the driver is here as it
-    came, so that there is nothing to put back."""
+def changed_since(main: Path) -> dict[str, str]:
+    """Each collection that came in with the driver and was changed or removed
+    here since, by its id, with the name it came with: what can be put back."""
     came = _readable(as_it_came(main))
     here = _readable(_read(file_beside(main)))
-    return all(_alike(collection, here.get(id_)) for id_, collection in came.items())
+    return {id_: collection.name for id_, collection in came.items() if not _alike(collection, here.get(id_))}
 
 
 def put_back(main: Path) -> Arrived:
@@ -97,6 +106,15 @@ def put_back(main: Path) -> Arrived:
     changed or removed here since. One that was added here stays."""
     library = library_copy(main).is_file()
     return bring(main, as_it_came(main), from_library=library, replace=True)
+
+
+def put_one_back(main: Path, id_: str) -> Arrived:
+    """The same for one of them, the rest as they are. ``KeyError`` for one
+    the driver did not come with."""
+    came = _readable(as_it_came(main))[id_]
+    here = _by_id(_read(file_beside(main)))
+    _write(file_beside(main), write_file(_named_apart({**here, id_: came}.values(), [id_])))
+    return Arrived(new=(came.name,))
 
 
 def brought(theirs: bytes | None, known: Known) -> Brought:
@@ -150,8 +168,12 @@ class _Sides(NamedTuple):
         return not is_dropped or not _alike(self.mine.get(id_), self.before.get(id_))
 
     def stayed(self, id_: str) -> bool:
-        """Whether one is here where the driver brought another."""
-        return id_ in self.mine and id_ in self.theirs and self.is_kept(id_) and not _alike(self.mine[id_], self.theirs[id_])
+        """Whether one is here where the driver brought another, that a person
+        would want to know of."""
+        if id_ not in self.mine or id_ not in self.theirs or not self.is_kept(id_):
+            return False
+        is_news = self.known.by_hand or not _alike(self.theirs[id_], self.before.get(id_))
+        return is_news and not _alike(self.mine[id_], self.theirs[id_])
 
 
 def _put_together(file: bytes | None, sides: _Sides) -> Brought:

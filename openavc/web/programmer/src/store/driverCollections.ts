@@ -6,7 +6,7 @@
 import * as api from "../api/collectionsClient";
 import type { ArrivedCollections, CollectionSave, CollectionSummary } from "../api/collectionsClient";
 import { apiErrorCode, parseApiError } from "../api/errors";
-import { tellArrived } from "./arrivedCollections";
+import { notToldNow, tellArrived } from "./arrivedCollections";
 import { useCollectionsStore } from "./collectionsStore";
 import { useDriverBuilderStore } from "./driverBuilderStore";
 import { showError, showSuccess } from "./toastStore";
@@ -40,17 +40,23 @@ export const saveAsMine = ({ id }: CollectionSummary, clash: Clash = "") =>
 
 /** Get the collections the library has now for a driver. */
 export const getFromLibrary = (driver: { id: string; name: string }, fileUrl: string) =>
-  arrivedIn(driver.name, () => api.getDriverCollections(driver.id, fileUrl));
+  arrivedIn(driver.name, () => api.getDriverCollections(driver.id, fileUrl), (names) => (
+    names.length > 0 ? `${driver.name} has ${names.join(", ")} now.` : `The collections of ${driver.name} are up to date.`
+  ));
 
-/** Have the collections as they came with the driver again. */
-export const haveAsTheyCame = (driver: { id: string; name: string }) =>
-  arrivedIn(driver.name, () => api.putBackDriverCollections(driver.id));
+/** Have the collections as they came with the driver again: all, or the `one`. */
+export async function haveAsTheyCame(driver: { id: string; name: string }, one?: string): Promise<void> {
+  notToldNow(driver.name);
+  await arrivedIn(driver.name, () => api.putBackDriverCollections(driver.id, one), (names) => (
+    names.length === 1 ? `${names[0]} is the one ${driver.name} came with again.` : `The collections ${driver.name} came with are back.`
+  ));
+}
 
-async function arrivedIn(driver: string, ask: () => Promise<ArrivedCollections>): Promise<void> {
+async function arrivedIn(driver: string, ask: () => Promise<ArrivedCollections>, said: (names: string[]) => string): Promise<void> {
   try {
     const arrived = await ask();
     tellArrived(driver, arrived);
-    if (!arrived.problem && arrived.stayed.length === 0) showSuccess(`The collections of ${driver} are up to date.`);
+    if (!arrived.problem && arrived.stayed.length === 0) showSuccess(said(arrived.new));
   } catch (e) {
     showError(parseApiError(e));
   }

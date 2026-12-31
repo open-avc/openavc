@@ -23,7 +23,7 @@ import { CustomUiEditor } from "../components/scripts/CustomUiEditor";
 import { announceKept, announceReloaded, refusedMessage } from "../components/scripts/driverProblems";
 import { driverLogSource } from "../components/scripts/driverLogSource";
 import { isEditableUiPath, starterUiContent } from "../components/scripts/customUiFiles";
-import { tellArrived } from "../store/arrivedCollections";
+import { tellArrived, withWhatArrived } from "../store/arrivedCollections";
 import { useProjectStore } from "../store/projectStore";
 import { useNavigationStore } from "../store/navigationStore";
 import { useLogStore } from "../store/logStore";
@@ -544,8 +544,8 @@ export function ScriptView() {
           : await api.uploadDriver(file);
         const drivers = await loadPythonDrivers();
         const activated = result.activated_devices ?? [];
-        const extra = activated.length > 0 ? `, connected ${activated.length} waiting device(s)` : "";
-        announceImport(result.driver_id, extra, result.notices ?? []);
+        const connected = activated.length > 0 ? `, connected ${activated.length} waiting device(s)` : "";
+        announceImport(result.driver_id, `${withWhatArrived(result.collections)}${connected}`, result.notices ?? []);
         tellArrived(result.driver_id, result.collections);
         // A YAML driver (e.g. an .avcdriver inside a bundle) lives in the
         // Driver Builder, not this tree — only open it here when it actually

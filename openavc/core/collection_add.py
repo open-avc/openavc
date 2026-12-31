@@ -28,7 +28,7 @@ from openavc.core.collection_images import unpack
 from openavc.core.collection_match import Match
 from openavc.core.collection_needs import controls_in, roles_in, runs_in, shapes, walked
 from openavc.core.collection_notes import Notes
-from openavc.core.collection_place import Spot, has_room, place
+from openavc.core.collection_place import Spot, full_in, place
 from openavc.core.collection_names import (
     CANCEL_GROUP, CHILD, CONTROL, DEVICE, EVENT, GROUP, IMAGE, MACRO, PAGE, READING, SCRIPT, SEND, VARIABLE, Ref,
     script_calls,
@@ -50,6 +50,8 @@ class Added:
     pages: list[str] = field(default_factory=list)
     #: Its controls had no place on the page they were for, and are on one of their own.
     is_apart: bool = False
+    #: The ways round, landscape and portrait, in which that page had no place left for them.
+    no_room: list[str] = field(default_factory=list)
     controls: list[str] = field(default_factory=list)
     macros: list[str] = field(default_factory=list)
     variables: list[str] = field(default_factory=list)
@@ -415,9 +417,11 @@ class _Adder:
             self.added.pages.append(page.id)
 
     def controls(self, page: UIPage, data: dict[str, Any], spot: Spot) -> None:
-        """Put its controls on the page, or on one of their own where it has no room."""
+        """Put its controls on the page, or on one of their own where it has no
+        room and no person said where they go."""
         controls = self.drawn(data)
-        if not has_room(page, controls, spot):
+        self.added.no_room = full_in(page, controls, spot)
+        if self.added.no_room and spot.x is None:
             self.added.is_apart = True
             self.own_page(_id_from(self.collection.name), controls)
             return

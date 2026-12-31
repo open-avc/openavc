@@ -19,7 +19,7 @@ from openavc.api.models import CollectionCopyRequest
 from openavc.api.routes.drivers import requested_update_url
 from openavc.api.routes.python_drivers import bundle_answer
 from openavc.api.routes.saved_collections import answered, asked, changing, ours_now
-from openavc.core.collection_brought import Arrived, as_it_came, put_back
+from openavc.core.collection_brought import Arrived, as_it_came, put_back, put_one_back
 from openavc.core.collection_shelf import Kept
 from openavc.drivers.driver_change import announce, holding
 
@@ -69,14 +69,21 @@ async def get_driver_collections(driver_id: str, request: Request) -> dict[str, 
 
 
 @router.post("/drivers/installed/{driver_id}/collections/as-they-came")
-async def put_back_driver_collections(driver_id: str) -> dict[str, Any]:
+async def put_back_driver_collections(driver_id: str, collection: str = "") -> dict[str, Any]:
     """Take each collection as it last came in with the driver, over what was
-    changed or removed here since. One that was added here stays."""
+    changed or removed here since. One that was added here stays.
+    ``collection`` is the address of one, to leave the others as they are."""
     async with holding(driver_id):
         installed = await _installed(driver_id)
         if as_it_came(installed) is None:
             raise HTTPException(status_code=404, detail="This driver came with no collections.")
-        return await _told(driver_id, await asyncio.to_thread(put_back, installed))
+        if not collection:
+            return await _told(driver_id, await asyncio.to_thread(put_back, installed))
+        try:
+            arrived = await asked(lambda: put_one_back(installed, collection.removeprefix(f"{driver_id}.")))
+        except KeyError:
+            raise HTTPException(status_code=404, detail="This driver did not come with that collection.") from None
+        return await _told(driver_id, arrived)
 
 
 async def _installed(driver_id: str) -> Path:

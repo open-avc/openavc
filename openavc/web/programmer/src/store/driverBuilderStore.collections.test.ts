@@ -15,7 +15,7 @@ import { useDriverBuilderStore } from "./driverBuilderStore";
 import { useToastStore } from "./toastStore";
 
 const AMP = { id: "acme_amp", name: "Acme Amp", transport: "tcp", source: "user", default_config: {}, config_schema: {}, commands: {} } as unknown as DriverDefinition;
-const STAYED = { stayed: ["Level"], problem: "" };
+const STAYED = { stayed: ["Level"], problem: "", new: ["Mute", "Power"] };
 const store = () => useDriverBuilderStore.getState();
 const said = () => useToastStore.getState().toasts.map((toast) => toast.message);
 
@@ -46,7 +46,7 @@ describe("a driver with collections", () => {
     api.importDriverBundle.mockResolvedValue({ status: "uploaded", driver_id: AMP.id, activated_devices: [], collections: STAYED });
     await store().importZip(new File([], "acme_amp.zip"));
     expect(store().selectedId).toBe(AMP.id);
-    expect(said()).toEqual(['Imported driver "Acme Amp"', expect.stringMatching(/^Acme Amp came with a newer version of Level\. Yours was kept/)]);
+    expect(said()).toEqual(['Imported driver "Acme Amp" with the collections Mute, Power', expect.stringMatching(/^You changed Level, so yours was kept/)]);
   });
 
   it("says why a ZIP was not imported", async () => {

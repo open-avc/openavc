@@ -34,7 +34,10 @@ const CUSTOM_PAGE = "This page shows a page you wrote, so controls placed here a
 export function CollectionsTab({ page }: { page: UIPage | null }) {
   const error = useCollectionsStore((s) => s.error);
   const added = useCollectionsStore((s) => s.added);
-  useEffect(() => { void useCollectionsStore.getState().load(); }, []);
+  useEffect(() => {
+    void useCollectionsStore.getState().load();
+    return () => useCollectionsStore.setState({ cameFrom: "" });
+  }, []);
   useLibraryRead();
 
   return (
@@ -134,7 +137,7 @@ function useDriversHere(offers: Map<string, ToGet>): DriverCollections[] {
 }
 
 const noneHere = ({ driver: { id, name } }: ToGet): DriverCollections => (
-  { driver: id, name, can_change: true, as_they_came: true, collections: [], unusable: [] }
+  { driver: id, name, can_change: true, changed_here: [], collections: [], unusable: [] }
 );
 
 /** How many devices a heading names. */
