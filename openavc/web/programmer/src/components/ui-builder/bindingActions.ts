@@ -251,12 +251,22 @@ export function bindingRefIds(project: ProjectConfig): BindingRefIds {
   const pages = project.ui.pages;
   const controls: UIElement[] = [...pages.flatMap((p) => p.elements ?? []), ...(project.ui.master_elements ?? [])];
   return {
-    deviceIds: new Set(project.devices.map((d) => d.id)),
+    deviceIds: new Set([...project.devices.map((d) => d.id), ...elsewhere(project, "device")]),
     macroIds: new Set(project.macros.map((m) => m.id)),
-    pageIds: new Set(pages.map((p) => p.id)),
+    pageIds: new Set([...pages.map((p) => p.id), ...elsewhere(project, "page")]),
     subpageIds: new Set(pages.filter(isSubpage).map((p) => p.id)),
     containerIds: new Set(controls.filter((el) => el.type === SUBPAGE_CONTAINER).map((el) => el.id)),
   };
+}
+
+/** What starts the id of something that is not in the project (`core/not_connected.py`). */
+const NOT_HERE = "not_connected_";
+
+/** What a collection that is open to be changed uses in the projects it is
+ *  for. That it is not in this one is nothing to put right here. */
+export function elsewhere(project: ProjectConfig, kind: string): string[] {
+  const named = project.added_collections?.flatMap((one) => Object.keys(one.editing?.names?.[kind] ?? {})) ?? [];
+  return named.filter((id) => id.startsWith(NOT_HERE));
 }
 
 /** What an action names by id. */

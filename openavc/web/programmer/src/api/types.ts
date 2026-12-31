@@ -659,8 +659,9 @@ export interface ProjectConfig {
     name: string;
     parts: Record<string, Record<string, string>>;
     waiting: Record<string, unknown>;
-    /** Set on one that is open to be changed: the collection it is, and the page it is on. */
-    editing?: { id: string; page: string } | null;
+    /** Set on one that is open to be changed: the collection it is, the page
+     *  it is on, and by kind each name it has here, with the one it was saved with. */
+    editing?: { id: string; page: string; names?: Record<string, Record<string, string>> } | null;
   }[];
 }
 

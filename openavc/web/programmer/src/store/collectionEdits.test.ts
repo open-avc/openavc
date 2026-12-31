@@ -16,8 +16,9 @@ const { api, getProject, saveProject } = vi.hoisted(() => ({
 vi.mock("../api/collectionsClient", async (orig) => ({ ...(await orig<object>()), ...api }));
 vi.mock("../api/restClient", () => ({ getProject, saveProject, ConflictError: class ConflictError extends Error {} }));
 
-import { cancelEdit, editCollection, editOf, editOnPage, saveEdit } from "./collectionEdits";
+import { cancelEdit, editCollection, editOf, editWith, saveEdit } from "./collectionEdits";
 import { useCollectionsStore } from "./collectionsStore";
+import { useNavigationStore } from "./navigationStore";
 import { useProjectStore } from "./projectStore";
 import { useToastStore } from "./toastStore";
 import { useUIBuilderStore } from "./uiBuilderStore";
@@ -69,8 +70,8 @@ describe("opening one", () => {
     await editCollection(summary());
     expect(api.openCollection).toHaveBeenCalledExactlyOnceWith("c1", { id: expect.any(String), version: "v1" }, '"r1"');
     expect(builder().selectedPageId).toBe("zone_audio");
-    expect(editOnPage(useProjectStore.getState().project, "zone_audio")).toMatchObject(EDIT);
-    expect(editOnPage(useProjectStore.getState().project, "home")).toBeUndefined();
+    expect(editWith(useProjectStore.getState().project, "page", "zone_audio")).toMatchObject(EDIT);
+    expect(editWith(useProjectStore.getState().project, "page", "home")).toBeUndefined();
   });
 
   it("goes to the one that is open already", async () => {
@@ -78,6 +79,19 @@ describe("opening one", () => {
     await editCollection(summary());
     expect(api.openCollection).not.toHaveBeenCalled();
     expect(builder().selectedPageId).toBe("zone_audio");
+  });
+
+  it.each([
+    [{ macro: { start: "m" } }, "macros", { type: "macro", id: "start" }],
+    [{ script: { notes: "m" } }, "scripts", { type: "script", id: "notes" }],
+  ])("goes to the first there is to change when it has nothing on a page, and back once closed", async (parts, view, pendingFocus) => {
+    const only = { ...record, parts: { page: { zone_audio: "m" }, ...parts } };
+    const over = { added_collections: [only], macros: [{ id: "start", name: "Start", steps: [] }], scripts: [{ id: "notes", file: "notes.py" }] };
+    api.openCollection.mockImplementation(becomes(projectOf({ ...HOME, zone_audio: [] }, over as never), { id: "a1", page: "zone_audio", not_running: [] }));
+    await editCollection(summary());
+    expect(useNavigationStore.getState()).toMatchObject({ activeView: view, pendingFocus });
+    await cancelEdit(EDIT);
+    expect(useNavigationStore.getState().activeView).toBe("ui-builder");
   });
 
   it("opens it afresh when its page was deleted", async () => {
@@ -155,7 +169,7 @@ describe("closing one", () => {
     startsWith(OPEN);
     api.keepChangedCollection.mockRejectedValue(refused(422, { code: "nothing_to_save", detail: "x" }));
     await saveEdit(EDIT);
-    expect(said()).toEqual(["There is nothing on this page to save. Add a control, or choose Cancel."]);
+    expect(said()).toEqual(["There is nothing left in it to save. Add a control to its page, or choose Cancel."]);
     expect(editOf(useProjectStore.getState().project, "c1")).toBeDefined();
   });
 

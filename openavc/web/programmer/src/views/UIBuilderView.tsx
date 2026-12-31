@@ -125,7 +125,7 @@ export function UIBuilderView() {
             edits={edits}
           />
         }
-        over={<EditBar page={currentPage?.id} />}
+        over={<EditBar kind="page" id={currentPage?.id} />}
         canvas={<BuilderCanvas page={currentPage} masters={project.ui?.master_elements} themeDefaults={theme.ownDefaults} />}
         right={
           <BuilderProperties

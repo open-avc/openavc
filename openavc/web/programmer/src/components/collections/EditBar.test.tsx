@@ -6,7 +6,7 @@ import { projectOf } from "../../test/collectionFixtures";
 // What is over the canvas while a collection is being changed, and what is
 // asked before it is closed.
 
-const { edits } = vi.hoisted(() => ({ edits: { cancelEdit: vi.fn(), saveEdit: vi.fn() } }));
+const { edits } = vi.hoisted(() => ({ edits: { cancelEdit: vi.fn(), saveEdit: vi.fn(), showPartOf: vi.fn() } }));
 vi.mock("../../store/collectionEdits", async (orig) => ({ ...(await orig<object>()), ...edits }));
 
 import { useCollectionsStore, type Closing } from "../../store/collectionsStore";
@@ -19,7 +19,10 @@ const WITHOUT = [{ where: "Level", why: "It opens a page that is not in this col
 
 function openWith(parts: Parts, editing: object | null = { id: "c1", page: "zone" }) {
   const added = [{ ...EDIT, parts: { page: { zone: "m" }, ...parts }, waiting: {}, editing }] as ProjectConfig["added_collections"];
-  useProjectStore.setState({ project: projectOf({ home: [], zone: ["level"] }, { added_collections: added }) });
+  const project = projectOf({ home: [], zone: ["level"] }, { added_collections: added });
+  project.macros = [{ id: "start", name: "Start show", steps: [] }, { id: "own", name: "Own", steps: [] }];
+  project.scripts = [{ id: "notes", file: "notes.py" }] as ProjectConfig["scripts"];
+  useProjectStore.setState({ project });
 }
 
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -32,7 +35,7 @@ beforeEach(() => {
 describe("the bar over the canvas", () => {
   it("says which collection the page is, with Cancel and Save", () => {
     openWith({ control: { level: "m" } });
-    render(<EditBar page="zone" />);
+    render(<EditBar kind="page" id="zone" />);
     expect(screen.getByRole("region", { name: "Editing a collection" })).toHaveTextContent("Editing the collection Zone audioCancelSave collection");
     press("Cancel");
     expect(edits.cancelEdit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(EDIT));
@@ -41,22 +44,34 @@ describe("the bar over the canvas", () => {
   });
 
   it.each([
-    [{ macro: { start: "m" } }, "Its macros are under Macros until you save or cancel."],
-    [{ script: { start: "m" } }, "Its scripts are under Code until you save or cancel."],
-    [{ macro: { start: "m" }, script: { go: "m" } }, "Its macros and scripts are under Macros and Code until you save or cancel."],
-  ] as [Parts, string][])("says where the rest of it is", (parts, where) => {
-    openWith(parts);
-    render(<EditBar page="zone" />);
-    expect(screen.getByRole("region")).toHaveTextContent(`${where} They do not start by themselves while you edit.`);
+    ["page", "zone", ["Start show", "notes.py"]],
+    ["macro", "start", ["zone", "notes.py"]],
+    ["script", "notes", ["zone", "Start show"]],
+  ] as const)("leads from the %s to the rest of it, and says that nothing runs by itself", (kind, id, rest) => {
+    openWith({ macro: { start: "m" }, script: { notes: "m" } });
+    render(<EditBar kind={kind} id={id} />);
+    expect(screen.getByRole("region")).toHaveTextContent(`Also in it:${rest.join("")}Nothing in it starts by itself while you edit.`);
+    press(rest[0]);
+    expect(edits.showPartOf).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ called: rest[0] }));
   });
 
-  it("is not there on another page, or on one that was only added", () => {
-    openWith({});
-    const { container, rerender } = render(<EditBar page="home" />);
+  it("is not there on another page or macro, or on a page that was only added", () => {
+    openWith({ macro: { start: "m" } });
+    const { container, rerender } = render(<><EditBar kind="page" id="home" /><EditBar kind="macro" id="own" /><EditBar kind="script" id={null} /></>);
     expect(container).toBeEmptyDOMElement();
     openWith({}, null);
-    rerender(<EditBar page="zone" />);
+    rerender(<EditBar kind="page" id="zone" />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("saves nothing while the script on screen is not saved, and asks before that is dropped", () => {
+    openWith({ script: { notes: "m" } });
+    render(<EditBar kind="script" id="notes" unsaved />);
+    expect(screen.getByRole("button", { name: "Save collection" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save collection" })).toHaveAttribute("title", "Save the script first");
+    press("Cancel");
+    expect(edits.cancelEdit).not.toHaveBeenCalled();
+    expect(useCollectionsStore.getState().closing).toEqual({ ...EDIT, without: null });
   });
 });
 

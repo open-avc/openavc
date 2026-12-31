@@ -1,37 +1,63 @@
 /**
- * Over the canvas while the page on it is a collection that is open to be
- * changed: which one, where the rest of it is, and Save and Cancel.
+ * Over the page, macro or script that is open while it is part of a collection
+ * being changed: which one, what else is in it, and Save and Cancel.
  */
-import { cancelEdit, editOnPage, saveEdit, type OpenEdit } from "../../store/collectionEdits";
+import { askToDrop, cancelEdit, editWith, partsOf, saveEdit, showPartOf, type OpenEdit, type PartOfEdit } from "../../store/collectionEdits";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { useProjectStore } from "../../store/projectStore";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import styles from "./collections.module.css";
 
-export function EditBar({ page }: { page: string | undefined }) {
+interface EditBarProps {
+  kind: PartOfEdit["kind"];
+  id: string | null | undefined;
+  /** The editor holds a change the system does not have. */
+  unsaved?: boolean;
+}
+
+export function EditBar({ kind, id, unsaved = false }: EditBarProps) {
   const project = useProjectStore((s) => s.project);
-  const edit = editOnPage(project, page);
+  const edit = editWith(project, kind, id);
   if (!edit) return null;
-  const elsewhere = whereTheRestIs(edit);
+  const parts = partsOf(edit, project);
   return (
     <div className={styles.editBar} role="region" aria-label="Editing a collection">
       <div className={styles.editing}>
         <div className={styles.name}>Editing the collection {edit.name}</div>
-        {elsewhere && <div className={styles.muted}>{elsewhere}</div>}
+        <TheRest parts={parts} open={(part) => part.kind === kind && part.id === id} />
       </div>
-      <button className={styles.button} onClick={() => void cancelEdit(edit)}>Cancel</button>
-      <button className={styles.primary} onClick={() => void saveEdit(edit)}>Save collection</button>
+      <Close edit={edit} unsaved={unsaved} />
     </div>
   );
 }
 
-/** Where its macros and scripts are changed, empty for one with none. */
-function whereTheRestIs({ parts }: OpenEdit): string {
-  const found = [{ kind: "macro", many: "macros", view: "Macros" }, { kind: "script", many: "scripts", view: "Code" }]
-    .filter(({ kind }) => Object.keys(parts[kind] ?? {}).length > 0);
-  if (found.length === 0) return "";
-  const what = found.map(({ many }) => many).join(" and ");
-  return `Its ${what} are under ${found.map(({ view }) => view).join(" and ")} until you save or cancel. They do not start by themselves while you edit.`;
+function Close({ edit, unsaved }: { edit: OpenEdit; unsaved: boolean }) {
+  return (
+    <>
+      <button className={styles.button} onClick={() => (unsaved ? askToDrop(edit) : void cancelEdit(edit))}>Cancel</button>
+      <button
+        className={styles.primary} disabled={unsaved} title={unsaved ? "Save the script first" : undefined}
+        onClick={() => void saveEdit(edit)}
+      >
+        Save collection
+      </button>
+    </>
+  );
+}
+
+/** What else is in it, each to go to, and that none of it runs by itself. */
+function TheRest({ parts, open }: { parts: PartOfEdit[]; open: (part: PartOfEdit) => boolean }) {
+  const rest = parts.filter((part) => !open(part));
+  const runs = parts.some(({ kind }) => kind !== "page");
+  return (
+    <div className={`${styles.muted} ${styles.row}`}>
+      {rest.length > 0 && <span>Also in it:</span>}
+      {rest.map((part) => (
+        <button key={`${part.kind} ${part.id}`} className={styles.link} onClick={() => showPartOf(part)}>{part.called}</button>
+      ))}
+      {runs && <span>Nothing in it starts by itself while you edit.</span>}
+    </div>
+  );
 }
 
 /** What is asked before one is closed. */

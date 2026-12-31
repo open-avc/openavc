@@ -9,7 +9,7 @@
  * open after a restart and in another browser.
  */
 import * as api from "../api/collectionsClient";
-import type { CollectionSummary } from "../api/collectionsClient";
+import type { CollectionSummary, PartKind } from "../api/collectionsClient";
 import { newClientId } from "../api/clientId";
 import { apiErrorCode } from "../api/errors";
 import type { ProjectConfig } from "../api/types";
@@ -17,6 +17,7 @@ import { showBuilder } from "./builderSidebarStore";
 import { planRemoval, repairWhatIsSelected, sayWhatStayed } from "./collectionChanges";
 import { sendKeep, sendOpen, sendTakeOut, why } from "./collectionRequests";
 import { useCollectionsStore, type CollectionSpot } from "./collectionsStore";
+import { useNavigationStore } from "./navigationStore";
 import { useProjectStore } from "./projectStore";
 import { showError, showSuccess } from "./toastStore";
 import { useUIBuilderStore, type UndoEntry } from "./uiBuilderStore";
@@ -39,9 +40,33 @@ export function editOf(held: ProjectConfig | null, collection: string): OpenEdit
   return held?.added_collections?.filter(isOpen).find(({ editing }) => editing.id === collection && pages.has(editing.page));
 }
 
-/** The one a page belongs to. */
-export function editOnPage(held: ProjectConfig | null, page: string | undefined): OpenEdit | undefined {
-  return page === undefined ? undefined : held?.added_collections?.filter(isOpen).find((one) => page in (one.parts.page ?? {}));
+/** The one a page, a macro or a script belongs to. */
+export function editWith(held: ProjectConfig | null, kind: PartKind, id: string | null | undefined): OpenEdit | undefined {
+  return id ? held?.added_collections?.filter(isOpen).find((one) => id in (one.parts[kind] ?? {})) : undefined;
+}
+
+/** A page, a macro or a script of one that is open. */
+export interface PartOfEdit {
+  kind: "page" | "macro" | "script";
+  id: string;
+  called: string;
+}
+
+/** What there is of it to change, but for a page with nothing on it. */
+export function partsOf({ parts }: OpenEdit, held: ProjectConfig | null): PartOfEdit[] {
+  const has = (kind: PartKind) => ({ id }: { id: string }) => id in (parts[kind] ?? {});
+  const pages = held?.ui.pages.filter((page) => page.elements.length > 0).filter(has("page")) ?? [];
+  return [
+    ...pages.map(({ id, name }): PartOfEdit => ({ kind: "page", id, called: name })),
+    ...(held?.macros.filter(has("macro")) ?? []).map(({ id, name }): PartOfEdit => ({ kind: "macro", id, called: name })),
+    ...(held?.scripts.filter(has("script")) ?? []).map(({ id, file }): PartOfEdit => ({ kind: "script", id, called: file })),
+  ];
+}
+
+/** Go to a part of one that is open. */
+export function showPartOf({ kind, id }: PartOfEdit): void {
+  if (kind === "page") return showPage(id);
+  useNavigationStore.getState().navigateTo(kind === "macro" ? "macros" : "scripts", { type: kind, id });
 }
 
 /** What there was before one was opened: the page on screen, the undo history and the project it is of. */
@@ -85,28 +110,36 @@ export async function editCollection(collection: CollectionSummary, isRead = !co
 async function open(collection: CollectionSummary) {
   const was: Before = { page: builder().selectedPageId, undo: builder().undoStack, project: project() };
   try {
-    const { id, page } = await sendOpen(collection, newClientId());
+    const { id } = await sendOpen(collection, newClientId());
     builder().clearUndoHistory();
     before.set(id, was);
     useCollectionsStore.setState({ adding: null });
-    show(page);
+    const opened = editOf(project(), collection.id);
+    if (opened) showEdit(opened);
   } catch (e) {
     showError(why(e, `${collection.name} was not opened`));
   }
   if (collection.unread || !editOf(project(), collection.id)) void useCollectionsStore.getState().load();
 }
 
-export function showEdit({ editing }: OpenEdit): void {
-  show(editing.page);
+/** Go to one that is open: its page, or the first there is to change of one
+ *  with nothing on a page. */
+export function showEdit(edit: OpenEdit): void {
+  const parts = partsOf(edit, project());
+  if (parts.length === 0 || parts[0].kind === "page") showPage(edit.editing.page);
+  else showPartOf(parts[0]);
 }
 
-function show(page: string) {
+function showPage(page: string) {
   showBuilder();
   if (builder().selectedPageId !== page) builder().selectPage(page);
   builder().selectElements([]);
 }
 
 type Named = Pick<OpenEdit, "id" | "name">;
+
+/** Ask before the changes to one are dropped. */
+export const askToDrop = ({ id, name }: Named) => useCollectionsStore.setState({ closing: { id, name, without: null } });
 
 /** Save one as it is on its page, and close it. What a collection cannot hold
  *  is asked about first, unless `anyway`. */
@@ -125,18 +158,16 @@ async function save({ id, name }: Named, anyway: boolean) {
   }
 }
 
-const EMPTY = "There is nothing on this page to save. Add a control, or choose Cancel.";
+const EMPTY = "There is nothing left in it to save. Add a control to its page, or choose Cancel.";
 
 /** Close one, asking first when that drops changes, unless `anyway`. */
 export const cancelEdit = (one: Named, anyway = false) => once(() => cancel(one, anyway));
 
-async function cancel({ id, name }: Named, anyway: boolean) {
+async function cancel(one: Named, anyway: boolean) {
+  const { id, name } = one;
   useCollectionsStore.setState({ closing: null });
   try {
-    if (!anyway && (await planRemoval(id, true)).changed > 0) {
-      useCollectionsStore.setState({ closing: { id, name, without: null } });
-      return;
-    }
+    if (!anyway && (await planRemoval(id, true)).changed > 0) return askToDrop(one);
     closed(id, name, await sendTakeOut(id, name, true));
   } catch (e) {
     showError(why(e, `${name} is still open`));
@@ -151,6 +182,7 @@ function closed(id: string, name: string, { stays }: api.TakeOut) {
   builder().clearUndoHistory();
   if (was && !undoHistoryIsStale(was.undo, was.project, project())) useUIBuilderStore.setState({ undoStack: was.undo });
   if (project()?.ui.pages.some((page) => page.id === was?.page)) builder().selectPage(was!.page!);
+  showBuilder();
   repairWhatIsSelected();
   sayWhatStayed(name, stays);
 }

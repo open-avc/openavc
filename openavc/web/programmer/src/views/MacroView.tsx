@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
+import { EditBar } from "../components/collections/EditBar";
 import { ViewContainer } from "../components/layout/ViewContainer";
 import { MacroList } from "../components/macros/MacroList";
 import { MacroEditor } from "../components/macros/MacroEditor";
@@ -141,7 +142,8 @@ export function MacroView() {
             onDelete={handleDelete}
           />
         </div>
-        <div style={{ flex: 1, overflow: "hidden" }}>
+        <div style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+          <EditBar kind="macro" id={selectedId} />
           {selectedMacro ? (
             <MacroEditor
               macro={selectedMacro}

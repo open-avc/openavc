@@ -339,6 +339,18 @@ describe("bindingRefIds", () => {
     expect([...ids.containerIds]).toEqual(["source_box", "inner_box", "status_box"]);
   });
 
+  it("has what a collection being edited uses in the projects it is for, and no more of what it names", () => {
+    const names = { device: { not_connected_lx: "lx", deleted_mixer: "mix" }, page: { not_connected_two: "two" }, macro: { go_2: "go" } };
+    const project = {
+      devices: [{ id: "amp" }], macros: [], ui: { pages: [{ id: "main", elements: [] }] },
+      added_collections: [{ id: "a1", editing: { id: "c1", page: "main", names } }, { id: "a2", editing: null }, { id: "a3" }],
+    } as unknown as ProjectConfig;
+    const ids = bindingRefIds(project);
+    expect([...ids.deviceIds]).toEqual(["amp", "not_connected_lx"]);
+    expect([...ids.pageIds]).toEqual(["main", "not_connected_two"]);
+    expect([...ids.macroIds]).toEqual([]);
+  });
+
   it("reads a project with no master elements", () => {
     const project = { devices: [], macros: [], ui: { pages: [{ id: "main", elements: [] }] } } as unknown as ProjectConfig;
     expect([...bindingRefIds(project).containerIds]).toEqual([]);

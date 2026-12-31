@@ -47,6 +47,7 @@ import {
   actionsCommandDevice,
   actionsInPlace,
   bindingRefIds,
+  elsewhere,
   brokenReference,
   pageExists,
   placedSteps,
@@ -640,7 +641,7 @@ export function validateProject(project: ProjectConfig, answers: PlatformAnswers
   const { commandSaid: commandIssues, held = [], missing = [], themeDefaults } = answers;
   const refs: ProjectRefs = {
     ...bindingRefIds(project),
-    groupIds: new Set((project.device_groups ?? []).map((g) => g.id)),
+    groupIds: new Set([...(project.device_groups ?? []).map((g) => g.id), ...elsewhere(project, "group")]),
     variableIds: new Set((project.variables ?? []).map((v) => v.id)),
     commandIssues,
     around: subpageShows(project.ui, project.macros).chainAround,

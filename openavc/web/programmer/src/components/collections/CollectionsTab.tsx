@@ -10,7 +10,7 @@ import type { CollectionSave, CollectionSummary, UnusableCollection } from "../.
 import type { UIPage } from "../../api/types";
 import { apiErrorCode, parseApiError } from "../../api/errors";
 import { addCollection } from "../../store/collectionChanges";
-import { editOnPage, saveEdit } from "../../store/collectionEdits";
+import { editWith, saveEdit } from "../../store/collectionEdits";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { useProjectStore } from "../../store/projectStore";
 import { showError, showSuccess } from "../../store/toastStore";
@@ -90,7 +90,7 @@ function refusalOn(page: UIPage | null): string | undefined {
 function SaveButton({ page }: { page: UIPage | null }) {
   const selected = useUIBuilderStore((s) => s.selectedElementIds);
   const project = useProjectStore((s) => s.project);
-  const edit = editOnPage(project, page?.id);
+  const edit = editWith(project, "page", page?.id);
   if (edit && selected.length === 0) {
     return <button className={styles.button} onClick={() => void saveEdit(edit)}><Save size={14} /> Save {edit.name}</button>;
   }

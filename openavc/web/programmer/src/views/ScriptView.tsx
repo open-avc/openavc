@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { Save, Play, FileCode, ChevronDown, RefreshCw } from "lucide-react";
 import { ViewContainer } from "../components/layout/ViewContainer";
+import { EditBar } from "../components/collections/EditBar";
 import { SaveScriptAsCollection } from "../components/collections/SaveScriptAsCollection";
 import { ScriptFileTree } from "../components/scripts/ScriptFileTree";
 import { ScriptEditor, type RuntimeError } from "../components/scripts/ScriptEditor";
@@ -917,8 +918,9 @@ export function ScriptView() {
           ) : selectedId ? (
             <PanelGroup direction="vertical">
               {/* Editor */}
-              <Panel defaultSize={70} minSize={30}>
-                <div style={{ height: "100%", overflow: "hidden" }}>
+              <Panel defaultSize={70} minSize={30} style={{ display: "flex", flexDirection: "column" }}>
+                <EditBar kind="script" id={selectedType === "script" ? selectedId : null} unsaved={isDirty} />
+                <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
                   {loading ? (
                     <div style={loadingStyle}>Loading...</div>
                   ) : (
