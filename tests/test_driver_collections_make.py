@@ -212,7 +212,7 @@ def test_what_would_not_work_or_draw_is_said(bench, change, said):
     assert bench.file.is_file()
 
 
-def test_a_fader_outside_what_the_driver_declares_is_said_and_a_right_one_is_not(bench):
+def test_a_fader_outside_what_the_driver_takes_is_refused_and_a_right_one_has_nothing_said(bench):
     def mix(**fields) -> dict:
         held = page("mix", {**LEVEL, **fields})
         for layout in held["layouts"]:
@@ -222,7 +222,8 @@ def test_a_fader_outside_what_the_driver_declares_is_said_and_a_right_one_is_not
     bench.write(page("power", ON, OFF), mix())
     assert "note" not in bench.save(*MIX, *POWER)
     bench.write(mix(min=0, max=100))
-    assert "-60" in bench.save(*MIX)
+    assert "Mix: Level: Set Level takes -60 to 0, and this control sends 0 to 100." in bench.save(*MIX, code=1)
+    assert bench.collections[0].pages[0].elements[0].min == -60
 
 
 # --- What is refused ---
@@ -258,6 +259,13 @@ def test_a_driver_that_does_not_load_and_a_file_that_is_not_there(bench):
     assert "acme_amp.avcdriver: " in bench.save(*POWER, code=1)
     assert "there is no such file" in bench.run("save", bench.folder / "gone.py", bench.project, *POWER, code=1)
     assert "there is no such file" in bench.run("save", bench.driver, bench.folder / "gone.avc", *POWER, code=1)
+
+
+def test_a_collections_file_that_cannot_be_used_is_said_and_kept(bench):
+    bench.file.write_text("{ no", encoding="utf-8")
+    assert "acme_amp_collections.json: " in bench.save(*POWER, code=1)
+    assert "acme_amp_collections.json: " in bench.run("start", bench.driver, bench.folder / "again.avc", code=1)
+    assert bench.file.read_text(encoding="utf-8") == "{ no"
 
 
 def test_a_project_that_is_there_is_not_written_over(bench):

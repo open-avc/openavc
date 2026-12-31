@@ -170,6 +170,7 @@ def test_one_put_in_a_driver_is_listed_with_it_and_works_as_any_other(client, en
 
 
 def test_one_made_from_a_terminal_is_the_one_the_programmer_makes(client, engine, driver, folder):
+    running.put(client, folder, lambda held: next(one for one in held["devices"] if one["id"] == "display").update(driver=ID))
     ok(copy(client, from_driver(client)))
     beside = driver.with_name(f"{ID}_collections.json")
     by_hand = open_file(beside.read_bytes()).collections[0]

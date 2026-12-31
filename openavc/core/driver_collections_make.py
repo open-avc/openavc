@@ -20,18 +20,19 @@ import argparse
 import json
 import shlex
 import sys
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from openavc.core import asset_tree
+from openavc.core.collection_add import Added
 from openavc.core.collection_edit import open_apart
 from openavc.core.collection_file import Collection, CollectionUnusable
 from openavc.core.collection_fit import NotForDriver, misfits, refuse_other_devices
 from openavc.core.collection_names import MACRO, PAGE, SCRIPT
 from openavc.core.collection_room import Installed, Room
 from openavc.core.collection_save import Picked, Saved, save
-from openavc.core.collection_shelf import REPLACE
+from openavc.core.collection_shelf import REPLACE, Kept
 from openavc.core.collection_there import There
 from openavc.core.driver_collections import DriverShelf
 from openavc.core.project_collections import driver_info, files_beside
@@ -40,6 +41,7 @@ from openavc.core.project_loader import DeviceConfig, ProjectConfig, UIPage, pro
 from openavc.core.project_migration import CURRENT_VERSION
 from openavc.core.project_replace import read_as_loaded
 from openavc.core.themes import project_element_defaults
+from openavc.drivers.base import BaseDriver
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.driver_loader import read_driver_file
 from openavc.drivers.python_modules import read_python_driver_file
@@ -50,11 +52,26 @@ from openavc.ui.page_review import review_page
 from openavc.ui.page_rules import SUBPAGE_CONTAINER
 
 CONTROLS = "controls"
+
+
+class _Kind(NamedTuple):
+    """One kind of thing a collection can be made of: what it is, what the
+    project calls it, where the project holds it and what is saved of one."""
+
+    what: str
+    called: str
+    held: Callable[[ProjectConfig], list[Any]]
+    picked: Callable[[Any], Picked]
+
+
 _KINDS = {
-    CONTROLS: "the controls of a page, to go on any page",
-    PAGE: "a whole page, with the pages it opens over itself",
-    MACRO: "a macro, with its triggers",
-    SCRIPT: "a script",
+    CONTROLS: _Kind(
+        "the controls of a page, to go on any page", "page", lambda project: project.ui.pages,
+        lambda page: Picked(page.id, tuple(element.id for element in page.elements)),
+    ),
+    PAGE: _Kind("a whole page, with the pages it opens over itself", "page", lambda project: project.ui.pages, lambda page: Picked(page.id)),
+    MACRO: _Kind("a macro, with its triggers", "macro", lambda project: project.macros, lambda macro: Picked(macros=(macro.id,))),
+    SCRIPT: _Kind("a script", "script", lambda project: project.scripts, lambda script: Picked(scripts=(script.id,))),
 }
 
 
@@ -63,7 +80,6 @@ class CannotMake(ValueError):
 
     def __init__(self, *why: str) -> None:
         super().__init__("\n".join(why))
-        self.why = why
 
 
 class Wanted(NamedTuple):
@@ -76,33 +92,32 @@ class Wanted(NamedTuple):
     description: str
 
     def picked(self, project: ProjectConfig) -> Picked:
-        held = {MACRO: project.macros, SCRIPT: project.scripts}.get(self.kind, project.ui.pages)
-        found = next((one for one in held if one.id == self.id), None)
-        if found is None:
-            there = ", ".join(one.id for one in held) or "none"
-            raise CannotMake(f"{self.name}: the project has no {_KIND_WORDS[self.kind]} {self.id}. It has: {there}.")
-        if self.kind == MACRO:
-            return Picked(macros=(self.id,))
-        if self.kind == SCRIPT:
-            return Picked(scripts=(self.id,))
-        return Picked(self.id, tuple(element.id for element in found.elements) if self.kind == CONTROLS else None)
-
-
-_KIND_WORDS = {CONTROLS: "page", PAGE: "page", MACRO: "macro", SCRIPT: "script"}
+        kind = _KINDS[self.kind]
+        held = {one.id: one for one in kind.held(project)}
+        if self.id not in held:
+            raise CannotMake(f"{self.name}: the project has no {kind.called} {self.id}. It has: {', '.join(held) or 'none'}.")
+        return kind.picked(held[self.id])
 
 
 def shelf_of(main: Path) -> DriverShelf:
     """The collections of the driver in this file, which is loaded."""
-    if main.suffix == ".py":
-        read = read_python_driver_file(main)
-        cls, why = read.driver_class, [read.reason or "There is no driver in this file."]
-    else:
-        found = read_driver_file(main)
-        cls, why = create_configurable_driver_class(found.definition) if found.definition else None, list(found.reasons)
-    if cls is None:
-        raise CannotMake(*(f"{main.name}: {reason}" for reason in why))
+    cls = _python_driver(main) if main.suffix == ".py" else _defined_driver(main)
     register_driver(cls)
     return DriverShelf(str(cls.DRIVER_INFO["id"]), main, cls.DRIVER_INFO, can_change=True)
+
+
+def _python_driver(main: Path) -> type[BaseDriver]:
+    read = read_python_driver_file(main)
+    if read.driver_class is None:
+        raise CannotMake(f"{main.name}: {read.reason or 'There is no driver in this file.'}")
+    return read.driver_class
+
+
+def _defined_driver(main: Path) -> type[BaseDriver]:
+    read = read_driver_file(main)
+    if read.definition is None:
+        raise CannotMake(*(f"{main.name}: {reason}" for reason in read.reasons))
+    return create_configurable_driver_class(read.definition)
 
 
 def room_at(path: Path) -> Room:
@@ -132,9 +147,7 @@ def start(shelf: DriverShelf, path: Path) -> list[Wanted]:
     driver has is in it. A file that is there is not written over."""
     if path.exists():
         raise CannotMake(f"{path} is there already. Name another file, or remove it.")
-    kept, broken = shelf.all()
-    if broken:
-        raise CannotMake(*(f"{one.name}: {one.why}" for one in broken))
+    kept = _usable(shelf)
     device = DeviceConfig(id=shelf.driver, driver=shelf.driver, name=shelf.name)
     project = ProjectConfig.model_validate({
         "openavc_version": CURRENT_VERSION, "project": {"id": "collections", "name": f"Collections for {shelf.name}"},
@@ -146,6 +159,14 @@ def start(shelf: DriverShelf, path: Path) -> list[Wanted]:
     return opened
 
 
+def _usable(shelf: DriverShelf) -> list[Kept]:
+    """What the driver has, none of which may be broken: saving would lose it."""
+    kept, broken = shelf.all()
+    if broken:
+        raise CannotMake(*(f"{shelf.path.name}: {one.name}: {one.why}" for one in broken))
+    return kept
+
+
 def _empty_page() -> dict[str, Any]:
     layouts = [{"id": way, "orientation": way, "primary": way == "landscape", "placements": {}} for way in ("landscape", "portrait")]
     return UIPage.model_validate({"id": "first", "name": "First", "layouts": layouts}).model_dump(mode="json")
@@ -154,19 +175,30 @@ def _empty_page() -> dict[str, Any]:
 def _opened(room: Room, collection: Collection, folder: Path) -> Wanted:
     """Put one in the project, its files beside it, and say what it is there."""
     added, record = open_apart(room, collection, collection.id)
+    _write_beside(added, folder)
+    kind, id_ = _made_of(room.project, collection, added, record.editing.page)
+    return Wanted(kind, id_, collection.name, collection.description)
+
+
+def _write_beside(added: Added, folder: Path) -> None:
     files = {folder / "scripts" / name: source.encode() for name, source in added.scripts.items()}
     files |= {folder / asset_tree.ASSETS_DIR_NAME / name: data for name, data in added.images.items()}
     for file, data in files.items():
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(data)
-    kind, id_ = CONTROLS if collection.controls else PAGE, record.editing.page
-    page = next(page for page in room.project.ui.pages if page.id == id_)
-    if not collection.controls and not collection.pages:
-        room.project.ui.pages.remove(page)
-        kind, id_ = (MACRO, added.macros[0]) if added.macros else (SCRIPT, next(iter(added.scripts)).removesuffix(".py"))
-    elif collection.controls:
+
+
+def _made_of(project: ProjectConfig, collection: Collection, added: Added, opened_on: str) -> tuple[str, str]:
+    """The kind and id that save it again. The page it is opened on is its
+    controls' or its own, and goes when it has neither."""
+    if collection.pages and not collection.controls:
+        return PAGE, opened_on
+    page = next(page for page in project.ui.pages if page.id == opened_on)
+    if collection.controls:
         page.name = collection.name
-    return Wanted(kind, id_, collection.name, collection.description)
+        return CONTROLS, opened_on
+    project.ui.pages.remove(page)
+    return (MACRO, added.macros[0]) if added.macros else (SCRIPT, next(iter(added.scripts)).removesuffix(".py"))
 
 
 # --- Saving ---
@@ -181,18 +213,22 @@ class Made(NamedTuple):
 
 def make(shelf: DriverShelf, room: Room, wanted: list[Wanted], folder: Path) -> list[Made]:
     """Put each in the driver, or none: :class:`CannotMake` has all that is wrong."""
-    made, wrong = [], []
-    for one in wanted:
-        try:
-            saved = save(room, one.picked(room.project), one.name)
-        except ValueError as error:
-            raise error if isinstance(error, CannotMake) else CannotMake(f"{one.name}: {error}") from None
-        collection = saved.collection.model_copy(update={"description": one.description.strip()})
-        wrong += [f"{one.name}: {said}" for said in _does_not_fit(shelf, collection)]
-        made.append(Made(collection, [*_said_of(saved), *_never_reported(shelf, collection), *_drawn_wrong(room, one, folder)]))
+    _usable(shelf)
+    made = [_made(shelf, room, one, folder) for one in wanted]
+    wrong = [f"{one.collection.name}: {said}" for one in made for said in _does_not_fit(shelf, one.collection)]
     if wrong:
         raise CannotMake(*wrong)
     return [one._replace(collection=shelf.keep(one.collection, REPLACE, unread=True).collection) for one in made]
+
+
+def _made(shelf: DriverShelf, room: Room, wanted: Wanted, folder: Path) -> Made:
+    picked = wanted.picked(room.project)
+    try:
+        saved = save(room, picked, wanted.name)
+    except ValueError as error:
+        raise CannotMake(f"{wanted.name}: {error}") from None
+    collection = saved.collection.model_copy(update={"description": wanted.description.strip()})
+    return Made(collection, [*_said_of(saved), *_never_reported(shelf, collection), *_drawn_wrong(room, wanted, folder)])
 
 
 def _does_not_fit(shelf: DriverShelf, collection: Collection) -> list[str]:
@@ -242,9 +278,9 @@ def _declared(room: Room, key: str) -> Mapping[str, Any] | None:
     if place != "device":
         return None
     info, (kind, _, below) = room.info(device), reading.partition(".")
-    child = (info.get("child_entity_types") or {}).get(kind) or {}
-    found = (info.get("state_variables") or {}).get(reading) or (child.get("state_variables") or {}).get(below.partition(".")[2])
-    return found if isinstance(found, Mapping) else None
+    child = info.get("child_entity_types", {}).get(kind)
+    held, name = (child, below.partition(".")[2]) if child else (info, reading)
+    return held.get("state_variables", {}).get(name)
 
 
 # --- The terminal ---
@@ -258,7 +294,7 @@ class _Want(argparse.Action):
 
     def __call__(self, parser, namespace, values, option_string=None):
         kind = str(option_string).removeprefix("--")
-        namespace.wanted = [*(getattr(namespace, "wanted", None) or []), Wanted(kind, *values)]
+        namespace.wanted = [*namespace.wanted, Wanted(kind, *values)]
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -279,8 +315,9 @@ def _parser() -> argparse.ArgumentParser:
         one.add_argument("driver", type=Path, help="the driver file, .avcdriver or .py")
         one.add_argument("project", type=Path, help="the project file, .avc")
         if name == "save":
-            for kind, what in _KINDS.items():
-                one.add_argument(f"--{kind}", nargs=3, action=_Want, metavar=("ID", "NAME", "DESCRIPTION"), help=what)
+            one.set_defaults(wanted=[])
+            for word, kind in _KINDS.items():
+                one.add_argument(f"--{word}", nargs=3, action=_Want, metavar=("ID", "NAME", "DESCRIPTION"), help=kind.what)
     return parser
 
 
@@ -306,16 +343,21 @@ def _save(shelf: DriverShelf, path: Path, wanted: list[Wanted]) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        for path in (args.driver, *([args.project] if args.do == "save" else [])):
-            if not path.is_file():
-                raise CannotMake(f"{path}: there is no such file.")
-        shelf = shelf_of(args.driver)
-        _start(shelf, args.project) if args.do == "start" else _save(shelf, args.project, getattr(args, "wanted", None) or [])
+        if args.do == "start":
+            _start(shelf_of(_there(args.driver)), args.project)
+        else:
+            _save(shelf_of(_there(args.driver)), _there(args.project), args.wanted)
     except (CannotMake, CollectionUnusable) as error:
-        for why in getattr(error, "why", (str(error),)):
+        for why in str(error).splitlines():
             print(f"error: {why}", file=sys.stderr)
         return 1
     return 0
+
+
+def _there(path: Path) -> Path:
+    if not path.is_file():
+        raise CannotMake(f"{path}: there is no such file.")
+    return path
 
 
 if __name__ == "__main__":
