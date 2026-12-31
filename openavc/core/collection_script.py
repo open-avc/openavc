@@ -20,17 +20,22 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from openavc.core.collection_choice import Check
-from openavc.core.collection_refs import (
-    CHILD, COMMAND, DEVICE, LISTEN, MACRO, OPTION, READ, SEND, SETTING, WRITE, Ref, References, Shape,
-)
+from openavc.core.collection_names import CHILD, DEVICE, LISTEN, MACRO, READ, SCRIPT, SEND, WRITE, Ref, Shape
+from openavc.core.collection_refs import References
 from openavc.core.collection_script_given import given_by_a_control, set_once
 from openavc.core.collection_script_part import ScriptUnreadable, callee, functions_in, parse, text_of
+from openavc.core.collection_told import Said, Told, is_written
 
-_KEY_IN_TEXT = re.compile(r"(?<![\w.])(?:device|var|system\.macro)\.[A-Za-z0-9_\-]+(?![\w{\-])")
+#: A key in an f-string, whole where all of it is written out.
+_KEY_IN_TEXT = re.compile(
+    r"(?<![\w.])(?:device|var|system\.macro)\.[A-Za-z0-9_\-]+(?:(?:\.[A-Za-z0-9_\-]+)+(?![\w.{\-]))?(?![\w{\-])",
+)
 #: The code an f-string runs, or a brace that is only text.
 _CODE_IN_TEXT = re.compile(r"\{\{|\}\}|\{(?:[^{}]|\{[^{}]*\})*\}")
 #: A key an f-string finishes as it runs, so its name is not written anywhere.
 _KEY_BUILT = re.compile(r"(?<![\w.])(?:var|ui|system\.macro)\.\w*\{")
+
+_COMMA_AFTER = re.compile(rb"\s*,\s*")
 
 #: The start of a key, with the rest to be put after it.
 _KEY_BEGUN = re.compile(r"(?:device|var|ui|system\.macro)\.(?:[\w\-]+\.)*$")
@@ -73,14 +78,17 @@ def _first(call: ast.Call) -> ast.expr | None:
 @dataclass(frozen=True)
 class _Sent:
     """One ``devices.send``: its device and its command as they are given, and
-    the parameters that are written out, each with where it is ``named``.
-    ``more`` says there are others."""
+    the parameters that are written out, each with where it is ``named`` in the
+    dict they are ``given`` in. ``more`` says there are others, and ``lead`` is
+    what a dict put after the command starts with."""
 
     device: ast.expr | None
     said: ast.expr | None
     params: Mapping[str, ast.expr]
     named: Mapping[str, ast.expr]
+    given: ast.expr | None
     more: bool
+    lead: str
 
     @property
     def command(self) -> str:
@@ -112,7 +120,22 @@ def _sent(call: ast.Call) -> _Sent | None:
     params = {text_of(key) or "": value for key, value in written}
     named = {text_of(key) or "": key for key, _ in written if key is not None}
     more = given is not None and ("" in params or not isinstance(given, ast.Dict))
-    return _Sent(_first(call), _argument(call, 1, "command"), params, named, more)
+    said = _argument(call, 1, "command")
+    return _Sent(_first(call), said, params, named, given, more, "" if said in call.args else "params=")
+
+
+#: What stands for a setting a script works out: no value to read.
+_WORKS_OUT = "$"
+
+
+def _written_in(sent: _Sent) -> list[ast.expr]:
+    """The values that are written out."""
+    return [node for node in sent.params.values() if isinstance(node, ast.Constant) and is_written(node.value)]
+
+
+def _told(sent: _Sent, device: str) -> Told:
+    params = {name: node.value if isinstance(node, ast.Constant) else _WORKS_OUT for name, node in sent.params.items() if name}
+    return Told(device, sent.command, params, kept=sent.more)
 
 
 # --- What a call's arguments are ---
@@ -135,7 +158,7 @@ def call_roles(
     }
     for command, device in _commands_given_a_device(function, params):
         if is_device(device):
-            references.visit(Ref(COMMAND, command, device=device), "")
+            references.tell(Told(device, command, {}, kept=True), "")
     for name, device, child_type in _child_arguments(function, params, references):
         roles.setdefault(name, Ref(CHILD, str(params[name]), device=device, child_type=child_type))
     return roles
@@ -320,30 +343,59 @@ class ScriptNames:
             self._loose.reached.append(lambda shape: [t for _, t, _ in self._children_sent(sent, shape)])
             self._loose.sent |= {sent.command} if id(sent.device) not in self._given else set()
             return
-        self._note_said(sent, device)
+        self._skip |= {id(node) for node in (sent.said, *sent.named.values(), *_written_in(sent))}
+        said = self.references.tell(_told(sent, device), self.where)
+        carried = said.names if said is not None and self._write(sent, said) else ()
+        self._note_children(sent, device, {id(node) for name, node in sent.params.items() if name in carried})
+
+    def _note_children(self, sent: _Sent, device: str, carried: set[int]) -> None:
+        """Each child entity a command is sent: written as it is there when its
+        setting is ``carried`` over, pinned where the script works it out."""
         for value, child_type, use in self._children_sent(sent, self.references.shape(device)):
-            if isinstance(value, ast.Constant):
-                self._value(value, Ref(CHILD, "", use, device, child_type))
-            else:
+            if not isinstance(value, ast.Constant):
                 self.pinned.add((device, child_type))
-
-    def _note_said(self, sent: _Sent, device: str) -> None:
-        """The command's own name, its settings' and the values written for them."""
-        self._name(sent.said, Ref(COMMAND, sent.command, device=device))
-        for name, node in sent.named.items():
-            if not name:
                 continue
-            self._name(node, Ref(SETTING, name, device=device, of=sent.command))
-            value, taken = sent.params[name], self.references.setting(device, sent.command, name)
-            if taken.kind == OPTION and isinstance(value, ast.Constant):
-                self._value(value, taken)
+            self._skip.add(id(value))
+            new = self.references.child(Ref(CHILD, "", use, device, child_type), value.value, self.where)
+            if id(value) in carried and new != value.value:
+                self._replace(value, repr(new))
 
-    def _name(self, node: Any, ref: Ref) -> None:
-        """A name written out in a place of its own."""
-        self._skip.add(id(node))
-        new = self.references.visit(ref, self.where)
-        if new != ref.name:
+    def _write(self, sent: _Sent, said: Said) -> bool:
+        """Write a command as it is there: its name, its settings' names, a
+        setting it has besides, and none of one it does not have. Answers
+        whether it was, which is all of it or nothing."""
+        dropped = [name for name in sent.named if name and name not in said.names]
+        if not all(isinstance(sent.params[name], ast.Constant) for name in dropped):
+            return False
+        self._requote(sent.said, said.command)
+        for name in sent.named.keys() & said.names.keys():
+            self._requote(sent.named[name], said.names[name])
+        for name in dropped:
+            self._drop(sent, name)
+        more = ", ".join(f"{name!r}: {value!r}" for name, value in said.values.items())
+        self._put(sent, more, ", " if len(dropped) < len(sent.named) else "")
+        return True
+
+    def _requote(self, node: Any, new: str) -> None:
+        if new != node.value:
             self._replace(node, self._requoted(node, new))
+
+    def _drop(self, sent: _Sent, name: str) -> None:
+        """Take a setting out of the dict it is in, with the comma after it."""
+        start, end = self._span(sent.named[name])[0], self._span(sent.params[name])[1]
+        after = _COMMA_AFTER.match(self._data, end)
+        self._edits.append((start, after.end() if after else end, ""))
+
+    def _put(self, sent: _Sent, more: str, between: str) -> None:
+        """Give it settings it did not have, before those it keeps."""
+        if not more:
+            return
+        if sent.given is None:
+            end = self._span(sent.said)[1]
+            self._edits.append((end, end, f", {sent.lead}{{{more}}}"))
+        else:
+            first = self._span(sent.given)[0] + 1
+            self._edits.append((first, first, more + between))
 
     def _children_sent(self, sent: _Sent, shape: Shape) -> Iterator[tuple[ast.expr | None, str, str]]:
         """Each zone a command is sent, as it is given, with its type and its
@@ -387,14 +439,7 @@ class ScriptNames:
         shape = self.references.shape(device)
         self.pinned |= {(device, child_type) for reached in self._loose.reached for child_type in reached(shape)}
         for command in sorted(self._loose.sent):
-            self.references.visit(Ref(COMMAND, command, device=device), self.where)
-
-    def _value(self, node: ast.Constant, one: Ref) -> None:
-        """A value a command is sent: a zone, or one it takes."""
-        self._skip.add(id(node))
-        new = self.references.given(one, node.value, self.where)
-        if new != node.value:
-            self._replace(node, repr(new))
+            self.references.tell(Told(device, command, {}, kept=True), self.where)
 
     def _read(self, node: ast.AST) -> None:
         if id(node) in self._skip:
@@ -465,7 +510,7 @@ class ScriptNames:
 _LINE_SHOWN = 80
 
 
-def to_check(names: ScriptNames, file: str, called: Callable[[str], str]) -> list[Check]:
+def to_check(names: ScriptNames, script: str, called: Callable[[str], str]) -> list[Check]:
     """What a script keeps as it is written in every project, once it has been
     read (:meth:`ScriptNames.rewritten`). ``called`` is a device's name."""
     notes = [f"Each {child_type.replace('_', ' ')} it uses on {called(device)} stays as written." for device, child_type in sorted(names.pinned)]
@@ -475,7 +520,7 @@ def to_check(names: ScriptNames, file: str, called: Callable[[str], str]) -> lis
             f"OpenAVC cannot tell what this line uses, so it stays as written: {line}" if many == 1 else
             f"OpenAVC cannot tell what {many} of its lines use, so they stay as written. The first is: {line}"
         )
-    return [Check(file, note) for note in notes]
+    return [Check(f"{script}.py", note, SCRIPT, script) for note in notes]
 
 
 def _pieces(node: ast.JoinedStr) -> Iterator[tuple[str, ast.expr, str]]:

@@ -29,22 +29,23 @@ from typing import Any, NamedTuple
 from openavc.core.collection_check import DRAWN_ELSEWHERE, problem_in
 from openavc.core.collection_children import children_of
 from openavc.core.collection_file import (
-    Children, Collection, CollectionScript, DeviceRole, GroupRole, OutsideRole, write_file,
+    Children, Collection, CollectionScript, CommandInfo, DeviceRole, GroupRole, OutsideRole, SettingInfo, write_file,
 )
 from openavc.core.collection_images import image_problem, pack
 from openavc.core.collection_page import lifted, with_contents, without
 from openavc.core.collection_private import take_private_out
 from openavc.core.collection_choice import Check
-from openavc.core.collection_refs import (
-    CHILD, COMMAND, CONTROL, DEVICE, EVENT, FOREIGN, GROUP, IMAGE, MACRO, OPTION, PAGE, PICK, READ, READING, SCRIPT,
-    SEND, SETTING, VARIABLE, WRITE, Ref, closed_name, in_words,
+from openavc.core.collection_names import (
+    CHILD, COMMAND, CONTROL, DEVICE, EVENT, FOREIGN, GROUP, IMAGE, MACRO, PAGE, PICK, READ, READING, SCRIPT, SEND,
+    VARIABLE, WRITE, Ref, closed_name, in_words,
 )
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames, to_check
 from openavc.core.collection_script_part import part_of
+from openavc.core.collection_there import Setting
+from openavc.core.collection_told import Said, Shown, Told, as_text, is_written
 from openavc.core.collection_starts import Here, Logic, Start, logic_in, what_starts
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS, STEP_FIELDS
-from openavc.drivers.listed_values import listed_values
 from openavc.core.project_loader import MacroConfig, MacroStep, PageBackground, UIElement, UIPage, VariableConfig
 from openavc.core.ui_events import DISPATCHED_ACTIONS
 
@@ -124,7 +125,7 @@ class _Follower:
 
     def __post_init__(self) -> None:
         self.project = self.room.project
-        self.references = self.room.walk(self.visit)
+        self.references = self.room.walk(self.visit, self.tell, self.shown)
 
     # --- What was picked ---
 
@@ -264,28 +265,35 @@ class _Follower:
         return self.devices[device]
 
     def _reading(self, ref: Ref, where: str) -> None:
-        _add(self._role(ref.device).readings, ref.name)
+        role, there = self._role(ref.device), self.room.there(ref.device).readings.get(ref.name)
+        _add(role.readings, ref.name)
+        if there is not None:
+            role.reading_info.setdefault(ref.name, _info(there))
 
-    def _command(self, ref: Ref, where: str) -> None:
-        if ref.child_type == GROUP:
-            _add(self._group_role(ref.device).commands, ref.name)
-            return
-        role = self._role(ref.device)
-        _add(role.commands, ref.name)
-        takes = self.room.shape(ref.device).child_params.get(ref.name)
+    def _group_command(self, ref: Ref, where: str) -> None:
+        _add(self._group_role(ref.device).commands, ref.name)
+
+    def tell(self, told: Told, where: str) -> Said:
+        """Keep a command as it is, with what its driver says of it."""
+        role, there = self._role(told.device), self.room.there(told.device)
+        _add(role.commands, told.command)
+        takes = there.shape.child_params.get(told.command)
         if takes:
-            role.child_params[ref.name] = dict(takes)
+            role.child_params[told.command] = dict(takes)
+        if told.command in there.defined:
+            command = there.command(told.command)
+            info = role.command_info.setdefault(told.command, CommandInfo(label=command.label))
+            for name in told.params.keys() & command.settings.keys():
+                held = info.settings.setdefault(name, _info(command.settings[name]))
+                _keep_labels(held, command.settings[name], (told.params[name], *told.rows.get(name, ())))
+        return Said.same(told)
 
-    def _setting(self, ref: Ref, where: str) -> None:
-        self._role(ref.device).settings.setdefault(ref.of, {}).setdefault(ref.name, {})
-
-    def _option(self, ref: Ref, where: str) -> None:
-        """A value a command is given, kept with its label when it is one the driver lists."""
-        command, _, setting = ref.of.partition(".")
-        definition = ((self.room.info(ref.device).get("commands") or {}).get(command) or {}).get("params", {}).get(setting) or {}
-        label = next((one["label"] for one in listed_values(definition) if str(one["value"]) == ref.name), None)
-        if label is not None:
-            self._role(ref.device).settings.setdefault(command, {}).setdefault(setting, {})[ref.name] = label
+    def shown(self, shown: Shown, where: str) -> Any:
+        reading = self.room.there(shown.device).readings.get(shown.reading)
+        if reading is not None:
+            held = self._role(shown.device).reading_info.setdefault(shown.reading, _info(reading))
+            _keep_labels(held, reading, (shown.value,))
+        return shown.value
 
     def _group(self, ref: Ref, where: str) -> None:
         self._use(GROUP, ref.name, where)
@@ -488,7 +496,7 @@ class _Follower:
             source = part_of(self.room.source(script), functions)
             names = self._names(script, source)
             self._keep_pinned(f"{script}.py", names)
-            self.to_check += to_check(names, f"{script}.py", lambda device: self.devices[device].name if device in self.devices else device)
+            self.to_check += to_check(names, script, lambda device: self.devices[device].name if device in self.devices else device)
             parts[script] = CollectionScript(source=source, description=descriptions.get(script, ""))
         return parts
 
@@ -518,6 +526,17 @@ def _keep_known_fields(steps: list[dict[str, Any]]) -> None:
             _keep_known_fields(step.get(inner) or [])
 
 
+def _info(one: Setting) -> SettingInfo:
+    return SettingInfo(label=one.label, type=one.type, min=one.low, max=one.high, listed=one.is_listed)
+
+
+def _keep_labels(info: SettingInfo, one: Setting, values: Iterable[Any]) -> None:
+    """Keep the label of each value that was used, of a setting that lists its own."""
+    texts = {as_text(value) for value in values if is_written(value)}
+    if one.type != "boolean":
+        info.values |= {held.text: held.label for held in one.values if held.text in texts}
+
+
 def _add(names: list[str], name: str) -> None:
     if name not in names:
         names.append(name)
@@ -533,7 +552,7 @@ def _used_control(follower: _Follower, ref: Ref, where: str) -> None:
 
 _TAKERS: dict[str, Callable[[_Follower, Ref, str], None]] = {
     DEVICE: _Follower._device, GROUP: _Follower._group, CHILD: _Follower._child,
-    READING: _Follower._reading, COMMAND: _Follower._command, SETTING: _Follower._setting, OPTION: _Follower._option, VARIABLE: _Follower._variable,
+    READING: _Follower._reading, COMMAND: _Follower._group_command, VARIABLE: _Follower._variable,
     MACRO: _Follower._macro, PAGE: _Follower._page, IMAGE: _Follower._image, SCRIPT: _Follower._script,
     EVENT: _Follower._event, CONTROL: _used_control, FOREIGN: _Follower._foreign,
 }

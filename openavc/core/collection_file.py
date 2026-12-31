@@ -88,6 +88,24 @@ class Children(_Strict):
         return {name: value for name, value in given.items() if name in _ID_FORMAT and _ID_FORMAT[name](value)}
 
 
+class SettingInfo(_Strict):
+    """What the driver said of one setting of a command, or of one reading:
+    enough to find the same thing on another make of device."""
+
+    label: str = ""
+    type: str = ""
+    min: float | None = None
+    max: float | None = None
+    #: Whether it takes only the values its driver lists, and those that were used, with their labels.
+    listed: bool = False
+    values: dict[str, str] = Field(default_factory=dict)
+
+
+class CommandInfo(_Strict):
+    label: str = ""
+    settings: dict[str, SettingInfo] = Field(default_factory=dict)
+
+
 class DeviceRole(_Strict):
     """One device a collection uses, to be matched to one in the project."""
 
@@ -98,9 +116,9 @@ class DeviceRole(_Strict):
     commands: list[str] = Field(default_factory=list)
     readings: list[str] = Field(default_factory=list)
     children: dict[str, Children] = Field(default_factory=dict)
-    #: What each command is given: its settings, and of one that takes a listed
-    #: value, those used with their labels.
-    settings: dict[str, dict[str, dict[str, str]]] = Field(default_factory=dict)
+    #: What the driver said of each of those commands and readings.
+    command_info: dict[str, CommandInfo] = Field(default_factory=dict)
+    reading_info: dict[str, SettingInfo] = Field(default_factory=dict)
     #: Which parameters of a command take a zone or channel, and of which type.
     child_params: dict[str, dict[str, str]] = Field(default_factory=dict)
 

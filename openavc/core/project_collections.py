@@ -19,16 +19,18 @@ from typing import Any, NamedTuple
 
 from openavc.core import asset_tree, file_news
 from openavc.core.change_files import ChangeFiles
-from openavc.core.collection_add import Added, add, outside
-from openavc.core.collection_connect import Connected, connect, waiting
+from openavc.core.collection_add import Added, add
+from openavc.core.collection_connect import Connected, connect, questions, waiting
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import read_image
 from openavc.core.collection_library import Kept, Library
-from openavc.core.collection_choice import Choice
+from openavc.core.collection_choice import Check, Choice
 from openavc.core.collection_match import Match, match
+from openavc.core.collection_needs import needs_of
 from openavc.core.collection_place import Spot
+from openavc.core.collection_problems import problems_in
 from openavc.core.collection_record import record_of
-from openavc.core.collection_refs import IMAGE, SCRIPT
+from openavc.core.collection_names import IMAGE, SCRIPT
 from openavc.core.collection_room import Files, Installed, Room
 from openavc.core.collection_save import Picked, Saved, save
 from openavc.core.collection_take_out import TakeOut, plan, take_out
@@ -111,7 +113,7 @@ class ProjectCollections:
         files = {script.id: script.file for script in project.scripts}
         return Room(
             project,
-            Installed(lambda device: self._driver_info(project, device), self._children),
+            Installed(lambda device: self._driver_info(project, device), self._children, self._reports),
             Files(
                 lambda id_: _script(folder, files.get(id_, "")),
                 lambda name: read_image(folder / asset_tree.ASSETS_DIR_NAME, name),
@@ -141,6 +143,10 @@ class ProjectCollections:
             for id_ in driver.list_children(child_type)
         }
 
+    def _reports(self, device: str, reading: str) -> bool:
+        """Whether a device has reported something, for any of its child entities."""
+        return bool(self._engine.state.get_matching(f"device.{device}.{reading}"))
+
     # --- Saving ---
 
     def preview(self, picked: Picked, name: str) -> Saved:
@@ -159,7 +165,7 @@ class ProjectCollections:
     # --- Adding ---
 
     def questions(self, collection: Collection, under: str = "", answers: Mapping[str, str] | None = None) -> Match:
-        return match(collection, self.room(), outside=outside(collection), under=under, answers=answers)
+        return match(collection, self.room(), needs_of(collection), under=under, answers=answers)
 
     def record(self, id_: str, project: ProjectConfig | None = None) -> AddedCollection:
         held = (project or self._engine.project).added_collections
@@ -177,7 +183,7 @@ class ProjectCollections:
         def change(project: ProjectConfig, files: ChangeFiles) -> None:
             self._refuse_again(adding.id, project)
             room = self.room(project)
-            chosen = match(collection, room, outside=outside(collection), under=adding.under, answers=adding.answers)
+            chosen = match(collection, room, needs_of(collection), under=adding.under, answers=adding.answers)
             if chosen.questions:
                 raise NeedsAnswer(chosen)
             added = add(room, collection, chosen, adding.spot)
@@ -199,9 +205,25 @@ class ProjectCollections:
         if any(record.id == id_ for record in project.added_collections):
             raise AlreadyAdded
 
-    def waiting(self, id_: str, answers: Mapping[str, str] | None = None, room: Room | None = None) -> list[Choice]:
+    def waiting(self, id_: str, room: Room | None = None) -> list[Choice]:
         """What an add still waits for, in ``room`` when several are asked of one."""
-        return waiting(room or self.room(), self.record(id_), answers)
+        return waiting(room or self.room(), self.record(id_))
+
+    def left_to_connect(self, id_: str, answers: Mapping[str, str]) -> list[Choice]:
+        """Everything there is to choose in connecting an add."""
+        return questions(self.room(), self.record(id_), answers)
+
+    def problems(self, id_: str, room: Room | None = None) -> list[Check]:
+        """What an add brought that does not work on the devices it is on."""
+        return problems_in(room or self.room(), self.record(id_))
+
+    async def checked(self, id_: str, note: str, names: list[str], expected: str | None) -> Any:
+        """One thing a person had to look at is done with, in what ``names`` says."""
+        def change(project: ProjectConfig, files: ChangeFiles) -> None:
+            record = self.record(id_, project)
+            record.to_check = [one for one in record.to_check if one.get("note") != note or one.get("name") not in names]
+
+        return await self._change(change, expected)
 
     async def connect(self, id_: str, answers: Mapping[str, str], expected: str | None) -> tuple[Connected, Any]:
         return await self._once(("connect", id_, dict(answers)), lambda: self._connect(id_, answers, expected))

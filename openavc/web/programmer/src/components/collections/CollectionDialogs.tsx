@@ -1,23 +1,26 @@
 /**
  * The windows of collections, drawn once for the whole app: Save as
  * collection, which the UI Builder, a macro and a script each open, the
- * questions an add asks, and the wait while the server changes the project.
+ * questions an add asks and those left for later, and the wait while the server changes the project.
  */
 import { useEffect, useState } from "react";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { Modal } from "../shared/Modal";
 import { AddCollectionDialog } from "./AddCollectionDialog";
+import { ConnectCollectionDialog } from "./ConnectCollectionDialog";
 import { SaveCollectionDialog } from "./SaveCollectionDialog";
 
 export function CollectionDialogs() {
   const saving = useCollectionsStore((s) => s.saving);
   const adding = useCollectionsStore((s) => s.adding);
+  const connecting = useCollectionsStore((s) => s.connecting);
   const busy = useCollectionsStore((s) => s.busy);
-  const { stopSaving, stopAdding } = useCollectionsStore.getState();
+  const { stopSaving, stopAdding, stopConnecting } = useCollectionsStore.getState();
   return (
     <>
       {saving && <SaveCollectionDialog saving={saving} onClose={stopSaving} />}
       {adding && <AddCollectionDialog pending={adding} onClose={stopAdding} />}
+      {connecting && <ConnectCollectionDialog one={connecting} onClose={stopConnecting} />}
       {busy && <Busy doing={busy} />}
     </>
   );

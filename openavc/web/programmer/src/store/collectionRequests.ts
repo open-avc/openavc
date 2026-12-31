@@ -10,7 +10,7 @@
  */
 import * as api from "../api/collectionsClient";
 import type {
-  CollectionAdd, CollectionAdded, CollectionAnswers, CollectionConnected, CollectionSummary, PartKind,
+  AddedParts, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionConnected, CollectionSummary, PartKind,
   ProjectChanged, TakeOut,
 } from "../api/collectionsClient";
 import { ApiError, apiErrorCode, noAnswerCame, parseApiError } from "../api/errors";
@@ -117,19 +117,19 @@ export function why(e: unknown, nothing: string): string {
 const inProject = (id: string) => project()?.added_collections?.find((one) => one.id === id);
 type InProject = NonNullable<ReturnType<typeof inProject>>;
 
-// --- The three of them ---
+// --- Each of them ---
 
 export const sendAdd = ({ id, name }: CollectionSummary, add: CollectionAdd): Promise<CollectionAdded> => change({
   doing: `Adding ${name}`,
   ask: (etag) => api.addCollectionToProject(id, add, etag),
   made: () => !!inProject(add.id),
-  asMade: () => asAdded(inProject(add.id)!),
+  asMade: () => ({ ...asParts(inProject(add.id)!), connected: null }),
 });
 
-/** What is not connected is on the Collections tab. */
-function asAdded({ id, name, parts }: InProject): CollectionAdded {
+/** What an add brought; what is left to do is on the Collections tab. */
+function asParts({ id, name, parts }: InProject): AddedParts & ProjectChanged {
   const ids = Object.fromEntries(Object.entries(parts).map(([kind, held]) => [kind as PartKind, Object.keys(held)]));
-  return { id, name, parts: ids, waiting: [], connected: null, to_check: [], not_running: [], revision: "" };
+  return { id, name, parts: ids, waiting: [], problems: [], to_check: [], not_running: [], revision: "" };
 }
 
 export function sendConnect(id: string, name: string, answers: CollectionAnswers): Promise<CollectionConnected> {
@@ -137,9 +137,17 @@ export function sendConnect(id: string, name: string, answers: CollectionAnswers
     doing: `Connecting ${name}`,
     ask: (etag) => api.connectAddedCollection(id, answers, etag),
     made: (_refusal, lost) => lost && isConnected(id, answers),
-    asMade: () => ({ waiting: [], connected: answers, to_check: [], not_running: [], revision: "" }),
+    asMade: () => ({ ...asParts(inProject(id)!), connected: answers }),
   });
 }
+
+/** Once is as good as twice: what is off the list stays off. */
+export const sendChecked = (id: string, name: string, note: string, names: string[]): Promise<ProjectChanged> => change({
+  doing: `Updating ${name}`,
+  ask: (etag) => api.checkedAddedCollection(id, note, names, etag),
+  made: () => false,
+  asMade: () => ({ not_running: [], revision: "" }),
+});
 
 /** Whether nothing that was chosen is still waiting. */
 function isConnected(id: string, answers: CollectionAnswers): boolean {

@@ -4,9 +4,9 @@
  * (sets of controls, pages, macros and scripts kept to use again), one shown
  * at a time.
  *
- * Which tab is shown is the page's to hold: the frame does not draw the panel
- * in preview or while Ctrl+E has it closed (`frameParts`, BuilderFrame.tsx), and
- * the tab must be the same when it comes back. What is selected, collapsed and
+ * Which tab is shown is held in store/builderSidebarStore.ts: the frame does
+ * not draw the panel in preview or while Ctrl+E has it closed (`frameParts`,
+ * BuilderFrame.tsx), and the tab must be the same when it comes back. What is selected, collapsed and
  * locked is the Builder store's.
  */
 import type { MasterElement, UIPage } from "../../api/types";
@@ -14,10 +14,9 @@ import { CollectionsTab } from "../../components/collections/CollectionsTab";
 import { ElementPalette } from "../../components/ui-builder/ElementPalette";
 import { OutlinePanel } from "../../components/ui-builder/OutlinePanel";
 import { isCustomPage } from "../../components/ui-builder/customPage";
+import type { SidebarTab } from "../../store/builderSidebarStore";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import type { ElementEdits } from "./useElementEdits";
-
-export type SidebarTab = "elements" | "outline" | "collections";
 
 const TABS: { tab: SidebarTab; label: string }[] = [
   { tab: "elements", label: "Elements" },

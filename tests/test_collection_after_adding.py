@@ -3,12 +3,13 @@
 import pytest
 from pydantic import BaseModel, Field
 
-from openavc.core.collection_add import add, outside
+from openavc.core.collection_add import add
 from openavc.core.collection_connect import ChoiceGone, connect, waiting
 from openavc.core.collection_match import match
+from openavc.core.collection_needs import needs_of
 from openavc.core.collection_place import Spot
 from openavc.core.collection_record import mark, parts_of, record_of, what_is_set
-from openavc.core.collection_refs import IMAGE, SCRIPT
+from openavc.core.collection_names import IMAGE, SCRIPT
 from openavc.core.collection_room import Room
 from openavc.core.collection_take_out import plan, take_out
 from openavc.core.project_loader import MonitorConfig, PageGroup, ProjectConfig, ScriptConfig
@@ -38,7 +39,7 @@ class Place:
 
     def add(self, piece, id_: str = "one", spot: Spot | None = None, **answers: str):
         given = {key.replace("__", ":"): value for key, value in answers.items()}
-        added = add(self.room, piece, match(piece, self.room, outside=outside(piece), answers=given), spot or Spot("main"))
+        added = add(self.room, piece, match(piece, self.room, needs_of(piece), answers=given), spot or Spot("main"))
         self.scripts |= {name.removesuffix(".py"): source for name, source in added.scripts.items()}
         self.images |= added.images
         record = record_of(self.room, id_, piece.name, added)
@@ -473,7 +474,7 @@ def test_what_a_page_or_a_control_left_behind_was_called_is_said_until_it_is_con
     place = Place(project(page("main"), page("two")))
     record = place.add(piece)
     choice, = waiting(place.room, record)
-    assert (choice.name, choice.note) == ("Cameras (page)", "Used by Go.")
+    assert (choice.name, choice.used_by) == ("Cameras (page)", ["Go"])
 
 
 def test_a_zone_left_open_keeps_the_name_it_had():

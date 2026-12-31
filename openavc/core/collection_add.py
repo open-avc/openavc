@@ -8,8 +8,8 @@ one side of which is in the collection keeps its name, since the other side is
 in the project. An image or a script the project already has, byte for byte, is
 used again.
 
-:func:`outside` is what a collection names and does not hold, which
-``match`` settles first. :func:`add` changes the room's project and answers
+What it names and does not hold (``core/collection_needs``) ``match`` settles
+first. :func:`add` changes the room's project and answers
 the files to write with it (:class:`Added`); the caller saves both together
 (``apply_project_edit``).
 """
@@ -20,21 +20,23 @@ from collections.abc import Callable, Collection as Names, Iterable, Iterator, M
 from dataclasses import dataclass, field
 from typing import Any
 
-from openavc.core.collection_choice import Check, Choice
+from openavc.core.collection_choice import Check, Choice, child_key, device_key, outside_key
 from openavc.core.collection_elsewhere import elsewhere
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import unpack
-from openavc.core.collection_fit import Misfits
-from openavc.core.collection_match import Match, child_key, device_key, outside_key
+from openavc.core.collection_match import Match
+from openavc.core.collection_needs import controls_in, roles_in, shapes, walked
+from openavc.core.collection_notes import Notes
 from openavc.core.collection_place import Spot, place
-from openavc.core.collection_refs import (
-    CANCEL_GROUP, CHILD, CONTROL, DEVICE, EVENT, GROUP, IMAGE, MACRO, PAGE, SCRIPT, SEND, VARIABLE,
-    Ref, References, Shape, actions_in, open_name,
+from openavc.core.collection_names import (
+    CANCEL_GROUP, CHILD, CONTROL, DEVICE, EVENT, GROUP, IMAGE, MACRO, PAGE, READING, SCRIPT, SEND, VARIABLE, Ref,
+    actions_in, open_name,
 )
+from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
-from openavc.core.collection_script import ScriptNames, call_roles, to_check, words_in
-from openavc.core.collection_stand_in import SAID
+from openavc.core.collection_script import ScriptNames, to_check, words_in
 from openavc.core.collection_script_part import functions_in
+from openavc.core.collection_told import Said, Shown, Told
 from openavc.core.project_loader import MacroConfig, ScriptConfig, UIPage, VariableConfig
 
 
@@ -55,18 +57,12 @@ class Added:
     waiting: list[Choice] = field(default_factory=list)
     #: The zones and channels kept as they were saved, for a person to check.
     unsure: list[Choice] = field(default_factory=list)
-    #: What its scripts keep as written, and what does not work on a device
-    #: that is another kind, for the same.
+    #: What a person has to look at that the project does not show by itself (``core/collection_notes``).
     to_check: list[Check] = field(default_factory=list)
+    #: The devices that are not what it was saved with, each with what that was.
+    made_for: dict[str, str] = field(default_factory=dict)
     #: The same, by the name written in its place, with what it has to be able to do.
     wanted: dict[str, dict[str, Any]] = field(default_factory=dict)
-
-
-def outside(collection: Collection) -> list[Ref]:
-    """Each page and control the collection names and does not hold, once."""
-    names = _Names.of(collection)
-    held = {PAGE: {page.id for page in collection.pages}, CONTROL: _controls(collection)}
-    return [Ref(kind, name) for kind in (PAGE, CONTROL) for name in sorted(names.used[kind] - held[kind])]
 
 
 class NoPage(ValueError):
@@ -82,19 +78,16 @@ def add(room: Room, collection: Collection, match: Match, spot: Spot | None = No
         raise NoPage("Choose the page to put these controls on.")
     adder = _Adder(room, collection, match)
     adder.scripts()
-    content = adder.content()
-    adder.fit.commands((e for page in _pages(content) for e in page["elements"]), content["macros"])
+    content = walked(collection, adder.walk)
     adder.logic(content)
     adder.whole_pages(content["pages"])
     if page is not None and content["controls"]:
         adder.controls(page, content["controls"], spot)
     adder.added.waiting, adder.added.unsure, adder.added.wanted = match.waiting, match.unsure, adder.wanted()
+    adder.added.made_for = match.made_for(collection.devices)
+    adder.added.to_check = adder.notes.named(adder.named)
     adder.added.connected = {key: choice.chosen for key, choice in match.choices.items()}
     return adder.added
-
-
-def _controls(collection: Collection) -> set[str]:
-    return {element.id for page in collection.all_pages() for element in page.elements}
 
 
 def _ids(held: Iterable[Any]) -> set[str]:
@@ -138,7 +131,7 @@ class _Names:
     @classmethod
     def of(cls, collection: Collection) -> _Names:
         names = cls()
-        _walk(collection, References(names.visit, shapes(collection)))
+        walked(collection, References(names.visit, shapes(collection)))
         for script in collection.scripts.values():
             ScriptNames(script.source, References(names.visit), collection.devices.__contains__, "").rewritten()
         return names
@@ -171,45 +164,14 @@ class _Names:
 _KINDS = (DEVICE, GROUP, MACRO, VARIABLE, PAGE, CONTROL, SCRIPT, IMAGE, EVENT, CANCEL_GROUP)
 
 
-def shapes(collection: Collection) -> Callable[[str], Shape]:
-    """What each device a collection uses takes, from the collection itself."""
-    held = {
-        id_: Shape({t: {"id_format": c.id_format} for t, c in role.children.items()}, role.child_params)
-        for id_, role in collection.devices.items()
-    }
-    return lambda device: held.get(device) or Shape()
-
-
-def _walk(collection: Collection, references: References) -> dict[str, Any]:
-    """The collection's pages, macros and variables as plain JSON, each name in
-    them given to ``references``."""
-    content = {
-        "controls": collection.controls.model_dump(mode="json") if collection.controls else None,
-        "pages": [page.model_dump(mode="json") for page in collection.pages],
-        "macros": [macro.model_dump(mode="json") for macro in collection.macros],
-        "variables": [variable.model_dump(mode="json") for variable in collection.variables],
-    }
-    for page in _pages(content):
-        references.page(page)
-    for macro in content["macros"]:
-        references.macro(macro)
-    for variable in content["variables"]:
-        references.variable(variable)
-    return content
-
-
-def _pages(content: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """The selection, when there is one, and the whole pages."""
-    return [page for page in (content["controls"], *content["pages"]) if page]
-
-
 class _Adder:
     """One add. ``new`` holds each of the collection's own names that changed."""
 
     def __init__(self, room: Room, collection: Collection, match: Match) -> None:
         self.room, self.project, self.collection, self.match = room, room.project, collection, match
-        self.added, self.fit = Added(), Misfits(match, collection.devices)
-        self.added.to_check = self.fit.found
+        self.added = Added()
+        self.walk = References(self.visit, shapes(collection), self._in_call, tell=self.tell, shown=self.shown)
+        self.notes = Notes(match, collection.devices, self.walk, self._called)
         self.new: dict[tuple[str, str], str] = {}
         self._left_open = False
         self._on: set[str] = set()  # the devices the script being read uses
@@ -224,7 +186,7 @@ class _Adder:
         it was: never the project's own macro of that name."""
         there, here, held = _Names.in_project(self.room), _Names.of(self.collection), self.collection
         for kind, ids in (
-            (CONTROL, _controls(held)), (PAGE, _ids(held.pages)), (MACRO, here.used[MACRO] | _ids(held.macros)),
+            (CONTROL, controls_in(held)), (PAGE, _ids(held.pages)), (MACRO, here.used[MACRO] | _ids(held.macros)),
             (VARIABLE, here.used[VARIABLE] | _ids(held.variables)),
             (SCRIPT, here.used[SCRIPT] - held.scripts.keys()),
             (CANCEL_GROUP, here.used[CANCEL_GROUP]), (EVENT, here.sends & here.hears),
@@ -263,9 +225,8 @@ class _Adder:
 
     def visit(self, ref: Ref, where: str) -> str:
         """The name to write in place of one of the collection's."""
-        if ref.kind in SAID:
-            self.fit.reading(ref, where)
-            return self.match.said(ref)
+        if ref.kind == READING:
+            return self.match.reading(ref)
         own = self.new.get((ref.kind, ref.name))
         if own is not None:
             return own
@@ -276,12 +237,32 @@ class _Adder:
             self._on.add(ref.name)
         return self.match.chosen(key(ref)) or self._unconnected(ref)
 
+    def tell(self, told: Told, where: str) -> Said | None:
+        said = self.match.tell(told)
+        self.notes.told(told, said, where)
+        return said
+
+    def shown(self, shown: Shown, where: str) -> Any:
+        new = self.match.shown(shown)
+        self.notes.shown(shown, new, where)
+        return new
+
+    def _in_call(self, call: Mapping[str, Any], references: References) -> Mapping[str, Ref]:
+        found = roles_in(self.collection)(call, references)
+        self.notes.script(str(call.get("script")), [ref.name for ref in found.values() if ref.kind == DEVICE])
+        return found
+
+    def named(self, kind: str, id_: str) -> str:
+        """What one of the collection's own is in the project."""
+        return self.new.get((kind, id_), id_)
+
     def _unconnected(self, ref: Ref) -> str:
-        """What stands for something not connected. A zone of a device that is
-        not connected either keeps its own name, to be known by then."""
+        """What stands for something not connected. A child entity keeps its own
+        name where its device is not connected either, to be known by then, and
+        where the device has nothing in its place."""
         self._left_open = True
-        on_open_device = ref.kind == CHILD and not self.match.chosen(device_key(ref.device))
-        return ref.name if on_open_device else open_name(ref.name)
+        is_asked = ref.kind != CHILD or child_key(ref.device, ref.child_type, ref.name) in self.match.choices
+        return open_name(ref.name) if is_asked else ref.name
 
     def wanted(self) -> dict[str, dict[str, Any]]:
         """What is not connected, for connecting it later (``core/collection_connect``)."""
@@ -309,16 +290,15 @@ class _Adder:
         project's own when that is the same script. One with something in it to
         connect later is never shared, since connecting changes it."""
         held: dict[str, str | None] = {s.id: self.room.files.script(s.id) for s in self.project.scripts}
-        references = References(self.visit, shapes(self.collection))
         for id_, script in self.collection.scripts.items():
-            self._left_open, self._on = False, set()
-            names = ScriptNames(script.source, references, self.collection.devices.__contains__, id_)
+            self._left_open, self._on, self.walk.at = False, set(), (SCRIPT, id_)
+            names = ScriptNames(script.source, self.walk, self.collection.devices.__contains__, f"{id_}.py")
             source = names.rewritten()
             shared = set() if self._left_open else {name for name, there in held.items() if there == source}
             name = next(n for n in _numbered(id_) if n in shared or n not in held and self._is_free(n, source))
             self.new[SCRIPT, id_] = name
-            self.fit.add(*to_check(names, f"{name}.py", self._called))
-            self.fit.script(f"{name}.py", self._on)
+            self.notes.add(*to_check(names, id_, self._called))
+            self.notes.script(id_, self._on)
             if name not in held:
                 held[name] = self.added.scripts[f"{name}.py"] = source
                 self.project.scripts.append(ScriptConfig(id=name, file=f"{name}.py", description=script.description))
@@ -352,19 +332,6 @@ class _Adder:
         file = f"{name}.py"
         run = {script.file.casefold() for script in self.project.scripts}
         return file.casefold() not in run and self.room.files.beside(file) in (None, source)
-
-    def content(self) -> dict[str, Any]:
-        """The pages, macros and variables with every name in them the project's."""
-        def roles(call: Mapping[str, Any], references: References) -> Mapping[str, Ref]:
-            id_ = str(call.get("script"))
-            script = self.collection.scripts.get(id_)
-            if script is None:
-                return {}
-            found = call_roles(script.source, call, references, self.collection.devices.__contains__)
-            self.fit.script(f"{self.new[SCRIPT, id_]}.py", (ref.name for ref in found.values() if ref.kind == DEVICE))
-            return found
-
-        return _walk(self.collection, References(self.visit, shapes(self.collection), roles))
 
     def logic(self, content: dict[str, Any]) -> None:
         names = {macro.name for macro in self.project.macros}

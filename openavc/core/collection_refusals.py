@@ -1,0 +1,64 @@
+"""Why a device would not do what a command is there for: a command or a
+setting it does not have, and a value it does not take.
+
+The running system's own check decides (``drivers/param_validation``), and a
+value it would send on that is not one the driver lists is said as well.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping
+from typing import Any
+
+from openavc.core.collection_names import is_open
+from openavc.core.collection_scale import scale_of, scale_sent
+from openavc.core.collection_there import Command, Setting, There
+from openavc.core.collection_told import Told, is_written
+from openavc.drivers.param_validation import CommandParamError, normalize_and_validate_command_params
+
+
+def refusals(there: There, told: Told, control: Mapping[str, Any]) -> Iterator[str]:
+    """``control`` is what sends it, empty for a macro or a script."""
+    command = there.command(told.command)
+    if told.command not in there.defined:
+        yield f"{there.name} has no {command.called}. Choose another command for it."
+        return
+    yield from _refused(command, told)
+    yield from (f"{command.called} on {there.name} has no {Setting(name).called}." for name in told.params if name not in command.settings)
+    yield from _not_listed(there, command, told)
+    yield from _too_far(command, told, control)
+
+
+def _refused(command: Command, told: Told) -> Iterator[str]:
+    """What the running system refuses the command with. A value given as it
+    runs is taken for one that will do."""
+    params = {name: value for name, value in told.params.items() if is_written(value) or value is None}
+    running = told.params.keys() - params.keys()
+    asked = {name: one for name, one in command.defined.items() if name not in running and not is_open(told.params.get(name))}
+    try:
+        normalize_and_validate_command_params(command.id, asked, params, label=command.called)
+    except CommandParamError as problem:
+        yield str(problem)
+
+
+def _not_listed(there: There, command: Command, told: Told) -> Iterator[str]:
+    """Each value that is not one of those a setting lists."""
+    for name, setting in command.settings.items():
+        if name in told.params and setting.has_codes:
+            given = [one for one in told.rows.get(name, (told.params[name],)) if is_written(one)]
+            wrong = [str(one) for one in given if str(one) and not setting.takes(one)]
+            if wrong:
+                yield f"{command.called} on {there.name} does not list {', '.join(wrong)}. Choose another value for it."
+
+
+def _too_far(command: Command, told: Told, control: Mapping[str, Any]) -> Iterator[str]:
+    """A slider that goes further than the command does."""
+    here = scale_sent(control)
+    for setting in _given_its_value(command, told) if here else ():
+        there = scale_of(setting)
+        if there and not there.holds(here):
+            yield f"{command.called} takes {there}, and this control sends {here}."
+
+
+def _given_its_value(command: Command, told: Told) -> list[Setting]:
+    return [command.settings[name] for name, value in told.params.items() if value == "$value" and name in command.settings]

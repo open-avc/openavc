@@ -19,10 +19,12 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-from openavc.core.collection_refs import (
-    COMMAND, CONTROL, LISTEN, MACRO, PAGE, SCRIPT, SEND, STATUS, VARIABLE, WRITE, Ref, References,
+from openavc.core.collection_names import (
+    COMMAND, CONTROL, LISTEN, MACRO, PAGE, SCRIPT, SEND, STATUS, VARIABLE, WRITE, Ref,
 )
+from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
+from openavc.core.collection_told import Said, Told
 from openavc.core.collection_script import ScriptNames
 from openavc.core.collection_script_part import part_of
 from openavc.core.pattern_index import is_glob, matches
@@ -148,8 +150,12 @@ class _Effects:
     @classmethod
     def of(cls, read: Callable[[References], object]) -> _Effects:
         effects = cls()
-        read(References(effects.visit))
+        read(References(effects.visit, tell=effects.tell))
         return effects
+
+    def tell(self, told: Told, where: str) -> Said:
+        self.acts = True
+        return Said.same(told)
 
     def visit(self, ref: Ref, where: str) -> str:
         if ref.kind == VARIABLE and ref.use == WRITE:

@@ -18,7 +18,8 @@ import re
 from collections.abc import Iterator
 from typing import Any, NamedTuple
 
-from openavc.core.collection_refs import References, in_words
+from openavc.core.collection_names import in_words
+from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
 from openavc.ui.custom_file_uses import custom_file_places, holder_phrase
 

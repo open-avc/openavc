@@ -7,55 +7,50 @@ import { useEffect, useState } from "react";
 import * as api from "../../api/collectionsClient";
 import type { CollectionChoice } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
+import { answeredOver } from "../../store/collectionAnswers";
 import { tryToAdd } from "../../store/collectionChanges";
-import { answeredOver, useCollectionsStore, type PendingAdd } from "../../store/collectionsStore";
+import { addingWindow, useCollectionsStore, type PendingAdd } from "../../store/collectionsStore";
 import { InlineError } from "../shared/InlineError";
-import { Modal } from "../shared/Modal";
-import { ChoiceList } from "./ChoiceList";
+import { ChoiceTable } from "./ChoiceTable";
+import { QuestionsWindow } from "./QuestionsWindow";
 import { useChoices } from "./useChoices";
 import styles from "./collections.module.css";
 
-export function AddCollectionDialog({ pending, onClose }: { pending: PendingAdd; onClose: () => void }) {
-  const { collection, questions, failure } = pending;
-  const reading = questions === null;
-  /** Its scripts are on screen, or there is none to read. */
-  const shown = useCollectionsStore((s) => !!s.contents[collection.version]) || !reading;
-  const { choices, answers, answer, asking, take, failure: notAsked } = useQuestions(pending);
-  const add = () => void tryToAdd(pending, reading ? {} : take());
+export interface AddCollectionDialogProps {
+  pending: PendingAdd;
+  onClose: () => void;
+}
+
+export function AddCollectionDialog(props: AddCollectionDialogProps) {
+  const { questions } = props.pending;
+  return questions ? <ToAnswer {...props} questions={questions} /> : <ToRead {...props} />;
+}
+
+function ToAnswer({ pending, questions: start, onClose }: AddCollectionDialogProps & { questions: CollectionChoice[] }) {
+  const { collection, answers: before, choosing, failure } = pending;
+  const questions = useChoices({
+    name: addingWindow(pending), start, all: choosing,
+    ask: (answers) => api.collectionQuestions(collection.id, answeredOver(before, answers)),
+  });
   return (
-    <Modal onClose={onClose} label={`Add ${collection.name}`} closeOnBackdrop={false}
-      panelStyle={{ width: reading ? "min(760px, 92vw)" : "min(460px, 92vw)", padding: "var(--space-xl)" }}>
-      <div className={styles.window}>
-        <h3 style={{ fontSize: "var(--font-size-lg)" }}>Add {collection.name}</h3>
-        {reading ? (
-          <Scripts pending={pending} />
-        ) : (
-          <>
-            <div className={styles.muted}>Choose what it works with in this project.</div>
-            <div className={styles.questions}>
-              <ChoiceList choices={choices} answers={answers} onAnswer={answer} />
-            </div>
-          </>
-        )}
-        <InlineError message={failure ?? notAsked} />
-        <div className={styles.actions}>
-          <button className={styles.button} onClick={onClose}>Cancel</button>
-          <button className={styles.primary} onClick={add} disabled={!shown || asking}>Add</button>
-        </div>
-      </div>
-    </Modal>
+    <QuestionsWindow title={`Add ${collection.name}`} action="Add" onAction={() => void tryToAdd(pending, questions.answers())}
+      disabled={questions.asking} onClose={onClose}>
+      <ChoiceTable questions={questions} />
+      <InlineError message={failure ?? questions.failure} />
+    </QuestionsWindow>
   );
 }
 
-const NONE: CollectionChoice[] = [];
-
-/** The questions to put on screen: those only a person can answer, and any
- *  that is there already, so none goes from under them. */
-function useQuestions({ collection, questions, answers: before }: PendingAdd) {
-  return useChoices(questions ?? NONE, async (answers, onScreen) => {
-    const found = await api.collectionQuestions(collection.id, answeredOver(before, answers));
-    return found.filter((choice) => choice.ask || onScreen.has(choice.key));
-  });
+function ToRead({ pending, onClose }: AddCollectionDialogProps) {
+  const { collection, choosing, failure } = pending;
+  const isShown = useCollectionsStore((s) => !!s.contents[collection.version]);
+  return (
+    <QuestionsWindow title={`Add ${collection.name}`} action={choosing ? "Next" : "Add"} onAction={() => void tryToAdd(pending, {})}
+      disabled={!isShown} onClose={onClose}>
+      <Scripts pending={pending} />
+      <InlineError message={failure} />
+    </QuestionsWindow>
+  );
 }
 
 function Scripts({ pending }: { pending: PendingAdd }) {

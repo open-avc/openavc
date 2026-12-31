@@ -19,20 +19,21 @@ from pydantic import ValidationError
 from openavc.api._engine import _get_engine
 from openavc.api.auth import refuse_code_unclaimed
 from openavc.api.collection_answers import (
-    added_answer, added_before_answer, choice_answer, kept_answer, listed_answer, preview_answer, summary, take_out_answer,
+    Stands, choice_answer, kept_answer, listed_answer, preview_answer, summary, take_out_answer,
 )
 from openavc.api.error_messages import describe_not_running
 from openavc.api.errors import StructuredApiError, api_error, change_failure_error, failed_write_answered
 from openavc.api.host_policy import ProgrammerRoute
 from openavc.api.models import (
-    CollectionAddRequest, CollectionAnswers, CollectionChangeRequest, CollectionPreviewRequest, CollectionSaveRequest,
-    PickedParts,
+    CollectionAddRequest, CollectionAnswers, CollectionChangeRequest, CollectionChecked, CollectionPreviewRequest,
+    CollectionSaveRequest, PickedParts,
 )
 from openavc.core.collection_add import NoPage
 from openavc.core.collection_connect import ChoiceGone
 from openavc.core.collection_file import MAX_FILE, Collection, CollectionUnusable, open_one
 from openavc.core.collection_library import Kept, NameTaken, NoSuchCollection
 from openavc.core.collection_place import Spot
+from openavc.core.collection_room import Room
 from openavc.core.collection_save import Picked
 from openavc.core.project_collections import (
     Adding, AlreadyAdded, NeedsAnswer, NotInProject, ProjectCollections, Wording,
@@ -55,8 +56,8 @@ def _answered() -> Iterator[None]:
 
 
 def _asks(problem: NeedsAnswer) -> StructuredApiError:
-    questions = [choice_answer(choice) for choice in problem.match.questions]
-    return StructuredApiError(409, str(problem), code="needs_answer", questions=questions)
+    choices = [choice_answer(choice) for choice in problem.match.choices.values()]
+    return StructuredApiError(409, str(problem), code="needs_answer", choices=choices)
 
 
 #: What each problem is answered with.
@@ -219,7 +220,7 @@ async def add_collection(
 
     403 for one with a script while no Programmer password is set, as for any
     other new code; 409 ``needs_answer`` when something only a person can say has no answer,
-    with the ``questions``; 409 ``changed`` when the collection is no longer
+    with every one of the ``choices``, ``ask`` on those; 409 ``changed`` when the collection is no longer
     the ``version`` asked for; 409 ``conflict`` when the project has changed
     since the revision in ``If-Match``."""
     ours = _ours()
@@ -245,14 +246,20 @@ def _check_can_add(kept: Kept, version: str) -> None:
 
 def _added(ours: ProjectCollections, add_id: str, response: Response) -> dict[str, Any]:
     """What an add did, the same however often it is asked while the project
-    is as it left it. Once that has changed, ``revision`` is empty and
+    is as it left it, with what everything was connected to, which makes the
+    very same add again. Once that has changed, ``revision`` is empty and
     ``connected`` is null."""
-    record, waiting, did = ours.record(add_id), ours.waiting(add_id), ours.answered("add", add_id)
+    answer, did = _stands(ours, add_id).answer(), ours.answered("add", add_id)
     if did is not None:
         added, outcome = did
-        return {**added_answer(record, waiting, added), **_applied(response, outcome)}
+        return {**answer, "connected": added.connected, **_applied(response, outcome)}
     response.headers["ETag"] = f'"{_get_engine()._project_revision}"'
-    return {**added_before_answer(record, waiting), "revision": "", "not_running": []}
+    return {**answer, "connected": None, "revision": "", "not_running": []}
+
+
+def _stands(ours: ProjectCollections, add_id: str, room: Room | None = None) -> Stands:
+    room = room or ours.room()
+    return Stands(ours.record(add_id), ours.waiting(add_id, room), ours.problems(add_id, room))
 
 
 # --- What has been added to the project ---
@@ -260,18 +267,20 @@ def _added(ours: ProjectCollections, add_id: str, response: Response) -> dict[st
 
 @router.get("/project/collections")
 async def list_added() -> dict[str, Any]:
-    """What has been added to this project, each with what is still not connected."""
+    """What has been added to this project, each with what is still not
+    connected and what does not work on the devices it is on."""
     ours = _ours()
     room = ours.room()
-    return {"added": [listed_answer(room, record, ours.waiting(record.id, room=room)) for record in room.project.added_collections]}
+    return {"added": [listed_answer(room, _stands(ours, record.id, room)) for record in room.project.added_collections]}
 
 
-@router.post("/project/collections/{add_id}/waiting")
-async def added_waiting(add_id: str, body: CollectionAnswers) -> dict[str, Any]:
-    """What is not connected, once ``answers`` were given: naming a device
-    brings up the zones it uses. Nothing is changed."""
+@router.post("/project/collections/{add_id}/questions")
+async def added_questions(add_id: str, body: CollectionAnswers) -> dict[str, Any]:
+    """What there is to choose in connecting it, once ``answers`` were given:
+    naming a device brings up what is used on it. ``ask`` is on what is not
+    connected. Nothing is changed."""
     with _answered():
-        return {"waiting": [choice_answer(choice) for choice in _ours().waiting(add_id, body.answers)]}
+        return {"choices": [choice_answer(choice) for choice in _ours().left_to_connect(add_id, body.answers)]}
 
 
 @router.post("/project/collections/{add_id}/connect")
@@ -283,10 +292,14 @@ async def connect_added(
     ours = _ours()
     with _answered():
         done, outcome = await ours.connect(add_id, body.answers, _revision(if_match))
-        waiting = [choice_answer(choice) for choice in ours.waiting(add_id)]
-    return {
-        "waiting": waiting, "connected": done.answers, "to_check": [one._asdict() for one in done.to_check], **_applied(response, outcome),
-    }
+        return {**_stands(ours, add_id).answer(), "connected": done.answers, **_applied(response, outcome)}
+
+
+@router.post("/project/collections/{add_id}/checked")
+async def checked_added(add_id: str, body: CollectionChecked, response: Response, if_match: IfMatch = None) -> dict[str, Any]:
+    """Take one thing to look at (``to_check``) off the list, for each of ``names``."""
+    with _answered():
+        return _applied(response, await _ours().checked(add_id, body.note, body.names, _revision(if_match)))
 
 
 @router.get("/project/collections/{add_id}/take-out")

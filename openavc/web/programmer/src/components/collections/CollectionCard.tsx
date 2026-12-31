@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { Download, FileCode, MoreHorizontal, Pencil, Plus, Trash2, Zap } from "lucide-react";
+import { Cable, Download, FileCode, MoreHorizontal, Pencil, Plus, Trash2, Zap } from "lucide-react";
 import * as api from "../../api/collectionsClient";
 import type { CollectionSummary } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
@@ -26,9 +26,11 @@ export interface CollectionCardProps {
   /** Why its controls cannot go on the page on screen; unset when they can. */
   refusal?: string;
   onAdd: () => void;
+  /** Add it, choosing first what it connects to. */
+  onChoose: () => void;
 }
 
-export function CollectionCard({ collection, refusal, onAdd }: CollectionCardProps) {
+export function CollectionCard({ collection, refusal, onAdd, onChoose }: CollectionCardProps) {
   const drag = useDraggable({
     id: `collection-${collection.id}`,
     data: { source: "collection", collection },
@@ -55,7 +57,7 @@ export function CollectionCard({ collection, refusal, onAdd }: CollectionCardPro
         <button className={styles.primary} onClick={onAdd} onKeyDown={notWhileHeld} disabled={!!refusal} title={refusal}>
           <Plus size={14} /> Add
         </button>
-        <CardMenu collection={collection} />
+        <CardMenu collection={collection} onChoose={refusal || !drivers ? undefined : onChoose} />
       </div>
     </div>
   );
@@ -103,7 +105,7 @@ function useSeen() {
   return { ref, seen };
 }
 
-function CardMenu({ collection }: { collection: CollectionSummary }) {
+function CardMenu({ collection, onChoose }: { collection: CollectionSummary; onChoose?: () => void }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<"menu" | "describe" | "delete" | null>(null);
   const close = () => setOpen(null);
@@ -134,6 +136,9 @@ function CardMenu({ collection }: { collection: CollectionSummary }) {
       </button>
       {open === "menu" && (
         <AnchoredMenu anchorRef={trigger} onClose={close}>
+          {onChoose && (
+            <button className={styles.menuRow} onClick={() => { close(); onChoose(); }}><Cable size={14} /> Choose devices, then add</button>
+          )}
           <button className={styles.menuRow} onClick={() => setOpen("describe")}><Pencil size={14} /> Rename or describe</button>
           <button className={styles.menuRow} onClick={download}><Download size={14} /> Download</button>
           <button className={`${styles.menuRow} ${styles.danger}`} onClick={() => setOpen("delete")}><Trash2 size={14} /> Delete</button>

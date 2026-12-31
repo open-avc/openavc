@@ -1,6 +1,6 @@
 /**
- * The Collections tab of the UI Builder's left panel: what is not connected
- * yet, the collections kept on this system to add to the page or the project,
+ * The Collections tab of the UI Builder's left panel: what is left to do, the
+ * collections kept on this system to add to the page or the project,
  * and what has been added.
  */
 import { useEffect, useRef, useState } from "react";
@@ -16,8 +16,9 @@ import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { InlineError } from "../shared/InlineError";
 import { isCustomPage } from "../ui-builder/customPage";
-import { AddedList, NotConnected, useAdded } from "./AddedCollections";
+import { AddedList, useAdded } from "./AddedCollections";
 import { CollectionCard } from "./CollectionCard";
+import { LeftToDo } from "./LeftToDo";
 import { saveControls, savePage } from "./startSaving";
 import { foundBy } from "./words";
 import styles from "./collections.module.css";
@@ -36,7 +37,7 @@ export function CollectionsTab({ page }: { page: UIPage | null }) {
 
   return (
     <div className={styles.tab}>
-      <NotConnected added={added} />
+      <LeftToDo added={added} />
       <div className={styles.row}>
         <SaveButton page={page} />
         <OpenFileButton />
@@ -55,6 +56,7 @@ function Kept({ collections, page }: { collections: CollectionSummary[]; page: U
   const [search, setSearch] = useState("");
   const found = collections.filter((collection) => foundBy(collection, search));
   const refusal = refusalOn(page);
+  const spot = { page: page?.id ?? "", container: "" };
   return (
     <>
       <input
@@ -69,7 +71,8 @@ function Kept({ collections, page }: { collections: CollectionSummary[]; page: U
           key={collection.id}
           collection={collection}
           refusal={collection.counts.control > 0 ? refusal : undefined}
-          onAdd={() => void addCollection(collection, { page: page?.id ?? "", container: "" })}
+          onAdd={() => void addCollection(collection, spot)}
+          onChoose={() => void addCollection(collection, spot, true)}
         />
       ))}
     </>

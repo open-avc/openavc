@@ -703,6 +703,14 @@ class CollectionAnswers(BaseModel):
     answers: dict[str, str] = {}
 
 
+class CollectionChecked(BaseModel):
+    """One thing a person had to look at, as it is listed, and the names of
+    what it was listed for."""
+
+    note: str
+    names: list[str]
+
+
 class CollectionAddRequest(CollectionAnswers):
     """One add. ``id`` is the sender's own name for it: the same add sent
     again is answered with what it did. ``version`` is the collection's, when

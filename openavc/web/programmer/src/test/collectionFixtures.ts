@@ -35,7 +35,7 @@ export function preview(over: Partial<CollectionPreview> = {}): CollectionPrevie
 
 export function choice(over: Partial<CollectionChoice> = {}): CollectionChoice {
   return {
-    key: "device:mixer", kind: "device", name: "House Mixer (Acme Mixer)", chosen: "", ask: true, note: "",
+    key: "device:mixer", kind: "device", name: "House Mixer (Acme Mixer)", chosen: "", ask: true, note: "", used_by: [],
     options: [{ id: "east", name: "East Mixer", note: "" }, { id: "west", name: "West Mixer", note: "" }],
     ...over,
   };
@@ -43,11 +43,11 @@ export function choice(over: Partial<CollectionChoice> = {}): CollectionChoice {
 
 /** What the server answers an add with. */
 export function cameIn(over: Partial<CollectionAdded> = {}): CollectionAdded {
-  return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], connected: {}, to_check: [], not_running: [], revision: "", ...over };
+  return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], problems: [], connected: {}, to_check: [], not_running: [], revision: "", ...over };
 }
 
 export function added(over: Partial<AddedCollection> = {}): AddedCollection {
-  return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], pages: ["Home"], uses: ["East Mixer"], ...over };
+  return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], problems: [], to_check: [], pages: ["Home"], uses: ["East Mixer"], ...over };
 }
 
 export const refused = (status: number, body: Record<string, unknown>) => new ApiError(status, JSON.stringify(body));

@@ -191,7 +191,8 @@ def test_a_question_is_asked_and_nothing_is_changed(client, folder):
     kept = _save(client, "level")
     before = _on_disk(folder)
     answer = _add(client, kept)
-    question, = answer.json()["questions"]
+    question, = (one for one in answer.json()["choices"] if one["ask"])
+    assert question["used_by"] == ["Level"]
     assert (answer.status_code, answer.json()["code"], question["key"]) == (409, "needs_answer", "child:mixer:zone:02")
     assert _on_disk(folder) == before
     _ok(_add(client, kept, answers={question["key"]: "03"}))
@@ -365,8 +366,8 @@ def test_what_was_not_here_is_listed_and_connected_when_it_is(client, engine, fo
     document = _on_disk(folder)["project"]
     document["devices"] = [device("lobby", "acme_display")]
     _ok(client.put("/api/project", json=document))
-    asked = _ok(client.post(f"/api/project/collections/{ADD}/waiting", json={}))["waiting"]
-    assert asked[0]["chosen"] == "lobby"
+    asked = _ok(client.post(f"/api/project/collections/{ADD}/questions", json={}))["choices"]
+    assert (asked[0]["chosen"], asked[0]["ask"]) == ("lobby", True)
     done = _ok(client.post(f"/api/project/collections/{ADD}/connect", json={"answers": {"device:not_connected_display": "lobby"}}))
     assert done["waiting"] == []
     now = _on_disk(folder)
@@ -379,7 +380,7 @@ def _record(now: dict) -> dict:
     return now["project"]["added_collections"][0]["parts"]
 
 
-@pytest.mark.parametrize("path, method", [("take-out", "get"), ("take-out", "post"), ("connect", "post"), ("waiting", "post")])
+@pytest.mark.parametrize("path, method", [("take-out", "get"), ("take-out", "post"), ("connect", "post"), ("questions", "post")])
 def test_one_that_is_no_longer_in_the_project(client, path, method):
     how = {"json": {}} if path != "take-out" else {}
     assert getattr(client, method)(f"/api/project/collections/gone/{path}", **how).status_code == 404
@@ -400,9 +401,40 @@ def test_zones_kept_without_a_device_to_check_them_against_are_said_on_adding(cl
     engine.project.devices[1].config = {}
     added = _ok(_add(client, kept))
     assert added["waiting"] == []
-    assert added["to_check"] == [{"name": "Zone 02", "note": "Kept as saved. Check it once Mixer is online."}]
+    kept_as_saved = {"name": "Zone 02", "note": "Kept as saved. Check it once Mixer is online.", "kind": "", "id": ""}
+    assert added["to_check"] == [kept_as_saved]
     _ok(client.post(f"/api/project/collections/{ADD}/take-out"))
     assert _ok(_add(client, kept, answers=added["connected"]))["to_check"] == added["to_check"]
+
+
+def test_what_was_looked_at_goes_off_the_list_and_stays_off(client, engine):
+    kept = _save(client, "level")
+    engine.project.devices[1].config = {}
+    note = _ok(_add(client, kept))["to_check"][0]["note"]
+    for names, left in ([["Zone 03"], 1], [["Zone 02"], 0]):
+        done = client.post(f"/api/project/collections/{ADD}/checked", json={"note": note, "names": names})
+        assert done.headers["etag"] == f'"{_ok(done)["revision"]}"'
+        listed, = _ok(client.get("/api/project/collections"))["added"]
+        assert len(listed["to_check"]) == left
+    gone = client.post("/api/project/collections/gone/checked", json={"note": note, "names": []})
+    assert gone.status_code == 404
+
+
+def test_what_does_not_work_is_listed_until_it_is_put_right(client, folder, monkeypatch):
+    kept = _save(client, "go")
+    one = _ok(_add(client, kept))
+    assert one["problems"] == []
+    document = _on_disk(folder)["project"]
+    document["added_collections"][0]["made_for"] = {"display": "Rival Display"}
+    macro = next(m for m in document["macros"] if m["id"] in one["parts"]["macro"])
+    was, macro["steps"][0]["command"] = macro["steps"][0]["command"], "gone"
+    _ok(client.put("/api/project", json=document))
+    listed, = _ok(client.get("/api/project/collections"))["added"]
+    assert [(p["note"], p["kind"], p["id"]) for p in listed["problems"]] == [
+        ("Display has no Gone. Choose another command for it.", "macro", macro["id"])]
+    macro["steps"][0]["command"] = was
+    _ok(client.put("/api/project", json=document))
+    assert _ok(client.get("/api/project/collections"))["added"][0]["problems"] == []
 
 
 def test_taking_out_asked_again_after_a_lost_answer_says_what_it_did_and_later_that_it_is_gone(client):

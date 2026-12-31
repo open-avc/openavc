@@ -10,14 +10,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Set
+from collections.abc import Iterable, Set
 from typing import Any, NamedTuple
 
 from pydantic import BaseModel
 
 from openavc.core.collection_add import Added
+from openavc.core.collection_choice import Check
 from openavc.core.collection_page import without
-from openavc.core.collection_refs import CONTROL, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, in_words
+from openavc.core.collection_names import CONTROL, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, in_words
+from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
 from openavc.core.project_loader import AddedCollection, ProjectConfig
 
@@ -35,7 +37,16 @@ def record_of(room: Room, id_: str, name: str, added: Added) -> AddedCollection:
         SCRIPT: {file.removesuffix(".py"): mark(source) for file, source in added.scripts.items()},
         IMAGE: {file: mark(data) for file, data in added.images.items()},
     }
-    return AddedCollection(id=id_, name=name, parts={kind: held for kind, held in marks.items() if held}, waiting=added.wanted)
+    kept = [Check(choice.name, choice.note) for choice in added.unsure]
+    return AddedCollection(
+        id=id_, name=name, parts={kind: held for kind, held in marks.items() if held}, waiting=added.wanted,
+        made_for=added.made_for, to_check=as_kept([*kept, *added.to_check]),
+    )
+
+
+def as_kept(checks: Iterable[Check]) -> list[dict[str, str]]:
+    """What a person has to look at, as the project keeps it."""
+    return [{name: value for name, value in one._asdict().items() if value} for one in checks]
 
 
 def _apart(room: Room, added: Added) -> list[str]:
@@ -47,6 +58,17 @@ def _apart(room: Room, added: Added) -> list[str]:
 
 def parts_of(record: AddedCollection) -> list[Part]:
     return [Part(kind, id_) for kind, ids in record.parts.items() for id_ in ids]
+
+
+def read_parts(room: Room, record: AddedCollection, walk: References) -> None:
+    """Give ``walk`` everything an add brought, as the project has it now."""
+    read = {PAGE: walk.page, CONTROL: walk.control, MACRO: walk.macro, VARIABLE: walk.variable}
+    for part in parts_of(record):
+        held = content(room, part) if part.kind in read else None
+        if held is not None:
+            read[part.kind](held)
+        elif part.kind == SCRIPT and part.id in room.scripts:
+            room.read_script(part.id, walk)
 
 
 def is_changed(room: Room, record: AddedCollection, part: Part) -> bool:

@@ -1169,6 +1169,10 @@ class AddedCollection(_ForwardCompatModel):
     parts: dict[str, dict[str, str]] = Field(default_factory=dict)
     # What it uses that this project did not have, by the name written in its place.
     waiting: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # Each device it is on that is not the kind it was saved with, and what that was.
+    made_for: dict[str, str] = Field(default_factory=dict)
+    # What a person has to look at, until they say it is done (core/collection_choice.Check).
+    to_check: list[dict[str, str]] = Field(default_factory=list)
 
 
 class ProjectConfig(_ForwardCompatModel):

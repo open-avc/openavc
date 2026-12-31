@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect } from "react";
 import { DndContext } from "@dnd-kit/core";
 import { useProjectStore } from "../store/projectStore";
 import { useFlushBeforeUnload } from "../store/saveState";
+import { useBuilderSidebarStore } from "../store/builderSidebarStore";
 import { useUIBuilderStore } from "../store/uiBuilderStore";
 import { addCollection } from "../store/collectionChanges";
 import { usePluginStore } from "../store/pluginStore";
@@ -15,7 +16,7 @@ import { useRequestedValidate, useValidation } from "./ui-builder/ValidationRepo
 import { BuilderDialogs, themeListChange, useBuilderDialogs } from "./ui-builder/BuilderDialogs";
 import { BuilderContextMenu } from "./ui-builder/BuilderContextMenu";
 import { ToolbarActions } from "./ui-builder/ToolbarActions";
-import { BuilderSidebar, type SidebarTab } from "./ui-builder/BuilderSidebar";
+import { BuilderSidebar } from "./ui-builder/BuilderSidebar";
 import { BuilderProperties } from "./ui-builder/BuilderProperties";
 import { useBuilderTheme } from "./ui-builder/builderTheme";
 import { usePanelEdits } from "./ui-builder/panelEdits";
@@ -40,9 +41,11 @@ export function UIBuilderView() {
 
   const panelElements = usePluginStore((s) => s.extensions.panel_elements);
 
-  const [showPalette, setShowPalette] = useState(true);
-  // The left panel's tab outlives the panel, which preview and Ctrl+E take away.
-  const [leftTab, setLeftTab] = useState<SidebarTab>("elements");
+  const showPalette = useBuilderSidebarStore((s) => s.open);
+  const leftTab = useBuilderSidebarStore((s) => s.tab);
+  const { toggle: togglePalette, choose: setLeftTab } = useBuilderSidebarStore.getState();
+  // Taken away on an earlier visit, it is back on this one.
+  useEffect(() => useBuilderSidebarStore.setState({ open: true }), []);
   const dialogs = useBuilderDialogs();
   const validation = useValidation(project);
   useRequestedValidate(project, validation.run);
@@ -78,7 +81,7 @@ export function UIBuilderView() {
     selectedMasterId: selectedMasterElementId,
     locked: lockedElementIds,
     hasClipboard: !!clipboard,
-    togglePalette: () => setShowPalette((v) => !v),
+    togglePalette,
     edits,
   });
 

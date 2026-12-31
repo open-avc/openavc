@@ -17,6 +17,7 @@ import type {
   PickedParts,
 } from "../api/collectionsClient";
 import { parseApiError } from "../api/errors";
+import type { Draft } from "./collectionAnswers";
 
 /** Where to put a collection's controls: a page, and on it where they were
  *  dropped, in percent of the page, and the container that takes them. */
@@ -39,29 +40,13 @@ export interface PendingAdd {
   spot: CollectionSpot;
   /** What has been answered already, which the answers given now go over. */
   answers: CollectionAnswers;
-  /** What is asked; null while its scripts are to be read. */
+  /** The person asked to choose what it connects to, so that everything there
+   *  is to choose is shown before it is added. */
+  choosing: boolean;
+  /** Everything there is to choose; null while its scripts are to be read. */
   questions: CollectionChoice[] | null;
   /** Why the last try did not work. */
   failure: string | null;
-}
-
-/** The answers left once one is picked again: what was picked from a device,
- *  or for a command or a setting, belongs to the one before. */
-export function withoutItsOwn(answers: CollectionAnswers, key: string): CollectionAnswers {
-  const [kind, device] = key.split(":");
-  const rest = key.slice(kind.length + device.length + 2);
-  const gone: Record<string, string[]> = {
-    device: ["child", "command", "setting", "option", "reading"].map((other) => `${other}:${device}:`),
-    command: [`setting:${device}:${rest}.`, `option:${device}:${rest}.`],
-    setting: [`option:${device}:${rest}.`],
-  };
-  return Object.fromEntries(Object.entries(answers).filter(([other]) => !gone[kind]?.some((start) => other.startsWith(start))));
-}
-
-/** Answers with later ones over them. */
-export function answeredOver(before: CollectionAnswers, now: CollectionAnswers): CollectionAnswers {
-  const other = Object.keys(now).filter((key) => now[key] !== before[key]);
-  return { ...other.reduce(withoutItsOwn, before), ...now };
 }
 
 interface CollectionsStore extends CollectionList {
@@ -74,6 +59,10 @@ interface CollectionsStore extends CollectionList {
   added: AddedCollection[];
   saving: SavingParts | null;
   adding: PendingAdd | null;
+  /** One that was added, open to be connected. */
+  connecting: AddedCollection | null;
+  /** What has been picked so far, by the window it was picked in. */
+  drafts: Record<string, Draft>;
   /** What the server is doing to the project; nothing can be edited meanwhile. */
   busy: string | null;
 
@@ -84,7 +73,15 @@ interface CollectionsStore extends CollectionList {
   startSaving: (picked: Partial<PickedParts>, name: string) => void;
   stopSaving: () => void;
   stopAdding: () => void;
+  startConnecting: (one: AddedCollection) => void;
+  stopConnecting: () => void;
+  /** Keep what is picked in a window, or forget it. */
+  keepDraft: (window: string, draft: Draft | null) => void;
 }
+
+/** The windows that questions are answered in. */
+export const addingWindow = ({ collection }: PendingAdd) => `add ${collection.id}`;
+export const connectingWindow = (id: string) => `connect ${id}`;
 
 /** How often the list of what was added has been asked for: only the last
  *  answer asked for is of the project as it is. */
@@ -101,6 +98,8 @@ export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
   added: [],
   saving: null,
   adding: null,
+  connecting: null,
+  drafts: {},
   busy: null,
 
   load: async () => {
@@ -136,4 +135,9 @@ export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
   startSaving: (picked, name) => set({ saving: { picked: { ...NOTHING_PICKED, ...picked }, name } }),
   stopSaving: () => set({ saving: null }),
   stopAdding: () => set({ adding: null }),
+  startConnecting: (connecting) => set({ connecting }),
+  stopConnecting: () => set({ connecting: null }),
+  keepDraft: (window, draft) => set(({ drafts: { [window]: _old, ...others } }) => (
+    { drafts: draft ? { ...others, [window]: draft } : others }
+  )),
 }));

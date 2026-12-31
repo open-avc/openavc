@@ -10,13 +10,15 @@
  */
 import * as api from "../api/collectionsClient";
 import type {
-  AddedCollection, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionSummary, TakeOut, ToCheck,
+  AddedCollection, AddedParts, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionSummary, TakeOut, ToCheck,
 } from "../api/collectionsClient";
 import { newClientId } from "../api/clientId";
 import { ApiError, apiErrorCode } from "../api/errors";
 import type { ProjectConfig, UIPage } from "../api/types";
-import { sendAdd, sendConnect, sendTakeOut, Unsaved, why } from "./collectionRequests";
-import { answeredOver, useCollectionsStore, type CollectionSpot, type PendingAdd } from "./collectionsStore";
+import { showBuilderTab } from "./builderSidebarStore";
+import { answeredOver, forTheNext } from "./collectionAnswers";
+import { sendAdd, sendChecked, sendConnect, sendTakeOut, Unsaved, why } from "./collectionRequests";
+import { addingWindow, connectingWindow, useCollectionsStore, type CollectionSpot, type PendingAdd } from "./collectionsStore";
 import { useNavigationStore } from "./navigationStore";
 import { useProjectStore } from "./projectStore";
 import { saveNow } from "./saveState";
@@ -46,12 +48,13 @@ function samePress(press: string): boolean {
   return press === last.press && since >= 0 && since < SAME_PRESS_MS;
 }
 
-/** Add a collection where `spot` says, asking first only what has to be asked. */
-export async function addCollection(collection: CollectionSummary, spot: CollectionSpot): Promise<void> {
+/** Add a collection where `spot` says, asking first only what has to be asked,
+ *  or everything there is to choose when the person is `choosing`. */
+export async function addCollection(collection: CollectionSummary, spot: CollectionSpot, choosing = false): Promise<void> {
   const press = JSON.stringify([collection.id, spot]);
   if (samePress(press)) return;
   last = { press, at: Date.now() };
-  const pending: PendingAdd = { collection, spot, answers: {}, questions: null, failure: null };
+  const pending: PendingAdd = { collection, spot, choosing, answers: {}, questions: null, failure: null };
   if (collection.unread) useCollectionsStore.setState({ adding: pending });
   else await tryToAdd(pending, {});
   // A window that opened has the focus; without one, the button has it back.
@@ -64,17 +67,31 @@ export async function tryToAdd(pending: PendingAdd, answers: CollectionAnswers):
   if (useCollectionsStore.getState().busy) return;
   const { collection, spot } = pending;
   const all = answeredOver(pending.answers, answers);
+  if (pending.choosing && !pending.questions) return askEverything(pending);
   const request = { collection, spot, add: { ...spot, id: newClientId(), answers: all, version: collection.version } };
   try {
     const added = await sendAdd(collection, request.add);
     select(added.parts);
     builder().pushStep(stepOf(request, added), `Add ${collection.name}`);
     useCollectionsStore.setState({ adding: null });
-    showWhatCame(added);
+    const { drafts, keepDraft } = useCollectionsStore.getState();
+    const window = addingWindow(pending);
+    if (drafts[window]) keepDraft(window, forTheNext(drafts[window]));
+    sayWhatCame(added);
   } catch (e) {
     await notAdded(pending, e);
   }
   if (collection.unread) void useCollectionsStore.getState().load();
+}
+
+/** Show everything there is to choose, asked for or not. */
+async function askEverything(pending: PendingAdd) {
+  try {
+    const questions = await api.collectionQuestions(pending.collection.id, pending.answers);
+    useCollectionsStore.setState({ adding: { ...pending, questions, failure: null } });
+  } catch (e) {
+    await notAdded(pending, e);
+  }
 }
 
 const ASKED_AGAIN = "Something this connects to was just changed. Check these, then choose Add.";
@@ -117,28 +134,22 @@ function outermost(page: UIPage, ids: Set<string>): string[] {
   return page.elements.filter((el) => ids.has(el.id) && !(el.parent && ids.has(el.parent))).map((el) => el.id);
 }
 
-/** Say what cannot be seen on the page: a macro or a script that came alone,
- *  and anything not connected yet. */
-function showWhatCame({ name, parts, waiting, to_check: toCheck }: CollectionAdded) {
-  const { addToast } = useToastStore.getState();
-  sayToCheck(toCheck);
-  const elsewhere = notOnAPage(parts);
-  if (waiting.length > 0) {
-    addToast(`${name} was added. Not connected yet: ${waiting.map((w) => w.name).join(", ")}. Connect it on the Collections tab.`, "warning", 10000);
-  } else if (elsewhere) {
-    addToast(`${name} was added to ${elsewhere.called}.`, "success", 8000, { label: "Show", run: elsewhere.show });
-  }
+/** Say what cannot be seen on the page: what is left to do, or a macro or a
+ *  script that came alone. */
+function sayWhatCame(added: CollectionAdded) {
+  const elsewhere = notOnAPage(added.parts);
+  if (sayWhatIsLeft(`${added.name} was added.`, added) || !elsewhere) return;
+  const show = { label: "Show", run: elsewhere.show };
+  useToastStore.getState().addToast(`${added.name} was added to ${elsewhere.called}.`, "success", 8000, show);
 }
 
-/** The most lines of it that are shown. */
-const LINES_TO_CHECK = 6;
-
-/** What a person has to look at, which stays until it is closed. */
-function sayToCheck(toCheck: ToCheck[]) {
-  if (toCheck.length === 0) return;
-  const lines = toCheck.slice(0, LINES_TO_CHECK).map((c) => `${c.name}: ${c.note}`);
-  const more = toCheck.length - lines.length;
-  useToastStore.getState().addToast([...lines, ...(more > 0 ? [`And ${more} more.`] : [])].join("\n"), "warning", 0);
+/** Say how much is left to do, which the Collections tab lists. */
+function sayWhatIsLeft(done: string, { waiting, problems, to_check: toCheck }: AddedParts): boolean {
+  const left = waiting.length + problems.length + toCheck.length;
+  if (left === 0) return false;
+  const show = { label: "Show", run: () => showBuilderTab("collections") };
+  useToastStore.getState().addToast(`${done} ${left} ${left === 1 ? "thing is" : "things are"} left to do.`, "warning", 12000, show);
+  return true;
 }
 
 /** The view a macro or a script alone goes to; null for what is on a page. */
@@ -155,6 +166,13 @@ export function showAdded({ parts }: AddedCollection) {
   const elsewhere = notOnAPage(parts);
   if (elsewhere) elsewhere.show();
   else select(parts);
+}
+
+/** Show the part of the project that something on the list is about. */
+export function showPart({ kind, id }: ToCheck) {
+  if (kind === "control" || kind === "page") select({ [kind]: [id] });
+  else if (kind === "macro" || kind === "script") notOnAPage({ [kind]: [id] })?.show();
+  else useNavigationStore.getState().navigateTo("variables");
 }
 
 // --- Undo and redo ---
@@ -225,7 +243,7 @@ async function connectedAgain(id: string, name: string, answers: CollectionAnswe
  *  to has changed, so it is added as a new one, what is no longer there asked
  *  again. */
 async function askedAfresh({ collection, spot, add }: AddRequest, refusal: unknown): Promise<boolean> {
-  const pending: PendingAdd = { collection, spot, answers: add.answers, questions: null, failure: null };
+  const pending: PendingAdd = { collection, spot, choosing: false, answers: add.answers, questions: null, failure: null };
   if (api.questionsAsked(refusal)) {
     await notAdded(pending, refusal);
     return true;
@@ -303,12 +321,23 @@ export async function connectAdded(id: string, name: string, answers: Collection
   if (useCollectionsStore.getState().busy) return STILL_BUSY;
   const before = project();
   try {
-    const { connected, to_check: toCheck } = await sendConnect(id, name, answers);
-    keepHistoryThatFits(id, connected, before);
-    sayToCheck(toCheck);
+    const done = await sendConnect(id, name, answers);
+    keepHistoryThatFits(id, done.connected, before);
+    useCollectionsStore.getState().keepDraft(connectingWindow(id), null);
+    sayWhatIsLeft(`${name} is connected.`, done);
     return null;
   } catch (e) {
     return why(e, "nothing was connected");
+  }
+}
+
+/** Take one note about what an add brought off the list, for each it is about. */
+export async function markChecked(one: AddedCollection, about: ToCheck[]): Promise<void> {
+  if (useCollectionsStore.getState().busy) return;
+  try {
+    await sendChecked(one.id, one.name, about[0].note, about.map((part) => part.name));
+  } catch (e) {
+    showError(why(e, "it is still on the list"));
   }
 }
 

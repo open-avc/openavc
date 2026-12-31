@@ -5,8 +5,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from openavc.core.collection_add import Added, add, outside
+from openavc.core.collection_add import Added, add
 from openavc.core.collection_file import Collection
+from openavc.core.collection_needs import needs_of
 from openavc.core.collection_match import Match, match
 from openavc.core.collection_place import Spot
 from openavc.core.collection_room import Files, Installed, Room
@@ -102,7 +103,7 @@ def saved(room: ProjectConfig, *controls: str, page_id: str = "main", held: File
 
 
 def matched(piece: Collection, room: ProjectConfig, installed: Installed = INSTALLED, **how: Any) -> Match:
-    return match(piece, Room(room, installed, NO_FILES), outside=outside(piece), **how)
+    return match(piece, Room(room, installed, NO_FILES), needs_of(piece), **how)
 
 
 def added(piece: Collection, room: ProjectConfig, held: Files = NO_FILES, spot: Spot | None = None, **how: Any) -> Added:

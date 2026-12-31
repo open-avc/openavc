@@ -24,7 +24,9 @@ It connects to the devices in your project. If there is more than one it could u
 
 ![The window that asks which mixer and which of its zones a collection works with](images/collection-add.png)
 
-Choose **Connect later** for anything your project does not have yet. It stays listed at the top of the Collections tab until you connect it.
+Choose **Connect later** for anything your project does not have yet.
+
+To pick the devices yourself, even when there is only one it could use, open the **...** menu on the collection and choose **Choose devices, then add**.
 
 **Undo** takes out everything that was added. You can add the same collection as many times as you like, and each one is separate.
 
@@ -32,7 +34,13 @@ What you add belongs to the project. Edit it like anything else you made. Changi
 
 ### A different make of device
 
-You can choose a device on another driver. Commands and values that go by the same name are matched for you. For any other, you choose what to use instead, with the closest one listed first. OpenAVC lists what it can tell will not work once the collection is added. Look at those, and try each control.
+You can choose a device on another driver. The window then lists each thing the collection does, which controls use it, and what it becomes on that device. Commands and values with the same name are filled in. Choose the rest from the list. The closest ones are first.
+
+![The window that asks what each control in a lighting collection does on another make of lighting device](images/collection-other-make.png)
+
+### Left to do
+
+Anything that is not connected, or that does not work on the device you chose, is listed under **Left to do** at the top of the Collections tab. Press **Connect** to finish connecting it, or press the name of a control to go to it. A line goes away when it is fixed. Some lines only ask you to check something: try the control, then press **Done**.
 
 ## Remove What a Collection Added
 

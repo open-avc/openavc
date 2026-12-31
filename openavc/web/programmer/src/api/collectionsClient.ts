@@ -22,7 +22,7 @@ export interface ScreenBox {
   h: number;
 }
 
-/** The zones, channels or inputs of one kind that a device in a collection uses. */
+/** The child entities of one type that a device in a collection uses. */
 export interface UsedChildren {
   type: string;
   names: string[];
@@ -92,10 +92,13 @@ export interface PickedParts {
   also: [string, string][];
 }
 
-/** Something to look at once a collection is added, and why. */
+/** Something to look at once a collection is added, and why. `kind` and `id`
+ *  are the part of the project it is in, empty when it is in none. */
 export interface ToCheck {
   name: string;
   note: string;
+  kind: PartKind | "";
+  id: string;
 }
 
 export interface CollectionPreview extends CollectionHolds, CollectionDrawing {
@@ -119,7 +122,7 @@ export interface CollectionSave {
 }
 
 /** One thing a collection connects to: a device, one of its child entities, a
- *  page, or what another make of device uses instead. */
+ *  page, or what another make of device does or reports instead. */
 export interface CollectionChoice {
   key: string;
   kind: string;
@@ -128,6 +131,8 @@ export interface CollectionChoice {
   /** Only a person can say, and nobody has. */
   ask: boolean;
   note: string;
+  /** The controls, macros and scripts it is for. */
+  used_by: string[];
   options: { id: string; name: string; note: string }[];
 }
 
@@ -162,32 +167,32 @@ export interface ProjectChanged {
   not_running: NotRunning[];
 }
 
-export interface CollectionAdded extends ProjectChanged {
+/** What one add brought, and what is left to do with it. */
+export interface AddedParts {
   id: string;
   name: string;
   parts: Partial<Record<PartKind, string[]>>;
+  /** What is not connected yet. */
   waiting: CollectionChoice[];
+  /** What the devices it is on would not do, read from the project as it is. */
+  problems: ToCheck[];
+  /** What only a person can tell works, until they say they have looked. */
+  to_check: ToCheck[];
+}
+
+export interface CollectionAdded extends AddedParts, ProjectChanged {
   /** What everything was connected to: the answers that add it the very same
    *  way again. Null when the server no longer knows. */
   connected: CollectionAnswers | null;
-  /** What was kept as it was saved, and what does not work on a device that is another make. */
-  to_check: ToCheck[];
 }
 
-export interface CollectionConnected extends ProjectChanged {
-  waiting: CollectionChoice[];
+export interface CollectionConnected extends AddedParts, ProjectChanged {
   /** What everything was connected to, what nobody was asked about included. */
   connected: CollectionAnswers;
-  /** What does not work on a device that is another make. */
-  to_check: ToCheck[];
 }
 
-export interface AddedCollection {
-  id: string;
-  name: string;
-  parts: Partial<Record<PartKind, string[]>>;
-  waiting: CollectionChoice[];
-  /** The names of the pages it is on, and of the devices and zones it uses. */
+export interface AddedCollection extends AddedParts {
+  /** The names of the pages it is on, and of the devices and child entities it uses. */
   pages: string[];
   uses: string[];
 }
@@ -237,12 +242,16 @@ export const addCollectionToProject = (id: string, add: CollectionAdd, etag: str
 export const listAddedCollections = async () =>
   (await request<{ added: AddedCollection[] }>("/project/collections")).added;
 
-/** What is still not connected once `answers` are given; nothing is changed. */
-export const addedCollectionWaiting = async (id: string, answers: CollectionAnswers) =>
-  (await request<{ waiting: CollectionChoice[] }>(`${added(id)}/waiting`, json("POST", { answers }))).waiting;
+/** What there is to choose in connecting one, once `answers` are given; nothing is changed. */
+export const addedCollectionQuestions = async (id: string, answers: CollectionAnswers) =>
+  (await request<{ choices: CollectionChoice[] }>(`${added(id)}/questions`, json("POST", { answers }))).choices;
 
 export const connectAddedCollection = (id: string, answers: CollectionAnswers, etag: string | null) =>
   request<CollectionConnected>(`${added(id)}/connect`, json("POST", { answers }, etag));
+
+/** Take what a note is about off the list, for each of `names`. */
+export const checkedAddedCollection = (id: string, note: string, names: string[], etag: string | null) =>
+  request<ProjectChanged>(`${added(id)}/checked`, json("POST", { note, names }, etag));
 
 /** What taking it out would remove, and what would stay. */
 export const planTakeOut = (id: string) => request<TakeOut>(`${added(id)}/take-out`);
@@ -250,9 +259,10 @@ export const planTakeOut = (id: string) => request<TakeOut>(`${added(id)}/take-o
 export const takeOutAddedCollection = (id: string, etag: string | null) =>
   request<TakeOut & ProjectChanged>(`${added(id)}/take-out`, json("POST", {}, etag));
 
-/** The questions an add was refused with, or null when it failed for another reason. */
+/** Everything there is to choose, which an add was refused with while one of
+ *  them has no answer, or null when it failed for another reason. */
 export function questionsAsked(e: unknown): CollectionChoice[] | null {
   if (apiErrorCode(e) !== "needs_answer" || !(e instanceof ApiError)) return null;
-  const questions = JSON.parse(e.body).questions;
-  return Array.isArray(questions) ? questions : null;
+  const { choices } = JSON.parse(e.body);
+  return Array.isArray(choices) ? choices : null;
 }

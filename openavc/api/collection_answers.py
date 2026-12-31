@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NamedTuple
 
-from openavc.core.collection_add import Added
 from openavc.core.collection_calls import runs_of
 from openavc.core.collection_children import child_words
-from openavc.core.collection_choice import Choice
+from openavc.core.collection_choice import Check, Choice
 from openavc.core.collection_file import Collection
 from openavc.core.collection_library import Kept
 from openavc.core.collection_place import spans
 from openavc.core.collection_record import Part, words
-from openavc.core.collection_refs import CHILD, CONTROL, DEVICE, GROUP, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, in_words
+from openavc.core.collection_names import CHILD, CONTROL, DEVICE, GROUP, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, in_words
 from openavc.core.collection_room import Room
 from openavc.core.collection_save import Saved
 from openavc.core.collection_take_out import TakeOut
@@ -92,37 +91,32 @@ def choice_answer(choice: Choice) -> dict[str, Any]:
     kind = choice.key.partition(":")[0]
     return {
         "key": choice.key, "kind": kind, "name": choice.name, "chosen": choice.chosen, "ask": choice.ask,
-        "note": choice.note, "options": [option._asdict() for option in choice.options],
+        "note": choice.note, "used_by": choice.used_by, "options": [option._asdict() for option in choice.options],
     }
 
 
-def _came(record: AddedCollection, waiting: list[Choice]) -> dict[str, Any]:
-    """What an add brought, by kind, and what is still not connected."""
-    return {
-        "id": record.id, "name": record.name,
-        "parts": {kind: list(ids) for kind, ids in record.parts.items()},
-        "waiting": [choice_answer(choice) for choice in waiting],
-    }
+class Stands(NamedTuple):
+    """How one add stands: its record, what is still not connected, and what
+    does not work on the devices it is on."""
+
+    record: AddedCollection
+    waiting: list[Choice]
+    problems: list[Check]
+
+    def answer(self) -> dict[str, Any]:
+        """That, with what it brought, by kind, and what a person has to look at."""
+        return {
+            "id": self.record.id, "name": self.record.name,
+            "parts": {kind: list(ids) for kind, ids in self.record.parts.items()},
+            "waiting": [choice_answer(choice) for choice in self.waiting],
+            "problems": [one._asdict() for one in self.problems],
+            "to_check": [Check(**one)._asdict() for one in self.record.to_check],
+        }
 
 
-def added_answer(record: AddedCollection, waiting: list[Choice], added: Added) -> dict[str, Any]:
-    """The same of one just made, with what everything was connected to, which
-    makes the very same add again, and what to check."""
-    return {
-        **_came(record, waiting), "connected": added.connected,
-        "to_check": [*({"name": choice.name, "note": choice.note} for choice in added.unsure), *(one._asdict() for one in added.to_check)],
-    }
-
-
-def added_before_answer(record: AddedCollection, waiting: list[Choice]) -> dict[str, Any]:
-    """The same of one made before the project last changed, when what it was
-    connected to is not known any more."""
-    return {**_came(record, waiting), "connected": None, "to_check": []}
-
-
-def listed_answer(room: Room, record: AddedCollection, waiting: list[Choice]) -> dict[str, Any]:
+def listed_answer(room: Room, stands: Stands) -> dict[str, Any]:
     """One that has been added, as the list of them tells it from another of the same name."""
-    return {**_came(record, waiting), "pages": pages_of(room, record), "uses": uses_of(room, record)}
+    return {**stands.answer(), "pages": pages_of(room, stands.record), "uses": uses_of(room, stands.record)}
 
 
 def take_out_answer(done: TakeOut) -> dict[str, Any]:

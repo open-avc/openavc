@@ -193,10 +193,64 @@
   background: var(--color-warning-bg);
 }
 
-.choices {
+/* One thing left to do, and what to do about it. */
+.todo {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
+  align-items: flex-start;
+  gap: var(--space-xs);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--border-color);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+/* The names of several controls, told apart by the space between them. */
+.todo .row {
+  gap: var(--space-xs) var(--space-md);
+}
+
+.todo .link {
+  font-size: var(--font-size-sm);
+}
+
+/* What a collection connects to: a device and its picker, then a line for each
+   thing used on it, in the same two halves. */
+.device {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  align-items: center;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.table th {
+  padding: 0 var(--space-md) var(--space-xs) 0;
+  font-size: 11px;
+  font-weight: 400;
+  text-align: left;
+  color: var(--text-muted);
+}
+
+.table th:nth-child(1) { width: 32%; }
+.table th:nth-child(2) { width: 23%; }
+
+.table td {
+  padding: var(--space-xs) var(--space-md) var(--space-xs) 0;
+  border-top: 1px solid var(--border-color);
+  overflow-wrap: anywhere;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: 0;
 }
 
 .added {
@@ -237,8 +291,16 @@
 }
 
 .questions {
-  max-height: 56vh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  max-height: 62vh;
   overflow: auto;
+}
+
+.questions .link {
+  align-self: flex-start;
+  font-size: var(--font-size-sm);
 }
 
 .scroll {

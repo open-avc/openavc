@@ -10,6 +10,7 @@ import { vi } from "vitest";
 import { act, render } from "@testing-library/react";
 import type { MasterElement, ProjectConfig, UIElement, UIPage } from "../api/types";
 import { useProjectStore } from "../store/projectStore";
+import { useBuilderSidebarStore } from "../store/builderSidebarStore";
 import { useUIBuilderStore } from "../store/uiBuilderStore";
 import { useNavigationStore } from "../store/navigationStore";
 import { usePluginStore } from "../store/pluginStore";
@@ -108,6 +109,7 @@ export const saves = {
 
 /** Fresh stores around `project`, with nothing selected yet. */
 export function seed(project: ProjectConfig | null = makeProject(), builder: Record<string, unknown> = {}) {
+  useBuilderSidebarStore.setState({ open: true, tab: "elements" });
   useUIBuilderStore.setState({ ...initialBuilder, undoStack: [], redoStack: [], clipboard: null, contextMenu: null, ...builder }, true);
   usePluginStore.setState(initialPlugins, true);
   useProjectStore.setState({

@@ -4,6 +4,7 @@ import pytest
 
 from openavc.core.collection_children import child_words
 from openavc.core.collection_match import match
+from openavc.core.collection_needs import needs_of
 from openavc.core.collection_place import Spot, spans
 from openavc.core.collection_room import Files, Installed, Room
 from openavc.ui.page_geometry import absolute_placements
@@ -95,7 +96,7 @@ def test_a_device_on_the_driver_without_the_command_is_not_taken():
     room = project(devices=(device("bare", "acme_display"), device("able", "acme_display")))
     result = matched(_one(), room, installed)
     assert result.chosen("device:display") == "able" and result.questions == []
-    assert "Power On" in result.choices["device:display"].options[1].note
+    assert result.choices["device:display"].options[1].note == "Acme Display. 0 of 1 match by name."
 
 
 def test_with_no_device_it_waits_and_never_takes_one_of_that_name():
@@ -241,10 +242,10 @@ def test_what_a_script_keeps_as_written_is_said_by_the_name_of_the_device_it_is_
     room = project(page("main", control("go", bindings=press({"action": "script.call", "script": "room", "function": "off"}))),
                    devices=(device("mixer", "acme_mixer", zones=4),), scripts=[{"id": "room", "file": "room.py"}])
     result = saved(room, "go", held=files({"room": script}))
-    assert [tuple(one) for one in result.to_check] == [("room.py", "Each zone it uses on Mixer stays as written.")]
+    assert [one[:2] for one in result.to_check] == [("room.py", "Each zone it uses on Mixer stays as written.")]
     other = project(devices=(device("dsp", "acme_mixer", zones=4),))
     other.devices[0].name = "Lobby Mixer"
-    assert [tuple(one) for one in added(result.collection, other).to_check] == [("room.py", "Each zone it uses on Lobby Mixer stays as written.")]
+    assert [one[:2] for one in added(result.collection, other).to_check] == [("room.py", "Each zone it uses on Lobby Mixer stays as written.")]
 
 
 def test_an_event_the_project_answers_keeps_its_name():
@@ -463,5 +464,5 @@ def test_a_zone_a_script_works_is_in_use(call):
     mixer = device("mixer", "acme_mixer", zones=4)
     piece = saved(project(page("main", fader), devices=(mixer,))).collection
     room = project(page("main", control("mine", bindings=press(call))), devices=(mixer,), scripts=[{"id": "room", "file": "room.py"}])
-    chosen = match(piece, Room(room, INSTALLED, files({"room": script}))).questions
+    chosen = match(piece, Room(room, INSTALLED, files({"room": script})), needs_of(piece)).questions
     assert [(q.key, q.chosen) for q in chosen] == [("child:mixer:zone:02", "01")]

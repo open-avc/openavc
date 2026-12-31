@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import NamedTuple
 
 
@@ -32,10 +32,27 @@ class Choice:
     unsure: bool = False
     #: Without an answer it stays as it was saved, and waits for nothing.
     optional: bool = False
+    #: The controls, macros and scripts it is for.
+    used_by: list[str] = field(default_factory=list)
+
+
+def device_key(role: str) -> str:
+    return f"device:{role}"
+
+
+def child_key(role: str, child_type: str, used: str) -> str:
+    return f"child:{role}:{child_type}:{used}"
+
+
+def outside_key(kind: str, name: str) -> str:
+    return f"{kind}:{name}"
 
 
 class Check(NamedTuple):
-    """Something a person has to look at after adding: what it is, and why."""
+    """Something for a person to look at, and why: ``kind`` and ``id`` are the
+    control, macro or script it is in, as the project calls it."""
 
     name: str
     note: str
+    kind: str = ""
+    id: str = ""

@@ -148,7 +148,7 @@ describe("what is saved with it", () => {
   });
 
   it("says what a script keeps as written, without anything being opened", async () => {
-    await show({ to_check: [{ name: "night.py", note: "Each zone it uses on Mixer stays as written." }] }, "Go");
+    await show({ to_check: [{ name: "night.py", note: "Each zone it uses on Mixer stays as written.", kind: "script", id: "night" }] }, "Go");
     expect(screen.getByRole("listitem")).toHaveTextContent("night.py: Each zone it uses on Mixer stays as written.");
   });
 

@@ -14,8 +14,9 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping
 from typing import Any, NamedTuple
 
+from openavc.core.collection_alike import said
 from openavc.core.collection_file import Children
-from openavc.core.collection_refs import Shape, closed_name
+from openavc.core.collection_names import Shape, closed_name
 from openavc.core.collection_room import Room
 from openavc.drivers.child_ids import declared_child_ids
 
@@ -87,6 +88,25 @@ def settle(room: Room, device: str, child_type: str, uses: Children) -> dict[str
     busy = {use.name for use in room.child_uses if (use.device, use.child_type) == (device, child_type)}
     busy -= {closed_name(name) for name in uses.picked}
     return dict(zip(used.values(), _settled(list(used), list(has), busy, bool(uses.picked))))
+
+
+def settle_by_name(room: Room, device: str, child_type: str, uses: Children) -> dict[str, Settled]:
+    """The same on another make of device, where a number says nothing: the one
+    of the same name, or the only one there for the only one used, else asked."""
+    used, has = {closed_name(name): name for name in sorted(uses.used)}, children_of(room, device, child_type)
+    if not has:
+        note = _why_kept(room, device, child_type)
+        return {name: Settled(id_, note=note, unsure=True) for id_, name in used.items()}
+    found = {name: _by_name(uses.used[name], has) for name in used.values()}
+    if len(used) == len(has) == 1:
+        found = dict.fromkeys(used.values(), next(iter(has)))
+    return {name: Settled(id_, ask=not id_, note=uses.fixed) for name, id_ in found.items()}
+
+
+def _by_name(label: str, has: Mapping[str, str]) -> str:
+    """The only one called the same, empty for none or several."""
+    found = [id_ for id_, called in has.items() if label and called and said(called) == said(label)]
+    return found[0] if len(found) == 1 else ""
 
 
 def _why_kept(room: Room, device: str, child_type: str) -> str:

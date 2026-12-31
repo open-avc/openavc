@@ -8,8 +8,11 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any, NamedTuple
 
-from openavc.core.collection_refs import CHILD, CONTROL, MACRO, PAGE, PICK, SCRIPT, Ref, References, Shape
+from openavc.core.collection_names import CHILD, CONTROL, MACRO, PAGE, PICK, SCRIPT, Ref, Shape
+from openavc.core.collection_refs import References
 from openavc.core.collection_script import ScriptNames, call_roles
+from openavc.core.collection_there import There
+from openavc.core.collection_told import Said, Shown, Told, shown_the_same, told_the_same
 from openavc.core.collection_script_part import Handler, ScriptUnreadable, functions_in, handlers_in
 from openavc.core.project_loader import DeviceConfig, ProjectConfig
 
@@ -18,10 +21,12 @@ from openavc.core.project_loader import DeviceConfig, ProjectConfig
 class Installed:
     """A device's ``DRIVER_INFO`` with its own commands, empty when its driver
     is not installed, and the zones or channels of a type it has now, by the
-    text state keys spell them with, each with its label."""
+    text state keys spell them with, each with its label, and whether it
+    reports something its driver does not declare."""
 
     info: Callable[[DeviceConfig], Mapping[str, Any]]
     children: Callable[[str, str], Mapping[str, str]] = lambda device, child_type: {}
+    reports: Callable[[str, str], bool] = lambda device, reading: False
 
 
 @dataclass(frozen=True)
@@ -59,7 +64,7 @@ class Room:
     ) -> None:
         self.project, self.installed, self.files, self.waited = project, installed, files, waited or {}
         self.devices = {device.id: device for device in project.devices}
-        self._shapes: dict[str, Shape] = {}
+        self._there: dict[str, There] = {}
         self._sources: dict[str, str] = {}
 
     def is_device(self, name: str) -> bool:
@@ -70,20 +75,27 @@ class Room:
         config = self.devices.get(device)
         return self.installed.info(config) if config is not None else {}
 
+    def there(self, device: str) -> There:
+        """What the device can be told to do and what it reports."""
+        if device not in self._there:
+            config = self.devices.get(device)
+            self._there[device] = There(config.name if config else device, self.info(device))
+        return self._there[device]
+
     def shape(self, device: str) -> Shape:
         if device in self.waited:
             return self.waited[device]
-        if device not in self._shapes:
-            info = self.info(device)
-            self._shapes[device] = Shape.of(info.get("commands"), info.get("child_entity_types"))
-        return self._shapes[device]
+        return self.there(device).shape
 
     # --- Reading it ---
 
-    def walk(self, visit: Callable[[Ref, str], str]) -> References:
+    def walk(
+        self, visit: Callable[[Ref, str], str], tell: Callable[[Told, str], Said | None] = told_the_same,
+        shown: Callable[[Shown, str], Any] = shown_the_same,
+    ) -> References:
         """A walk of the project's own content, a script call's arguments and
         the script it reaches included."""
-        return References(visit, self.shape, self.call_roles, self.script_with)
+        return References(visit, self.shape, self.call_roles, self.script_with, tell, shown)
 
     def call_roles(self, call: Mapping[str, Any], references: References) -> Mapping[str, Ref]:
         try:
@@ -94,8 +106,9 @@ class Room:
     def read_script(self, script: str, walk: References) -> None:
         """Hand ``walk`` each name in a script. One that is not valid Python
         does not run, so it has none."""
+        walk.at = SCRIPT, script
         try:
-            ScriptNames(self.source(script), walk, self.is_device, "").rewritten()
+            ScriptNames(self.source(script), walk, self.is_device, f"{script}.py").rewritten()
         except ScriptUnreadable:
             pass
 

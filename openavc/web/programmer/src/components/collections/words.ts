@@ -1,5 +1,5 @@
 /** What the collection screens call things, so each says it the same way. */
-import type { CollectionHolds, PartKind } from "../../api/collectionsClient";
+import type { AddedCollection, CollectionHolds, PartKind } from "../../api/collectionsClient";
 import { matchesSearch } from "../shared/searchWords";
 
 const KINDS: [PartKind, string, string][] = [
@@ -20,6 +20,12 @@ export function holdsWords(counts: CollectionHolds["counts"]): string {
   return KINDS.filter(([kind]) => counts[kind] > 0)
     .map(([kind, one, many]) => `${counts[kind]} ${counts[kind] === 1 ? one : many}`)
     .join(", ");
+}
+
+/** "On Home. Uses East Mixer, Patio (zone 03)." tells one from another added
+ *  from the same collection. */
+export function whereItIs({ pages, uses }: Pick<AddedCollection, "pages" | "uses">): string {
+  return [pages.length > 0 && `On ${pages.join(", ")}.`, uses.length > 0 && `Uses ${uses.join(", ")}.`].filter(Boolean).join(" ");
 }
 
 /** The drivers its devices use, each once: "Acme Widget, Acme Mixer". */

@@ -89,7 +89,38 @@ RIVAL = DISPLAY.replace("AcmeDisplay", "RivalDisplay").replace("acme_display", "
     'self.set_state("power", "on")', 'self.set_state("sent", command)',
 )
 
-DRIVERS = {"acme_mixer.py": MIXER, "acme_display.py": DISPLAY, "rival_display.py": RIVAL}
+#: Mutes with a command each way, on outputs, and calls the mute something else.
+AMP = '''
+from openavc.drivers.base import BaseDriver
+
+OUTPUT = {"type": "child_id", "child_type": "output", "required": True}
+
+
+class RivalAmp(BaseDriver):
+    DRIVER_INFO = {
+        "id": "rival_amp", "name": "Rival Amp", "manufacturer": "Rival", "category": "audio", "transport": "tcp",
+        "commands": {"silence": {"label": "Silence", "params": {"output": OUTPUT}}, "restore": {"label": "Restore", "params": {"output": OUTPUT}}},
+        "state_variables": {}, "config_schema": {},
+        "child_entity_types": {"output": {
+            "label": "Output", "id_format": {"type": "integer", "min": 1, "max": 8, "pad_width": 1}, "label_field": "name",
+            "state_variables": {"name": {"type": "string"}, "quiet": {"type": "boolean"}},
+        }},
+    }
+
+    async def connect(self):
+        self._connected = True
+        self.set_state("connected", True)
+        for number, name in enumerate(["Stage", "Foyer"], 1):
+            self.register_child("output", number, initial_state={"name": name, "quiet": False, "online": True})
+
+    async def disconnect(self):
+        self._connected = False
+
+    async def send_command(self, command, params=None):
+        self.set_child_state("output", int(params["output"]), "quiet", command == "silence")
+'''
+
+DRIVERS = {"acme_mixer.py": MIXER, "acme_display.py": DISPLAY, "rival_display.py": RIVAL, "rival_amp.py": AMP}
 SCRIPT = '''from openavc import on_event, state
 
 
@@ -170,6 +201,19 @@ def _save_both(page: Page, name: str) -> None:
     window.wait_for(state="detached")
 
 
+def _open_saved(page: Page, base_url: str, there: str, file: Path) -> None:
+    """Take the one collection kept in one project to another."""
+    [kept] = page.request.get(f"{base_url}/api/collections", headers=AUTH).json()["collections"]
+    file.write_bytes(page.request.get(f"{base_url}/api/collections/{kept['id']}/file", headers=AUTH).body())
+    _builder(page, there, "welcome")
+    page.get_by_test_id("collection-file").set_input_files(file)
+
+
+def _connect(page: Page) -> Locator:
+    page.get_by_test_id("left-to-do").get_by_role("button", name="Connect…").click()
+    return page.get_by_role("dialog", name="Connect Bar controls")
+
+
 def _add(card: Locator) -> Locator:
     card.get_by_role("button", name="Add", exact=True).click()
     return card.page.get_by_role("dialog", name="Add Bar controls")
@@ -180,8 +224,8 @@ def _choose(window: Locator, key: str, option: str) -> None:
     window.page.get_by_role("option").filter(has_text=option).first.click()
 
 
-def _confirm(window: Locator) -> None:
-    window.get_by_role("button", name="Add", exact=True).click()
+def _confirm(window: Locator, name: str = "Add") -> None:
+    window.get_by_role("button", name=name, exact=True).click()
     window.wait_for(state="detached")
 
 
@@ -246,8 +290,8 @@ def test_controls_saved_in_one_project_work_in_another(bar, server_factory, page
     expect(window).to_contain_text("note runs by itself on the event custom.show_started.")
     window.get_by_role("button", name="Add", exact=True).click()
     # The one display is found; which of two mixers, and which zone, is asked.
-    expect(window.get_by_test_id("choice-device:mix")).to_be_visible()
-    expect(window.get_by_test_id("choice-device:tv")).to_have_count(0)
+    expect(window.get_by_test_id("choice-device:mix")).to_contain_text("East Mixer")
+    expect(window.get_by_test_id("choice-device:tv")).to_contain_text("Wall")
     _choose(window, "device:mix", "West Mixer")
     _choose(window, "child:mix:zone:02", "Patio")
     _confirm(window)
@@ -303,12 +347,12 @@ def test_what_is_left_for_later_is_listed_and_connected(bar, page: Page) -> None
     _choose(window, "child:mix:zone:02", "Connect later")
     _confirm(window)
 
-    waiting = page.get_by_test_id("not-connected")
-    expect(waiting).to_contain_text("Bar (zone 02)")
-    waiting.get_by_test_id("choice-child:mix:zone:not_connected_02").click()
-    page.get_by_role("option").filter(has_text="Lobby").click()
-    waiting.get_by_role("button", name="Connect").click()
-    expect(waiting).to_have_count(0)
+    left = page.get_by_test_id("left-to-do")
+    expect(left).to_contain_text("Not connected yet: Bar (zone 02)")
+    window = _connect(page)
+    _choose(window, "child:mix:zone:not_connected_02", "Lobby")
+    _confirm(window, "Connect")
+    expect(left).to_have_count(0)
     panel = _panel(page, bar.base_url, "?page=two")
     panel.get_by_text("Mute").click()
     _expect_state(page, bar.base_url, "device.mix.zone.01.muted", True)
@@ -317,43 +361,77 @@ def test_what_is_left_for_later_is_listed_and_connected(bar, page: Page) -> None
 @pytest.mark.parametrize("later", [False, True], ids=["when added", "later"])
 def test_what_is_picked_is_what_the_buttons_do(bar, server_factory, page: Page, tmp_path: Path, later: bool) -> None:
     """On a project with two mixers and another make of display, answered while
-    adding, or left and answered on the tab."""
+    adding, or left and answered afterwards."""
     _builder(page, bar.base_url, "mute")
     _save_both(page, "Bar controls")
-    [kept] = page.request.get(f"{bar.base_url}/api/collections", headers=AUTH).json()["collections"]
-    file = tmp_path / "bar.json"
-    file.write_bytes(page.request.get(f"{bar.base_url}/api/collections/{kept['id']}/file", headers=AUTH).body())
 
     other = _hall()
     other["devices"] = [*(d for d in other["devices"] if d["driver"] == "acme_mixer"), _device("screen", "rival_display", "Rival Screen")]
     hall = server_factory(project_overrides=other, drivers=DRIVERS, env=SIGNED_IN)
-    _builder(page, hall.base_url, "welcome")
-    page.get_by_test_id("collection-file").set_input_files(file)
-    page.get_by_test_id("collection-card").get_by_role("button", name="Add", exact=True).click()
-    window = page.get_by_role("dialog", name="Add Bar controls")
+    _open_saved(page, bar.base_url, hall.base_url, tmp_path / "bar.json")
+    window = _add(page.get_by_test_id("collection-card"))
     expect(window).to_contain_text("notes.py")
     window.get_by_role("button", name="Add", exact=True).click()
-    asked_in, waits = window, ""
+    waits = ""
     if later:
         _choose(window, "device:mix", "Connect later")
         expect(window.get_by_test_id("choice-device:tv")).to_contain_text("Connect later")
         _confirm(window)
-        asked_in, waits = page.get_by_test_id("not-connected"), "not_connected_"
-    _choose(asked_in, f"device:{waits}mix", "West Mixer")
-    _choose(asked_in, f"child:{waits}mix:zone:02", "Patio")
-    _choose(asked_in, f"device:{waits}tv", "Rival Screen")
-    _choose(asked_in, f"command:{waits}tv:power_on", "Wake")
-    if later:
-        asked_in.get_by_role("button", name="Connect").click()
-        expect(asked_in).to_have_count(0)
-    else:
-        _confirm(window)
+        window, waits = _connect(page), "not_connected_"
+    _choose(window, f"device:{waits}mix", "West Mixer")
+    _choose(window, f"child:{waits}mix:zone:02", "Patio")
+    _choose(window, f"device:{waits}tv", "Rival Screen")
+    _choose(window, f"do:{waits}tv:power_on", "Wake")
+    _confirm(window, "Connect" if later else "Add")
 
     panel = _panel(page, hall.base_url)
     panel.get_by_text("Mute").click()
     panel.get_by_text("Start show").click()
     _expect_state(page, hall.base_url, "device.west.zone.03.muted", True)
     _expect_state(page, hall.base_url, "device.screen.sent", "wake")
+
+
+def test_another_make_does_what_was_picked_and_what_was_not_is_listed_with_its_control(
+    bar, server_factory, page: Page, tmp_path: Path,
+) -> None:
+    """What was picked for a make is there again after the window was closed,
+    and for the next device of that make, which has its own outputs to pick."""
+    _builder(page, bar.base_url, "mute")
+    _save_both(page, "Bar controls")
+    other = _hall()
+    other["devices"] = [_device("one", "rival_amp", "Amp One"), _device("two", "rival_amp", "Amp Two"), _device("screen", "rival_display", "Rival Screen")]
+    hall = server_factory(project_overrides=other, drivers=DRIVERS, env=SIGNED_IN)
+    _open_saved(page, bar.base_url, hall.base_url, tmp_path / "bar.json")
+    card, mute, output = page.get_by_test_id("collection-card"), "do:mix:set_mute?muted=true&zone=", "child:mix:zone:02"
+    window = _add(card)
+    window.get_by_role("button", name="Add", exact=True).click()
+    _choose(window, "device:mix", "Amp One")
+    row = window.get_by_role("row").filter(has_text="Set mute: On")
+    expect(row).to_contain_text("Mute")
+    expect(window.get_by_test_id(f"choice-{mute}")).to_contain_text("Set it later")
+    _choose(window, mute, "Silence")
+    _choose(window, output, "Foyer")
+    _choose(window, "device:tv", "Rival Screen")
+    window.get_by_role("button", name="Cancel").click()
+
+    window = _add(card)
+    window.get_by_role("button", name="Add", exact=True).click()
+    expect(window.get_by_test_id(f"choice-{output}")).to_contain_text("Foyer")
+    _confirm(window)
+    left = page.get_by_test_id("left-to-do")
+    expect(left).to_contain_text("Rival Screen has no Power On. Choose another command for it.")
+    left.get_by_role("button", name="Show, step 1").click()
+    expect(page.locator('nav button[aria-label="Macros"]')).to_have_attribute("aria-current", "page")
+    panel = _panel(page, hall.base_url)
+    panel.get_by_text("Mute").click()
+    _expect_state(page, hall.base_url, "device.one.output.2.quiet", True)
+
+    page.bring_to_front()
+    page.locator('nav button[aria-label="UI Builder"]').click()
+    window = _add(card)
+    _choose(window, "device:mix", "Amp Two")
+    expect(window.get_by_test_id(f"choice-{mute}")).to_contain_text("Silence")
+    expect(window.get_by_test_id(f"choice-{output}")).to_contain_text("Connect later")
 
 
 def test_the_picture_of_one_from_a_file_asks_for_no_address_in_it(bar, page: Page, tmp_path: Path) -> None:

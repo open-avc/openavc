@@ -15,9 +15,8 @@ from typing import Any, NamedTuple
 from openavc.core.asset_references import asset_users
 from openavc.core.collection_elsewhere import Elsewhere, elsewhere
 from openavc.core.collection_record import Part, content, drop, is_changed, parts_of, words
-from openavc.core.collection_refs import (
-    CONTROL, EVENT, IMAGE, LISTEN, MACRO, PAGE, SCRIPT, VARIABLE, Ref, References, in_words,
-)
+from openavc.core.collection_names import CONTROL, EVENT, IMAGE, LISTEN, MACRO, PAGE, SCRIPT, VARIABLE, Ref, in_words
+from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import words_in
 from openavc.core.project_loader import AddedCollection

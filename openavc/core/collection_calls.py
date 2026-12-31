@@ -8,7 +8,8 @@ added (``api/collection_answers``).
 from __future__ import annotations
 
 from openavc.core.collection_file import Collection
-from openavc.core.collection_refs import SCRIPT, Ref, References
+from openavc.core.collection_names import SCRIPT, Ref
+from openavc.core.collection_refs import References
 from openavc.core.collection_script_part import handlers_in
 
 _WHEN = {"on_state_change": "when {} changes", "on_event": "on the event {}"}

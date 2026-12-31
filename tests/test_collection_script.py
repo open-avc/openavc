@@ -2,9 +2,9 @@
 
 import pytest
 
-from openavc.core.collection_refs import CHILD, References, Shape
+from openavc.core.collection_names import CHILD, READING, Shape
+from openavc.core.collection_refs import References
 from openavc.core.collection_script import ScriptNames, to_check
-from openavc.core.collection_stand_in import SAID
 from openavc.core.collection_script_part import ScriptUnreadable, functions_in, handlers_in, part_of
 from tests.collection_helpers import MIXER
 
@@ -16,7 +16,7 @@ def rewritten(source: str) -> tuple[str, ScriptNames]:
     def visit(ref, where):
         if ref.kind == CHILD:
             return "07" if ref.name == "02" else ref.name
-        if ref.kind in SAID:
+        if ref.kind == READING:
             return ref.name
         return f"{ref.name}x"
 
@@ -98,12 +98,12 @@ def test_a_command_sent_with_no_zone_keeps_none():
 
 def test_what_stays_as_written_is_said():
     names = rewritten('for n in ZONES: devices.send("mixer", "set_level", {"zone": n})\nmacros.execute(name)\n')[1]
-    assert [tuple(one) for one in to_check(names, "room.py", {"mixer": "Bar Mixer"}.get)] == [
+    assert [one[:2] for one in to_check(names, "room", {"mixer": "Bar Mixer"}.get)] == [
         ("room.py", "Each zone it uses on Bar Mixer stays as written."),
         ("room.py", "OpenAVC cannot tell what this line uses, so it stays as written: macros.execute(name)"),
     ]
     names = rewritten("macros.execute(one)\nmacros.execute(two)\n")[1]
-    assert [one.note for one in to_check(names, "room.py", str)] == [
+    assert [one.note for one in to_check(names, "room", str)] == [
         "OpenAVC cannot tell what 2 of its lines use, so they stay as written. The first is: macros.execute(one)"]
 
 

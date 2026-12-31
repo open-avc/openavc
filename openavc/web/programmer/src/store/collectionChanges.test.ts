@@ -13,6 +13,8 @@ const { api, getProject, saveProject } = vi.hoisted(() => ({
     addCollectionToProject: vi.fn(),
     takeOutAddedCollection: vi.fn(),
     connectAddedCollection: vi.fn(),
+    checkedAddedCollection: vi.fn(),
+    collectionQuestions: vi.fn(),
     listCollections: vi.fn(),
     planTakeOut: vi.fn(),
   },
@@ -22,7 +24,8 @@ const { api, getProject, saveProject } = vi.hoisted(() => ({
 vi.mock("../api/collectionsClient", async (orig) => ({ ...(await orig<object>()), ...api }));
 vi.mock("../api/restClient", () => ({ getProject, saveProject, ConflictError: class ConflictError extends Error {} }));
 
-import { addCollection, connectAdded, planRemoval, removeAdded, showAdded, tryToAdd } from "./collectionChanges";
+import { useBuilderSidebarStore } from "./builderSidebarStore";
+import { addCollection, connectAdded, markChecked, planRemoval, removeAdded, showAdded, showPart, tryToAdd } from "./collectionChanges";
 import { useCollectionsStore } from "./collectionsStore";
 import { useNavigationStore } from "./navigationStore";
 import { useProjectStore } from "./projectStore";
@@ -83,7 +86,7 @@ const server = {
     return this.once(`connect ${id}`, () => {
       this.added.set(id, {});
       this.revision += 1;
-      return { waiting: [], connected: { ...answers, ...ZONE }, to_check: [], not_running: [], revision: `r${this.revision}` };
+      return { ...cameIn({ id, connected: { ...answers, ...ZONE } }), revision: `r${this.revision}` };
     });
   },
   project() {
@@ -120,7 +123,7 @@ beforeEach(() => {
     error: null, conflictDetected: false, undoStack: [], redoStack: [],
   } as never);
   useUIBuilderStore.setState({ undoStack: [], redoStack: [], stepping: false, selectedPageId: "home", selectedElementIds: [] });
-  useCollectionsStore.setState({ adding: null, busy: null, collections: [], unusable: [], contents: {} });
+  useCollectionsStore.setState({ adding: null, busy: null, collections: [], unusable: [], contents: {}, drafts: {} });
   useToastStore.setState({ toasts: [] });
   toasts.clear();
   getProject.mockImplementation(async () => server.project());
@@ -167,7 +170,7 @@ describe("adding", () => {
   });
 
   it("adds another at once after its questions were answered", async () => {
-    api.addCollectionToProject.mockRejectedValueOnce(refused(409, { code: "needs_answer", questions: [choice()] }));
+    api.addCollectionToProject.mockRejectedValueOnce(refused(409, { code: "needs_answer", choices: [choice()] }));
     await addCollection(summary(), HOME);
     await tryToAdd(collections().adding!, { "device:mixer": "east" });
     await addCollection(summary(), HOME);
@@ -175,7 +178,7 @@ describe("adding", () => {
   });
 
   it("adds one for Add pressed twice in the window", async () => {
-    const pending = { collection: summary(), spot: HOME, answers: {}, questions: [choice()], failure: null };
+    const pending = { collection: summary(), spot: HOME, answers: {}, choosing: false, questions: [choice()], failure: null };
     useCollectionsStore.setState({ adding: pending });
     await done(Promise.all([tryToAdd(pending, {}), tryToAdd(pending, {})]));
     expect(server.added.size).toBe(1);
@@ -261,7 +264,7 @@ describe("adding", () => {
 
   it("opens the questions, keeps a failure in their window, and adds with the answers", async () => {
     const asks = [choice()];
-    const NEEDS = refused(409, { code: "needs_answer", questions: asks });
+    const NEEDS = refused(409, { code: "needs_answer", choices: asks });
     api.addCollectionToProject.mockRejectedValueOnce(NEEDS);
     await done(addCollection(summary(), HOME));
     expect(collections().adding).toMatchObject({ questions: asks, failure: null, spot: HOME });
@@ -291,7 +294,7 @@ describe("adding", () => {
     const now = summary({ version: "v2", unread: true });
     api.listCollections.mockResolvedValue({ collections: [now], unusable: [] });
     api.addCollectionToProject.mockRejectedValueOnce(CHANGED);
-    const pending = { collection: summary(), spot: HOME, answers: {}, questions: [choice()], failure: null };
+    const pending = { collection: summary(), spot: HOME, answers: {}, choosing: false, questions: [choice()], failure: null };
     useCollectionsStore.setState({ adding: pending });
     await done(tryToAdd(pending, {}));
     expect(collections().adding).toMatchObject({
@@ -301,26 +304,41 @@ describe("adding", () => {
     expect(sent(1)[1].version).toBe("v2");
   });
 
-  it("says what is not connected yet, what to check, and what could not start", async () => {
+  it("says how much is left to do, shows where it is listed, and says what could not start", async () => {
+    const toCheck = { name: "Mute", note: "Bar Amp has no Set Mute.", kind: "control" as const, id: "mute" };
     api.addCollectionToProject.mockResolvedValue(cameIn({
-      waiting: [choice()], to_check: [{ name: "Bar (zone 02)", note: "Kept as saved." }],
+      waiting: [choice()], problems: [toCheck], to_check: [toCheck],
       not_running: [{ kind: "script", id: "room", detail: "room.py could not start." }],
     }));
     await done(addCollection(summary(), HOME));
-    expect(said()).toEqual([
-      "room.py could not start.",
-      "Bar (zone 02): Kept as saved.",
-      "Zone audio was added. Not connected yet: House Mixer (Acme Mixer). Connect it on the Collections tab.",
-    ]);
+    expect(said()).toEqual(["room.py could not start.", "Zone audio was added. 3 things are left to do."]);
+    useBuilderSidebarStore.setState({ open: false, tab: "elements" });
+    useUIBuilderStore.setState({ previewMode: true });
+    [...toasts.values()].at(-1)!.action!.run();
+    expect(useBuilderSidebarStore.getState()).toMatchObject({ open: true, tab: "collections" });
+    expect(builder().previewMode).toBe(false);
   });
 
-  it("keeps what to check on screen until it is closed, the first few of many", async () => {
-    const many = Array.from({ length: 9 }, (_, i) => ({ name: `Button ${i + 1}`, note: "Wall TV has no Focus In." }));
-    api.addCollectionToProject.mockResolvedValue(cameIn({ to_check: many }));
-    await done(addCollection(summary(), HOME));
-    const [toast] = [...toasts.values()];
-    expect(toast.duration).toBe(0);
-    expect(toast.message.split("\n")).toEqual([...many.slice(0, 6).map((c) => `${c.name}: ${c.note}`), "And 3 more."]);
+  it("asks for everything there is to choose first when the person is choosing", async () => {
+    const all = [choice({ chosen: "east", ask: false })];
+    api.collectionQuestions.mockResolvedValue(all);
+    await done(addCollection(summary(), HOME, true));
+    expect(api.addCollectionToProject).not.toHaveBeenCalled();
+    expect(collections().adding).toMatchObject({ choosing: true, questions: all });
+    await done(tryToAdd(collections().adding!, { "device:mixer": "west" }));
+    expect(sent(0)[1].answers).toEqual({ "device:mixer": "west" });
+    expect(collections().adding).toBeNull();
+  });
+
+  it("forgets what was picked once it is added, but not how a make of device was answered", async () => {
+    const draft = { answers: { "device:mixer": "east" }, byDevice: { "device:mixer=east": ON }, byMake: { "device:mixer=Rival": { "do:mixer:mute": "off" } } };
+    collections().keepDraft("add c1", draft);
+    api.addCollectionToProject.mockRejectedValueOnce(refused(507, { detail: "The disk is full." }));
+    const pending = { collection: summary(), spot: HOME, answers: {}, choosing: false, questions: [choice()], failure: null };
+    await done(tryToAdd(pending, draft.answers));
+    expect(collections().drafts["add c1"]).toEqual(draft);
+    await done(tryToAdd(pending, draft.answers));
+    expect(collections().drafts["add c1"]).toEqual({ answers: {}, byDevice: {}, byMake: draft.byMake });
   });
 
   it.each([
@@ -445,7 +463,7 @@ describe("undo and redo", () => {
 
   it("asks what it connects to when that has gone since", async () => {
     await press("undo");
-    api.addCollectionToProject.mockRejectedValueOnce(refused(409, { code: "needs_answer", questions: [choice()] }));
+    api.addCollectionToProject.mockRejectedValueOnce(refused(409, { code: "needs_answer", choices: [choice()] }));
     await press("redo");
     expect(collections().adding).toMatchObject({ questions: [choice()], spot: HOME, failure: null });
     expect(entries()).toEqual({ undo: [], redo: [] });
@@ -474,6 +492,31 @@ describe("the list of what was added", () => {
     useNavigationStore.setState({ navigateTo } as never);
     showAdded(added({ parts: { macro: ["start"] } }));
     expect(navigateTo).toHaveBeenCalledWith("macros", { type: "macro", id: "start" });
+  });
+
+  it("shows the control, macro or script that something is about", () => {
+    useProjectStore.setState({ project: AFTER });
+    const navigateTo = vi.fn();
+    useNavigationStore.setState({ navigateTo } as never);
+    const about = { name: "x", note: "y" };
+    showPart({ ...about, kind: "control", id: "lamp" });
+    expect(builder()).toMatchObject({ selectedPageId: "other", selectedElementIds: ["lamp"] });
+    showPart({ ...about, kind: "macro", id: "start" });
+    showPart({ ...about, kind: "script", id: "room" });
+    showPart({ ...about, kind: "variable", id: "level" });
+    expect(navigateTo.mock.calls).toEqual([
+      ["macros", { type: "macro", id: "start" }], ["scripts", { type: "script", id: "room" }], ["variables"],
+    ]);
+  });
+
+  it("takes a note off the list for each it is about, and says why when it cannot", async () => {
+    const note = (name: string) => ({ name, note: "Sends 0 to 100.", kind: "control" as const, id: name });
+    api.checkedAddedCollection.mockResolvedValueOnce({ not_running: [], revision: "r1" });
+    await done(markChecked(added(), [note("Bar"), note("Patio")]));
+    expect(api.checkedAddedCollection).toHaveBeenCalledExactlyOnceWith("a1", "Sends 0 to 100.", ["Bar", "Patio"], '"r1"');
+    api.checkedAddedCollection.mockRejectedValue(CONFLICT);
+    await done(markChecked(added(), [note("Bar")]));
+    expect(said()).toEqual(["The project was just changed somewhere else, so it is still on the list. Try again."]);
   });
 
   it("works out what would go once this tab's edits are saved", async () => {
@@ -536,6 +579,15 @@ describe("connecting", () => {
     expect(await connect("a1")).toBeNull();
     expect(entries().undo).toEqual([]);
     expect(said()).toEqual(["Connected. Changes made before this can no longer be undone."]);
+  });
+
+  it("forgets what was picked, and says how much is still left to do", async () => {
+    server.added.set("a1", { "device:not_connected_mixer": {} });
+    collections().keepDraft("connect a1", { answers: ANSWERS, byDevice: {}, byMake: {} });
+    api.connectAddedCollection.mockResolvedValue(cameIn({ problems: [{ name: "Mute", note: "Bar Amp has no Set Mute.", kind: "control", id: "mute" }] }));
+    expect(await connect("a1")).toBeNull();
+    expect(collections().drafts).toEqual({});
+    expect(said()).toContain("Zone audio is connected. 1 thing is left to do.");
   });
 
   it("answers why it could not", async () => {

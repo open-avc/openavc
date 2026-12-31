@@ -1,300 +1,379 @@
-"""A collection used with another make of device: what is worked out, what is
-asked, and what is said not to work."""
+"""A collection added to another make of device: which device, what is the same
+and used without asking, what is asked, and what is written."""
 
 import pytest
 
-from openavc.core.collection_add import add, outside
-from openavc.core.collection_alike import alike, closest_first
 from openavc.core.collection_connect import connect, waiting
 from openavc.core.collection_match import match
+from openavc.core.collection_needs import needs_of
 from openavc.core.collection_place import Spot
+from openavc.core.collection_add import add
+from openavc.core.collection_problems import problems_in
 from openavc.core.collection_record import record_of
-from openavc.core.collection_room import Installed, Room
+from openavc.core.collection_room import Installed
 from openavc.core.collection_save import Picked, save
-from tests.collection_helpers import NO_FILES, control, device, element, files, page, press, project, send
+from tests.collection_helpers import control, device, element, page, project, shows
+from tests.collection_makes import (
+    ACME, INSTALLED, LIGHTS, RIVAL, asked, command, does, go, in_room, listing, number, piece_of, problems, put_in, questions,
+    recorded, rival_room, tell,
+)
+
+DO = "do:lights:"
+ON, OFF = f"{DO}set_blackout?state=1", f"{DO}set_blackout?state=0"
+AREA = f"{DO}set_area_level?level=%24&area="
 
 
-def values(*listed):
-    return {"type": "enum", "values": [{"value": value, "label": label} for value, label in listed]}
+def saved_from(room, installed=INSTALLED):
+    return save(in_room(room, installed), Picked("main"), "Piece").collection
 
 
-def children(**readings):
-    return {"id_format": {"type": "integer", "pad_width": 2}, "instances": {"count_from": "count"},
-            "state_variables": {name: {"type": "number"} for name in readings}}
+def lights_like(**commands):
+    """The Rival, with these commands and no others."""
+    held = {**RIVAL, "commands": commands}
+    return Installed(lambda one: {"acme_dimmer": ACME, "rival_lights": held}[one.driver])
 
 
-ACME = {
-    "name": "Acme TV", "category": "display",
-    "commands": {
-        "power_on": {"label": "Power On"},
-        "set_input": {"label": "Set Input", "params": {"input": values(("hdmi1", "HDMI 1"), ("vga", "VGA"), ("dp", "DisplayPort"))}},
-        "recall_preset": {"label": "Recall Preset", "params": {"preset": {"type": "integer"}}},
-        "mute_on": {"label": "Mute On"},
-        "focus_in": {"label": "Focus In"},
-        "set_volume": {"label": "Set Volume", "params": {"level": {"type": "integer", "min": 0, "max": 100}}},
-        "set_level": {"label": "Set Level", "params": {
-            "zone": {"type": "child_id", "child_type": "zone"}, "level": {"type": "number"}}},
-    },
-    "state_variables": {"power": {"type": "string"}, "input": {"type": "string"}, "lamp_hours": {"type": "integer"}},
-    "child_entity_types": {"zone": children(level=1)},
-}
-RIVAL = {
-    "name": "Rival TV", "category": "display",
-    "commands": {
-        "power_on": {"label": "Power On"},
-        "set_input": {"label": "Set Input", "params": {"source": values(("31", "HDMI 1"), ("15", "PC"), ("90", "USB"))}},
-        "preset_recall": {"label": "Preset Recall", "params": {"number": {"type": "integer", "required": True}}},
-        "audio_mute_on": {"label": "Audio Mute On"}, "audio_mute_off": {"label": "Audio Mute Off"},
-        "set_volume": {"label": "Set Volume", "params": {"level": {"type": "integer", "min": 0, "max": 50}}},
-        "output_level": {"label": "Output Level", "params": {
-            "output": {"type": "child_id", "child_type": "output"}, "level": {"type": "number"}}},
-    },
-    "state_variables": {"power": {"type": "string"}, "input": {"type": "string"}, "lamp_time": {"type": "integer"}},
-    "child_entity_types": {"output": children(gain=1)},
-}
-INSTALLED = Installed(lambda one: {"acme_tv": ACME, "rival_tv": RIVAL}.get(one.driver, {}))
-TV = "device:tv"
-
-
-def button(*actions, **show):
-    return control("go", bindings=press(*actions, **show))
-
-
-def piece_of(*controls, scripts=None, **parts):
-    """The controls saved from a project whose TV is an Acme."""
-    room = project(page("main", *controls), devices=(device("tv", "acme_tv", "TV", count=4),), **parts)
-    return save(Room(room, INSTALLED, files(scripts or {})), Picked("main"), "Piece").collection
-
-
-def rival_room(*devices):
-    return project(devices=devices or (device("wall", "rival_tv", "Wall TV", count=4),))
-
-
-def asked(piece, room, **answers):
-    given = {key.replace("__", ":"): value for key, value in answers.items()}
-    return match(piece, Room(room, INSTALLED, NO_FILES), outside=outside(piece), answers=given)
-
-
-def put_in(piece, room, **answers):
-    return add(Room(room, INSTALLED, NO_FILES), piece, asked(piece, room, device__tv="wall", **answers), Spot("main"))
-
-
-def pressed(room, id_="go"):
-    action = element(room, id_).bindings["do"]["press"][0]
-    return action["command"], action["params"]
-
-
-# --- Names ---
-
-
-@pytest.mark.parametrize("name, others, found", [
-    ("recall_preset", ["preset_recall", "save_preset"], ("preset_recall", True)),
-    ("HDMI 1", ["hdmi_1", "hdmi_2"], ("hdmi_1", True)),
-    ("setInput", ["set_input"], ("set_input", True)),
-    ("input_01", ["input_1"], ("input_1", True)),
-    ("mute_on", ["audio_mute_on", "audio_mute_off"], ("audio_mute_on", False)),
-    ("mute_on", ["mute_off"], ("", False)),
-    ("volume", ["volume_up", "volume_down"], ("", False)),
-    ("hdmi2", ["02", "2"], ("", False)),
-    ("2", ["02"], ("", False)),
-])
-def test_a_name_is_known_by_its_words(name, others, found):
-    assert tuple(alike([name], dict.fromkeys(others, ""))) == found
-
-
-def test_the_closest_are_listed_first():
-    assert closest_first(["focus_in"], {"mute": "Mute", "focus_near": "Focus Near"}) == ["focus_near", "mute"]
+def level_slider(**more):
+    return control("level", "slider", min=0, max=100, bindings={
+        "do": {"change": [tell("set_area_level", area=2, level="$value")]}, **shows("device.lights.area.02.level"), **more,
+    })
 
 
 # --- Which device ---
 
 
-def test_a_device_that_can_do_some_of_it_is_offered_with_what_it_lacks_and_never_chosen():
-    piece = piece_of(button(send("tv", "power_on"), send("tv", "focus_in")))
-    choice = asked(piece, rival_room()).choices[TV]
-    assert (choice.chosen, choice.ask) == ("", True)
-    assert [(o.id, o.note) for o in choice.options] == [("wall", "It uses another driver, with no Focus In.")]
+def device_choice(piece, room, installed=INSTALLED, **answers):
+    return match(piece, in_room(room, installed), needs_of(piece), answers=answers).choices[LIGHTS]
 
 
-@pytest.mark.parametrize("category, ask", [("display", True), ("audio", False), ("", False)])
-def test_a_device_with_nothing_in_common_can_be_picked_and_is_asked_about_when_it_is_the_same_sort(category, ask):
-    piece = piece_of(button(send("tv", "focus_in")))
-    assert piece.devices["tv"].category == "display"
-    room = Room(rival_room(), Installed(lambda one: {**RIVAL, "category": category}), NO_FILES)
-    choice = match(piece, room).choices[TV]
-    assert (choice.chosen, choice.ask) == ("", ask)
-    assert [(o.id, o.note) for o in choice.options] == [("wall", "It uses another driver, with no Focus In.")]
-    picked = match(piece, room, answers={TV: "wall", "command:tv:focus_in": "audio_mute_on"})
-    assert picked.questions == [] and picked.stand_ins
+def test_every_device_is_there_to_pick_with_its_make_and_how_much_of_it_matches():
+    piece = piece_of(go(tell("power_on"), tell("set_blackout", state="1")))
+    room = rival_room(device("hall", "rival_lights", "Hall"), device("own", "acme_dimmer", "Own"))
+    choice = device_choice(piece, room)
+    assert [(o.id, o.note) for o in choice.options] == [("own", "Acme Dimmer"), ("hall", "Rival Lights. 1 of 2 match by name.")]
+    assert (choice.chosen, choice.ask) == ("own", False)
+
+
+def test_the_other_make_can_be_picked_while_one_of_the_same_is_there():
+    piece = piece_of(go(tell("power_on")))
+    room = rival_room(device("hall", "rival_lights", "Hall"), device("own", "acme_dimmer", "Own"))
+    done = match(piece, in_room(room), needs_of(piece), answers={LIGHTS: "hall"})
+    assert done.chosen(LIGHTS) == "hall" and "lights" in done.stand_ins
+
+
+def test_another_make_is_chosen_only_where_all_of_it_matches_and_is_asked_even_then():
+    whole = device_choice(piece_of(go(tell("power_on"))), rival_room())
+    part = device_choice(piece_of(go(tell("power_on"), tell("fade", seconds=1))), rival_room())
+    assert (whole.chosen, whole.ask, part.chosen, part.ask) == ("hall", True, "", True)
+
+
+@pytest.mark.parametrize("category, ask", [("lighting", True), ("audio", False), ("", False)])
+def test_one_with_nothing_in_common_is_asked_about_when_it_is_the_same_sort(category, ask):
+    installed = Installed(lambda one: {**RIVAL, "category": category})
+    choice = device_choice(piece_of(go(tell("fade", seconds=1))), rival_room(), installed)
+    assert (choice.chosen, choice.ask, [o.id for o in choice.options]) == ("", ask, ["hall"])
 
 
 def test_one_whose_driver_is_not_installed_is_not_offered():
-    piece = piece_of(button(send("tv", "focus_in")))
-    assert match(piece, Room(rival_room(), Installed(lambda _one: {}), NO_FILES)).choices[TV].options == []
+    assert device_choice(piece_of(go(tell("fade"))), rival_room(), Installed(lambda one: {})).options == []
 
 
-def test_the_one_that_can_do_the_most_comes_first():
-    piece = piece_of(button(send("tv", "power_on"), send("tv", "set_volume", level=1), send("tv", "focus_in")))
+def test_the_one_with_the_most_of_it_comes_first():
     less = {**RIVAL, "commands": {"power_on": {}}}
-    installed = Installed(lambda one: {"rival_tv": RIVAL, "less_tv": less}[one.driver])
-    room = Room(rival_room(device("a", "less_tv"), device("b", "rival_tv")), installed, NO_FILES)
-    assert [o.id for o in match(piece, room).choices[TV].options] == ["b", "a"]
+    installed = Installed(lambda one: {"rival_lights": RIVAL, "less": less}[one.driver])
+    piece = piece_of(go(tell("power_on"), tell("set_master", level=1), tell("fade", seconds=1)))
+    room = rival_room(device("a", "less"), device("b", "rival_lights"))
+    assert [o.id for o in device_choice(piece, room, installed).options] == ["b", "a"]
 
 
-# --- What stands for what ---
+# --- The same, used without asking ---
 
 
-def test_what_says_the_same_is_used_without_asking():
+def test_a_listed_value_goes_by_its_label_and_not_by_its_code():
+    room, piece = rival_room(), piece_of(go(tell("select_source", source="1")))
+    assert questions(piece) == {} and problems(piece, room) == []
+    assert does(room) == [("select_source", {"input": "2"})]
+
+
+def test_a_value_only_the_codes_agree_on_is_asked():
+    other = lights_like(select_source=command("Select Source", source=listing(("1", "Aux"), ("2", "DVI"), required=True)))
+    choice = asked(piece_of(go(tell("select_source", source="1"))), rival_room(), installed=other).choices[f"{DO}select_source?source=1"]
+    assert (choice.chosen, choice.ask, [o.name for o in choice.options][:2]) == ("", True, ["Select Source: Aux", "Select Source: DVI"])
+
+
+@pytest.mark.parametrize("there, sure", [
+    ({"look": number(1, 50)}, True),
+    ({"number": number(1, 50)}, True),  # says no more than the command does
+    ({"fade_ms": number(1, 50)}, False),  # the only one left, and something else
+    ({"look": listing(("3", "Three"))}, False),
+    ({"look": number(1, 50), "bank": number(1, 9, required=True)}, False),  # needs what nothing gives it
+    ({"look": number(1, 50), "bank": number(1, 9)}, True),
+])
+def test_a_command_of_the_same_name_is_the_same_only_with_a_place_for_everything(there, sure):
+    piece, installed = piece_of(go(tell("recall_look", look=3))), lights_like(look_recall=command("Look Recall", **there))
+    choice = asked(piece, rival_room(), installed=installed).choices[f"{DO}recall_look?look=3"]
+    assert (choice.chosen, choice.ask) == (("look_recall", False) if sure else ("", choice.options != []))
+
+
+def test_the_order_of_the_sides_of_a_route_is_never_guessed():
+    acme = {**ACME, "commands": {"route": command("Route", source=number(1, 9), output=number(1, 9))}}
+    rival = {**RIVAL, "commands": {"route": command("Route", output=number(1, 9), input=number(1, 9))}}
+    installed = Installed(lambda one: {"acme_dimmer": acme, "rival_lights": rival}[one.driver])
+    piece = saved_from(project(page("main", go(tell("route", source=1, output=2))), devices=(device("lights", "acme_dimmer"),)), installed)
     room = rival_room()
-    piece = piece_of(button(send("tv", "recall_preset", preset=3)))
-    assert [c.key for c in asked(piece, room, device__tv="wall").questions] == []
-    assert put_in(piece, room).to_check == []
-    assert pressed(room) == ("preset_recall", {"number": 3})
+    add(in_room(room, installed), piece, asked(piece, room, installed=installed), Spot("main"))
+    assert does(room) == [("route", {"input": 1, "output": 2})]
 
 
-def test_a_close_one_is_named_and_listed_first_and_never_chosen():
+# --- What is asked ---
+
+
+def test_each_thing_the_buttons_do_is_asked_once_with_the_buttons_it_is_for():
+    macro = {"id": "m", "name": "Doors", "steps": [tell("set_blackout", state="1")]}
+    piece = piece_of(
+        go(tell("set_blackout", state="1"), {"action": "macro", "macro": "m"}), go(tell("set_blackout", state="1"), id_="dark"),
+        go(tell("set_blackout", state="0"), id_="light"), macros=[macro],
+    )
+    choices = {one.key: one for one in asked(piece, rival_room()).questions}
+    assert {key: (one.name, one.used_by) for key, one in choices.items()} == {
+        ON: ("Set Blackout: On", ["Go", "Dark", "Doors, step 1"]), OFF: ("Set Blackout: Off", ["Light"])}
+    assert [o.name for o in choices[OFF].options][:2] == ["Blackout Off", "Blackout On"]
+
+
+def test_one_command_for_on_and_off_can_be_two_and_two_can_be_one():
+    piece = piece_of(go(tell("set_blackout", state="1")), go(tell("set_blackout", state="0"), id_="light"))
     room = rival_room()
-    piece = piece_of(button(send("tv", "mute_on"), send("tv", "power_on")))
-    question, = asked(piece, room, device__tv="wall").questions
-    assert (question.key, question.name, question.chosen) == ("command:tv:mute_on", "Instead of Mute On", "")
-    assert question.note == "Wall TV has no Mute On. The closest is Audio Mute On."
-    assert question.options[0].id == "audio_mute_on"
-    put_in(piece, room, command__tv__mute_on="audio_mute_on")
-    assert pressed(room)[0] == "audio_mute_on"
+    assert problems(piece, room, {ON: "blackout_on", OFF: "blackout_off"}) == []
+    assert does(room) + does(room, "light") == [("blackout_on", {}), ("blackout_off", {})]
+    back = Installed(lambda one: {"acme_dimmer": RIVAL, "rival_lights": ACME}[one.driver])
+    offered = asked(piece_of(go(tell("power_on"))), rival_room(), installed=back)
+    assert offered.questions == []
+
+
+def test_a_scene_can_be_a_preset_with_another_code():
+    room = rival_room()
+    put_in(piece_of(go(tell("recall_scene", scene="1"))), room, {f"{DO}recall_scene?scene=1": "activate_preset?preset=10"})
+    assert does(room) == [("activate_preset", {"preset": "10"})]
+
+
+def test_the_other_values_of_what_was_picked_come_first_for_the_next():
+    piece = piece_of(go(tell("recall_scene", scene="1"), tell("recall_scene", scene="2")))
+    done = asked(piece, rival_room(), {f"{DO}recall_scene?scene=1": "activate_preset?preset=10"})
+    choice = done.choices[f"{DO}recall_scene?scene=2"]
+    assert (choice.chosen, [o.name for o in choice.options][:2]) == ("", ["Activate Preset: Bright", "Activate Preset: Movie"])
+
+
+def test_of_eight_numbers_the_first_is_asked_and_the_rest_take_its_answer():
+    buttons = [go(tell("recall_look", look=n), id_=f"look_{n}") for n in range(1, 9)]
+    installed = lights_like(go_to=command("Go To", step=number(1, 99, required=True)), power_on=command("Power On"))
+    piece, room = piece_of(*buttons), rival_room()
+    first, = asked(piece, room, installed=installed).questions
+    assert first.name == "Recall Look: 1"
+    given = {first.key: "go_to"}
+    place, = asked(piece, room, given, installed).questions
+    assert (place.name, place.chosen, len(place.used_by)) == ("Recall Look: Look", "step", 8)
+    add(in_room(room, installed), piece, asked(piece, room, {**given, place.key: "step"}, installed), Spot("main"))
+    assert [does(room, f"look_{n}")[0] for n in (1, 8)] == [("go_to", {"step": 1}), ("go_to", {"step": 8})]
+
+
+def test_no_way_that_could_not_work_is_offered():
+    choice = asked(piece_of(go(tell("set_blackout", state="1"))), rival_room()).choices[ON]
+    assert {o.id.partition("?")[0] for o in choice.options} == {"blackout_on", "blackout_off", "power_on", "fade", "activate_preset", "select_source", "send_raw"}
 
 
 def test_the_answer_is_used_everywhere():
-    macro = {"id": "m", "name": "Start", "steps": [send("tv", "focus_in")]}
-    script = 'from openavc import devices\n\n\nasync def go():\n    await devices.send("tv", "focus_in")\n'
+    macro = {"id": "m", "name": "Start", "steps": [tell("fade", seconds=2)]}
+    script = 'from openavc import devices\n\n\nasync def up():\n    await devices.send("lights", "fade", {"seconds": 2})\n'
     piece = piece_of(
-        button(send("tv", "focus_in"), {"action": "macro", "macro": "m"}, {"action": "script.call", "script": "room", "function": "go"},
-               send("tv", "power_on")),
-        macros=[macro], scripts={"room": script}, **{})
+        go(tell("fade", seconds=2), {"action": "macro", "macro": "m"}, {"action": "script.call", "script": "room", "function": "up"}),
+        macros=[macro], scripts={"room": script})
     room = rival_room()
-    done = put_in(piece, room, command__tv__focus_in="power_on")
-    assert pressed(room)[0] == "power_on" and room.macros[0].steps[0].command == "power_on"
-    assert 'devices.send("wall", "power_on")' in done.scripts["room.py"]
-    assert [tuple(c) for c in done.to_check] == [("room.py", "It was written for Acme TV. Check that it works with Wall TV.")]
+    done = put_in(piece, room, {f"{DO}fade?seconds=2": "blackout_on"})
+    pressed = element(room, "go").bindings["do"]["press"][0]
+    assert (pressed["command"], pressed["params"]) == ("blackout_on", {})
+    assert (room.macros[0].steps[0].command, room.macros[0].steps[0].params) == ("blackout_on", {})
+    assert 'devices.send("hall", "blackout_on", {})' in done.scripts["room.py"]
 
 
-def test_left_without_an_answer_it_stays_and_is_said_by_the_control_it_is_on():
+def test_left_without_an_answer_it_stays_as_it_was_saved():
     room = rival_room()
-    piece = piece_of(button(send("tv", "focus_in"), send("tv", "power_on")))
-    done = put_in(piece, room, command__tv__focus_in="")
-    assert pressed(room)[0] == "focus_in" and done.waiting == []
-    assert [tuple(c) for c in done.to_check] == [("Go", "Wall TV has no Focus In. Choose another command for it.")]
+    done = put_in(piece_of(go(tell("fade", seconds=2), tell("power_on"))), room, {f"{DO}fade?seconds=2": ""})
+    assert does(room) == [("fade", {"seconds": 2}), ("power_on", {})] and done.waiting == []
 
 
-def test_an_input_goes_by_its_label_and_so_does_what_it_is_compared_with():
-    look = {"key": "device.tv.input", "condition": {"equals": "hdmi1"}}
+# --- Child entities ---
+
+
+def test_a_child_entity_of_another_type_follows_the_command_and_is_asked():
+    piece, room = piece_of(level_slider()), rival_room()
+    given = {AREA: "set_zone_level"}
+    choice, = asked(piece, room, given).questions
+    assert (choice.key, choice.chosen, choice.options[0].name) == ("child:lights:area:02", "", "Zone 01")
+    put_in(piece, room, {**given, choice.key: "03"})
+    assert does(room, "level", "change") == [("set_zone_level", {"zone": 3, "value": "$value"})]
+    assert element(room, "level").bindings["show"]["value"]["key"] == "device.hall.zone.03.level"
+
+
+def test_until_something_stands_for_it_no_child_entity_is_asked_and_it_keeps_its_id():
+    piece, room = piece_of(level_slider()), rival_room()
+    assert not [key for key in asked(piece, room).choices if key.startswith("child:")]
+    done = put_in(piece, room, {AREA: "", "reading:lights:area.*.level": ""})
+    assert does(room, "level", "change") == [("set_area_level", {"area": 2, "level": "$value"})] and done.waiting == []
+
+
+@pytest.mark.parametrize("name, count, chosen", [("Stage", 4, "04"), ("Balcony", 4, ""), ("Balcony", 1, "01")])
+def test_a_child_entity_is_known_by_its_name_or_as_the_only_one(name, count, chosen):
+    acme = {**device("lights", "acme_dimmer", "Lights", count=4), "child_entities": {"area": {"02": {"label": name}}}}
+    piece = saved_from(project(page("main", level_slider()), devices=(acme,)))
+    names = {"zone": {"04": {"label": "Stage"}}} if count > 1 else {}
+    room = rival_room({**device("hall", "rival_lights", "Hall", count=count), "child_entities": names})
+    choice = asked(piece, room, {AREA: "set_zone_level"}).choices["child:lights:area:02"]
+    assert (choice.chosen, choice.ask) == (chosen, chosen == "")
+
+
+# --- What a status is compared with ---
+
+
+def looks_at(reading, value, **more):
+    return go(tell("power_on"), look={"key": f"device.lights.{reading}", "condition": {"equals": value}, **more})
+
+
+def equals(room):
+    look = element(room, "go").bindings["show"]["look"]
+    return look["key"], look["condition"]["equals"]
+
+
+def test_a_status_value_goes_by_its_label():
     room = rival_room()
-    piece = piece_of(button(send("tv", "set_input", input="hdmi1"), look=look))
-    assert put_in(piece, room).to_check == []
-    assert pressed(room) == ("set_input", {"source": "31"})
-    assert element(room, "go").bindings["show"]["look"] == {"key": "device.wall.input", "condition": {"equals": "31"}}
+    assert problems(piece_of(looks_at("power", "on")), room) == []
+    assert equals(room) == ("device.hall.power", "active")
 
 
-def test_an_input_the_other_make_does_not_have_is_asked():
+def test_one_it_does_not_say_is_asked_and_can_be_picked():
+    piece, room = piece_of(looks_at("blackout", True)), rival_room()
+    key = "value:lights:blackout=true"
+    assert questions(piece) == {key: ("Blackout is On", "")}
+    put_in(piece, room, {key: "dark"})
+    assert equals(room) == ("device.hall.blackout", "dark")
+
+
+def test_what_a_status_is_compared_with_follows_the_command_that_sets_it():
+    look = {"key": "device.lights.scene", "states": {"1": {"text": "Show"}, "2": {"text": "Bright"}}}
+    piece, room = piece_of(go(tell("recall_scene", scene="1"), look=look)), rival_room()
+    put_in(piece, room, {f"{DO}recall_scene?scene=1": "activate_preset?preset=10", "reading:lights:scene": "preset"})
+    assert element(room, "go").bindings["show"]["look"] == {
+        "key": "device.hall.preset", "states": {"10": {"text": "Show"}, "11": {"text": "Bright"}}}
+
+
+def test_two_values_that_are_one_there_keep_both_looks():
+    look = {"key": "device.lights.blackout", "states": {"true": {"text": "Dark"}, "false": {"text": "Lit"}}}
     room = rival_room()
-    piece = piece_of(button(send("tv", "set_input", input="dp"), send("tv", "power_on")))
-    question, = asked(piece, room, device__tv="wall").questions
-    assert (question.name, question.chosen, question.note) == ("Instead of DisplayPort (Set Input)", "", "Wall TV has no DisplayPort.")
-    assert [o.name for o in question.options] == ["HDMI 1", "PC", "USB"]
-    put_in(piece, room, **{"option__tv__set_input.input.dp": "90"})
-    assert pressed(room) == ("set_input", {"source": "90"})
+    put_in(piece_of(go(tell("power_on"), look=look)), room, {"value:lights:blackout=true": "dark", "value:lights:blackout=false": "dark"})
+    assert element(room, "go").bindings["show"]["look"]["states"] == {"dark": {"text": "Dark"}, "false": {"text": "Lit"}}
 
 
-def test_the_choices_of_a_dropdown_and_the_states_of_a_look_follow():
-    pick = control("pick", "select", options=[{"value": "hdmi1", "label": "Laptop"}, {"value": "vga", "label": "Doc cam"}], bindings={
-        "do": {"change": [send("tv", "set_input", input="$value")]},
-        "show": {"look": {"key": "device.tv.input", "states": {"hdmi1": {"label": "Laptop"}, "other": {}}}},
-    })
+def test_the_values_a_macro_waits_for_and_starts_on_and_a_toggle_follow():
+    macro = {"id": "m", "name": "Start", "steps": [
+        {"action": "wait_until", "condition": {"key": "device.lights.power", "operator": "eq", "value": "on"}, "timeout": 5},
+    ], "triggers": [{"id": "t", "type": "state_change", "state_key": "device.lights.power", "state_operator": "eq", "state_value": "off"}]}
+    toggle = {**tell("power_on"), "mode": "toggle", "toggle_key": "device.lights.power", "toggle_value": "on", "off_action": tell("power_on")}
     room = rival_room()
-    put_in(piece_of(pick), room, **{"option__tv__set_input.input.vga": "15"})
-    now = element(room, "pick")
-    assert [(o["value"], o["label"]) for o in now.model_dump()["options"]] == [("31", "Laptop"), ("15", "Doc cam")]
-    assert list(now.bindings["show"]["look"]["states"]) == ["31", "other"]
+    put_in(piece_of(go(toggle, {"action": "macro", "macro": "m"}), macros=[macro]), room)
+    step, trigger = room.macros[0].steps[0], room.macros[0].triggers
+    assert step.condition.value == "active" and [one.state_value for one in trigger] in ([], ["standby"])
+    now = element(room, "go").bindings["do"]["press"][0]
+    assert (now["toggle_key"], now["toggle_value"]) == ("device.hall.power", "active")
 
 
-def test_a_value_it_does_not_report_is_asked_and_said():
+# --- What a control lists ---
+
+
+def dropdown(*values, id_="pick", type_="select", field="options", send_="select_source", name="source", **show):
+    rows = [{"value": value, "label": f"Row {value}"} for value in values]
+    return control(id_, type_, **{field: rows}, bindings={"do": {"change": [tell(send_, **{name: "$value"})]}, "show": show})
+
+
+@pytest.mark.parametrize("type_, field", [("select", "options"), ("list", "items")])
+def test_the_choices_of_a_list_follow_what_it_sends(type_, field):
     room = rival_room()
-    piece = piece_of(control("lamp", "label", bindings={"show": {"value": {"key": "device.tv.lamp_hours"}}}), button(send("tv", "power_on")))
-    question, = asked(piece, room, device__tv="wall").questions
-    assert (question.name, question.chosen) == ("Instead of Lamp Hours", "")
-    done = put_in(piece, room, reading__tv__lamp_hours="")
-    assert [tuple(c) for c in done.to_check] == [("Lamp", "Wall TV has no Lamp Hours. Choose another value for it.")]
-    again = rival_room()
-    put_in(piece, again, reading__tv__lamp_hours="lamp_time")
-    assert element(again, "lamp").bindings["show"]["value"]["key"] == "device.wall.lamp_time"
+    put_in(piece_of(dropdown("1", "2", type_=type_, field=field, value={"key": "device.lights.source"})), room)
+    now = element(room, "pick").model_dump()
+    assert [row["value"] for row in now[field]] == ["2", "1"]
+    assert does(room, "pick", "change") == [("select_source", {"input": "$value"})]
 
 
-def test_child_entities_called_something_else_follow_the_command():
-    level = control("level", "slider", min=0, max=10, bindings={
-        "do": {"change": [send("tv", "set_level", zone=2, level="$value")]}, "show": {"value": {"key": "device.tv.zone.02.level"}},
-    })
-    room = rival_room()
-    piece = piece_of(level, button(send("tv", "power_on")))
-    chosen = {"command__tv__set_level": "output_level", "reading__tv__zone.*.level": "gain"}
-    child = asked(piece, room, device__tv="wall", **chosen).choices["child:tv:zone:02"]
-    assert [o.id for o in child.options] == ["01", "02", "03", "04"] and child.options[0].name == "Output 01"
-    put_in(piece, room, **chosen, child__tv__zone__02="03")
-    now = element(room, "level").bindings
-    assert (now["do"]["change"][0]["command"], now["do"]["change"][0]["params"]) == ("output_level", {"output": 3, "level": "$value"})
-    assert now["show"]["value"]["key"] == "device.wall.output.03.gain"
+def test_choices_that_would_each_need_a_command_of_their_own_stay_and_are_said():
+    piece, room = piece_of(dropdown("1", "0", send_="set_blackout", name="state")), rival_room()
+    assert problems(piece, room, {ON: "blackout_on", OFF: "blackout_off"}) == [
+        ("Pick", "Hall Lights has no Set Blackout. Choose another command for it.")]
 
 
-def test_a_slider_with_another_range_is_said():
-    fader = control("vol", "slider", min=0, max=100, bindings={"do": {"change": [send("tv", "set_volume", level="$value")]}})
-    done = put_in(piece_of(fader), rival_room())
-    assert [tuple(c) for c in done.to_check] == [("Vol", "Set Volume takes 0 to 50, and this control goes from 0 to 100.")]
-
-
-def test_a_value_out_of_range_is_said_in_the_words_it_is_refused_with():
-    done = put_in(piece_of(button(send("tv", "set_volume", level=80))), rival_room())
-    assert [tuple(c) for c in done.to_check] == [("Go", "Set Volume: Level must be at most 50, got 80.")]
+def test_a_list_for_two_devices_that_need_it_another_way_stays_as_it_was():
+    pick = dropdown("1", "2")
+    pick["bindings"]["do"]["change"].append({**tell("select_source", source="$value"), "device": "own"})
+    held = device("own", "acme_dimmer", "Own")
+    piece = saved_from(project(page("main", pick), devices=(device("lights", "acme_dimmer", "Lights"), held)))
+    there = rival_room(device("hall", "rival_lights", "Hall Lights"), held)
+    record = recorded(piece, there, {"device:own": "own"})
+    assert [row["value"] for row in element(there, "pick").options] == ["1", "2"]
+    assert [one.note for one in problems_in(in_room(there), record)] == [
+        "Select Source: Input is required.", "Select Source on Hall Lights has no Source."]
 
 
 # --- The same driver, and later ---
 
 
 def test_the_same_driver_asks_nothing_more():
-    piece = piece_of(button(send("tv", "set_input", input="dp"), send("tv", "focus_in")))
-    room = project(devices=(device("other", "acme_tv", count=4),))
-    result = asked(piece, room)
-    assert (result.questions, result.stand_ins) == ([], {})
+    piece = piece_of(go(tell("set_blackout", state="1"), tell("fade", seconds=1)), level_slider())
+    room = project(devices=(device("other", "acme_dimmer", count=4),))
+    result = match(piece, in_room(room), needs_of(piece))
+    assert ([one.key for one in result.questions], result.stand_ins) == (["child:lights:area:02"], {})
 
 
-def test_connected_later_to_another_make_it_is_worked_out_the_same_way():
+def test_the_same_driver_without_one_of_the_commands_asks_only_about_that():
+    less = {**ACME, "commands": {name: held for name, held in ACME["commands"].items() if name != "fade"}}
+    room = project(devices=(device("other", "acme_dimmer", "Other", count=4),))
+    piece = piece_of(go(tell("select_source", source="1"), tell("fade", seconds=1)), level_slider())
+    done = asked(piece, room, {LIGHTS: "other"}, Installed(lambda one: less))
+    assert [one.name for one in done.questions] == ["Fade: 1", "Area 02"]
+
+
+def later(piece):
+    """Added to a project without the lights, which are then there."""
     room = project()
-    piece = piece_of(button(send("tv", "set_input", input="hdmi1"), send("tv", "focus_in")))
-    done = add(Room(room, INSTALLED, NO_FILES), piece, asked(piece, room), Spot("main"))
-    record = record_of(Room(room, INSTALLED, NO_FILES), "one", "Piece", done)
+    done = add(in_room(room), piece, match(piece, in_room(room), needs_of(piece)), Spot("main"))
+    record = record_of(in_room(room), "one", "Piece", done)
     room.devices.append(rival_room().devices[0])
-    now = Room(room, INSTALLED, NO_FILES)
-    given = {"device:not_connected_tv": "wall"}
-    assert [c.name for c in waiting(now, record, given)] == ["TV (Acme TV)", "Instead of Focus In"]
-    linked = connect(now, record, given)
-    assert pressed(room) == ("set_input", {"source": "31"}) and record.waiting == {}
-    assert [tuple(c) for c in linked.to_check] == [("Go", "Wall TV has no Focus In. Choose another command for it.")]
+    return room, record
+
+
+OPEN = "device:not_connected_lights"
+
+
+def test_connected_later_it_is_the_same_as_connected_on_adding():
+    piece = piece_of(go(tell("select_source", source="1"), look={"key": "device.lights.power", "condition": {"equals": "on"}}),
+                     go(tell("set_blackout", state="1"), id_="dark"), level_slider())
+    answers = {ON: "blackout_on", AREA: "set_zone_level", "child:lights:area:02": "03"}
+    at_once = rival_room()
+    put_in(piece, at_once, answers)
+    room, record = later(piece)
+    given = {OPEN: "hall", **{key.replace(":lights:", ":not_connected_lights:"): value for key, value in answers.items()}}
+    connect(in_room(room), record, given)
+    assert [e.model_dump() for e in room.ui.pages[0].elements] == [e.model_dump() for e in at_once.ui.pages[0].elements]
+    assert record.waiting == {} and record.made_for == {"hall": "Acme Dimmer"}
 
 
 def test_what_was_answered_stays_on_the_list_until_it_is_connected():
-    room = project()
-    piece = piece_of(button(send("tv", "power_on"), send("tv", "mute_on"), send("tv", "focus_in")))
-    done = add(Room(room, INSTALLED, NO_FILES), piece, asked(piece, room), Spot("main"))
-    record = record_of(Room(room, INSTALLED, NO_FILES), "one", "Piece", done)
-    room.devices.append(rival_room().devices[0])
-    given = {
-        "device:not_connected_tv": "wall", "command:not_connected_tv:mute_on": "audio_mute_on", "command:not_connected_tv:focus_in": "",
-    }
-    assert {c.key: c.chosen for c in waiting(Room(room, INSTALLED, NO_FILES), record, given)} == given
+    room, record = later(piece_of(go(tell("power_on"), tell("set_blackout", state="1"), tell("fade", seconds=1))))
+    given = {OPEN: "hall", "do:not_connected_lights:set_blackout?state=1": "blackout_on", "do:not_connected_lights:fade?seconds=1": ""}
+    assert {one.key: one.chosen for one in waiting(in_room(room), record, given)} == given
 
 
 def test_the_answers_make_the_very_same_add_again():
-    piece = piece_of(button(send("tv", "mute_on"), send("tv", "power_on"), send("tv", "focus_in")))
+    piece = piece_of(go(tell("set_blackout", state="1"), tell("power_on"), tell("fade", seconds=1)), level_slider())
     first, second = rival_room(), rival_room()
-    done = put_in(piece, first, command__tv__focus_in="")
-    again = match(piece, Room(second, INSTALLED, NO_FILES), answers=done.connected)
+    done = put_in(piece, first, {ON: "blackout_on", AREA: "set_zone_level"})
+    again = match(piece, in_room(second), needs_of(piece), answers=done.connected)
     assert again.questions == []
-    add(Room(second, INSTALLED, NO_FILES), piece, again, Spot("main"))
+    add(in_room(second), piece, again, Spot("main"))
     assert first.model_dump() == second.model_dump()

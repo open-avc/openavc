@@ -1,0 +1,36 @@
+"""One of a collection's devices and the one that is in its place, while what
+stands for what is worked out (``core/collection_stand_in``)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from openavc.core.collection_choice import Choice
+from openavc.core.collection_file import DeviceRole
+from openavc.core.collection_there import There
+
+#: The kinds of question about what a device does and reports.
+DOES, GIVES, REPORTS, VALUE = "do", "setting", "reading", "value"
+
+
+@dataclass
+class Between:
+    """``role`` is the device the collection was saved with, known in it as
+    ``id``, and ``there`` the one that is used. ``add`` takes each choice and
+    gives it back with the programmer's answer in it."""
+
+    id: str
+    role: DeviceRole
+    there: There
+    is_same_driver: bool
+    add: Callable[[Choice], Choice]
+    #: The type there that stands for each type of child entity the collection uses.
+    types: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.is_same_driver:
+            self.types = {type_: type_ for type_ in self.there.child_types}
+
+    def key(self, kind: str, rest: str) -> str:
+        return f"{kind}:{self.id}:{rest}"
