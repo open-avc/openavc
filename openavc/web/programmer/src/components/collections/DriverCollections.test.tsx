@@ -147,6 +147,7 @@ describe("on the Collections tab", () => {
 
   it("removes one from the driver, saying where from", async () => {
     await show(tab);
+    api.deleteCollection.mockResolvedValue(undefined);
     await menuOf("Level");
     await press("Remove from the driver");
     expect(screen.getByText(/It is removed from the Acme Mixer driver on this system/)).toBeInTheDocument();
