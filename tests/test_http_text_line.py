@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import time
 from typing import Any
 
 import httpx
@@ -226,13 +225,11 @@ def test_the_validator_keeps_what_is_not_a_line_ending(path: str) -> None:
     assert query_line(f"GET {path}\\r", {}, "http") != query_line("GET /a", {}, "http")
 
 
-def test_a_line_with_very_many_line_endings_is_trimmed_at_once() -> None:
-    """The time goes with the line's length, not its square: trimmed one
-    ending at a time with a copy of the line each, this took over ten seconds."""
-    line = "GET /api/status" + "\\r" * 50_000
-    started = time.perf_counter()
-    assert query_line(line, {}, "http") == "GET /api/status"
-    assert time.perf_counter() - started < 3
+def test_a_line_with_very_many_line_endings_is_trimmed() -> None:
+    """The time goes with the line's length, not its square. Trimmed one
+    ending at a time with a copy of the line for each, a line this long takes
+    over a quarter of an hour, which the suite's cap on one test ends."""
+    assert query_line("GET /api/status" + "\\r" * 500_000, {}, "http") == "GET /api/status"
 
 
 def test_the_validator_writes_a_json_body_as_the_client_does() -> None:
