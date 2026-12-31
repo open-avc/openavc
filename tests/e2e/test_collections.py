@@ -270,6 +270,12 @@ def _panel(page: Page, base_url: str, query: str = "") -> Page:
     return panel
 
 
+def _documents(server) -> dict[str, Any]:
+    """What a project holds that a collection can bring, as it is on disk."""
+    held = json.loads(server.project_path.read_text(encoding="utf-8"))
+    return {part: held[part] for part in ("ui", "macros", "scripts", "variables", "added_collections")}
+
+
 def _scripts(project_path: Path) -> list[str]:
     return sorted(path.name for path in (project_path.parent / "scripts").glob("*.py"))
 
@@ -354,7 +360,7 @@ def test_what_is_left_for_later_is_listed_and_connected(bar, page: Page) -> None
     _save_both(page, "Bar controls")
     page.get_by_text("Second", exact=True).first.click()
     window = _add(page.get_by_test_id("collection-card"))
-    _choose(window, "child:mix:zone:02", "Connect later")
+    _choose(window, "child:mix:zone:02", "Choose later")
     _confirm(window)
 
     left = _left(page)
@@ -363,6 +369,38 @@ def test_what_is_left_for_later_is_listed_and_connected(bar, page: Page) -> None
     _choose(window, "child:mix:zone:not_connected_02", "Lobby")
     _confirm(window, "Connect")
     expect(left).to_have_count(0)
+    panel = _panel(page, bar.base_url, "?page=two")
+    panel.get_by_text("Mute").click()
+    _expect_state(page, bar.base_url, "device.mix.zone.01.muted", True)
+
+
+def test_connecting_one_and_removing_one_can_each_be_undone(bar, page: Page) -> None:
+    _builder(page, bar.base_url, "mute")
+    _save_both(page, "Bar controls")
+    page.get_by_text("Second", exact=True).first.click()
+    window = _add(page.get_by_test_id("collection-card"))
+    _choose(window, "child:mix:zone:02", "Choose later")
+    _confirm(window)
+    added = _left(page)
+    window = _connect(page)
+    _choose(window, "child:mix:zone:not_connected_02", "Lobby")
+    _confirm(window, "Connect")
+    expect(added).to_have_count(0)
+    connected = _documents(bar)
+    page.keyboard.press("ControlOrMeta+z")
+    expect(added.get_by_role("listitem")).to_have_text("Bar (zone 02)")
+    page.keyboard.press("ControlOrMeta+Shift+z")
+    expect(added).to_have_count(0)
+    assert _documents(bar) == connected
+
+    page.get_by_role("button", name="Remove", exact=True).click()
+    window = page.get_by_role("dialog", name="Remove Bar controls")
+    _confirm(window, "Remove")
+    expect(page.get_by_role("button", name="Added to this project")).to_have_count(0)
+    assert _documents(bar)["added_collections"] == []
+    page.keyboard.press("ControlOrMeta+z")
+    expect(page.get_by_role("button", name="Added to this project")).to_be_visible()
+    assert _documents(bar) == connected
     panel = _panel(page, bar.base_url, "?page=two")
     panel.get_by_text("Mute").click()
     _expect_state(page, bar.base_url, "device.mix.zone.01.muted", True)
@@ -384,8 +422,9 @@ def test_what_is_picked_is_what_the_buttons_do(bar, server_factory, page: Page, 
     window.get_by_role("button", name="Continue", exact=True).click()
     waits = ""
     if later:
-        _choose(window, "device:mix", "Connect later")
-        expect(window.get_by_test_id("choice-device:tv")).to_contain_text("Connect later")
+        _choose(window, "device:mix", "Choose later")
+        expect(window.get_by_test_id("choice-device:tv")).to_contain_text("Rival Screen")
+        _choose(window, "device:tv", "Choose later")
         _confirm(window)
         _left(page)
         window, waits = _connect(page), "not_connected_"
@@ -420,7 +459,7 @@ def test_another_make_does_what_was_picked_and_what_was_not_is_listed_with_its_c
     _choose(window, "device:mix", "Amp One")
     row = window.get_by_role("row").filter(has_text="Set mute: On")
     expect(row).to_contain_text("Mute")
-    expect(window.get_by_test_id(f"choice-{mute}")).to_contain_text("Set it later")
+    expect(window.get_by_test_id(f"choice-{mute}")).to_contain_text("Choose later")
     _choose(window, mute, "Silence")
     _choose(window, output, "Foyer")
     _choose(window, "device:tv", "Rival Screen")
@@ -434,7 +473,7 @@ def test_another_make_does_what_was_picked_and_what_was_not_is_listed_with_its_c
     _confirm(window)
     left = _left(page)
     expect(left).to_contain_text("Choose what Power on does on Rival Screen.")
-    left.get_by_role("button", name="Show, step 1").click()
+    left.get_by_role("button", name="Show (step 1)").click()
     expect(page.locator('nav button[aria-label="Macros"]')).to_have_attribute("aria-current", "page")
     expect(page.locator('input[value="Show"]')).to_be_visible()
     panel = _panel(page, hall.base_url)
@@ -465,7 +504,7 @@ def test_an_unfinished_control_is_marked_and_finished_in_its_properties(bar, pag
     _save_both(page, "Bar controls")
     page.get_by_text("Second", exact=True).first.click()
     window = _add(page.get_by_test_id("collection-card"))
-    _choose(window, "child:mix:zone:02", "Connect later")
+    _choose(window, "child:mix:zone:02", "Choose later")
     _confirm(window)
     # The message leads to the control that is not finished.
     page.get_by_role("button", name="Show", exact=True).click()
@@ -529,6 +568,112 @@ def test_editing_one_changes_what_is_added_next_and_nothing_added_before(bar, pa
     _edit(page).get_by_role("button", name="Cancel").click()
     expect(open_).to_have_count(0)
     assert _scripts(bar.project_path) == sorted([*scripts, "notes_2.py"])
+
+
+def _delete(page: Page, element: str) -> None:
+    page.locator(f'[data-canvas-element="{element}"]').click()
+    page.keyboard.press("Delete")
+    expect(page.locator(f'[data-canvas-element="{element}"]')).to_have_count(0)
+
+
+@pytest.mark.parametrize("button", ["Cancel", "Save collection"])
+def test_what_is_changed_on_another_page_while_one_is_edited_can_be_undone_after(bar, page: Page, button: str) -> None:
+    _builder(page, bar.base_url, "mute")
+    _save_both(page, "Bar controls")
+    before = _documents(bar)
+    open_ = _edit(page)
+    page.locator('[title^="Main: "]').click()
+    _delete(page, "mute")
+    page.get_by_role("button", name="Being edited. Show it").click()
+    open_.get_by_role("button", name=button).click()
+    expect(open_).to_have_count(0)
+    expect(page.locator('[data-canvas-element="start"]')).to_be_visible()
+    page.keyboard.press("ControlOrMeta+z")
+    expect(page.locator('[data-canvas-element="mute"]')).to_be_visible()
+    expect(page.get_by_role("button", name="Undo")).to_be_disabled()
+    page.wait_for_function("() => document.body.innerText.includes('Saved')")
+    assert _documents(bar) == before
+
+
+def _change(page: Page, bar, change) -> None:
+    """Change the project from somewhere else, as another browser does."""
+    read = page.request.get(f"{bar.base_url}/api/project", headers=AUTH)
+    project = read.json()
+    change(project)
+    kept = page.request.put(f"{bar.base_url}/api/project", headers={**AUTH, "If-Match": read.headers["etag"]}, data=project)
+    assert kept.ok, kept.text()
+
+
+def _library(page: Page, bar) -> dict[str, Any]:
+    [kept] = page.request.get(f"{bar.base_url}/api/collections", headers=AUTH).json()["collections"]
+    return kept
+
+
+def test_what_is_made_for_one_that_is_open_is_saved_with_it_and_the_rest_is_asked_about(bar, page: Page) -> None:
+    _builder(page, bar.base_url, "mute")
+    _save_both(page, "Bar controls")
+    before = json.loads(bar.project_path.read_text())
+    open_ = _edit(page)
+
+    def more(project: dict[str, Any]) -> None:
+        """A macro its new button runs, and one nothing uses."""
+        project["macros"] += [{"id": id_, "name": name, "steps": [{"action": "event.emit", "event": "custom.x"}]}
+                              for id_, name in (("extra", "Extra"), ("loose", "Loose"))]
+        press = {"do": {"press": [{"action": "macro", "macro": "extra"}]}}
+        project["ui"]["pages"][-1]["elements"].append({"id": "more", "type": "button", "label": "More", "bindings": press})
+
+    _change(page, bar, more)
+    expect(open_).to_contain_text("Extra")
+    expect(open_).not_to_contain_text("Loose")
+    open_.get_by_role("button", name="Extra").click()
+    expect(open_).to_contain_text("Editing the collection Bar controls")
+
+    open_.get_by_role("button", name="Save collection").click()
+    asked = page.get_by_role("dialog", name="Save Bar controls")
+    asked.get_by_role("checkbox", name="Loose").check()
+    asked.get_by_role("button", name="Save collection").click()
+    expect(open_).to_have_count(0)
+    after = json.loads(bar.project_path.read_text())
+    assert (after["ui"]["pages"], after["macros"], after["scripts"]) == (before["ui"]["pages"], before["macros"], before["scripts"])
+    counts = _library(page, bar)["counts"]
+    assert (counts["control"], counts["macro"], counts["script"]) == (3, 3, 1)
+
+
+def test_deleting_the_page_one_is_open_on_closes_it_and_leaves_the_collection_alone(bar, page: Page) -> None:
+    _builder(page, bar.base_url, "mute")
+    _save_both(page, "Bar controls")
+    before, kept = json.loads(bar.project_path.read_text()), _library(page, bar)["version"]
+    open_ = _edit(page)
+    _relabel(page, "mute_2", "Mute", "Quiet")
+    tab = page.locator('[title^="Bar controls: "]')
+    tab.hover()
+    tab.locator('button[title="Delete page"]').click()
+    asked = page.get_by_role("alertdialog")
+    expect(asked).to_contain_text("Drop your changes to Bar controls?")
+    asked.get_by_role("button", name="Drop changes").click()
+    expect(open_).to_have_count(0)
+    after = json.loads(bar.project_path.read_text())
+    assert (after["ui"]["pages"], after["macros"], after["scripts"]) == (before["ui"]["pages"], before["macros"], before["scripts"])
+    assert _library(page, bar)["version"] == kept
+
+
+def test_one_changed_since_it_was_opened_is_never_written_over_unasked(bar, page: Page) -> None:
+    _builder(page, bar.base_url, "mute")
+    _save_both(page, "Bar controls")
+    open_ = _edit(page)
+    kept = _library(page, bar)["id"]
+    file = page.request.get(f"{bar.base_url}/api/collections/{kept}/file", headers=AUTH).json()
+    file["collections"][0]["controls"]["elements"][0]["label"] = "Newer"
+    imported = page.request.post(f"{bar.base_url}/api/collections/file?clash=replace", headers=AUTH, data=file)
+    assert imported.ok, imported.text()
+
+    open_.get_by_role("button", name="Save collection").click()
+    asked = page.get_by_role("dialog", name="Save Bar controls")
+    expect(asked.get_by_role("alert")).to_contain_text("Bar controls was changed after you opened it here.")
+    asked.get_by_role("button", name="Save as a new one").click()
+    expect(open_).to_have_count(0)
+    listed = page.request.get(f"{bar.base_url}/api/collections", headers=AUTH).json()["collections"]
+    assert len(listed) == 2 and kept in {one["id"] for one in listed}
 
 
 def test_the_picture_of_one_from_a_file_asks_for_no_address_in_it(bar, page: Page, tmp_path: Path) -> None:

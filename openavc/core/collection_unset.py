@@ -47,6 +47,11 @@ class Unset:
         """What is answered already, by the choice's key."""
         return {with_role(key, self.id): chosen for key, chosen in self.made.answers.items()}
 
+    @property
+    def begun(self) -> dict[str, str]:
+        """What was picked, and has still a value to be given, by the choice's key."""
+        return {with_role(key, self.id): chosen for key, chosen in self.made.begun.items()}
+
     # --- In the collection's words, None or nothing for what is set ---
 
     def told(self, told: Told) -> Told | None:
@@ -56,6 +61,11 @@ class Unset:
         """What a command that is not set does, one for each thing it has no answer for."""
         uses = uses_of(told, self.role.child_params.get(told.command, {}))
         return [use for use in uses if f"do:{use.key}" not in self.made.answers]
+
+    def chosen(self, told: Told) -> list[str]:
+        """The commands picked for what one that is not set does."""
+        uses = uses_of(told, self.role.child_params.get(told.command, {}))
+        return [self.made.answers[key].partition("?")[0] for use in uses if (key := f"do:{use.key}") in self.made.answers]
 
     def called(self, use: Use) -> str:
         return Doing.of(use, self.role).called

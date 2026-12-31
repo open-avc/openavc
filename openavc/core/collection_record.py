@@ -11,22 +11,17 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable, Set
-from typing import Any, NamedTuple
+from typing import Any
 
 from pydantic import BaseModel
 
 from openavc.core.collection_add import Added
 from openavc.core.collection_choice import Check
 from openavc.core.collection_page import without
-from openavc.core.collection_names import CONTROL, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, in_words
+from openavc.core.collection_names import CONTROL, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, Part, in_words
 from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
 from openavc.core.project_loader import AddedCollection, ProjectConfig
-
-
-class Part(NamedTuple):
-    kind: str
-    id: str
 
 
 def record_of(room: Room, id_: str, name: str, added: Added) -> AddedCollection:
@@ -65,14 +60,23 @@ def parts_of(record: AddedCollection) -> list[Part]:
 
 
 def read_parts(room: Room, parts: Iterable[Part], walk: References) -> None:
-    """Give ``walk`` each of ``parts``, as the project has it now."""
+    """Give ``walk`` each of ``parts``, as the project has it now, and of a
+    script only the functions that are parts of their own."""
     read = {PAGE: walk.page, CONTROL: walk.control, MACRO: walk.macro, VARIABLE: walk.variable}
-    for part in parts:
-        held = content(room, part) if part.kind in read else None
+    wanted = list(parts)
+    for kind, held in [(part.kind, content(room, part)) for part in wanted if part.kind in read]:
         if held is not None:
-            read[part.kind](held)
-        elif part.kind == SCRIPT and part.id in room.scripts:
-            room.read_script(part.id, walk)
+            read[kind](held)
+    for script, names in _functions(room, wanted).items():
+        room.read_script(script, walk, names if all(names) else ())
+
+
+def _functions(room: Room, parts: list[Part]) -> dict[str, list[str]]:
+    """The functions named of each script the project has, one with no name being all of it."""
+    found: dict[str, list[str]] = {}
+    for script, _, function in (part.id.partition(":") for part in parts if part.kind == SCRIPT):
+        found.setdefault(script, []).append(function)
+    return {script: names for script, names in found.items() if script in room.scripts}
 
 
 def is_changed(room: Room, record: AddedCollection, part: Part) -> bool:

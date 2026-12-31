@@ -23,7 +23,8 @@ const ZONE = choice({
   key: "child:mixer:zone:02", kind: "child", name: "Bar (zone 02)", chosen: "02",
   options: [{ id: "02", name: "Bar (zone 02)", note: "" }, { id: "03", name: "Patio (zone 03)", note: "" }],
 });
-const add = () => fireEvent.click(screen.getByRole("button", { name: "Add" }));
+const NUMBER = { is_number: true, low: null, high: null, before: "", is_id: false, digits: 0 };
+const add = () => act(async () => { fireEvent.click(screen.getByRole("button", { name: "Add" })); });
 const read = () => fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
 async function show(over: Partial<PendingAdd>) {
@@ -88,7 +89,7 @@ describe("a script that came in a file", () => {
 describe("the questions", () => {
   it("are answered with what is on screen, the likeliest included", async () => {
     const pending = await show({ questions: [choice({ chosen: "east" })] });
-    add();
+    await add();
     expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "east" });
   });
 
@@ -101,7 +102,7 @@ describe("the questions", () => {
     // Those matched by themselves are not asked.
     expect(screen.queryByTestId("choice-page:lobby")).toBeNull();
     await pick("child:mixer:zone:02", "Patio (zone 03)");
-    add();
+    await add();
     expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "west", "child:mixer:zone:02": "03", "page:lobby": "east", "page:bar": "east" });
   });
 
@@ -113,10 +114,35 @@ describe("the questions", () => {
     await pick("device:mixer", "East Mixer");
     await act(async () => { answers.get("east")!([choice({ chosen: "east", ask: false }), ZONE]); });
     await act(async () => { answers.get("west")!([choice({ chosen: "west", ask: false })]); });
-    add();
+    await add();
     expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "east", "child:mixer:zone:02": "02" });
+    // Pressed before the answer is there, it is added once it is.
     await pick("device:mixer", "West Mixer");
-    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    await add();
+    expect(tryToAdd).toHaveBeenCalledOnce();
+    await act(async () => { answers.get("west")!([choice({ chosen: "west", ask: false }), { ...ZONE, chosen: "03" }]); });
+    expect(tryToAdd).toHaveBeenLastCalledWith(pending, { "device:mixer": "west", "child:mixer:zone:02": "03" });
+  });
+
+  it("wait for a person when the last pick brought up something new to choose", async () => {
+    let answer: (choices: unknown[]) => void = () => undefined;
+    api.collectionQuestions.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    await show({ questions: [choice()] });
+    await pick("device:mixer", "West Mixer");
+    await add();
+    await act(async () => { answer([choice({ chosen: "west", ask: false }), ZONE]); });
+    expect(tryToAdd).not.toHaveBeenCalled();
+    expect(screen.getByTestId(`choice-${ZONE.key}`)).toBeInTheDocument();
+  });
+
+  it("take what was answered for that make of device before, where the device is only suggested", async () => {
+    const mute = "do:mixer:set_mute?muted=true";
+    const byMake = { "device:mixer=Rival Mixer": { [mute]: "mute_off" } };
+    useCollectionsStore.setState({ drafts: { "add c1": { answers: {}, byDevice: {}, byMake } } });
+    const device = choice({ chosen: "west", options: [{ id: "west", name: "West Mixer", note: "Rival Mixer" }] });
+    api.collectionQuestions.mockResolvedValue([device]);
+    await show({ questions: [device] });
+    expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { [mute]: "mute_off" });
   });
 
   it("forget the zone picked on a device when another device is picked", async () => {
@@ -133,13 +159,12 @@ describe("the questions", () => {
       options: [{ id: "mute_on", name: "Mute On", note: "" }, { id: "mute_off", name: "Mute Off", note: "" }],
     });
     const pending = await show({ questions: [choice({ chosen: "west", ask: false }), instead] });
-    const [heading, row] = screen.getAllByRole("row");
-    expect(heading).toHaveTextContent("In the collectionOn West Mixer");
+    const [row] = screen.getAllByRole("row");
     expect(row).toHaveTextContent("Mute, All quiet, Night and 2 moreSet Mute: On");
     expect(screen.getByTitle("Mute, All quiet, Night, Bar, Patio")).toBeInTheDocument();
-    expect(within(row).getByTestId(`choice-${instead.key}`)).toHaveTextContent("Set it later");
-    expect(screen.getByText(/does nothing until you set it/)).toBeInTheDocument();
-    add();
+    expect(within(row).getByTestId(`choice-${instead.key}`)).toHaveTextContent("Choose later");
+    expect(screen.getByText(/can be chosen later/)).toHaveTextContent("Its control is marked on the page");
+    await add();
     expect(tryToAdd).toHaveBeenLastCalledWith(pending, { "device:mixer": "west", [instead.key]: "" });
   });
 
@@ -153,14 +178,14 @@ describe("the questions", () => {
     const pending = await show({ questions: [device, likely] });
     expect(screen.getByTestId(`choice-${likely.key}`)).toHaveTextContent("Mute On");
     expect(screen.getAllByText("Suggested")).toHaveLength(1);
-    add();
+    await add();
     expect(tryToAdd).toHaveBeenLastCalledWith(pending, { "device:mixer": "west", [likely.key]: "mute_on" });
     await pick(likely.key, "Mute Off");
     expect(screen.queryByText("Suggested")).toBeNull();
   });
 
   it("take a value that is written in once it is finished, and only one that fits", async () => {
-    const level = choice({ key: "with:mixer:dim>fade_to:amount", kind: "with", name: "Fade To: Amount", options: [], typed: { is_number: true, low: 0, high: 100 } });
+    const level = choice({ key: "with:mixer:dim>fade_to:amount", kind: "with", name: "Fade To: Amount", options: [], typed: { ...NUMBER, low: 0, high: 100 } });
     const device = choice({ chosen: "west", ask: false });
     api.collectionQuestions.mockResolvedValue([device, { ...level, chosen: "40", ask: false }]);
     const pending = await show({ questions: [device, level] });
@@ -175,8 +200,29 @@ describe("the questions", () => {
     expect(screen.getByTestId(`choice-${level.key}`)).toHaveAttribute("aria-invalid", "true");
     await write("40");
     expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { [level.key]: "40" });
-    add();
+    await add();
     expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "west", [level.key]: "40" });
+  });
+
+  it("take the id of a child entity as a person says it, without its type and the zeros before it", async () => {
+    const outlet = { ...ZONE, options: [], chosen: "outlet:05", typed: { ...NUMBER, low: 1, high: 24, before: "outlet:", is_id: true, digits: 2 } };
+    api.collectionQuestions.mockResolvedValue([outlet]);
+    await show({ questions: [choice({ chosen: "west", ask: false }), outlet] });
+    const field = screen.getByTestId(`choice-${ZONE.key}`);
+    expect(field).toHaveValue(5);
+    fireEvent.change(field, { target: { value: "7.5" } });
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(field, { target: { value: "7" } });
+    await act(async () => { fireEvent.blur(field); });
+    expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { [ZONE.key]: "outlet:7" });
+  });
+
+  it("show one that is answered and has to be looked at, and one with nothing to pick from", async () => {
+    const level = choice({ key: "do:mixer:dim", kind: "do", name: "Dim", chosen: "east", ask: false, unsure: true });
+    await show({ questions: [choice({ chosen: "east", ask: false }), level, { ...ZONE, chosen: "", options: [], ask: false }] });
+    expect(screen.getByTestId(`choice-${level.key}`)).toBeInTheDocument();
+    expect(screen.getByText("The device has not reported any yet. Connect it once the device is online.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
   });
 
   it("show the others, already matched, when they are asked for", async () => {
@@ -188,13 +234,12 @@ describe("the questions", () => {
     expect(screen.getByTestId(`choice-${ZONE.key}`)).toHaveTextContent("Bar (zone 02)");
   });
 
-  it("show one alone that is matched already, and always which device is used", async () => {
+  it("say that there is another, matched already, and which device it is on", async () => {
     const device = choice({ chosen: "east", options: [{ id: "east", name: "East Mixer", note: "Acme Mixer" }], ask: false });
     await show({ questions: [device, { ...ZONE, ask: false }] });
-    expect(screen.getByTestId(`choice-${ZONE.key}`)).toHaveTextContent("Bar (zone 02)");
-    expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
+    expect(screen.getByText("In the collection")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 more, already matched" }));
     const one = within(screen.getByRole("region", { name: device.name }));
-    expect(one.getByText("Device in the collection")).toBeInTheDocument();
     expect(one.getByTestId("choice-device:mixer")).toHaveTextContent("East Mixer");
     expect(one.getByText("Acme Mixer")).toBeInTheDocument();
   });
@@ -208,16 +253,31 @@ describe("the questions", () => {
     api.collectionQuestions.mockResolvedValue([choice({ chosen: "west" }), ZONE]);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); });
     expect(screen.queryByText("The driver cannot be read.")).toBeNull();
-    add();
+    await add();
     expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "west", "child:mixer:zone:02": "02" });
   });
 
-  it("do not say one is matched that waits for another to be answered", async () => {
-    const recall = (n: number) => choice({ key: `do:mixer:recall?preset=${n}`, kind: "do", name: `Recall: ${n}`, ask: n === 1 });
-    const [first, second, third] = [1, 2, 3].map(recall);
-    await show({ questions: [choice({ chosen: "east" }), first, second, third] });
-    fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
-    expect(screen.getByTestId(`choice-${second.key}`)).toHaveTextContent("Set it later");
+  it("hide none that has no answer, and still show it once it is matched by another's", async () => {
+    const recall = (n: number, over = {}) => choice({
+      key: `do:mixer:recall?preset=${n}`, kind: "do", name: `Recall: ${n}`, ask: n === 1, note: n === 1 ? "" : "Choose it for Day first.",
+      options: [{ id: "go_to", name: "Go To", note: "" }, { id: "other", name: "Other", note: "" }], ...over,
+    });
+    const [device, first, second] = [choice({ chosen: "east" }), recall(1), recall(2)];
+    await show({ questions: [device, first, second] });
+    expect(screen.getByTestId(`choice-${second.key}`)).toHaveTextContent("Choose later");
+    expect(screen.getByText("Choose it for Day first.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /more, / })).toBeNull();
+    api.collectionQuestions.mockResolvedValue([device, recall(1, { chosen: "go_to", ask: false }), recall(2, { chosen: "go_to", note: "" })]);
+    await pick(first.key, "Go To");
+    expect(screen.getByTestId(`choice-${second.key}`)).toHaveTextContent("Go To");
+  });
+
+  it("show the child entity on another make of device, matched or not", async () => {
+    const instead = choice({ key: "do:mixer:mute", kind: "do", name: "Mute", chosen: "quiet", ask: false });
+    await show({ questions: [choice({ chosen: "west", ask: false }), { ...ZONE, ask: false }, instead] });
+    expect(screen.getByTestId(`choice-${ZONE.key}`)).toBeInTheDocument();
+    expect(screen.queryByTestId(`choice-${instead.key}`)).toBeNull();
+    expect(screen.getByRole("button", { name: "Show 1 more, already matched" })).toBeInTheDocument();
   });
 
   it("are all shown to a person who is choosing", async () => {
@@ -254,11 +314,11 @@ describe("the questions", () => {
     const settled = choice({ chosen: "east", ask: false });
     const pending: PendingAdd = { collection: summary(), spot: SPOT, answers: {}, choosing: false, questions: [choice({ chosen: "east" }), ZONE], failure: null };
     const drawn = render(<AddCollectionDialog pending={pending} onClose={vi.fn()} />);
-    add();
+    await add();
     const refusedFor = { ...pending, questions: [settled, ZONE], failure: "Check these." };
     await act(async () => { drawn.rerender(<AddCollectionDialog pending={refusedFor} onClose={vi.fn()} />); });
     expect(screen.getByTestId("choice-device:mixer")).toHaveTextContent("East Mixer");
-    add();
+    await add();
     expect(tryToAdd).toHaveBeenLastCalledWith(refusedFor, { "device:mixer": "east", "child:mixer:zone:02": "02" });
   });
 
@@ -266,15 +326,15 @@ describe("the questions", () => {
     api.collectionQuestions.mockResolvedValue([choice({ options: [{ id: "west", name: "West Mixer", note: "" }] })]);
     const pending = await show({ questions: [choice()] });
     await pick("device:mixer", "East Mixer");
-    expect(screen.getByTestId("choice-device:mixer")).toHaveTextContent("Connect later");
-    add();
+    expect(screen.getByTestId("choice-device:mixer")).toHaveTextContent("Choose later");
+    await add();
     expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "" });
   });
 
   it("can be left for later", async () => {
     const pending = await show({ questions: [choice()] });
-    expect(screen.getByTestId("choice-device:mixer")).toHaveTextContent("Connect later");
-    add();
+    expect(screen.getByTestId("choice-device:mixer")).toHaveTextContent("Choose later");
+    await add();
     expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "" });
   });
 

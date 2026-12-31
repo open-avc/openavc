@@ -272,8 +272,8 @@
   font-size: var(--font-size-sm);
 }
 
-/* What a collection connects to: a device and its picker, then a line for each
-   thing used on it, in the same two halves. */
+/* What a collection connects to: a heading over each half, a device and its
+   picker, then a line for each thing used on it, all in the same two halves. */
 .device {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
@@ -306,15 +306,7 @@
   color: var(--text-primary);
 }
 
-.table th {
-  padding: 0 var(--space-md) var(--space-xs) 0;
-  font-size: 11px;
-  font-weight: 400;
-  text-align: left;
-  color: var(--text-muted);
-}
-
-.table th:nth-child(1) { width: 40%; }
+.table td:first-child { width: 40%; }
 
 .table td {
   padding: var(--space-xs) var(--space-md) var(--space-xs) 0;
@@ -322,7 +314,6 @@
   overflow-wrap: anywhere;
 }
 
-.table th:last-child,
 .table td:last-child {
   padding-right: 0;
 }
@@ -392,6 +383,7 @@
 
 .actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--space-sm);
 }

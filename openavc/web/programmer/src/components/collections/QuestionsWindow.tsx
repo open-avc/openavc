@@ -32,15 +32,15 @@ export function QuestionsWindow({ title, action, onAction, disabled, onClose, ch
   );
 }
 
-/** The questions in it, with why the last pick or the whole of it did not work. */
-export function Questions({ questions, failure }: { questions: Choices; failure: string | null }) {
+/** The questions in it, `children` right after them, with why the last pick or the whole of it did not work. */
+export function Questions({ questions, failure, children }: { questions: Choices; failure: string | null; children?: ReactNode }) {
   const isLong = canGrow(questions);
   // One height from then on, so the buttons under it are not moved by an answer.
   const [steady, setSteady] = useState(isLong);
   if (isLong && !steady) setSteady(true);
   return (
     <>
-      <ChoiceTable questions={questions} steady={steady} />
+      <ChoiceTable questions={questions} steady={steady}>{children}</ChoiceTable>
       <InlineError message={failure ?? questions.failure} />
       {questions.failure && <button className={styles.link} onClick={questions.retry}>Try again</button>}
     </>
@@ -52,5 +52,3 @@ function canGrow({ choices, valueOf }: Choices): boolean {
   return choices.some((choice) => isInstead(choice) || (choice.kind === "device" && choice.options.length > 0 && !valueOf(choice)));
 }
 
-/** Whether what is shown is not what was picked last, so that it is not to be used. */
-export const isBehind = ({ asking, failure }: Choices) => asking || failure !== null;

@@ -595,7 +595,7 @@ export function MacroEditor({
               fontWeight: 600,
             }}
           />
-          <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 2, paddingLeft: 2 }}>
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, whiteSpace: "nowrap", marginTop: 2, paddingLeft: 2 }}>
             <code style={{ fontSize: 11, color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
               {macro.id}
             </code>

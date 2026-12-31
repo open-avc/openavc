@@ -380,6 +380,37 @@ describe("moving a page control", () => {
   });
 });
 
+describe("a press on one of several that are selected", () => {
+  const click = (id: string, dx = 0) => act(() => {
+    node(id).dispatchEvent(new MouseEvent("click", { clientX: 500 + dx, clientY: 250, bubbles: true }));
+  });
+  const selected = () => useUIBuilderStore.getState().selectedElementIds;
+  beforeEach(() => load(makePage([el("a"), el("b")], { a: A, b: { ...A, x: 50 } }), { selected: ["a", "b"] }));
+
+  it("picks it out of them once it is let go in the same place", () => {
+    press(node("b"));
+    expect(selected()).toEqual(["a", "b"]);
+    release();
+    click("b");
+    expect(selected()).toEqual(["b"]);
+  });
+
+  it("keeps them all selected when it moved them", () => {
+    press(node("b"));
+    drag(60, 0);
+    release();
+    click("b", 60);
+    expect(selected()).toEqual(["a", "b"]);
+  });
+
+  it("takes it out of the selection with Shift held", () => {
+    press(node("b"), { shiftKey: true });
+    release();
+    click("b");
+    expect(selected()).toEqual(["a"]);
+  });
+});
+
 describe("a page control in an arrangement other than the primary", () => {
   const PORT_A = { x: 50, y: 50, w: 20, h: 20 };
 

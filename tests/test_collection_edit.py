@@ -40,9 +40,14 @@ class Opened(Place):
 
     def kept(self):
         """What it is now, and what would stay behind."""
-        room = Room(self.project, INSTALLED, files(self.scripts, self.images), waited(self.record))
-        done = changed(room, self.record)
+        done = self._now()
         return done.collection, done.left_out
+
+    def news(self):
+        return [tuple(one) for one in self._now().news]
+
+    def _now(self):
+        return changed(Room(self.project, INSTALLED, files(self.scripts, self.images), waited(self.record)), self.record)
 
 
 def _home() -> Place:
@@ -160,6 +165,19 @@ def test_a_page_and_a_macro_called_something_else_stay_so():
     assert (kept.macros[0].name, kept.pages[0].name, kept.name) == ("Begin", "Really", "Piece")
 
 
+def test_its_page_is_called_what_the_collection_is_while_it_is_open_where_its_own_name_is_taken():
+    piece = saved(project(page("main", control("go"), name="Main"))).collection
+    place = Opened(project(page("main", name="Main"))).open(piece)
+    assert [p.name for p in place.project.ui.pages] == ["Main", "Piece"]
+    assert place.kept()[0].pages[0].name == "Main"
+
+
+def test_its_page_has_the_name_of_the_collection_beside_one_that_has_it_too():
+    place = Opened(project(page("main", name="Piece"))).open(saved(project(page("main", control("go"))), "go").collection)
+    assert [p.name for p in place.project.ui.pages] == ["Piece", "Piece"]
+    assert place.kept()[0].name == "Piece"
+
+
 def test_what_was_deleted_is_gone_and_what_it_used_is_not_asked_for():
     home = _home()
     place = Opened(home.project, home.scripts, home.images).open(_piece())
@@ -185,6 +203,25 @@ def test_what_is_set_for_the_page_its_controls_are_on_is_said_to_stay_behind():
     assert place.kept()[1] == []
     place.page.background = PageBackground(color="#112233")
     assert [one.where for one in place.kept()[1]] == ["Other"]
+
+
+def test_what_a_person_may_not_have_meant_is_said_first():
+    place = Opened(project(devices=(device("bar", "rival_display", "Bar Display"), device("mixer", "acme_mixer", zones=4)))).open(_piece())
+    assert place.news() == []
+    place.put_on(control("off", bindings=press(send("bar", "power_off"))))
+    assert place.news() == [
+        ("Bar Display (Rival Display)", "What you added uses this device, and the rest uses Projector (Acme Display). When you add the collection to a project, it asks for both.")]
+    for one in place.project.ui.pages:
+        one.elements = []
+    assert place.news() == [("Piece", "All of its controls were deleted. Only what is not on a page is left in it.")]
+
+
+def test_a_device_of_another_sort_is_nothing_to_look_at():
+    piece = _piece()
+    piece.devices["display"].category = "display"
+    place = Opened(project(devices=(device("bar", "rival_display"), device("mixer", "acme_mixer", zones=4)))).open(piece)
+    place.put_on(control("off", bindings=press(send("bar", "power_off"))))
+    assert place.news() == []
 
 
 def test_with_nothing_left_there_is_nothing_to_keep():

@@ -16,6 +16,7 @@ from openavc.core.collection_record import Part, words
 from openavc.core.collection_names import CHILD, CONTROL, DEVICE, GROUP, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, in_words
 from openavc.core.collection_room import Room
 from openavc.core.collection_save import Saved
+from openavc.core.collection_script_part import left_out_of
 from openavc.core.collection_take_out import TakeOut
 from openavc.core.collection_whereabouts import pages_of, uses_of
 from openavc.core.project_loader import AddedCollection
@@ -69,13 +70,24 @@ def preview_answer(saved: Saved, room: Room, page: str) -> dict[str, Any]:
     return {
         **_holds(saved.collection), **drawn(saved.collection),
         "contents": [
-            {"kind": kind, "id": id_, "name": _name(room, kind, id_), "used_by": uses}
+            {**_named(room, kind, id_, uses), "without": _without(saved.collection, room, kind, id_)}
             for (kind, id_), uses in saved.used_by.items() if kind not in (DEVICE, CHILD, GROUP) and _is_in(saved.collection, kind, id_)
         ],
         "left_out": [{**left._asdict(), "control": on_page.get(left.where, "")} for left in saved.left_out],
         "offers": [offer._asdict() for offer in saved.offers],
         "to_check": [one._asdict() for one in saved.to_check],
     }
+
+
+def _named(room: Room, kind: str, id_: str, uses: list[str]) -> dict[str, Any]:
+    """One thing that is saved too, with what uses it: a control with the very name it has is said to be one."""
+    name = _name(room, kind, id_)
+    return {"kind": kind, "id": id_, "name": name, "used_by": [f"the control {one}" if one == name else one for one in uses]}
+
+
+def _without(held: Collection, room: Room, kind: str, id_: str) -> list[str]:
+    """The functions of a script that nothing here runs, which stay behind."""
+    return left_out_of(room.source(id_), held.scripts[id_].source) if kind == SCRIPT else []
 
 
 def _is_in(held: Collection, kind: str, id_: str) -> bool:
@@ -93,7 +105,7 @@ def choice_answer(choice: Choice) -> dict[str, Any]:
     kind = choice.key.partition(":")[0]
     return {
         "key": choice.key, "kind": kind, "name": choice.name, "chosen": choice.chosen, "ask": choice.ask, "settled": choice.settled,
-        "note": choice.note, "used_by": choice.used_by, "options": [option._asdict() for option in choice.options],
+        "note": choice.note, "unsure": choice.unsure, "used_by": choice.used_by, "options": [option._asdict() for option in choice.options],
         "typed": choice.typed._asdict() if choice.typed else None,
     }
 
@@ -125,7 +137,7 @@ class Stands(NamedTuple):
         said = dict.fromkeys(one._replace(about="") for one in checks)
         return [
             {"name": one.name, "note": one.note, "kind": one.kind, "id": one.id,
-             "choose": one in self.left.to_choose, "controls": self.controls.of([(one.kind, one.id)])}
+             "choose": one in self.left.to_choose, "controls": self.controls.of([one.part])}
             for one in said
         ]
 
@@ -136,4 +148,5 @@ def listed_answer(room: Room, stands: Stands) -> dict[str, Any]:
 
 
 def take_out_answer(done: TakeOut) -> dict[str, Any]:
-    return {"goes": done.names, "stays": [stays._asdict() for stays in done.stays], "changed": done.changed}
+    goes = [{"kind": part.kind, "name": name} for part, name in done.names.items()]
+    return {"goes": goes, "stays": [stays._asdict() for stays in done.stays], "changed": done.changed, "undo": done.undo}

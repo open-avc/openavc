@@ -21,6 +21,10 @@ async def hear(event):
 """
 
 
+def _why(stays) -> list[tuple[str, str]]:
+    return [(stay.name, stay.why) for stay in stays]
+
+
 def _whole():
     """A control whose macro, variable, script and picture are all its own, with a control in it."""
     ready = {"action": "event.emit", "event": "custom.ready"}
@@ -117,15 +121,28 @@ def test_what_something_else_now_uses_stays_and_says_who():
     own = control("mine", bindings=press({"action": "macro", "macro": "start"}))
     place.project.ui.pages.append(project(page("other", own)).ui.pages[0])
     done = place.take_out(record)
-    assert ("Start", "Mine uses it.") in done.stays and [part.kind for part in done.goes] == ["control", "control", "image"]
+    assert ("Start", "Mine uses it.") in _why(done.stays) and [part.kind for part in done.goes] == ["control", "control", "image"]
     assert [macro.id for macro in place.project.macros] == ["start"]
+
+
+def test_a_heading_says_what_the_zone_here_is_called_once_it_is_connected():
+    level = control("level", "fader", bindings={"do": {"change": [send("mixer", "set_level", zone=2, level="$value")]}})
+    mixer = {**device("mixer", "acme_mixer", zones=4), "child_entities": {"zone": {"02": {"label": "Bar"}}}}
+    piece = saved(project(page("main", control("title", "label", text="Bar"), level), devices=(mixer,)), "title", "level").collection
+    place = _empty()
+    record = place.add(piece)
+    assert element(place.project, "title").text == "Bar"
+    _join(place, {**mixer, "child_entities": {"zone": {"03": {"label": "Lobby"}}}})
+    place.connect(record, device__not_connected_mixer="mixer", child__not_connected_mixer__zone__02="03")
+    assert element(place.project, "title").text == "Lobby"
+    assert place.take_out(record).stays == []
 
 
 def test_a_page_that_is_the_home_page_stays():
     held, place = _whole(), _empty()
     record = place.add(saved(held.project, held=held.room.files).collection)
     place.project.ui.settings.idle_page = "main_2"
-    assert "Main 2" in {stay.name for stay in place.take_out(record).stays}
+    assert "Piece" in {stay.name for stay in place.take_out(record).stays}
     assert place.project.macros and place.scripts and place.images
 
 
@@ -137,7 +154,7 @@ def test_what_keeps_a_page_is_named(named, who):
     held, place = _whole(), _empty()
     record = place.add(saved(held.project, held=held.room.files).collection)
     named(place.project.ui)
-    assert ("Main 2", who) in place.take_out(record).stays
+    assert ("Piece", who) in _why(place.take_out(record).stays)
 
 
 def test_somebodys_own_control_put_in_an_added_container_keeps_the_container():
@@ -172,14 +189,14 @@ def test_something_of_your_own_that_uses_a_control_on_an_added_page_keeps_the_pa
     record = place.add(saved(held.project, held=held.room.files).collection)
     place.project.macros += project(macros=[{"id": "own", "name": "Own", "steps": [
         {"action": "state.set", "key": "ui.go.label", "value": "x"}]}]).macros
-    assert ("Main 2", "Own uses it.") in place.take_out(record).stays
+    assert ("Piece", "Own uses it.") in _why(place.take_out(record).stays)
 
 
 def test_a_part_already_deleted_is_not_missed():
     place = _empty()
     record = place.add(_piece())
     place.project.macros = []
-    assert "Start" not in plan(place.room, record).names
+    assert "Start" not in plan(place.room, record).names.values()
     assert place.take_out(record).stays == []
 
 
@@ -205,7 +222,7 @@ def test_a_variable_a_setting_or_a_custom_control_uses_stays(use, who):
     place = _empty()
     record = place.add(_piece())
     use(place.project)
-    assert [tuple(stay) for stay in place.take_out(record).stays] == [("Status", who)]
+    assert _why(place.take_out(record).stays) == [("Status", who)]
 
 
 def test_a_macro_named_in_a_plugins_settings_or_a_custom_controls_code_stays():
@@ -567,14 +584,14 @@ def test_what_a_script_may_use_stays(source, why):
     record = place.add(_button_and_macro())
     place.project.scripts.append(ScriptConfig(id="mine", file="mine.py"))
     place.scripts["mine"] = source
-    assert [tuple(stay) for stay in place.take_out(record).stays] == ([("Start", why)] if why else [])
+    assert _why(place.take_out(record).stays) == ([("Start", why)] if why else [])
 
 
 def test_what_shows_a_macros_progress_uses_the_macro():
     place = Place(project(devices=(device("display", "acme_display"),)))
     record = place.add(_button_and_macro())
     place.project.monitors.append(MonitorConfig(key="system.macro.start.running", label="Starting"))
-    assert [tuple(stay) for stay in place.take_out(record).stays] == [("Start", "Monitor Starting uses it.")]
+    assert _why(place.take_out(record).stays) == [("Start", "Monitor Starting uses it.")]
 
 
 def test_a_script_a_call_reaches_without_naming_it_stays():
@@ -583,4 +600,4 @@ def test_a_script_a_call_reaches_without_naming_it_stays():
     piece = saved(project(page("main", control("go", bindings=press(call))), scripts=[{"id": "room", "file": "room.py"}]), "go",
                   held=files({"room": script})).collection
     place = Place(project(page("main", control("mine", bindings=press({**call, "script": ""})))))
-    assert [tuple(stay) for stay in place.take_out(place.add(piece)).stays] == [("room.py", "Mine uses it.")]
+    assert _why(place.take_out(place.add(piece)).stays) == [("room.py", "Mine uses it.")]

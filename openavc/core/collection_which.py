@@ -4,7 +4,7 @@ Every way there is is listed, the likeliest first (``core/collection_likely``).
 The one that says the same is used, the likeliest is picked to be looked at
 where it is clear enough, and the rest is left for a person to pick. Of several
 that only have another number in them the first is asked, and what is picked for
-it is taken for the rest where it has a place for the number.
+it is taken for the rest where it has a place for the number that is another.
 """
 
 from __future__ import annotations
@@ -20,13 +20,13 @@ from openavc.core.collection_likely import ALL_BUT, THE_SAME, Near, the_likelies
 from openavc.core.collection_offer import Doing, Offer
 from openavc.core.collection_places import Answer, Places
 from openavc.core.collection_told import Use
-from openavc.core.collection_ways import in_full, offers, sends_a_code
+from openavc.core.collection_ways import offers, sends_a_code, to_know, too_far
 
 
 class Which:
     def __init__(self, between: Between, places: Places) -> None:
         self.between, self.places = between, places
-        self._first: dict[tuple[Any, ...], Choice] = {}  # the one asked of each family
+        self._first: dict[tuple[Any, ...], tuple[Choice, Doing]] = {}  # the one asked of each family
         self._picked: dict[str, str] = {}  # the command picked for each, with one of the values it lists
         #: The keys of those picked with something they need to know not answered.
         self.half: set[str] = set()
@@ -38,13 +38,14 @@ class Which:
         held = {offer.id: self._of_its_types(doing, offer) for offer in [*offers(doing, self.between.there), *([same] if same else [])]}
         near = {id_: self._nearness(doing, offer) for id_, offer in held.items()}
         choice = self._choice(doing, held, near, by)
-        if same and not any(one.child_type for one in held[same.id].without(doing)):
+        if same and _has_every_child(held[same.id], doing):
             choice.chosen, choice.ask = same.id, not doing.command.named.is_surely(same.command.named)
         else:
             self._as_the_first(choice, doing, held)
             self._suggest(choice, near)
+        choice.ask = choice.ask or bool(choice.chosen and too_far(doing, held[choice.chosen]))
         choice = self.between.add(choice)
-        self._first.setdefault(doing.family, choice)
+        self._first.setdefault(doing.family, (choice, doing))
         return self._taken(choice, Answer(doing, held[choice.chosen], tuple(by))) if choice.chosen else None
 
     def map_types(self, use: Use, offer: Offer) -> None:
@@ -60,6 +61,7 @@ class Which:
         if offer is None:
             self.half.add(choice.key)
             return None
+        _say(choice, too_far(answer.doing, offer))
         self.map_types(answer.doing.use, offer)
         if offer.fixed:
             self._picked[answer.doing.use.command] = offer.command.id
@@ -68,12 +70,16 @@ class Which:
     # --- What there is to pick ---
 
     def _choice(self, doing: Doing, held: Mapping[str, Offer], near: Mapping[str, Near], by: list[str]) -> Choice:
-        """The likeliest first, and a command alone after the same with a value."""
-        called = {id_: in_full(doing, offer) for id_, offer in held.items()}
+        """The likeliest first, of those as likely one with a place for all of
+        it and nothing more to know, and a command alone after the same with a
+        value."""
+        called = {id_: offer.called(doing) for id_, offer in held.items()}
+        notes = {id_: to_know(doing, offer) for id_, offer in held.items()}
         with_a_value = {offer.command.id for offer in held.values() if offer.fixed}
-        ids = sorted(held, key=lambda id_: (-round(near[id_].much, 3), id_ in with_a_value, in_order(called[id_])))
+        lacks = {id_: not self.places.has_all(doing, offer, is_said=False) for id_, offer in held.items()}
+        ids = sorted(held, key=lambda id_: (-round(near[id_].much, 3), lacks[id_], bool(notes[id_]), id_ in with_a_value, in_order(called[id_])))
         return Choice(
-            self.between.key(DOES, doing.use.key), doing.called, doing.called, [Option(id_, called[id_]) for id_ in ids],
+            self.between.key(DOES, doing.use.key), doing.called, doing.called, [Option(id_, called[id_], notes[id_]) for id_ in ids],
             optional=True, used_by=by,
         )
 
@@ -101,16 +107,32 @@ class Which:
     def _as_the_first(self, choice: Choice, doing: Doing, held: Mapping[str, Offer]) -> None:
         """What was picked for the first of its family, where that has a place
         for the number. Until that is answered this one is not asked."""
-        first = self._first.get(doing.family)
+        first, was = self._first.get(doing.family, (None, doing))
         like = held.get(first.chosen) if first else None
-        if like and _has_a_place(like, doing):
+        if like and _has_a_place(like, doing, was):
             choice.chosen = like.id
         waits = first is not None and not first.chosen
         choice.ask = bool(choice.options) and not choice.chosen and not waits
+        if first and waits:
+            choice.note = f"Choose it for {(first.used_by or [first.name])[0]} first."
 
     def _suggest(self, choice: Choice, near: Mapping[str, Near]) -> None:
         if choice.ask and self.between.suggests:
             choice.chosen = the_likeliest(near) or ""
+
+
+def _say(choice: Choice, note: str) -> None:
+    """Say something more of what is chosen: how far a setting goes counts
+    only once it is said which one the number goes to."""
+    choice.options = [
+        one._replace(note=f"{one.note} {note}".strip()) if one.id == choice.chosen and note not in one.note else one
+        for one in choice.options
+    ]
+
+
+def _has_every_child(offer: Offer, doing: Doing) -> bool:
+    """Whether each child entity it is given has a place there."""
+    return not any(one.child_type for one in offer.without(doing))
 
 
 def _is_doubtful(doing: Doing, offer: Offer, near: Near) -> bool:
@@ -120,9 +142,11 @@ def _is_doubtful(doing: Doing, offer: Offer, near: Near) -> bool:
     return says_less or sends_a_code(doing, offer)
 
 
-def _has_a_place(like: Offer, doing: Doing) -> bool:
-    """Whether each number of what is done can go to a setting there."""
-    numbers = [setting for setting, value in doing.written if value.is_plain_number]
+def _has_a_place(like: Offer, doing: Doing, first: Doing) -> bool:
+    """Whether each number that is another one than the ``first`` has can go to
+    a setting there: what became of the same number then goes for this one."""
+    before, now = dict(first.use.written), dict(doing.use.written)
+    numbers = [one for one, value in doing.written if value.is_plain_number and before.get(one.id) != now[one.id]]
     return not like.fixed and all(
         one.id in like.names or any(can_take(there, one, doing) for there in like.empty) for one in numbers
     )

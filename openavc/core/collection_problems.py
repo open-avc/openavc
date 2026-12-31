@@ -22,7 +22,7 @@ from openavc.core.collection_room import Room
 from openavc.core.collection_scale import scale_of, scale_sent, scale_shown
 from openavc.core.collection_there import Command, Setting
 from openavc.core.collection_told import Said, Shown, Told, as_text, is_written
-from openavc.core.collection_unset import knowing, unset_in
+from openavc.core.collection_unset import Unset, knowing, unset_in
 from openavc.core.not_connected import closed_name, is_open
 from openavc.core.project_loader import AddedCollection
 
@@ -64,11 +64,14 @@ class _Problems:
         return Left(list(self.found), to_check, frozenset(self._to_choose))
 
     def _say(self, where: str, *notes: str) -> None:
-        self.found |= {Check(where, note, *self.walk.at): None for note in notes if where}
+        self.found |= {self._check(where, note): None for note in notes if where}
+
+    def _check(self, where: str, note: str) -> Check:
+        return Check(where, note, *self.walk.at, function=self.walk.inside)
 
     def _to_set(self, where: str, note: str) -> None:
         self._say(where, note)
-        self._to_choose |= {Check(where, note, *self.walk.at)} if where else set()
+        self._to_choose |= {self._check(where, note)} if where else set()
 
     # --- What it shows and waits for ---
 
@@ -151,15 +154,25 @@ class _Problems:
         """A command with no answer yet, or whose answers are more than one place can send."""
         there, one = self.room.there(told.device), self.others.get(told.device)
         was = told._replace(command=closed_name(told.command))
-        uses = one.uses(was) if one else []
+        if one is None:
+            if told.device in self.room.devices:
+                self._say(where, f"Choose a command on {there.name} for {Command(was.command).called}.")
+            return
+        uses = one.uses(was)
         for use in uses:
             self._to_set(where, f"Choose what {one.called(use)} does on {there.name}.")
-        if uses:
-            return
-        called = one.role.command_info[was.command].label if one and was.command in one.role.command_info else ""
-        called = called or Command(was.command).called
+        if not uses:
+            self._more_than_one(one, was, where)
+
+    def _more_than_one(self, one: Unset, was: Told, where: str) -> None:
+        """One place that would have to send more than one of what was chosen."""
+        there = self.room.there(was.device)
+        info = one.role.command_info.get(was.command)
+        called = info.label if info and info.label else Command(was.command).called
         if self.walk.at[0] == SCRIPT:
-            self._say(where, f"This script works out what it sends with {called}. Change it to what you chose on {there.name}.")
+            chosen = " or ".join(dict.fromkeys(there.command(id_).called for id_ in one.chosen(was)))
+            its = f"{self.walk.inside} in {self.walk.at[1]}.py" if self.walk.inside else f"{self.walk.at[1]}.py"
+            self._say(where, f"{its} works out what it sends with {called}. Change it there to send {chosen} to {there.name}.")
         else:
             self._say(where, f"One list cannot send what you chose for {called} on {there.name}. Use a button for each choice.")
 

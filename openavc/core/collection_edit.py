@@ -5,11 +5,13 @@ It is opened as it was saved. Each device it uses is the project's own on the
 same driver, where there is one, and everything else is left open, so nothing
 is asked. All of it is its own: a script the project has too comes in beside
 it. While it is open nothing in it starts by itself (``core/collection_at_rest``),
-since what it was saved from may be in the same project.
+since what it was saved from may be in the same project. What is made for it
+meanwhile is part of it (``core/collection_belongs``).
 
 :func:`changed` is the collection it makes, with every name put back and all
 the collection knew of a device or a page that is not here. One opened and
-kept with nothing done to it is the same collection.
+kept with nothing done to it is the same collection. :func:`leave` puts back
+what opening it changed in the project's own.
 """
 
 from __future__ import annotations
@@ -19,16 +21,17 @@ from dataclasses import replace
 from typing import Any
 
 from openavc.core.collection_add import Added, add_apart
+from openavc.core.collection_belongs import made_meanwhile, there
 from openavc.core.collection_choice import Choice, device_key, outside_key
 from openavc.core.collection_file import Collection, DeviceRole
 from openavc.core.collection_match import Match
-from openavc.core.collection_names import DEVICE, GROUP, MACRO, PAGE, SCRIPT, Shape
-from openavc.core.collection_needs import needs_of, shape_of
+from openavc.core.collection_names import CONTROL, DEVICE, GROUP, MACRO, PAGE, SCRIPT, Shape, script_calls
+from openavc.core.collection_needs import controls_in, needs_of, shape_of
 from openavc.core.collection_put_back import Known, put_back
-from openavc.core.collection_record import record_of
+from openavc.core.collection_record import Part, mark, parts_of, record_of, words
 from openavc.core.collection_room import Room
-from openavc.core.collection_save import LeftOut, Picked, Saved, save
-from openavc.core.not_connected import closed_name, open_name
+from openavc.core.collection_save import LeftOut, Offer, Picked, Saved, save
+from openavc.core.not_connected import closed_name, is_open, open_name
 from openavc.core.project_loader import AddedCollection, DeviceConfig, OpenCollection, ProjectConfig, UIPage
 
 #: What the project keeps of the collection itself while it is open.
@@ -41,7 +44,7 @@ _ABOUT = {"name", "description", "devices", "groups", "outside"}
 def open_apart(room: Room, collection: Collection, id_: str) -> tuple[Added, AddedCollection]:
     """Put it in the room's project to be changed. ``id_`` is what it is
     known by there, and the record holds what it takes to keep it again."""
-    match = _as_it_is(room, collection)
+    match, before = _as_it_is(room, collection), there(room.project)
     added = add_apart(room, collection, match)
     names = added.names | _outside_names(collection, match)
     record = record_of(room, id_, collection.name, added)
@@ -50,9 +53,17 @@ def open_apart(room: Room, collection: Collection, id_: str) -> tuple[Added, Add
         names=_by_kind({(kind, new): own for (kind, own), new in names.items()}),
         called=_called(room.project, collection, added.names),
         about=collection.model_dump(mode="json", include=_ABOUT, exclude_defaults=True),
+        there=before, opened=mark_of(collection), calls=added.calls,
     )
-    record.editing.left_out = [list(one) for one in _saved(_with_files(room, added, record), record).left_out]
+    at_first = _saved(_with_files(room, added, record), record)
+    record.editing.left_out = [list(one) for one in at_first.left_out]
+    record.editing.offered = [[offer.kind, offer.id] for offer in at_first.offers]
     return added, record
+
+
+def mark_of(collection: Collection) -> str:
+    """Another one for any other content, whatever it is called."""
+    return mark(collection.model_dump(mode="json", exclude={"id", "name", "description"}))
 
 
 def _with_files(room: Room, added: Added, record: AddedCollection) -> Room:
@@ -152,26 +163,81 @@ def _editing(record: AddedCollection) -> OpenCollection:
 
 # --- Keeping it ---
 
+_PAGE_GONE = "The page its controls were on was deleted. Choose Cancel, and the collection stays as it was before you opened it."
+_EMPTY = "There is nothing left in it to save. Add a control to its page, or choose Cancel."
 
-def changed(room: Room, record: AddedCollection) -> Saved:
+
+def changed(room: Room, record: AddedCollection, also: Iterable[tuple[str, str]] = ()) -> Saved:
     """The collection its page and its parts make now, with what stays behind
-    that did not when it was opened. A ``ValueError`` when nothing is left of it."""
-    edit, saved = _editing(record), _saved(room, record)
+    that did not when it was opened, and what else could come that could not
+    then. ``also`` are the offers taken. A ``ValueError`` when nothing is left of it."""
+    edit, saved = _editing(record), _saved(room, record, also)
     names = {(kind, name): own for kind, held in edit.names.items() for name, own in held.items()}
     called = {(kind, id_): (given, own) for kind, held in edit.called.items() for id_, (given, own) in held.items()}
     saved.collection = put_back(saved.collection, Known(names, called, _about(record)))
     saved.left_out = [
         *(one for one in saved.left_out if list(one) not in edit.left_out), *_only_of_the_page(_own_page(room.project, record)),
     ]
+    known = [*edit.offered, [PAGE, edit.page]]  # the page it is open on is not one of its own to take
+    saved.offers = [
+        *(offer for offer in saved.offers if [offer.kind, offer.id] not in known),
+        *(Offer(*part, words(room, part), "You made it while this was open. Tick it if it belongs to this collection.") for part in made_meanwhile(room, record)),
+    ]
+    saved.news = _news(record, saved.collection)
     return saved
 
 
-def _saved(room: Room, record: AddedCollection) -> Saved:
-    return save(room, _picked(room.project, record), record.name)
+def _beside(added: DeviceRole, away: Iterable[DeviceRole]) -> list[LeftOut]:
+    """A device something was put on, where others of its sort are ``away``."""
+    rest = ", ".join(_with_make(other) for other in away if other.category == added.category)
+    why = f"What you added uses this device, and the rest uses {rest}. When you add the collection to a project, it asks for both."
+    return [LeftOut(_with_make(added), why)] if rest else []
+
+
+def _news(record: AddedCollection, now: Collection) -> list[LeftOut]:
+    """What a person may not have meant: something put on a device here where
+    the rest is on one of the same sort that is not, and no control left where
+    there were some."""
+    edit, before = _editing(record), _about(record).devices
+    away = [before[own] for name, own in edit.names.get(DEVICE, {}).items() if is_open(name) and own in now.devices]
+    found = [said for id_, role in now.devices.items() if id_ not in before for said in _beside(role, away)]
+    if edit.names.get(CONTROL) and not controls_in(now):
+        found.append(LeftOut(now.name, "All of its controls were deleted. Only what is not on a page is left in it."))
+    return found
+
+
+def _with_make(role: DeviceRole) -> str:
+    return f"{role.name} ({role.driver_name or role.driver})"
+
+
+def and_these(room: Room, record: AddedCollection, also: Iterable[tuple[str, str]]) -> AddedCollection:
+    """The record with what was made meanwhile and is wanted ``also`` among its parts."""
+    wanted = {Part(*one) for one in also} & set(made_meanwhile(room, record))
+    parts = {kind: dict(held) for kind, held in record.parts.items()}
+    for part in wanted:
+        parts.setdefault(part.kind, {})[part.id] = ""
+    return record.model_copy(update={"parts": parts})
+
+
+def _saved(room: Room, record: AddedCollection, also: Iterable[tuple[str, str]] = ()) -> Saved:
+    picked = _picked(room.project, record)
+    if _is_page_gone(room.project, record):
+        raise ValueError(_PAGE_GONE)
+    if not any(picked[1:]):
+        raise ValueError(_EMPTY)
+    own = set(parts_of(record))
+    return save(room, picked._replace(also=(*picked.also, *(one for one in also if Part(*one) not in own))), record.name)
+
+
+def _is_page_gone(project: ProjectConfig, record: AddedCollection) -> bool:
+    """Whether its controls went with the page they were put on, or with every page of one that is whole pages."""
+    edit, left = _editing(record), _ids(project.ui.pages)
+    came_whole = edit.page in edit.names.get(PAGE, {})
+    return bool(edit.names.get(CONTROL)) and edit.page not in left and not (came_whole and left & record.parts.get(PAGE, {}).keys())
 
 
 def _picked(project: ProjectConfig, record: AddedCollection) -> Picked:
-    """Everything on its page, and what is left of what came with it."""
+    """Everything on its page, and what is left of what came with it and of what was made for it."""
     own = _own_page(project, record)
     here = {MACRO: _ids(project.macros), SCRIPT: _ids(project.scripts), PAGE: _ids(project.ui.pages) - _ids([own] if own else [])}
     left = {kind: tuple(id_ for id_ in record.parts.get(kind, ()) if id_ in ids) for kind, ids in here.items()}
@@ -201,3 +267,14 @@ def _only_of_the_page(own: UIPage | None) -> list[LeftOut]:
 
 def _ids(held: Iterable[Any]) -> set[str]:
     return {item.id for item in held}
+
+
+# --- Closing it ---
+
+
+def leave(project: ProjectConfig, record: AddedCollection) -> None:
+    """Take the script off each call of the project's own that was given one, where it still has it."""
+    given = {(control, function): script for control, function, script in _editing(record).calls}
+    for control, call in script_calls(project.ui):
+        if call.get("script") and call["script"] == given.get((control, str(call.get("function")))):
+            del call["script"]

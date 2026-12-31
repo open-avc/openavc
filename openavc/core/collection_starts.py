@@ -25,12 +25,11 @@ from openavc.core.collection_names import (
 from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
 from openavc.core.collection_told import Said, Told
+from openavc.core.collection_runs import ON_EVENT, about, listens
 from openavc.core.collection_script import ScriptNames
 from openavc.core.collection_script_part import part_of
 from openavc.core.pattern_index import is_glob, matches
 from openavc.core.project_loader import MacroConfig, TriggerConfig
-
-_ON_STATE, _ON_EVENT = "on_state_change", "on_event"
 
 
 class Start(NamedTuple):
@@ -74,15 +73,15 @@ class Here:
         return keeps_shown or any(self._heard(call, pattern) for call, pattern in start.listens)
 
     def _heard(self, call: str, pattern: str) -> bool:
-        if call == _ON_EVENT and pattern != "*" and any(matches(event, pattern) for event in self.sends):
+        if call == ON_EVENT and pattern != "*" and any(matches(event, pattern) for event in self.sends):
             return True
-        kind, name = _about(call, pattern)
+        kind, name = about(call, pattern)
         return name in {VARIABLE: self.changes, CONTROL: self.controls, MACRO: self.macros, PAGE: self.pages}.get(kind, ())
 
     def heard_by_pattern(self, logic: Logic) -> list[str]:
         """Each pattern of ``logic``'s that picks out some controls here by a
         part of their names (``ui.press.source_*``)."""
-        abouts = ((pattern, *_about(call, pattern)) for start in logic.starts for call, pattern in start.listens)
+        abouts = ((pattern, *about(call, pattern)) for start in logic.starts for call, pattern in start.listens)
         return [
             pattern for pattern, kind, name in abouts
             if kind == CONTROL and is_glob(name) and name.strip("*") and any(matches(id_, name) for id_ in self.controls)
@@ -92,21 +91,6 @@ class Here:
         """A variable shown here that ``logic`` sets, and might be wanted for:
         any when it starts by itself, else one nothing here changes."""
         return next((v for v in self.shows if v in logic.sets and (logic.starts or v not in self.changes)), None)
-
-
-def _about(call: str, pattern: str) -> tuple[str, str]:
-    """What a key or an event listened for is about: a kind, and a name or a pattern of one."""
-    family, _, rest = pattern.partition(".")
-    word, _, last = rest.partition(".")
-    if call == _ON_STATE:
-        if (family, word) == ("system", "macro"):
-            return MACRO, last.partition(".")[0]
-        return {"ui": (CONTROL, word), "var": (VARIABLE, rest)}.get(family, ("", ""))
-    if family == "state":
-        return _about(_ON_STATE, last)
-    if family == "ui":
-        return (PAGE if word == "page" else CONTROL), last
-    return (MACRO, last) if family == "macro" else ("", "")
 
 
 def logic_in(room: Room) -> list[Logic]:
@@ -121,23 +105,20 @@ def _macro(macro: MacroConfig) -> Logic:
 
 
 def _trigger(trigger: TriggerConfig) -> Start:
-    call, pattern = {
-        "state_change": (_ON_STATE, trigger.state_key), "event": (_ON_EVENT, trigger.event_pattern),
-    }.get(trigger.type, ("", None))
-    return Start(trigger.id, trigger.type, ((call, pattern),) if pattern else ())
+    return Start(trigger.id, trigger.type, listens(trigger.model_dump(include={"type", "state_key", "event_pattern"})))
 
 
 def _functions(room: Room) -> Iterator[Logic]:
     for script in room.scripts:
-        listens = {handler.name: handler.listens for handler in room.handlers(script)}
+        heard = {handler.name: handler.listens for handler in room.handlers(script)}
         for name in room.functions(script):
             effects = _Effects.of(_reader(room, part_of(room.source(script), [name])))
-            starts = (Start("", "listener", listens[name]),) if name in listens else ()
+            starts = (Start("", "listener", heard[name]),) if name in heard else ()
             yield Logic(SCRIPT, f"{script}:{name}", f"{name} in {script}.py", frozenset(effects.sets), effects.acts, starts)
 
 
 def _reader(room: Room, source: str) -> Callable[[References], object]:
-    return lambda references: ScriptNames(source, references, room.is_device, "").rewritten()
+    return lambda references: ScriptNames(source, references, room.is_device, str).rewritten()
 
 
 @dataclass

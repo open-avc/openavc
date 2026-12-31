@@ -1169,6 +1169,8 @@ class MadeFor(_ForwardCompatModel):
     types: dict[str, str] = Field(default_factory=dict)
     # What stands for each thing the collection does and reads, by its choice's key without the device.
     answers: dict[str, str] = Field(default_factory=dict)
+    # What was picked for one, and does nothing yet for want of a value it has to be given.
+    begun: dict[str, str] = Field(default_factory=dict)
 
 
 class OpenCollection(_ForwardCompatModel):
@@ -1183,8 +1185,17 @@ class OpenCollection(_ForwardCompatModel):
     called: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
     # What the collection says of itself and of what it uses.
     about: dict[str, Any] = Field(default_factory=dict)
-    # What was said to stay behind when it was opened, which is nothing new.
+    # What was said to stay behind when it was opened, and what could have come
+    # along, by kind and id: neither is anything new.
     left_out: list[list[str]] = Field(default_factory=list)
+    offered: list[list[str]] = Field(default_factory=list)
+    # By kind, what the project had (core/collection_belongs.py).
+    there: dict[str, list[str]] = Field(default_factory=dict)
+    # A mark of the collection as it was opened, to know one changed since.
+    opened: str = ""
+    # Each call of the project's own that was given the script it reaches, to
+    # be taken off again: the control, the function and the script.
+    calls: list[list[str]] = Field(default_factory=list)
 
 
 class AddedCollection(_ForwardCompatModel):

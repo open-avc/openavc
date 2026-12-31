@@ -109,11 +109,21 @@ export interface LeftToDo extends ToCheck {
   controls: string[];
 }
 
+/** Something saved in a collection, and what in it uses it. */
+export interface SavedPart {
+  kind: PartKind;
+  id: string;
+  name: string;
+  used_by: string[];
+  /** The functions of a script that nothing in the collection runs, which are not saved. */
+  without: string[];
+}
+
 export interface CollectionPreview extends CollectionHolds, CollectionDrawing {
-  contents: { kind: PartKind; id: string; name: string; used_by: string[] }[];
+  contents: SavedPart[];
   /** What stays behind; `control` names one on the page being saved, or is empty. */
   left_out: { where: string; why: string; control: string }[];
-  offers: { kind: string; id: string; name: string; why: string }[];
+  offers: Offer[];
   /** What its scripts keep as written in every project. */
   to_check: ToCheck[];
 }
@@ -138,6 +148,8 @@ export interface CollectionChoice {
   chosen: string;
   /** Only a person can say, and nobody has: `chosen` is the likeliest, for them to look at. */
   ask: boolean;
+  /** It has an answer that a person has to look at all the same. */
+  unsure: boolean;
   /** Connected already, and there only to say what the rest is on. */
   settled: boolean;
   note: string;
@@ -148,11 +160,17 @@ export interface CollectionChoice {
   typed: TypedValue | null;
 }
 
-/** A value to write in: any text, or a number and how far it goes. */
+/** A value to write in: any text, or a number and how far it goes. With
+ *  `is_id` it is the id of a child entity: a whole number, or a name. */
 export interface TypedValue {
   is_number: boolean;
   low: number | null;
   high: number | null;
+  /** What stands in front of it in the answer, and is not shown. */
+  before: string;
+  is_id: boolean;
+  /** The fewest digits a number has in the answer. */
+  digits: number;
 }
 
 /** What was chosen, by a choice's key. Empty leaves it to connect later. */
@@ -205,9 +223,16 @@ export interface CollectionAdded extends AddedParts, ProjectChanged {
   /** What everything was connected to: the answers that add it the very same
    *  way again. Null when the server no longer knows. */
   connected: CollectionAnswers | null;
+  /** The page had not enough room for its controls, so they are on a page of their own. */
+  is_apart: boolean;
 }
 
-export interface CollectionConnected extends AddedParts, ProjectChanged {
+/** A change that can be undone, by the name it is asked for with; empty when it cannot be. */
+interface CanUndo {
+  undo: string;
+}
+
+export interface CollectionConnected extends AddedParts, ProjectChanged, CanUndo {
   /** What everything was connected to, what nobody was asked about included. */
   connected: CollectionAnswers;
 }
@@ -218,11 +243,43 @@ export interface AddedCollection extends AddedParts {
   uses: string[];
 }
 
+/** Something that could be saved too, by its kind and id. */
+export interface Offer {
+  kind: string;
+  id: string;
+  name: string;
+  why: string;
+}
+
+/** Something that stays in the project, and what uses it there. */
+export interface Stays {
+  kind: PartKind;
+  name: string;
+  why: string;
+}
+
+/** One that is open to be changed, by kind the ids of what belongs to it, what was made for it since included. */
+export interface OpenParts {
+  id: string;
+  /** The names of the devices and child entities it is on here. */
+  uses: string[];
+  /** The devices it uses that this project does not have, by name. */
+  lacks: string[];
+  parts: Partial<Record<PartKind, string[]>>;
+}
+
 export interface TakeOut {
-  goes: string[];
-  stays: { name: string; why: string }[];
+  goes: { kind: PartKind; name: string }[];
+  stays: Stays[];
   /** How many of its parts somebody has changed since. */
   changed: number;
+}
+
+export interface TakenOut extends TakeOut, ProjectChanged, CanUndo {}
+
+/** One that was changed and is saved. Not known once the server no longer says. */
+export interface KeptChanged extends TakenOut {
+  collection?: CollectionSummary;
 }
 
 /** One that is open to be changed, with the page it is on. */
@@ -235,6 +292,26 @@ export interface OpenedCollection extends ProjectChanged {
 export interface LeftOut {
   where: string;
   why: string;
+}
+
+/** What there is to know before one that is open is kept. */
+export interface LookFirst {
+  /** What the collection is once it is saved that a person may not expect. */
+  news: LeftOut[];
+  /** What a collection cannot hold. */
+  left_out: LeftOut[];
+  offers: Offer[];
+  stays: Stays[];
+  /** The one kept here was changed since this one was opened. */
+  changed_since: boolean;
+}
+
+/** How to keep one: what of that a person has seen, the offers they took, each
+ *  its kind and id, and what to do about one changed since. */
+export interface KeepHow {
+  seen: [string, string][];
+  also: [string, string][];
+  clash: CollectionSave["clash"];
 }
 
 const json = (method: string, body: unknown, etag?: string | null): RequestInit => ({
@@ -266,7 +343,7 @@ export const describeCollection = (id: string, name: string, description: string
 export const deleteCollection = (id: string) => request<unknown>(kept(id), { method: "DELETE" });
 
 export const downloadCollection = (id: string, name: string) =>
-  downloadFromApi(`${kept(id)}/file`, `${name}.json`);
+  downloadFromApi(`${kept(id)}/file`, `${name}.collection.json`);
 
 export const collectionQuestions = async (id: string, answers: CollectionAnswers) =>
   (await request<{ choices: CollectionChoice[] }>(`${kept(id)}/questions`, json("POST", { answers }))).choices;
@@ -274,8 +351,8 @@ export const collectionQuestions = async (id: string, answers: CollectionAnswers
 export const addCollectionToProject = (id: string, add: CollectionAdd, etag: string | null) =>
   request<CollectionAdded>(`${kept(id)}/add`, json("POST", add, etag));
 
-export const listAddedCollections = async () =>
-  (await request<{ added: AddedCollection[] }>("/project/collections")).added;
+export const listAddedCollections = () =>
+  request<{ added: AddedCollection[]; open: OpenParts[] }>("/project/collections");
 
 /** What there is to choose in connecting one, once `answers` are given, or in what one `control` of it does and
  *  shows; nothing is changed. */
@@ -302,20 +379,25 @@ const out = (id: string, changed: boolean) => `${added(id)}/take-out${changed ? 
 export const planTakeOut = (id: string, changed: boolean) => request<TakeOut>(out(id, changed));
 
 export const takeOutAddedCollection = (id: string, changed: boolean, etag: string | null) =>
-  request<TakeOut & ProjectChanged>(out(id, changed), json("POST", {}, etag));
+  request<TakenOut>(out(id, changed), json("POST", {}, etag));
+
+/** Undo connecting one, or taking one out. */
+export const undoCollectionChange = (change: string, etag: string | null) =>
+  request<ProjectChanged>(`/project/collections/undo/${encodeURIComponent(change)}`, json("POST", {}, etag));
 
 /** Put one in the project to change it, on a page of its own. */
 export const openCollection = (id: string, open: { id: string; version: string }, etag: string | null) =>
   request<OpenedCollection>(`${kept(id)}/open`, json("POST", open, etag));
 
-/** Keep one that is open as its page is now, and take it out of the project:
- *  `anyway` also when that leaves something out. */
-export const keepChangedCollection = (id: string, anyway: boolean, etag: string | null) =>
-  request<TakeOut & ProjectChanged>(`${added(id)}/keep${anyway ? "?anyway=true" : ""}`, json("POST", {}, etag));
+/** Keep one that is open as it is now, and take it out of the project. */
+export const keepChangedCollection = (id: string, how: KeepHow, etag: string | null) =>
+  request<KeptChanged>(`${added(id)}/keep`, json("POST", how, etag));
 
-/** What keeping one was refused over, or null when it failed for another reason. */
-export function staysBehind(e: unknown): LeftOut[] | null {
-  return apiErrorCode(e) === "stays_behind" && e instanceof ApiError ? JSON.parse(e.body).left_out : null;
+/** What a person has to know before one is kept, or null when it was not that it was refused over. */
+export function lookFirst(e: unknown): LookFirst | null {
+  if (apiErrorCode(e) !== "look_first" || !(e instanceof ApiError)) return null;
+  const { news, left_out, offers, stays, changed_since } = JSON.parse(e.body);
+  return { news, left_out, offers, stays, changed_since };
 }
 
 /** Everything there is to choose, which an add was refused with while one of

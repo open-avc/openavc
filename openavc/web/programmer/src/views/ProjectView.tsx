@@ -14,6 +14,7 @@ import { ViewContainer } from "../components/layout/ViewContainer";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { Dialog } from "../components/shared/Dialog";
 import { AnchoredMenu } from "../components/shared/AnchoredMenu";
+import { OpenEditNote, useAskFirst } from "../components/collections/WhileEditing";
 import { AssetBrowser, type AssetFilter } from "../components/assets/AssetBrowser";
 import { useProjectStore } from "../store/projectStore";
 import { useNavigationStore } from "../store/navigationStore";
@@ -288,7 +289,7 @@ export function ProjectView() {
     }
   };
 
-  const handleImportCurrent = () => pickImportFile(".avc,.json,.zip", remote, showError, importCurrentFile);
+  const importCurrent = useAskFirst("Import a project", () => pickImportFile(".avc,.json,.zip", remote, showError, importCurrentFile));
 
   const handleSaveAs = async () => {
     if (!saveAsId.trim() || !saveAsName.trim()) return;
@@ -502,7 +503,7 @@ export function ProjectView() {
           <button onClick={() => setShowBlank(true)} style={btnStyle}>
             <FilePlus size={14} /> New
           </button>
-          <button onClick={handleImportCurrent} style={btnStyle}>
+          <button onClick={importCurrent.start} style={btnStyle}>
             <Upload size={14} /> Import
           </button>
           <button onClick={handleExportCurrent} style={btnStyle}>
@@ -830,8 +831,11 @@ export function ProjectView() {
 
       {/* --- Dialogs --- */}
 
+      {importCurrent.asking}
+
       {showSaveAs && (
         <Dialog title="Save to Library" onClose={() => setShowSaveAs(false)}>
+          <OpenEditNote />
           <label style={labelStyle}>Project ID</label>
           <input style={dialogInputStyle} value={saveAsId} onChange={(e) => setSaveAsId(e.target.value)} placeholder="e.g. my_boardroom" />
           {saveAsClash && (
@@ -883,6 +887,7 @@ export function ProjectView() {
           <p style={{ color: "var(--text-secondary)", marginBottom: "var(--space-lg)", fontSize: "var(--font-size-sm)" }}>
             This replaces the running project with an empty one. A backup of the running project is kept under Backups.
           </p>
+          <OpenEditNote replaced />
           <label style={labelStyle}>Project Name</label>
           <input style={dialogInputStyle} value={blankName} onChange={(e) => setBlankName(e.target.value)} placeholder="e.g. New Room" />
           <label style={labelStyle}>Project ID (optional)</label>
@@ -901,6 +906,7 @@ export function ProjectView() {
           <p style={{ color: "var(--text-secondary)", marginBottom: "var(--space-lg)", fontSize: "var(--font-size-sm)" }}>
             This replaces the running project. A backup of the running project is kept under Backups.
           </p>
+          <OpenEditNote replaced />
           <label style={labelStyle}>Project Name</label>
           <input style={dialogInputStyle} value={openName} onChange={(e) => setOpenName(e.target.value)} />
           <label style={labelStyle}>Project ID (optional)</label>
@@ -941,7 +947,10 @@ export function ProjectView() {
       {restoreConfirm && (
         <ConfirmDialog
           title="Restore Backup"
-          message={`Restore from "${backupLabel(restoreConfirm)}"? This will replace the current project.`}
+          message={<>
+            <div>{`Restore from "${backupLabel(restoreConfirm)}"? This will replace the current project.`}</div>
+            <OpenEditNote replaced />
+          </>}
           confirmLabel="Restore"
           onConfirm={() => { const b = restoreConfirm; setRestoreConfirm(null); handleRestore(b); }}
           onCancel={() => setRestoreConfirm(null)}

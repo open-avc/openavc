@@ -15,6 +15,7 @@ from typing import Any
 from openavc.core.collection_file import Collection, DeviceRole
 from openavc.core.collection_names import CONTROL, PAGE, Ref, Shape
 from openavc.core.collection_refs import CallRoles, References
+from openavc.core.collection_runs import Held, Runs
 from openavc.core.collection_script import ScriptNames, call_roles
 from openavc.core.collection_wants import Want, Wants
 
@@ -33,16 +34,24 @@ def needs_of(collection: Collection) -> Needs:
             names[ref.kind].add(ref.name)
         return ref.name
 
-    wants = Wants(shapes(collection))
+    wants, runs = Wants(shapes(collection)), runs_in(collection)
     walked(collection, wants.references(visit, call_roles=roles_in(collection)))
     for id_, script in collection.scripts.items():
-        ScriptNames(script.source, wants.references(visit), collection.devices.__contains__, f"{id_}.py").rewritten()
+        ScriptNames(script.source, wants.references(visit), collection.devices.__contains__, runs.called(id_)).rewritten()
     held = {PAGE: {page.id for page in collection.pages}, CONTROL: controls_in(collection)}
     return Needs(wants.by, [Ref(kind, name) for kind, used in names.items() for name in sorted(used - held[kind])])
 
 
 def controls_in(collection: Collection) -> set[str]:
     return {element.id for page in collection.all_pages() for element in page.elements}
+
+
+def runs_in(collection: Collection) -> Runs:
+    return Runs(Held(
+        [page.model_dump(mode="json") for page in collection.all_pages()],
+        [macro.model_dump(mode="json") for macro in collection.macros],
+        {id_: script.source for id_, script in collection.scripts.items()},
+    ))
 
 
 def shapes(collection: Collection) -> Callable[[str], Shape]:

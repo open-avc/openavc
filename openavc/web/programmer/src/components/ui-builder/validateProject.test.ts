@@ -87,6 +87,14 @@ describe("validateProject: a page nav's target", () => {
     ]);
   });
 
+  it("says one a collection left to be chosen as that, there and in an action", () => {
+    const nav = { id: "nav1", type: "page_nav", label: "Go", target_page: "not_connected_lobby", bindings: {} };
+    const button = { id: "b1", type: "button", label: "B", bindings: { do: { press: [{ action: "macro", macro: "not_connected_start" }] } } };
+    expect(checked(project({ elements: [nav, button] })).map((one) => one.message)).toEqual([
+      "Target page: Not chosen yet (was lobby)", expect.stringMatching(/Not chosen yet \(was start\)$/),
+    ]);
+  });
+
   it("takes a page that exists, the panel's own targets, and no target at all", () => {
     const elements = [
       { id: "nav1", type: "page_nav", label: "Go", target_page: "other", bindings: {} },

@@ -3,13 +3,15 @@
  * collection, which the UI Builder, a macro and a script each open, the
  * questions an add asks and those left for later, what is asked before one
  * that was edited is closed, and the wait while the server changes the project.
+ * What has been added and what is open is kept as the project is from here.
  */
 import { useEffect, useState } from "react";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { Modal } from "../shared/Modal";
 import { AddCollectionDialog } from "./AddCollectionDialog";
+import { useAddedKept } from "./AddedCollections";
+import { CloseEditDialog } from "./CloseEditDialog";
 import { ConnectCollectionDialog } from "./ConnectCollectionDialog";
-import { CloseEditDialog } from "./EditBar";
 import { SaveCollectionDialog } from "./SaveCollectionDialog";
 
 export function CollectionDialogs() {
@@ -18,6 +20,7 @@ export function CollectionDialogs() {
   const connecting = useCollectionsStore((s) => s.connecting);
   const busy = useCollectionsStore((s) => s.busy);
   const { stopSaving, stopAdding, stopConnecting } = useCollectionsStore.getState();
+  useAddedKept();
   return (
     <>
       {saving && <SaveCollectionDialog saving={saving} onClose={stopSaving} />}

@@ -7,6 +7,7 @@ import type {
   CollectionPreview,
   CollectionSummary,
   LeftToDo,
+  OpenParts,
 } from "../api/collectionsClient";
 import { ApiError } from "../api/errors";
 import type { ProjectConfig, UIPage } from "../api/types";
@@ -36,7 +37,7 @@ export function preview(over: Partial<CollectionPreview> = {}): CollectionPrevie
 
 export function choice(over: Partial<CollectionChoice> = {}): CollectionChoice {
   return {
-    key: "device:mixer", kind: "device", name: "House Mixer (Acme Mixer)", chosen: "", ask: true, settled: false, note: "", used_by: [], typed: null,
+    key: "device:mixer", kind: "device", name: "House Mixer (Acme Mixer)", chosen: "", ask: true, unsure: false, settled: false, note: "", used_by: [], typed: null,
     options: [{ id: "east", name: "East Mixer", note: "" }, { id: "west", name: "West Mixer", note: "" }],
     ...over,
   };
@@ -44,12 +45,15 @@ export function choice(over: Partial<CollectionChoice> = {}): CollectionChoice {
 
 /** What the server answers an add with. */
 export function cameIn(over: Partial<CollectionAdded> = {}): CollectionAdded {
-  return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], problems: [], connected: {}, to_check: [], can_connect: false, not_running: [], revision: "", ...over };
+  return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], problems: [], connected: {}, to_check: [], can_connect: false, not_running: [], revision: "", is_apart: false, ...over };
 }
 
 export function added(over: Partial<AddedCollection> = {}): AddedCollection {
   return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], problems: [], to_check: [], can_connect: false, pages: ["Home"], uses: ["East Mixer"], ...over };
 }
+
+/** The list of what was added to a project, as the server answers it, and what is open. */
+export const listed = (added: AddedCollection[], open: OpenParts[] = []) => ({ added, open });
 
 /** One thing left to do, on the control it names. */
 export function leftToDo(name: string, over: Partial<LeftToDo> = {}): LeftToDo {

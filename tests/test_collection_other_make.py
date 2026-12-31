@@ -52,7 +52,7 @@ def test_every_device_is_there_to_pick_with_its_make():
     piece = piece_of(go(tell("power_on"), tell("set_blackout", state="1")))
     room = rival_room(device("hall", "rival_lights", "Hall"), device("own", "acme_dimmer", "Own"))
     choice = device_choice(piece, room)
-    assert [(o.id, o.note) for o in choice.options] == [("own", "Acme Dimmer"), ("hall", "Rival Lights, a different make of device")]
+    assert [(o.id, o.note) for o in choice.options] == [("own", "Acme Dimmer"), ("hall", "Rival Lights, a different brand or model")]
     assert (choice.chosen, choice.ask) == ("own", False)
 
 
@@ -63,17 +63,40 @@ def test_the_other_make_can_be_picked_while_one_of_the_same_is_there():
     assert done.chosen(LIGHTS) == "hall" and "lights" in done.stand_ins
 
 
-def test_another_make_is_chosen_only_where_all_of_it_matches_and_is_asked_even_then():
-    whole = device_choice(piece_of(go(tell("power_on"))), rival_room())
-    part = device_choice(piece_of(go(tell("power_on"), tell("fade", seconds=1))), rival_room())
-    assert (whole.chosen, whole.ask, part.chosen, part.ask) == ("hall", True, "", True)
+@pytest.mark.parametrize("category, whole, part", [("lighting", "hall", "hall"), ("", "hall", ""), ("audio", "", "")])
+def test_another_make_of_the_same_sort_is_picked_to_be_looked_at_and_one_of_another_sort_never_is(category, whole, part):
+    """One that does not say its sort is where it does all of it."""
+    installed = Installed(lambda one: {**RIVAL, "category": category})
+    all_of_it = device_choice(piece_of(go(tell("power_on"))), rival_room(), installed)
+    some = device_choice(piece_of(go(tell("power_on"), tell("fade", seconds=1))), rival_room(), installed)
+    assert (all_of_it.chosen, all_of_it.ask, some.chosen, some.ask) == (whole, True, part, True)
 
 
-@pytest.mark.parametrize("category, ask", [("lighting", True), ("audio", False), ("", False)])
-def test_one_with_nothing_in_common_is_asked_about_when_it_is_the_same_sort(category, ask):
+def test_one_of_another_sort_comes_last_and_says_what_it_is():
+    installed = Installed(lambda one: {**RIVAL, "category": "audio"} if one.id == "amp" else RIVAL)
+    choice = device_choice(piece_of(go(tell("power_on"))), rival_room(device("amp", "rival_lights"), device("hall", "rival_lights")), installed)
+    assert [(one.id, one.note) for one in choice.options] == [
+        ("hall", "Rival Lights, a different brand or model"), ("amp", "Rival Lights, a different kind of device")]
+
+
+@pytest.mark.parametrize("category, chosen, ask", [("lighting", "hall", True), ("audio", "", False), ("", "", False)])
+def test_one_with_nothing_in_common_is_picked_to_be_looked_at_when_it_is_the_only_one_of_the_same_sort(category, chosen, ask):
     installed = Installed(lambda one: {**RIVAL, "category": category})
     choice = device_choice(piece_of(go(tell("fade", seconds=1))), rival_room(), installed)
-    assert (choice.chosen, choice.ask, [o.id for o in choice.options]) == ("", ask, ["hall"])
+    assert (choice.chosen, choice.ask, [o.id for o in choice.options]) == (chosen, ask, ["hall"])
+
+
+def test_of_several_of_the_same_sort_none_is_picked_when_nothing_says_which():
+    room = rival_room(device("hall", "rival_lights"), device("bar", "rival_lights"))
+    choice = device_choice(piece_of(go(tell("fade", seconds=1))), room, Installed(lambda one: {**RIVAL, "category": "lighting"}))
+    assert (choice.chosen, choice.ask) == ("", True)
+
+
+def test_two_that_are_of_no_other_sort_are_not_of_the_same():
+    piece = piece_of(go(tell("fade", seconds=1)))
+    piece.devices["lights"].category = "utility"
+    choice = device_choice(piece, rival_room(), Installed(lambda one: {**RIVAL, "category": "utility"}))
+    assert (choice.chosen, choice.ask) == ("", True)
 
 
 def test_one_whose_driver_is_not_installed_is_not_offered():
@@ -138,7 +161,7 @@ def test_each_thing_the_buttons_do_is_asked_once_with_the_buttons_it_is_for():
     )
     choices = {one.key: one for one in asked(piece, rival_room()).questions}
     assert {key: (one.name, one.used_by) for key, one in choices.items()} == {
-        ON: ("Set Blackout: On", ["Go", "Dark", "Doors, step 1"]), OFF: ("Set Blackout: Off", ["Light"])}
+        ON: ("Set Blackout: On", ["Go", "Dark", "Doors (step 1)"]), OFF: ("Set Blackout: Off", ["Light"])}
     assert [o.name for o in choices[OFF].options][:2] == ["Blackout Off", "Blackout On"]
 
 
@@ -183,7 +206,7 @@ def test_of_eight_numbers_the_first_is_asked_and_the_rest_take_its_answer():
 def test_everything_the_device_can_do_is_there_to_pick_with_what_it_asks_for():
     choice = asked(piece_of(go(tell("set_blackout", state="1"))), rival_room()).choices[ON]
     assert {o.id.partition("?")[0] for o in choice.options} == RIVAL["commands"].keys()
-    assert {"Set Zone Level (asks for Zone and Value)", "Look Recall (asks for Number)"} <= {o.name for o in choice.options}
+    assert {("Set Zone Level", "Also asks for Zone and Value."), ("Look Recall", "Also asks for Number.")} <= {(o.name, o.note) for o in choice.options}
 
 
 def test_the_answer_is_used_everywhere():
@@ -393,7 +416,7 @@ def test_a_value_of_too_many_to_list_with_the_command_is_asked_once_it_is_picked
     assert offered == ["set_scene"]
     given = {f"{DO}fade?seconds=2": "set_scene"}
     value, = asked(piece, room, given, installed).questions
-    assert (value.name, value.note, value.chosen) == ("Set Scene: Scene", "For Fade: 2.", "")
+    assert (value.name, value.used_by, value.chosen) == ("Set Scene: Scene", ["Go"], "")
     add(in_room(room, installed), piece, asked(piece, room, {**given, value.key: picked}, installed), Spot("main"))
     assert does(room) == [("set_scene", {"scene": picked})]
 
@@ -497,6 +520,9 @@ def test_half_an_answer_sets_nothing_and_the_rest_is_asked_later():
     done = add(in_room(room, installed), piece, asked(piece, room, given, installed), Spot("main"))
     record = record_of(in_room(room, installed), "one", "Piece", done)
     assert does(room) == [("not_connected_recall_look", {"look": 3})]
+    # What was picked is there to go on from.
+    asks = {one.key: (one.chosen, one.unsure) for one in later_questions(in_room(room, installed), record, {})}
+    assert asks["do:hall:recall_look?look=3"] == ("go_to", True) and "setting:hall:recall_look>go_to:look" in asks
     again = {"do:hall:recall_look?look=3": "go_to", "setting:hall:recall_look>go_to:look": "bank"}
     connect(in_room(room, installed), record, again)
     assert does(room) == [("go_to", {"bank": 3})]

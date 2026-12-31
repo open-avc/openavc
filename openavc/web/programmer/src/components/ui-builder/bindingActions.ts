@@ -30,6 +30,7 @@ import {
   VALUE_MAP_ENTRIES,
 } from "../../api/uiBindingReach.gen";
 import { settingsFirst } from "../shared/buttonBindingHelpers";
+import { isNotConnected } from "../shared/notConnected";
 import { SUBPAGE_CONTAINER, isSubpage } from "../shared/pageType";
 import { matrixDestinationPlace, resolveMatrixAxis, type MatrixEntry } from "./matrixModel";
 
@@ -259,14 +260,11 @@ export function bindingRefIds(project: ProjectConfig): BindingRefIds {
   };
 }
 
-/** What starts the id of something that is not in the project (`core/not_connected.py`). */
-const NOT_HERE = "not_connected_";
-
 /** What a collection that is open to be changed uses in the projects it is
  *  for. That it is not in this one is nothing to put right here. */
 export function elsewhere(project: ProjectConfig, kind: string): string[] {
   const named = project.added_collections?.flatMap((one) => Object.keys(one.editing?.names?.[kind] ?? {})) ?? [];
-  return named.filter((id) => id.startsWith(NOT_HERE));
+  return named.filter(isNotConnected);
 }
 
 /** What an action names by id. */

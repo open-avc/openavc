@@ -32,6 +32,7 @@ SCENE = {"do:lights:recall_scene?scene=1": "activate_preset?preset=10"}
     ('"lights", "set_blackout", {"state": "1"}', BLACKOUT, '"hall", "blackout_on", {}'),
     ('"lights", "recall_scene", {"scene": "1"}', {}, '"hall", "not_connected_recall_scene", {"scene": "1"}'),
     ('"lights", "fade", {"seconds": 5}', {"do:lights:fade?seconds=5": "fade", "setting:lights:fade>fade:seconds": "curve"}, '"hall", "fade", {"curve": 5}'),
+    ('"lights", "set_volume", {"volume": level}', {}, '"hall", "set_volume", {"volume": level}'),
     ('"lights", "power_on"', {"do:lights:power_on": "activate_preset?preset=10"}, """"hall", "activate_preset", {'preset': '10'}"""),
     ('"lights", command="power_on"', {"do:lights:power_on": "activate_preset?preset=10"},
      """"hall", command="activate_preset", params={'preset': '10'}"""),

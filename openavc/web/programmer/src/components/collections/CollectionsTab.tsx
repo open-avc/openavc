@@ -10,7 +10,8 @@ import type { CollectionSave, CollectionSummary, UnusableCollection } from "../.
 import type { UIPage } from "../../api/types";
 import { apiErrorCode, parseApiError } from "../../api/errors";
 import { addCollection } from "../../store/collectionChanges";
-import { editWith, saveEdit } from "../../store/collectionEdits";
+import { saveEdit } from "../../store/collectionEdits";
+import { editWith, openEdits } from "../../store/openEdits";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { useProjectStore } from "../../store/projectStore";
 import { showError, showSuccess } from "../../store/toastStore";
@@ -65,6 +66,7 @@ function Kept({ collections, page }: { collections: CollectionSummary[]; page: U
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Search collections..."
       />
+      {found.length > 0 && <div className={styles.muted}>Drag one onto the page, or choose Add.</div>}
       {found.length === 0 && <div className={styles.muted}>No collections match &ldquo;{search}&rdquo;.</div>}
       {found.map((collection) => (
         <CollectionCard
@@ -85,14 +87,15 @@ function refusalOn(page: UIPage | null): string | undefined {
   return isCustomPage(page) ? CUSTOM_PAGE : undefined;
 }
 
-/** Saves what is selected, or the page while nothing is. A page a collection
- *  is being edited on is saved as that collection. */
+/** Saves what is selected, or the page while nothing is. On a page a collection
+ *  is being edited on, that collection. */
 function SaveButton({ page }: { page: UIPage | null }) {
   const selected = useUIBuilderStore((s) => s.selectedElementIds);
   const project = useProjectStore((s) => s.project);
-  const edit = editWith(project, "page", page?.id);
-  if (edit && selected.length === 0) {
-    return <button className={styles.button} onClick={() => void saveEdit(edit)}><Save size={14} /> Save {edit.name}</button>;
+  const open = useCollectionsStore((s) => s.open);
+  const edit = editWith(openEdits(project, open), "page", page?.id);
+  if (edit) {
+    return <button className={styles.button} onClick={() => void saveEdit(edit)}><Save size={14} /> Save collection</button>;
   }
   return <SaveNew page={page} selected={selected} />;
 }
@@ -119,7 +122,7 @@ function Empty() {
         A collection is a set of controls, with the macros, scripts and images they use, that you can add to any
         project. It can also be a whole page, a macro or a script.
       </p>
-      <p>To make one, select controls on the page and choose Save selection.</p>
+      <p>To make one, select controls on the page, then choose Save selection above. With nothing selected, the button is Save this page.</p>
     </div>
   );
 }
@@ -144,8 +147,8 @@ function OpenFileButton() {
 
   return (
     <>
-      <button className={styles.button} onClick={() => input.current?.click()} title="Open a downloaded collection">
-        <FolderOpen size={14} /> Open a file
+      <button className={styles.button} onClick={() => input.current?.click()} title="Open a collection that was downloaded, here or on another system">
+        <FolderOpen size={14} /> Open a collection file
       </button>
       <input
         ref={input}

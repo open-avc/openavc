@@ -77,6 +77,7 @@ import asyncio
 import time
 from pathlib import Path
 
+from openavc.core.collection_at_rest import SCRIPT
 from openavc.core.device_sync import add_devices, keep_unresolved_on_add, work_out_each
 from openavc.core.project_unit import INSTANCE_ID_FILE
 from openavc.core.runtime_services import DID_NOT_START
@@ -634,6 +635,7 @@ class EngineLifecycleMixin:
             self.state, self.events, self.devices, project_dir, self.macros,
             project_provider=lambda: self.project,
         )
+        self.scripts.at_rest = lambda: self.collections.at_rest()[SCRIPT]
         self.scripts.install(ScriptErrorsNews(self.broadcast_ws).changed)
 
     def _load_scripts_at_start(self) -> None:

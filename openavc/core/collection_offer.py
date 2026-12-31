@@ -97,7 +97,12 @@ class Offer:
 def in_words(command: Command, given: list[tuple[Setting, str]]) -> str:
     if len(given) == 1:
         return f"{command.called}: {_short(given[0][1])}"
-    return command.called + (": " if given else "") + ", ".join(f"{setting.called} {_short(value)}" for setting, value in given)
+    return command.called + (": " if given else "") + ", ".join(_said(setting.called, _short(value)) for setting, value in given)
+
+
+def _said(setting: str, value: str) -> str:
+    """``Priority High``, or the value alone where that says what it is of (``Priority 2``)."""
+    return value if value.casefold().startswith(setting.casefold()) else f"{setting} {value}"
 
 
 _WORDS = 40

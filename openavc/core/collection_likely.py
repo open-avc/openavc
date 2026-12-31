@@ -44,6 +44,8 @@ _SAME = {
 _ANOTHER = frozenset({
     "off", "not", "no", "read", "query", "get", "poll", "refresh", "toggle", "up", "down", "step", "nudge", "increase", "decrease",
     "stop", "clear", "reset", "all", "set", "save", "store",
+    "end", "exit", "leave", "cancel", "quit", "finish", "abort", "disable", "deactivate", "disconnect", "disarm", "disengage", "close", "hide",
+    "pause", "lower", "deny", "reject", "decline", "release", "remove", "delete", "eject", "unlock", "bypass", "previous", "next",
 })
 _ON_OR_OFF = frozenset({"on", "off"})
 #: How much of two names has to be the same for one to be picked for the other.

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { CollectionPreview, PickedParts } from "../../api/collectionsClient";
+import type { UIPage } from "../../api/types";
 import { preview, refused, summary } from "../../test/collectionFixtures";
 
 // The Save window: a name is all it needs, what is saved with it is worked out by
@@ -62,6 +63,7 @@ describe("the name", () => {
   it("is all that has to be filled in", async () => {
     const onClose = await show({ devices: [] });
     expect(button("Save")).toBeDisabled();
+    expect(screen.getByText("Give it a name to save it.")).toBeInTheDocument();
     type("  Zone audio ");
     await press("Save");
     expect(api.saveCollection).toHaveBeenCalledExactlyOnceWith({
@@ -112,7 +114,7 @@ describe("what is saved with it", () => {
     const boxes = () => screen.getAllByRole("checkbox").map((box) => [box.parentElement!.textContent, (box as HTMLInputElement).checked]);
     await act(async () => { fireEvent.click(screen.getAllByRole("checkbox")[0]); });
     expect(api.previewCollection.mock.lastCall![0].also).toEqual([["macro", "start"]]);
-    expect(boxes()).toEqual([["Start It runs when Go is pressed.", true], ["room.py It changes Go.", false]]);
+    expect(boxes()).toEqual([["StartIt runs when Go is pressed.", true], ["room.pyIt changes Go.", false]]);
     await act(async () => { fireEvent.click(screen.getAllByRole("checkbox")[0]); });
     expect(api.previewCollection.mock.lastCall![0].also).toEqual([]);
   });
@@ -127,14 +129,36 @@ describe("what is saved with it", () => {
   });
 
   it("lists everything, and what each device is asked for as, for whoever opens it", async () => {
-    await show({ contents: [{ kind: "macro", id: "start", name: "Start", used_by: ["Go"] }] }, "Go");
+    const contents = [
+      { kind: "macro" as const, id: "start", name: "Start", used_by: ["Go", "Night (step 2)"], without: [] },
+      { kind: "script" as const, id: "room", name: "room.py", used_by: ["Go"], without: ["greet"] },
+    ];
+    await show({ contents }, "Go");
     await press("Also saved with it");
-    expect(screen.getByRole("listitem")).toHaveTextContent("Start Used by Go");
+    expect(screen.getAllByRole("listitem").map((line) => line.textContent)).toEqual([
+      "StartUsed by Go, Night (step 2)", "room.pyUsed by GoWithout greet, which nothing in this collection runs",
+    ]);
     await press("What it asks when it is added");
-    fireEvent.change(screen.getByLabelText(/What to call the Acme Mixer/), { target: { value: "Bar mixer" } });
+    fireEvent.change(screen.getByLabelText(/Device name shown when adding \(Acme Mixer\)/), { target: { value: "Bar mixer" } });
     fireEvent.click(screen.getByLabelText("Always use Bar (zone 02), without asking"));
     await press("Save");
     expect(api.saveCollection.mock.lastCall![0]).toMatchObject({ devices: { mixer: "Bar mixer" }, fixed: { mixer: ["zone"] } });
+  });
+
+  it("does not name what was picked as saved with it, unless some of that stays behind", async () => {
+    const macro = { kind: "macro" as const, id: "start", name: "Start", used_by: [], without: [] };
+    const script = { kind: "script" as const, id: "room", name: "room.py", used_by: [], without: ["greet"] };
+    api.previewCollection.mockResolvedValue(preview({ contents: [macro, script] }));
+    const picked = { page: "", controls: null, macros: ["start"], scripts: ["room"], also: [] };
+    await act(async () => { render(<SaveCollectionDialog saving={{ picked, name: "Start" }} onClose={vi.fn()} />); });
+    await press("Also saved with it");
+    expect(screen.getAllByRole("listitem").map((line) => line.textContent)).toEqual(["room.pyWithout greet, which nothing in this collection runs"]);
+  });
+
+  it("says that a page has nothing on it", async () => {
+    const page = { id: "home", name: "Home", elements: [] } as unknown as UIPage;
+    await show({ pages: [page] }, "Home");
+    expect(screen.getByText("There is nothing on this page yet.")).toBeInTheDocument();
   });
 
   it("says why a zone that always stays the same does", async () => {
@@ -148,14 +172,14 @@ describe("what is saved with it", () => {
   });
 
   it("says what a script keeps as written, without anything being opened", async () => {
-    await show({ to_check: [{ name: "night.py", note: "Each zone it uses on Mixer stays as written.", kind: "script", id: "night" }] }, "Go");
-    expect(screen.getByRole("listitem")).toHaveTextContent("night.py: Each zone it uses on Mixer stays as written.");
+    await show({ to_check: [{ name: "night.py", note: "It has zone 02 of Mixer written in it. Check that it is right.", kind: "script", id: "night" }] }, "Go");
+    expect(screen.getByRole("listitem")).toHaveTextContent("night.py: It has zone 02 of Mixer written in it. Check that it is right.");
   });
 
   it("has a picture only when there is something to see", async () => {
     await show({ pages: [] }, "Start");
     expect(screen.queryByTestId("picture")).toBeNull();
-    expect(screen.getByText(/2 controls\. For Acme Mixer\./)).toBeInTheDocument();
+    expect(screen.getByText(/2 controls\. Made with Acme Mixer\./)).toBeInTheDocument();
   });
 });
 

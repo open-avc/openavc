@@ -10,8 +10,8 @@
  */
 import * as api from "../api/collectionsClient";
 import type {
-  AddedParts, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionConnected, CollectionSummary, OpenedCollection, PartKind,
-  ProjectChanged, TakeOut,
+  AddedParts, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionConnected, CollectionSummary, KeptChanged, OpenedCollection, PartKind,
+  ProjectChanged, TakenOut, TakeOut,
 } from "../api/collectionsClient";
 import { ApiError, apiErrorCode, noAnswerCame, parseApiError } from "../api/errors";
 import type { ProjectConfig } from "../api/types";
@@ -123,7 +123,7 @@ export const sendAdd = ({ id, name }: CollectionSummary, add: CollectionAdd): Pr
   doing: `Adding ${name}`,
   ask: (etag) => api.addCollectionToProject(id, add, etag),
   made: () => !!inProject(add.id),
-  asMade: () => ({ ...asParts(inProject(add.id)!), connected: null }),
+  asMade: () => ({ ...asParts(inProject(add.id)!), connected: null, is_apart: false }),
 });
 
 /** What an add brought; what is left to do is on the Collections tab. */
@@ -137,9 +137,17 @@ export function sendConnect(id: string, name: string, answers: CollectionAnswers
     doing: `Connecting ${name}`,
     ask: (etag) => api.connectAddedCollection(id, answers, etag),
     made: (_refusal, lost) => lost && isConnected(id, answers),
-    asMade: () => ({ ...asParts(inProject(id)!), connected: answers }),
+    asMade: () => ({ ...asParts(inProject(id)!), connected: answers, undo: "" }),
   });
 }
+
+/** Undo connecting one or taking one out, by the name that change has. */
+export const sendUndo = (made: string, name: string): Promise<ProjectChanged> => change({
+  doing: `Undoing the change to ${name}`,
+  ask: (etag) => api.undoCollectionChange(made, etag),
+  made: () => false,
+  asMade: () => ({ not_running: [], revision: "" }),
+});
 
 /** Once is as good as twice: what is off the list stays off. */
 export const sendChecked = (id: string, name: string, checked: api.Checked): Promise<ProjectChanged> => change({
@@ -158,9 +166,9 @@ function isConnected(id: string, answers: CollectionAnswers): boolean {
 export const sendTakeOut = (id: string, name: string, changed: boolean) =>
   out(id, `Taking out ${name}`, (etag) => api.takeOutAddedCollection(id, changed, etag));
 
-/** Keep one that is open as it is on its page, which takes it out too. */
-export const sendKeep = (id: string, name: string, anyway: boolean) =>
-  out(id, `Saving ${name}`, (etag) => api.keepChangedCollection(id, anyway, etag));
+/** Keep one that is open as it is, which takes it out too. */
+export const sendKeep = (id: string, name: string, how: api.KeepHow): Promise<KeptChanged> =>
+  out(id, `Saving ${name}`, (etag) => api.keepChangedCollection(id, how, etag));
 
 /** Put one in the project to be changed. One that is open is open, whoever opened it. */
 export function sendOpen({ id, name, version }: CollectionSummary, as: string): Promise<OpenedCollection> {
@@ -175,8 +183,8 @@ export function sendOpen({ id, name, version }: CollectionSummary, as: string): 
 
 /** One that is no longer in the project is out, whoever took it out. */
 function out(
-  id: string, doing: string, ask: (etag: string | null) => Promise<TakeOut & ProjectChanged>,
-): Promise<TakeOut & ProjectChanged> {
+  id: string, doing: string, ask: (etag: string | null) => Promise<TakenOut>,
+): Promise<TakenOut> {
   let came: InProject | undefined;
   return change({
     doing,
@@ -185,7 +193,7 @@ function out(
       return ask(etag);
     },
     made: (refusal) => !inProject(id) && (!!came || isNotThere(refusal)),
-    asMade: () => ({ goes: [], stays: stillHere(came), changed: 0, not_running: [], revision: "" }),
+    asMade: () => ({ goes: [], stays: stillHere(came), changed: 0, undo: "", not_running: [], revision: "" }),
   });
 }
 
@@ -193,8 +201,10 @@ const isNotThere = (e: unknown) => e instanceof ApiError && e.status === 404;
 
 /** The parts of one that are in the project after it was taken out. */
 function stillHere(came: InProject | undefined): TakeOut["stays"] {
-  const names = Object.entries(came?.parts ?? {}).flatMap(([kind, held]) => Object.keys(held).map((id) => nameOf(kind, id)));
-  return names.filter((name) => name !== null).map((name) => ({ name, why: "It has been changed, or something else uses it." }));
+  return Object.entries(came?.parts ?? {}).flatMap(([kind, held]) => (
+    Object.keys(held).map((id) => nameOf(kind, id)).filter((name) => name !== null)
+      .map((name) => ({ kind: kind as PartKind, name, why: "It has been changed, or something else uses it." }))
+  ));
 }
 
 interface Named {

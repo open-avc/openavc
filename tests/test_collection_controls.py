@@ -3,9 +3,11 @@ what it runs, and what there is to choose for that control alone."""
 
 from openavc.core.collection_connect import connect, questions, waiting
 from openavc.core.collection_controls import Controls
+from openavc.core.collection_needs import needs_of
 from openavc.core.collection_problems import left_in
 from openavc.core.collection_room import Room
-from tests.collection_helpers import control, device, files, project
+from openavc.core.collection_told import Use
+from tests.collection_helpers import control, device, files, press, project
 from tests.collection_makes import INSTALLED, does, go, in_room, piece_of, recorded, rival_room, tell
 
 RUN = {"action": "macro", "macro": "start"}
@@ -31,13 +33,67 @@ def _left_on(room, record):
 def test_a_control_is_marked_for_itself_and_for_every_macro_it_runs():
     piece = piece_of(go(RUN), go(RUN, id_="again"), go(tell("power_on"), id_="on"), go(tell("dim"), id_="dim"), **MACROS)
     room, record = _on_rival(piece, FADE, "do:lights:dim")
-    assert _left_on(room, record) == {("Look, step 1", ("go", "again")), ("Dim", ("dim",))}
+    assert _left_on(room, record) == {("Look (step 1)", ("go", "again")), ("Dim", ("dim",))}
 
 
 def test_a_macro_whose_status_is_only_shown_is_not_run_by_the_control():
     piece = piece_of(go(RUN), control("lamp", "status_led", bindings={"show": {"color": {"key": "macro.start.running"}}}), **MACROS)
     room, record = _on_rival(piece, FADE)
-    assert _left_on(room, record) == {("Look, step 1", ("go",))}
+    assert _left_on(room, record) == {("Look (step 1)", ("go",))}
+
+
+LISTENS = """from openavc import devices, on_event, on_state_change, state
+
+
+@on_event("ui.change.level")
+async def moved(event):
+    await _send(event.get("value"))
+
+
+async def _send(value):
+    await devices.send("lights", "set_master", {"level": value})
+
+
+@on_state_change("var.scene")
+async def scene_changed(key, old, new):
+    await devices.send("lights", "dim")
+
+
+async def unused():
+    await devices.send("lights", "power_on")
+"""
+
+
+def _scripted(*controls, **parts):
+    piece = piece_of(*controls, scripts={"room": LISTENS}, **parts)
+    room = rival_room()
+    record = recorded(piece, room, {"device:lights": ""})
+    return Room(room, INSTALLED, files({"room": piece.scripts["room"].source})), record
+
+
+def test_a_control_a_script_listens_to_is_the_one_that_runs_it_and_names_what_it_asks_for():
+    level = control("level", "slider", label="Volume", min=0, max=100)
+    scene = control("scene", "button", label="Scene", bindings={"do": {"press": [{"action": "state.set", "key": "var.scene", "value": 1}]}})
+    room, record = _scripted(level, scene, variables=[{"id": "scene", "type": "number", "label": "Scene"}])
+    controls = Controls(room, record)
+    assert controls.behind("level") == {("control", "level"), ("script", "room:moved"), ("script", "room:_send")}
+    assert controls.of([("script", "room:_send")]) == ["level"]
+    assert controls.of([("script", "room:scene_changed")]) == ["scene"]
+    assert controls.of([("script", "room")]) == ["level", "scene"]
+    by = {use.command: names for use, names in needs_of(piece_of(level, scripts={"room": LISTENS})).by["lights"].does.items()}
+    assert by == {"set_master": ["Volume"]}
+
+
+def test_a_function_nothing_runs_goes_by_its_own_name():
+    room, _record = _scripted(control("level", "slider", min=0, max=100))
+    called = room.runs.called("room")
+    assert [called(name) for name in ("unused", "")] == ["unused in room.py", "room.py"]
+
+
+def test_the_closest_control_names_it_and_many_are_counted():
+    call = {"action": "script.call", "script": "room", "function": "unused"}
+    piece = piece_of(*(control(f"b{n}", label=f"Button {n}", bindings=press(call)) for n in range(5)), scripts={"room": LISTENS})
+    assert needs_of(piece).by["lights"].does[Use("power_on")] == ["Button 0, Button 1, Button 2 and 2 more"]
 
 
 def test_macros_that_run_each_other_are_followed_once():
@@ -55,7 +111,7 @@ def test_only_what_a_control_needs_is_asked_for_it():
     assert asked == {"go": ["do:hall:fade?seconds=1"], "dim": ["do:hall:dim"]}
     connect(in_room(room), record, {"do:hall:dim": "blackout_on"})
     assert does(room, "dim") == [("blackout_on", {})]
-    assert _left_on(room, record) == {("Look, step 1", ("go",))}
+    assert _left_on(room, record) == {("Look (step 1)", ("go",))}
 
 
 def test_what_waits_for_a_device_is_on_each_control_that_uses_it():

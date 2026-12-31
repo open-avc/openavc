@@ -1,13 +1,14 @@
 /**
  * What there is to choose in a window of collection questions, and what has
  * been picked. Naming a device brings up what is used on it, so each pick asks
- * the server again; only the answer to the last one asked counts. The picks
+ * the server again; only the answer to the last one asked counts, and what is
+ * done with them waits for it. The picks
  * are kept while the window is closed, by its name (store/collectionsStore.ts).
  */
 import { useEffect, useRef, useState } from "react";
 import type { CollectionAnswers, CollectionChoice } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
-import { deviceOf, NO_DRAFT, pickedDevice, pickedOn, type Draft } from "../../store/collectionAnswers";
+import { deviceOf, isInstead, NO_DRAFT, pickedDevice, pickedOn, remembered, type Draft } from "../../store/collectionAnswers";
 import { useCollectionsStore } from "../../store/collectionsStore";
 
 export interface Choices {
@@ -26,11 +27,12 @@ export interface Choices {
   failure: string | null;
   /** Ask that again. */
   retry: () => void;
-  /** The server is working out what the last pick brings up. */
-  asking: boolean;
   pick: (choice: CollectionChoice, value: string) => void;
   /** What every one of them is on. */
   answers: () => CollectionAnswers;
+  /** The same, once the server has worked out the last pick: null when that
+   *  brought up something else to choose, or could not be done. */
+  ready: () => Promise<CollectionAnswers | null>;
 }
 
 export interface Window {
@@ -50,22 +52,25 @@ export function useChoices({ name, start, isPart = false, all = false, ask }: Wi
   const [everything, setEverything] = useState(all);
   const [asked, setAsked] = useState(() => keysAsked(start));
   const [failure, setFailure] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
   const turn = useRef(0);
+  const underWay = useRef<Promise<CollectionChoice[] | null> | null>(null);
 
   const take = (found: CollectionChoice[]) => {
     setChoices(found);
     setAsked((before) => new Set([...before, ...keysAsked(found)]));
   };
-  const askWith = async (now: Draft): Promise<void> => {
+  const askFor = async (now: Draft): Promise<CollectionChoice[] | null> => {
     const mine = ++turn.current;
-    useCollectionsStore.getState().keepDraft(name, now);
-    setAsking(true);
     const [found, problem] = await ask(now.answers).then((some) => [some, null] as const, (e) => [null, parseApiError(e)] as const);
-    if (mine !== turn.current) return;
+    if (mine !== turn.current) return underWay.current;
+    underWay.current = null;
     if (found) take(found);
     setFailure(problem);
-    setAsking(false);
+    return found;
+  };
+  const askWith = (now: Draft) => {
+    useCollectionsStore.getState().keepDraft(name, now);
+    underWay.current = askFor(now);
   };
 
   // Another list of them comes when an add is refused, and when the project is read.
@@ -75,15 +80,13 @@ export function useChoices({ name, start, isPart = false, all = false, ask }: Wi
     const isNew = shown.current !== said;
     const first = turn.current === 0;
     shown.current = said;
-    if (Object.keys(draft.answers).length > 0 ? isNew || first : isNew && isPart) void askWith(draft);
+    const now = first ? remembered(draft, start) : draft;
+    if (Object.keys(now.answers).length > 0 ? isNew || first : isNew && isPart) askWith(now);
     else if (isNew) take(start);
   });
 
-  const isPicked = ({ key, options, typed }: CollectionChoice) => {
-    const given = draft.answers[key];
-    return given === "" || (given !== undefined && typed !== null) || options.some((option) => option.id === given);
-  };
-  const valueOf = (choice: CollectionChoice) => (isPicked(choice) ? draft.answers[choice.key] : choice.chosen);
+  const isPicked = (choice: CollectionChoice) => isAnswer(choice, draft.answers[choice.key]);
+  const valueOf = (choice: CollectionChoice) => valueIn(choice, draft.answers);
   const pick = (choice: CollectionChoice, value: string) => {
     if (choice.kind === "device") return askWith(pickedDevice(draft, choice, value));
     const on = choices.find((one) => one.kind === "device" && deviceOf(one) === deviceOf(choice));
@@ -91,19 +94,44 @@ export function useChoices({ name, start, isPart = false, all = false, ask }: Wi
   };
   const isAsked = (choice: CollectionChoice) =>
     everything || asked.has(choice.key) || choice.key in draft.answers || isOneOfSeveral(choice);
-  const others = choices.filter((choice) => choice.kind !== "device" && !isAsked(choice));
+  const ready = async () => {
+    if (!underWay.current) return failure ? null : answersOf(choices, draft.answers);
+    const found = await underWay.current;
+    if (!found || [...keysAsked(found)].some((key) => !asked.has(key))) return null;
+    return answersOf(found, draft.answers);
+  };
   return {
-    choices, valueOf, failure, asking,
+    choices, valueOf, failure, pick, ready,
     isSuggested: (choice) => choice.ask && choice.chosen !== "" && !isPicked(choice),
-    // One alone is shown rather than counted.
-    isShown: (choice) => isAsked(choice) || (others.length === 1 && choice === others[0]),
+    isShown: isAsked,
     showAll: () => setEverything(true),
-    retry: () => void askWith(draft),
-    pick: (choice, value) => void pick(choice, value),
-    answers: () => Object.fromEntries(choices.filter((choice) => !choice.settled).map((choice) => [choice.key, valueOf(choice)])),
+    retry: () => askWith(draft),
+    answers: () => answersOf(choices, draft.answers),
   };
 }
 
-const keysAsked = (choices: CollectionChoice[]) => new Set(choices.filter((choice) => choice.ask).map((choice) => choice.key));
+/** Whether a choice can be on what was given for it. */
+function isAnswer({ options, typed }: CollectionChoice, given: string | undefined): given is string {
+  return given === "" || (given !== undefined && typed !== null) || options.some((option) => option.id === given);
+}
+
+function valueIn(choice: CollectionChoice, answers: CollectionAnswers): string {
+  const given = answers[choice.key];
+  return isAnswer(choice, given) ? given : choice.chosen;
+}
+
+const answersOf = (choices: CollectionChoice[], answers: CollectionAnswers): CollectionAnswers =>
+  Object.fromEntries(choices.filter((choice) => !choice.settled).map((choice) => [choice.key, valueIn(choice, answers)]));
+
+/** Those a person has to see: asked, to be looked at, without an answer or
+ *  anything to pick from, or a child entity of another make of device, which
+ *  nothing but its name says is the one. */
+const keysAsked = (choices: CollectionChoice[]) =>
+  new Set(choices.filter((choice) => choice.ask || choice.unsure || isWithout(choice) || isElsewhere(choice, choices)).map((choice) => choice.key));
+
+const isWithout = ({ options, typed, settled, chosen }: CollectionChoice) => !settled && (!chosen || (options.length === 0 && !typed));
+
+const isElsewhere = (choice: CollectionChoice, choices: CollectionChoice[]) =>
+  choice.kind === "child" && choices.some((other) => isInstead(other) && deviceOf(other) === deviceOf(choice));
 
 const isOneOfSeveral = ({ kind, options }: CollectionChoice) => kind === "device" && options.length > 1;

@@ -56,6 +56,7 @@ import {
   type BindingRefIds,
   type BrokenReference,
 } from "./bindingActions";
+import { isNotConnected, saidName } from "../shared/notConnected";
 import { SUBPAGE_CONTAINER } from "../shared/pageType";
 import { isPlainObject } from "./authoredValues";
 import { BINDING_CAPABILITIES, sentFrom, type ShownSlot } from "./bindingCapabilities";
@@ -88,6 +89,7 @@ const SHOW_IT_INSTEAD = "Show it in a Sub-page Container with a Show Sub-page ac
  *  of the wrong type (a sub-page moved to, another page switched to) is said
  *  as that. */
 function validateSays({ kind, id, wrongPageType }: BrokenReference): string {
+  if (isNotConnected(id)) return `${REFERENCE_NOUNS[kind]}: ${saidName(id)}`;
   if (wrongPageType) {
     return kind === "page"
       ? `Navigate to "${id}", which is a sub-page. ${SHOW_IT_INSTEAD}`
@@ -143,6 +145,7 @@ function targetPageIssues(el: UIElement, refs: ProjectRefs): ControlIssue[] {
     return [{ severity: "error", message: `Target page "${target}" is a sub-page. ${SHOW_IT_INSTEAD}` }];
   }
   if (pageExists(target, refs.pageIds)) return [];
+  if (isNotConnected(target)) return [{ severity: "error", message: `Target page: ${saidName(target)}` }];
   return [{ severity: "error", message: `Target page "${target}" does not exist` }];
 }
 

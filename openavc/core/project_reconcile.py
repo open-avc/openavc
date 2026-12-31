@@ -64,7 +64,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from openavc.core.collection_at_rest import MACRO, at_rest
+from openavc.core.collection_at_rest import MACRO
 from openavc.core.device_sync import (
     add_devices,
     delete_device_keys,
@@ -209,7 +209,7 @@ RECONCILE_STAGES: tuple[Stage, ...] = (
           "_start_changed_triggers", "_stop_triggers"),
     Stage("variable bindings", lambda run: run.diff.variables,
           "_follow_bindings", "_restore_bindings"),
-    Stage("scripts", lambda run: run.diff.scripts,
+    Stage("scripts", lambda run: run.diff.scripts or run.diff.scripts_to_reload,
           "_follow_scripts", "_restore_scripts", "_scripts_not_loaded"),
     Stage("ISC", lambda run: run.diff.isc, "_follow_isc", "_follow_isc"),
 )
@@ -590,7 +590,7 @@ class ProjectReconcileMixin:
         """The trigger definitions, which live in the project's macros. Those
         of a collection that is open to be changed do not fire."""
         held = [m.model_dump() for m in self.project.macros]
-        resting = at_rest(self.project, MACRO)
+        resting = self.collections.at_rest()[MACRO]
         for trigger in (t for macro in held if macro["id"] in resting for t in macro["triggers"]):
             trigger["enabled"] = False
         self.triggers.load_triggers(held)

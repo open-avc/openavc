@@ -711,6 +711,17 @@ class CollectionOpenRequest(BaseModel):
     version: str = ""
 
 
+class CollectionKeepRequest(BaseModel):
+    """Keep one that is open. ``seen`` is each line a person was shown of what
+    it was answered with before: a thing and why it stays, or an offer's kind
+    and id. ``also`` are the offers taken, and ``clash`` what to do about a
+    collection that was changed since."""
+
+    seen: list[tuple[str, str]] = Field(default_factory=list, max_length=5000)
+    also: list[tuple[str, str]] = Field(default_factory=list, max_length=500)
+    clash: Literal["", "replace", "keep_both"] = ""
+
+
 class CollectionQuestions(CollectionAnswers):
     """``control`` asks only what that control of the add still needs."""
 

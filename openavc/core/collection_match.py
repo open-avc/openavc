@@ -76,6 +76,7 @@ class Match:
                     without_role(key): choice.chosen for key, choice in self.choices.items()
                     if choice.chosen and role_of(key) == id_ and key not in {device_key(id_), *stand_in.half}
                 },
+                begun={without_role(key): self.chosen(key) for key in stand_in.half if self.chosen(key)},
             ) for id_, stand_in in self.stand_ins.items()
         }
 
@@ -120,6 +121,7 @@ def match(
     they did not."""
     matcher = _Matcher(room, answers or {}, types or {}, suggests)
     Devices(room, collection.devices, needs, under).settle(matcher.add, matcher.answers)
+    matcher.match.choices = {key: matcher.match.choices[key] for key in map(device_key, collection.devices)}
     for role_id, role in collection.devices.items():
         matcher.on_device(role_id, role, needs.by.get(role_id) or Want())
     for role_id, group in collection.groups.items():
@@ -146,10 +148,11 @@ class _Matcher:
     def add(self, choice: Choice) -> Choice:
         """A choice, with the programmer's answer in place of the one worked out,
         which may be the same one: a child entity kept as it was saved is no option yet."""
-        answer = self.answers.get(choice.key)
-        if answer is not None and choice.can_be(answer):
+        given = self.answers.get(choice.key)
+        answer = None if given is None else choice.as_answer(given)
+        if answer is not None:
             choice.chosen, choice.ask = answer, False
-        elif answer is not None:  # it has gone since it was chosen
+        elif given is not None:  # it has gone since it was chosen
             choice.chosen, choice.ask = choice.chosen if self.suggests else "", True
         self.match.choices[choice.key] = choice
         return choice
@@ -192,7 +195,7 @@ class _Matcher:
             for name, one in found.items():
                 called = uses.used[name]
                 choice = Choice(child_key(role_id, child_type, name), called, child_words(child_type, name, called), one.options, *one.settled)
-                choice.used_by = want.children.get((child_type, name), [])
+                choice.used_by, choice.typed = want.children.get((child_type, name), []), one.typed
                 self.add(choice)
 
     def named(self, key: str, called: str, kind: str, held: list[tuple[str, str]]) -> Choice:

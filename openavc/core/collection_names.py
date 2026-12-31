@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
+from itertools import chain
 from typing import Any, NamedTuple
 
 from openavc.core.not_connected import closed_name, is_open, open_name
@@ -51,6 +52,14 @@ class Ref(NamedTuple):
     use: str = READ
     device: str = ""
     child_type: str = ""
+
+
+class Part(NamedTuple):
+    """One part of a project, by its kind and id: ``room:start`` for one
+    function of a script."""
+
+    kind: str
+    id: str
 
 
 @dataclass(frozen=True)
@@ -147,6 +156,12 @@ def actions_in(node: Any, action: str) -> Iterator[dict[str, Any]]:
         return
     for inner in node:
         yield from actions_in(inner, action)
+
+
+def script_calls(ui: Any) -> Iterator[tuple[str, dict[str, Any]]]:
+    """Every call to a script a project's controls make, with the control's id."""
+    for element in chain(*(page.elements for page in ui.pages), ui.master_elements):
+        yield from ((element.id, call) for call in actions_in(element.bindings, "script.call"))
 
 
 def commands_in(node: Any) -> Iterator[dict[str, Any]]:

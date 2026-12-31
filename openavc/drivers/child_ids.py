@@ -205,14 +205,18 @@ def integer_id_range_error(id_format: Any, value: int) -> str | None:
     ``value`` is outside it, as a fragment each door frames (a command
     parameter refused before it is sent, a registration), or ``None``. A
     bound that is not a whole number reads as undeclared."""
-    low = _whole_bound(id_format, "min")
-    low = DEFAULT_MIN_CHILD_ID if low is None else low
-    high = _whole_bound(id_format, "max")
+    low, high = integer_id_range(id_format)
     if high is None:
         return None if value >= low else f"must be at least {low}"
     if low <= value <= high:
         return None
     return f"must be between {low} and {high}"
+
+
+def integer_id_range(id_format: Any) -> tuple[int, int | None]:
+    """The range itself, ``None`` for an end there is none to."""
+    low = _whole_bound(id_format, "min")
+    return DEFAULT_MIN_CHILD_ID if low is None else low, _whole_bound(id_format, "max")
 
 
 def _whole_bound(id_format: Any, key: str) -> int | None:

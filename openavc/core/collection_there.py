@@ -18,6 +18,7 @@ from openavc.core.collection_file import CommandInfo, DeviceRole, SettingInfo
 from openavc.core.collection_names import Shape
 from openavc.core.collection_told import as_text
 from openavc.core.condition_eval import same_value
+from openavc.drivers.command_model import read_command
 from openavc.drivers.listed_values import listed_values
 from openavc.drivers.param_labels import readable_key
 from openavc.drivers.spec import CHILD_RESERVED_PROPS, NUMERIC_TYPES, PLATFORM_DEVICE_KEYS
@@ -220,7 +221,7 @@ class There:
             children, params = self.shape.child_params.get(id_, {}), _held(held.get("params"))
             settings = {name: Setting.declared(name, one, children.get(name, "")) for name, one in params.items()}
             self._commands[id_] = Command(
-                id_, _own(held.get("label"), ""), settings, params, bool(held.get("confirm") or held.get("restarts_device_for")),
+                id_, _own(held.get("label"), ""), settings, params, read_command(id_, held).asks_first,
                 dict(self._sets(held, settings.values())),
             )
         return self._commands[id_]

@@ -563,6 +563,7 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
             # marker leaves the marker in place, and the device still has to
             # reconnect with the new login.
             diff = ProjectDiff.compute(self.project, taken.as_given)
+            self.collections.follow_rest(diff, taken.as_given)
         run = await self._swap_in(taken, diff, origin)
         outcome = ApplyOutcome(self._project_revision, tuple(run.failed),
                                tuple(run.plugin_moves.items()), diff.sections())

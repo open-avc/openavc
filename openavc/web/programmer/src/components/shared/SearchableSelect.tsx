@@ -44,6 +44,9 @@ import {
   dropdownTypeBadgeStyle,
   dropdownEmptyHintStyle,
 } from "./SearchableDropdown";
+import { isNotConnected, saidName } from "./notConnected";
+
+const NOTE: CSSProperties = { fontSize: 11, color: "var(--text-muted)", lineHeight: 1.35 };
 
 export interface SelectOption {
   value: string;
@@ -52,6 +55,8 @@ export interface SelectOption {
   /** Secondary line under the label, drawn mono -- a command's id under its
    *  friendly name. Omitted when it would just repeat the label. */
   hint?: string;
+  /** What to know before choosing it, in full on lines of its own. */
+  note?: string;
   /** Small pill beside the label: a declared type, "3 steps". */
   badge?: string;
   /** Right-aligned muted text: a driver id, a live value. */
@@ -100,11 +105,46 @@ function flatten(groups: SelectGroup[]): SelectOption[] {
 }
 
 function matches(option: SelectOption, q: string): boolean {
+  const { label, value, hint, note, keywords } = option;
+  return [label, value, hint, note, keywords].some((said) => said?.toLowerCase().includes(q));
+}
+
+/** What a row says: the label with its badge, what it is under that, and what to know. */
+function OptionText({ option }: { option: SelectOption }) {
   return (
-    option.label.toLowerCase().includes(q) ||
-    option.value.toLowerCase().includes(q) ||
-    (option.hint ?? "").toLowerCase().includes(q) ||
-    (option.keywords ?? "").toLowerCase().includes(q)
+    <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        <span
+          style={{
+            fontSize: 12,
+            color: "var(--text-primary)",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {option.label}
+        </span>
+        {option.badge && (
+          <span style={dropdownTypeBadgeStyle}>{option.badge}</span>
+        )}
+      </div>
+      {option.hint && option.hint !== option.label && (
+        <div
+          style={{
+            fontSize: 10,
+            color: "var(--text-muted)",
+            fontFamily: "var(--font-mono)",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {option.hint}
+        </div>
+      )}
+      {option.note && <div style={NOTE}>{option.note}</div>}
+    </div>
   );
 }
 
@@ -207,8 +247,8 @@ export function SearchableSelect({
       <span>{selected.label}</span>
     </span>
   ) : value ? (
-    <span style={{ fontFamily: "var(--font-mono)", fontStyle: "italic" }} title={value}>
-      {value}
+    <span style={{ fontFamily: isNotConnected(value) ? undefined : "var(--font-mono)", fontStyle: "italic" }} title={value}>
+      {saidName(value)}
     </span>
   ) : (
     placeholder
@@ -289,38 +329,7 @@ export function SearchableSelect({
                       }}
                     >
                       {option.prefix}
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                          <span
-                            style={{
-                              fontSize: 12,
-                              color: "var(--text-primary)",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {option.label}
-                          </span>
-                          {option.badge && (
-                            <span style={dropdownTypeBadgeStyle}>{option.badge}</span>
-                          )}
-                        </div>
-                        {option.hint && option.hint !== option.label && (
-                          <div
-                            style={{
-                              fontSize: 10,
-                              color: "var(--text-muted)",
-                              fontFamily: "var(--font-mono)",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {option.hint}
-                          </div>
-                        )}
-                      </div>
+                      <OptionText option={option} />
                       {option.meta && (
                         <span
                           style={{

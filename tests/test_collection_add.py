@@ -54,10 +54,10 @@ def test_dropped_under_a_device_it_is_that_device():
     assert (result.chosen("device:display"), result.questions) == ("right", [])
 
 
-def _pair():
+def _pair(left: str = "acme_display"):
     room = project(
         page("main", control("a", bindings=press(send("left", "power_on"))), control("b", bindings=press(send("right", "power_on")))),
-        devices=(device("left", "acme_display"), device("right", "acme_display")),
+        devices=(device("left", left), device("right", "acme_display")),
     )
     return saved(room).collection
 
@@ -76,10 +76,36 @@ def test_answering_one_of_two_settles_the_other(answered, other):
     assert (result.chosen(other), result.questions) == ("x", [])
 
 
+def test_the_same_device_can_be_picked_for_two_and_neither_is_emptied():
+    """The one device is taken by itself for the first; picking it for the second as well leaves the first on it."""
+    room = project(devices=(device("x", "acme_display"),))
+    before = matched(_pair(), room)
+    assert (before.chosen("device:left"), before.chosen("device:right")) == ("x", "")
+    after = matched(_pair(), room, answers={"device:right": "x"})
+    assert (after.chosen("device:left"), after.chosen("device:right"), after.questions) == ("x", "x", [])
+
+
+def test_added_again_it_starts_at_a_device_nothing_works_yet():
+    room = project(devices=(device("a", "acme_display", "Projector"), device("b", "acme_display", "Other")))
+    added(_one(), room, answers={"device:display": "a"})
+    question, = matched(_one(), room).questions
+    assert (question.key, question.chosen) == ("device:display", "b")
+
+
 def test_another_driver_that_can_do_it_all_is_chosen_and_asked_about():
     room = project(devices=(device("mixer", "acme_mixer"), device("rival", "rival_display")))
     question, = matched(_one(), room).questions
     assert ([o.id for o in question.options][0], question.chosen) == ("rival", "rival")
+
+
+def test_a_device_goes_to_what_is_on_its_own_driver_before_another_make_takes_it():
+    """The other make comes first in the collection, and is still asked about first."""
+    piece = _pair(left="rival_display")
+    one = matched(piece, project(devices=(device("x", "acme_display"),)))
+    two = matched(piece, project(devices=(device("x", "acme_display"), device("y", "acme_display"))))
+    assert [one.chosen(key) for key in ("device:left", "device:right")] == ["", "x"]
+    assert [two.chosen(key) for key in ("device:left", "device:right")] == ["y", "x"]
+    assert list(two.choices)[:2] == ["device:left", "device:right"]
 
 
 @pytest.mark.parametrize("reading, chosen", [("connected", "rival"), ("offline_reason", "rival"), ("lamp_hours", "")])
@@ -143,7 +169,7 @@ def test_added_again_it_starts_at_the_next_zone_nothing_uses():
 def test_a_device_that_has_not_said_its_zones_is_never_offered_a_made_up_one():
     room = project(devices=(device("mixer", "acme_mixer"),))
     choice = matched(_level(), room).choices["child:mixer:zone:02"]
-    assert (choice.chosen, choice.options, choice.unsure) == ("02", [], True) and "Check it once Mixer is online" in choice.note
+    assert (choice.chosen, choice.options, choice.unsure) == ("02", [], True) and "Mixer has not reported any zone yet" in choice.note
     assert [c.key for c in added(_level(), room).unsure] == ["child:mixer:zone:02"]
 
 
@@ -242,10 +268,10 @@ def test_what_a_script_keeps_as_written_is_said_by_the_name_of_the_device_it_is_
     room = project(page("main", control("go", bindings=press({"action": "script.call", "script": "room", "function": "off"}))),
                    devices=(device("mixer", "acme_mixer", zones=4),), scripts=[{"id": "room", "file": "room.py"}])
     result = saved(room, "go", held=files({"room": script}))
-    assert [one[:2] for one in result.to_check] == [("room.py", "Each zone it uses on Mixer stays as written.")]
+    assert [one[:2] for one in result.to_check] == [("room.py", "This script works out which zone of Mixer it uses. Check in it that it is the right one.")]
     other = project(devices=(device("dsp", "acme_mixer", zones=4),))
     other.devices[0].name = "Lobby Mixer"
-    assert [one[:2] for one in added(result.collection, other).to_check] == [("room.py", "Each zone it uses on Lobby Mixer stays as written.")]
+    assert [one[:2] for one in added(result.collection, other).to_check] == [("room.py", "This script works out which zone of Lobby Mixer it uses. Check in it that it is the right one.")]
 
 
 def test_an_event_the_project_answers_keeps_its_name():
@@ -261,7 +287,7 @@ def test_an_event_the_project_answers_keeps_its_name():
 def test_a_whole_page_comes_as_a_page_of_its_own():
     room, held, piece, _control = _busy_room()
     result = added(piece, room, held)
-    assert result.pages == ["main_2"] and room.ui.pages[-1].name == "Main 2"
+    assert result.pages == ["main_2"] and room.ui.pages[-1].name == "Piece"
     assert set(room.ui.pages[-1].layouts[0].placements) == {"go_2"}
     assert page_issues(room.ui.pages) == []
 
@@ -317,6 +343,75 @@ def test_added_with_no_place_given_it_covers_nothing():
     x, y, w, h = _box(room, "go")
     assert all(y >= oy + oh or y + h <= oy or x >= ox + ow or x + w <= ox
                for ox, oy, ow, oh in (_box(room, "a"), _box(room, "b")))
+
+
+def test_a_second_one_goes_beside_the_first():
+    room = project(devices=(device("display", "acme_display"),))
+    piece = _one()
+    added(piece, room)
+    added(piece, room)
+    (x, y, w, h), second = _box(room, "go"), _box(room, "go_2")
+    assert second == (x + w, y, w, h)
+
+
+def _placed(room, places):
+    for layout in room.ui.pages[0].layouts:
+        for id_, (x, y, w, h) in places.items():
+            layout.placements[id_] = layout.placements[id_].model_copy(update={"x": x, "y": y, "w": w, "h": h})
+    return room
+
+
+@pytest.mark.parametrize("title, is_apart", [((3, 4, 60, 11), False), ((3, 4, 70, 11), True)])
+def test_where_it_was_saved_it_goes_round_what_is_there(title, is_apart):
+    """A whole page of controls with nothing at the top left, where the page has its title."""
+    places = {"on": (66, 0, 34, 25), "level": (0, 25, 100, 75)}
+    piece = saved(_placed(project(page("main", control("on"), control("level"))), places), "on", "level").collection
+    room = _placed(project(page("main", control("title"))), {"title": title})
+    assert added(piece, room).is_apart is is_apart
+    assert is_apart or {id_: _box(room, id_) for id_ in places} == places
+
+
+def test_with_no_room_on_the_page_it_is_on_one_of_its_own():
+    room = project(page("main", control("a")), devices=(device("display", "acme_display"),))
+    for layout in room.ui.pages[0].layouts:
+        layout.placements["a"] = layout.placements["a"].model_copy(update={"x": 0, "y": 0, "w": 100, "h": 95})
+    result = added(_one(), room)
+    own = room.ui.pages[-1]
+    assert (result.is_apart, result.pages, own.id, own.name, [e.id for e in own.elements]) == (True, ["piece"], "piece", "Piece", ["go"])
+    assert [e.id for e in room.ui.pages[0].elements] == ["a"] and page_issues(room.ui.pages) == []
+    dropped = added(_one(), room, spot=Spot("main", 10, 10))
+    assert (dropped.is_apart, dropped.pages, dropped.controls) == (False, [], ["go_2"])
+
+
+@pytest.mark.parametrize("name, taken, called", [("Page 1", False, "Piece"), ("Lights", False, "Lights"), ("Lights", True, "Piece")])
+def test_a_page_with_no_name_of_its_own_here_is_called_what_the_collection_is(name, taken, called):
+    piece = saved(project(page("lights", control("go"), name=name)), page_id="lights").collection
+    room = project(page("main", name=name if taken else "Main"))
+    added(piece, room)
+    assert room.ui.pages[-1].name == called
+
+
+# --- What it is headed ---
+
+
+def _headed(**named: str):
+    """A level with the name of its zone over it, on a mixer that calls its zones what is given."""
+    mixer = device("mixer", "acme_mixer", zones=4)
+    mixer["child_entities"] = {"zone": {id_.removeprefix("z"): {"label": name} for id_, name in named.items()}}
+    level = control("level", "fader", label="Bar level", bindings={"do": {"change": [send("mixer", "set_level", zone=2, level="$value")]}})
+    return project(page("main", control("title", "label", text="Bar"), level), devices=(mixer,))
+
+
+def test_a_heading_with_the_name_of_a_zone_says_what_the_one_here_is_called():
+    piece, room = saved(_headed(z02="Bar"), "title", "level").collection, _headed(z01="Lobby", z02="Hall")
+    room.ui.pages[0].elements = []
+    zone = "child:mixer:zone:02"
+    for answer, says in (("02", "Hall"), ("01", "Lobby"), ("03", "Zone 03")):
+        added(piece, room, answers={zone: answer})
+        title, level = room.ui.pages[0].elements[-2:]
+        assert (title.text, level.label) == (says, "Bar level")
+    added(piece, room, answers={zone: ""})
+    assert room.ui.pages[0].elements[-2].text == "Bar"
 
 
 def test_dropped_in_a_container_it_keeps_its_size_and_moves_with_it():

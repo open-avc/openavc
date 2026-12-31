@@ -36,6 +36,8 @@ export type StepOutcome = "done" | "part" | "differs" | "failed" | "gone";
 
 /** An entry only the server can take back or make again, its files included. */
 export interface ServerStep {
+  /** The collection in the project it is about, by its id there. */
+  of: string;
   back: () => Promise<StepOutcome>;
   again: () => Promise<StepOutcome>;
 }
@@ -50,7 +52,7 @@ export interface UndoEntry {
 // Where each undo scope writes when it is rolled back. Keep in step with
 // computeRollbackPatch below — a scope that writes somewhere this map does
 // not name would survive an external change to the section it overwrites.
-const SCOPE_SECTIONS: Record<keyof UndoScope, (p: ProjectConfig) => unknown> = {
+export const SCOPE_SECTIONS: Record<keyof UndoScope, (p: ProjectConfig) => unknown> = {
   pages: (p) => p.ui.pages,
   settings: (p) => p.ui.settings,
   master_elements: (p) => p.ui.master_elements ?? [],

@@ -24,6 +24,7 @@ from openavc.core.collection_names import CHILD, CONTROL, DEVICE, GROUP, MACRO, 
 from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames
+from openavc.core.collection_titles import retitle
 from openavc.core.collection_told import Said, Shown, Told
 from openavc.core.collection_unset import Unset, knowing, unset_in
 from openavc.core.collection_wants import Want, Wants
@@ -63,6 +64,8 @@ class Connected(NamedTuple):
 
     scripts: dict[str, str]
     answers: dict[str, str]
+    #: What undoing it is asked with (``core/collection_undo``).
+    undo: str = ""
 
 
 def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> Connected:
@@ -75,13 +78,23 @@ def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> 
     untouched = [part for part in parts_of(record) if not is_changed(room, record, part)]
     writer = _Writer(still, chosen, new)
     scripts = writer.write()
+    retitle(room, chosen, still.roles, _controls_of(room, record), new.keys())
     _mark(room, record, untouched, scripts)
     record.waiting = {key: about for key, about in still.waits.items() if key not in new} | _left_open(chosen, new)
     _keep_made_for(record, chosen, still.roles)
     _keep_checks(record, [*(Check(choice.name, choice.note) for choice in chosen.unsure if choice.key in new), *writer.notes.found])
+    return Connected(scripts, {**answers, **_answered(still, chosen, answers, new)})
+
+
+def _controls_of(room: Room, record: AddedCollection) -> list[UIElement]:
+    own = {part.id for part in parts_of(record) if part.kind == CONTROL}
+    return [element for page in room.project.ui.pages for element in page.elements if element.id in own]
+
+
+def _answered(still: _Open, chosen: Match, answers: Mapping[str, str], new: Mapping[str, str]) -> dict[str, str]:
+    """Everything that was asked, and all there is on the devices it is on now."""
     on = {role for role in still.roles if device_key(role) in new}
-    every = {key: new.get(key, "") for key in chosen.choices if key in answers or role_of(key) in on}
-    return Connected(scripts, {**answers, **every})
+    return {key: new.get(key, "") for key in chosen.choices if key in answers or role_of(key) in on}
 
 
 def _matched(still: _Open, answers: Mapping[str, str]) -> Match:
@@ -99,7 +112,8 @@ def _keep_made_for(record: AddedCollection, chosen: Match, roles: Mapping[str, D
     record.made_for |= {device: _with_the_last(record.made_for.get(device), held) for device, held in made.items()}
     cleared = [key for key, choice in chosen.choices.items() if not choice.chosen]
     for key in [one for one in cleared if role_of(one) in record.made_for]:
-        record.made_for[role_of(key)].answers.pop(without_role(key), None)
+        for held in (record.made_for[role_of(key)].answers, record.made_for[role_of(key)].begun):
+            held.pop(without_role(key), None)
 
 
 def _keep_checks(record: AddedCollection, checks: list[Check]) -> None:
@@ -123,7 +137,8 @@ def _with_the_last(before: MadeFor | None, now: MadeFor) -> MadeFor:
     """What is known of a device once more of it is set."""
     if before is None:
         return now
-    return MadeFor.model_validate(_both(before.model_dump(), now.model_dump()))
+    both = _both(before.model_dump(), now.model_dump())
+    return MadeFor.model_validate({**both, "begun": {key: held for key, held in both["begun"].items() if key not in both["answers"]}})
 
 
 def _both(one: Any, other: Any) -> Any:
@@ -180,7 +195,7 @@ class _Named:
 
     def visit(self, ref: Ref, where: str) -> str:
         if is_open(ref.name) and ref.kind in CHOSEN:
-            self.keys.setdefault(CHOSEN[ref.kind](ref), set()).add(Part(*self.walk.at))
+            self.keys.setdefault(CHOSEN[ref.kind](ref), set()).add(self.walk.part)
         return ref.name
 
 
@@ -250,7 +265,7 @@ class _Open:
         })
         needs, types = Needs(self.wants, list(outside)), {id_: one.made.types for id_, one in self.others.items()}
         return match(
-            wants, self._without_its_own, needs, answers={**self._known_already, **answers, **self._settled}, types=types,
+            wants, self._without_its_own, needs, answers={**self._begun, **self._known_already, **answers, **self._settled}, types=types,
             suggests=suggests,
         )
 
@@ -263,12 +278,18 @@ class _Open:
     def _known_already(self) -> dict[str, str]:
         return {key: chosen for id_, one in self.others.items() if id_ in self.roles for key, chosen in one.answers.items()}
 
+    @property
+    def _begun(self) -> dict[str, str]:
+        """What was picked, and still has a value to be given."""
+        return {key: chosen for id_, one in self.others.items() if id_ in self.roles for key, chosen in one.begun.items()}
+
     def questions(self, answers: Mapping[str, str]) -> list[Choice]:
         choices = self.match(answers).choices
         settled = {**self._settled, **self._known_already}
         for key, choice in choices.items():
             choice.ask = choice.ask or key in self.not_connected
             choice.settled = key in settled and _kind(key) in _WRITTEN
+            choice.unsure = choice.unsure or key in self._begun
         for name in [one for one in self.roles if one in self.room.devices]:
             device, there = choices[device_key(name)], self.room.there(name)
             device.options = [Option(name, there.name, there.driver_name)]
@@ -323,7 +344,7 @@ class _Asked(Wants):
         if mine is not None:
             super().visit(mine, where)
             if mine.kind == CHILD and not is_open(ref.child_type):
-                self.children.setdefault(child_key(mine.device, mine.child_type, mine.name), set()).add(Part(*self.walk.at))
+                self.children.setdefault(child_key(mine.device, mine.child_type, mine.name), set()).add(self.walk.part)
         return ref.name
 
     def tell(self, told: Told, where: str) -> Said:
@@ -423,7 +444,7 @@ class _Writer:
             if source is None:
                 continue
             self._on, self.walk.at = set(), (SCRIPT, script.id)
-            written = ScriptNames(source, self.walk, self.known.is_device, f"{script.id}.py").rewritten()
+            written = ScriptNames(source, self.walk, self.known.is_device, self.room.runs.called(script.id)).rewritten()
             self.notes.script(script.id, self._on)
             if written != source:
                 changed[script.id] = written

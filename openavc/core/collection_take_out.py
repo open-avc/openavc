@@ -5,17 +5,22 @@ or when a person asks for those to go too.
 What stays keeps what it uses, and of the same add what it sets off (the macro a
 button's press starts), and so on to the end. A page that came whole goes or
 stays with everything on it. Each part that stays is said, with why.
+
+One that was open to be changed goes with all that was made for it
+(``core/collection_belongs``). What stays of it is an add from then on.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from itertools import chain
 from typing import Any, NamedTuple
+from uuid import uuid4
 
 from openavc.core.asset_references import asset_users
 from openavc.core.collection_elsewhere import Elsewhere, elsewhere
-from openavc.core.collection_record import Part, content, drop, is_changed, parts_of, words
+from openavc.core.collection_record import Part, content, drop, is_changed, mark, parts_of, set_in, words
 from openavc.core.collection_names import CONTROL, EVENT, IMAGE, LISTEN, MACRO, PAGE, SCRIPT, VARIABLE, Ref, in_words
 from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
@@ -26,6 +31,7 @@ from openavc.core.project_loader import AddedCollection
 class Stays(NamedTuple):
     name: str
     why: str
+    kind: str = ""
 
 
 @dataclass
@@ -34,9 +40,12 @@ class TakeOut:
 
     goes: list[Part] = field(default_factory=list)
     stays: list[Stays] = field(default_factory=list)
-    names: list[str] = field(default_factory=list)
+    #: What each part that goes is called.
+    names: dict[Part, str] = field(default_factory=dict)
     #: How many of the parts somebody has changed since they came in.
     changed: int = 0
+    #: What undoing it is asked with (``core/collection_undo``), empty when it cannot be.
+    undo: str = ""
 
     def ids(self, kind: str) -> list[str]:
         """What goes of one kind."""
@@ -49,28 +58,37 @@ def plan(room: Room, record: AddedCollection, with_changed: bool = False) -> Tak
     here = [part for part in parts_of(record) if content(room, part) is not None]
     changed = [part for part in here if is_changed(room, record, part)]
     why = {} if with_changed else dict.fromkeys(changed, "It has been changed since it was added.")
-    owners = list(_owners(room, set(record.parts.get(PAGE, ()))))
+    everything = _everything(room, record)
     going = set(here) - why.keys()
-    while kept := _kept(owners, going, why):
+    while kept := _kept(everything, going, why):
         why |= kept
         going -= kept.keys()
     goes = [part for part in here if part in going]
-    return TakeOut(goes, [Stays(words(room, part), why[part]) for part in here if part in why],
-                   [words(room, part) for part in goes], len(changed))
+    return TakeOut(goes, [Stays(words(room, part), why[part], part.kind) for part in here if part in why],
+                   {part: words(room, part) for part in goes}, len(changed))
 
 
-def _kept(owners: list[_Owner], going: set[Part], why: Mapping[Part, str]) -> dict[Part, str]:
+def _everything(room: Room, record: AddedCollection) -> list[Owner]:
+    """What the project holds, as it bears on taking this one out."""
+    held = list(owners(room, set(record.parts.get(PAGE, ()))))
+    if record.editing is None:
+        return held
+    # The scripts the project had can have no name in them that this one was given since.
+    return [replace(owner, may_use=set()) for owner in held]
+
+
+def _kept(everything: list[Owner], going: set[Part], why: Mapping[Part, str]) -> dict[Part, str]:
     """Each part still going that something staying needs, with what needs it."""
     kept: dict[Part, str] = {}
-    for owner in (owner for owner in owners if owner.part not in going):
+    for owner in (owner for owner in everything if owner.part not in going):
         kept |= {part: f"{owner.name} may use it." for part in owner.may_use & going}
-        kept |= {part: f"{owner.name} uses it." for part in _needed(owner, owners, owner.part in why) & going}
+        kept |= {part: f"{owner.name} uses it." for part in _needed(owner, everything, owner.part in why) & going}
     return kept
 
 
-def _needed(owner: _Owner, owners: list[_Owner], came_with_it: bool) -> set[Part]:
+def _needed(owner: Owner, everything: list[Owner], came_with_it: bool) -> set[Part]:
     """What has to stay for ``owner`` to go on working."""
-    woken = {other.part for other in owners if other.part and other.hears & owner.sets_off} if came_with_it else set()
+    woken = {other.part for other in everything if other.part and other.hears & owner.sets_off} if came_with_it else set()
     return owner.uses | woken
 
 
@@ -78,14 +96,36 @@ def take_out(room: Room, record: AddedCollection, themes: Any = None, with_chang
     """Take an add out of the room's project, its record too. The files that
     go with it are the caller's to remove (its SCRIPT and IMAGE parts)."""
     done, project = plan(room, record, with_changed), room.project
-    drop(project, set(done.goes))
-    project.added_collections = [held for held in project.added_collections if held.id != record.id]
+    went = set(done.goes)
+    on_pages = {Part(CONTROL, element.id) for page in project.ui.pages if Part(PAGE, page.id) in went for element in page.elements}
+    drop(project, went)
+    project.added_collections = [
+        *(held for held in project.added_collections if held.id != record.id and not _went_with_it(room, held, went | on_pages)),
+        *_left_of(room, record, went),
+    ]
     done.goes = [part for part in done.goes if part.kind != IMAGE or not asset_users(project, part.id, themes=themes)]
     return done
 
 
+def _went_with_it(room: Room, held: AddedCollection, went: set[Part]) -> bool:
+    """Whether the last of another add went with this one, as of one put on a page that was open."""
+    parts = set(parts_of(held))
+    return held.editing is None and not parts.isdisjoint(went) and not any(content(room, part) is not None for part in parts - went)
+
+
+def _left_of(room: Room, record: AddedCollection, went: set[Part]) -> list[AddedCollection]:
+    """What stays of one that was open, as an add of its own, to be taken out like any other."""
+    stays = [part for part in parts_of(record) if part not in went and content(room, part) is not None]
+    if record.editing is None or not stays:
+        return []
+    parts: dict[str, dict[str, str]] = {}
+    for part in stays:
+        parts.setdefault(part.kind, {})[part.id] = mark(set_in(room, part))
+    return [record.model_copy(update={"id": uuid4().hex, "parts": parts, "editing": None})]
+
+
 @dataclass
-class _Owner:
+class Owner:
     """Something in the project with what it names: a part, or None for what
     can never go. ``hears`` is what sets it off, an event, a control, a
     macro or a page, and ``sets_off`` the events it sends and those that are
@@ -98,7 +138,7 @@ class _Owner:
     sets_off: set[Part] = field(default_factory=set)
     may_use: set[Part] = field(default_factory=set)
 
-    def read(self, room: Room, walk: Callable[[References], Any]) -> _Owner:
+    def read(self, room: Room, walk: Callable[[References], Any]) -> Owner:
         walk(room.walk(self._visit))
         return self
 
@@ -112,43 +152,41 @@ class _Owner:
         return ref.name
 
 
-def _owners(room: Room, whole: set[str]) -> Iterator[_Owner]:
+def owners(room: Room, whole: set[str]) -> Iterator[Owner]:
     """Everything in the project. ``whole`` are the pages that came whole."""
-    project, on_whole = room.project, {}
-    for page in project.ui.pages:
-        if page.id in whole:
-            on_whole |= {Part(CONTROL, element.id): Part(PAGE, page.id) for element in page.elements}
-        yield from _on_page(room, page.model_dump(mode="json"), page.id in whole)
-    for owner in _off_pages(room):
+    pages = room.project.ui.pages
+    on_whole = {Part(CONTROL, element.id): Part(PAGE, page.id) for page in pages if page.id in whole for element in page.elements}
+    on_pages = (owner for page in pages for owner in _on_page(room, page.model_dump(mode="json"), page.id in whole))
+    for owner in chain(on_pages, _off_pages(room)):
         owner.uses |= {on_whole[used] for used in owner.uses if used in on_whole}
         yield owner
 
 
-def _on_page(room: Room, page: dict[str, Any], whole: bool) -> Iterator[_Owner]:
+def _on_page(room: Room, page: dict[str, Any], whole: bool) -> Iterator[Owner]:
     here = Part(PAGE, page["id"])
-    yield _Owner(here, page["name"], sets_off={here}).read(room, lambda walk: walk.page({**page, "elements": []}))
+    yield Owner(here, page["name"], sets_off={here}).read(room, lambda walk: walk.page({**page, "elements": []}))
     for element in page["elements"]:
         own = Part(CONTROL, element["id"])
-        owner = _Owner(here, page["name"]) if whole else _Owner(own, in_words(element), {here})
+        owner = Owner(here, page["name"]) if whole else Owner(own, in_words(element), {here})
         owner.sets_off.add(own)
         if element.get("parent"):
             owner.uses.add(Part(CONTROL, element["parent"]))
         yield owner.read(room, lambda walk, held=element: walk.control(held))
 
 
-def _off_pages(room: Room) -> Iterator[_Owner]:
+def _off_pages(room: Room) -> Iterator[Owner]:
     project = room.project
     for other in elsewhere(room):
-        yield _Owner(None, other.name, _named_in(other)).read(room, other.read)
+        yield Owner(None, other.name, _named_in(other)).read(room, other.read)
     for macro in project.macros:
         held = macro.model_dump(mode="json")
         own = Part(MACRO, macro.id)
-        yield _Owner(own, macro.name, sets_off={own}).read(room, lambda walk, held=held: walk.macro(held))
+        yield Owner(own, macro.name, sets_off={own}).read(room, lambda walk, held=held: walk.macro(held))
     for variable in project.variables:
         held = variable.model_dump(mode="json")
-        yield _Owner(Part(VARIABLE, variable.id), variable.label or variable.id).read(room, lambda walk, held=held: walk.variable(held))
+        yield Owner(Part(VARIABLE, variable.id), variable.label or variable.id).read(room, lambda walk, held=held: walk.variable(held))
     for script in project.scripts:
-        own = _Owner(Part(SCRIPT, script.id), f"{script.id}.py", may_use=_parts_called(words_in(room.source(script.id))))
+        own = Owner(Part(SCRIPT, script.id), f"{script.id}.py", may_use=_parts_called(words_in(room.source(script.id))))
         yield own.read(room, lambda walk, id_=script.id: room.read_script(id_, walk))
 
 

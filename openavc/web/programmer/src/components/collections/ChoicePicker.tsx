@@ -2,7 +2,6 @@
  *  likeliest first, or written in where there is nothing to pick from. */
 import { useState } from "react";
 import type { CollectionChoice, TypedValue } from "../../api/collectionsClient";
-import { isInstead } from "../../store/collectionAnswers";
 import { SearchableSelect } from "../shared/SearchableSelect";
 import type { Choices } from "./useChoices";
 import styles from "./collections.module.css";
@@ -20,7 +19,7 @@ export function ChoicePicker({ choice, questions }: { choice: CollectionChoice; 
         value={value}
         onChange={pick}
         options={optionsOf(choice)}
-        placeholder={isInstead(choice) ? "Set it later" : "Connect later"}
+        placeholder={LATER}
         testId={`choice-${choice.key}`}
       />
       {questions.isSuggested(choice) && <span className={styles.tag} title={SUGGESTED}>Suggested</span>}
@@ -28,28 +27,28 @@ export function ChoicePicker({ choice, questions }: { choice: CollectionChoice; 
   );
 }
 
+const LATER = "Choose later";
 const SUGGESTED = "The closest match. Choose another one if it is not right.";
 
 /** A value to write in, taken once it is finished. */
 function Written({ choice, typed, value, onPick }: {
   choice: CollectionChoice; typed: TypedValue; value: string; onPick: (value: string) => void;
 }) {
-  const [text, setText] = useState(value);
+  const held = shownOf(typed, value);
+  const [text, setText] = useState(held);
   const range = rangeOf(typed);
   const isWrong = text !== "" && !takes(typed, text);
   const finish = () => {
-    if (text !== value && !isWrong) onPick(text);
+    if (text !== held && !isWrong) onPick(text && typed.before + text);
   };
   return (
     <>
       <input
         className={styles.input}
         type={typed.is_number ? "number" : "text"}
-        min={typed.low ?? undefined}
-        max={typed.high ?? undefined}
-        step="any"
+        {...limitsOf(typed)}
         value={text}
-        placeholder="Set it later"
+        placeholder={LATER}
         aria-label={choice.name}
         aria-invalid={isWrong}
         data-testid={`choice-${choice.key}`}
@@ -62,10 +61,22 @@ function Written({ choice, typed, value, onPick }: {
   );
 }
 
-function takes({ is_number: isNumber, low, high }: TypedValue, text: string): boolean {
-  const value = Number(text);
-  return !isNumber || (Number.isFinite(value) && value >= (low ?? -Infinity) && value <= (high ?? Infinity));
+const limitsOf = ({ low, high, is_id: isId }: TypedValue) => ({ min: low ?? undefined, max: high ?? undefined, step: isId ? 1 : "any" });
+
+/** An answer as it is written: an id without its type, and without the zeros before a number. */
+function shownOf({ before, is_id: isId, is_number: isNumber }: TypedValue, answer: string): string {
+  const written = answer.startsWith(before) ? answer.slice(before.length) : answer;
+  return written && isId && isNumber ? String(Number(written)) : written;
 }
+
+function takes({ is_number: isNumber, is_id: isId, low, high }: TypedValue, text: string): boolean {
+  if (!isNumber) return !isId || AN_ID.test(text);
+  const value = Number(text);
+  return Number.isFinite(value) && (!isId || Number.isInteger(value)) && value >= (low ?? -Infinity) && value <= (high ?? Infinity);
+}
+
+/** What the id of a child entity can be (`core/collection_choice.py`). */
+const AN_ID = /^[A-Za-z0-9_-]+$/;
 
 function rangeOf({ low, high }: TypedValue): string {
   if (low !== null && high !== null) return `${low} to ${high}`;
@@ -80,7 +91,7 @@ function optionsOf({ options }: CollectionChoice) {
     value: id,
     label: name || id,
     meta: names.filter((other) => other === name).length > 1 ? id : undefined,
-    hint: note || undefined,
+    note: note || undefined,
   }));
 }
 

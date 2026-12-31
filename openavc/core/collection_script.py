@@ -260,7 +260,9 @@ class _Loose:
 class ScriptNames:
     """One script's names, found and rewritten through ``references``.
 
-    ``is_device`` says which ids are devices, for one kept in a list. After
+    ``is_device`` says which ids are devices, for one kept in a list, and
+    ``called`` what a function of it is for, in words (empty for what is in
+    none: ``core/collection_runs``). After
     :meth:`rewritten`, ``unclear`` holds the lines that name something no one
     can tell from the script, and ``pinned`` the zones (by device and child
     type) the script also reaches some other way, so they have to stay the
@@ -270,7 +272,7 @@ class ScriptNames:
     source: str
     references: References
     is_device: Callable[[str], bool]
-    where: str
+    called: Callable[[str], str]
     unclear: list[int] = field(default_factory=list)
     pinned: set[tuple[str, str]] = field(default_factory=set)
 
@@ -283,15 +285,26 @@ class ScriptNames:
         self._set_once, self._given = set_once(tree), given_by_a_control(tree)
         self._starts = _line_starts(self.source)
         self._data = self.source.encode()
+        self._inside = {id(node): function.name for function in _functions(tree) for node in ast.walk(function)}
         for node in ast.walk(tree):
+            self._go_to(node)
             self._note(node)
         for node in ast.walk(tree):
+            self._go_to(node)
             self._read(node)
+        self.references.inside = ""
         for start, end, text in sorted(self._edits, reverse=True):
             self._data = self._data[:start] + text.encode() + self._data[end:]
         self._settle_loose()
         self.unclear = sorted(set(self.unclear))
         return self._data.decode()
+
+    def _go_to(self, node: ast.AST) -> None:
+        self.references.inside = self._inside.get(id(node), "")
+
+    @property
+    def where(self) -> str:
+        return self.called(self.references.inside)
 
     def _note(self, node: ast.AST) -> None:
         """What each call says its text is, before any of it is read."""
@@ -515,6 +528,10 @@ class ScriptNames:
         return self.references.visit(Ref(MACRO, text), self.where)
 
 
+def _functions(tree: ast.Module) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
+    return [node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+
+
 #: The most of a line that is shown.
 _LINE_SHOWN = 80
 
@@ -522,7 +539,10 @@ _LINE_SHOWN = 80
 def to_check(names: ScriptNames, script: str, called: Callable[[str], str]) -> list[Check]:
     """What a script keeps as it is written in every project, once it has been
     read (:meth:`ScriptNames.rewritten`). ``called`` is a device's name."""
-    notes = [f"Each {child_type.replace('_', ' ')} it uses on {called(device)} stays as written." for device, child_type in sorted(names.pinned)]
+    notes = [
+        f"This script works out which {child_type.replace('_', ' ')} of {called(device)} it uses. Check in it that it is the right one."
+        for device, child_type in sorted(names.pinned)
+    ]
     if names.unclear:
         many, line = len(names.unclear), names.source.splitlines()[names.unclear[0] - 1].strip()[:_LINE_SHOWN]
         notes.append(

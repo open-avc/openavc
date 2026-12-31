@@ -1,9 +1,13 @@
-"""Which of a project's devices each one a collection uses becomes, none twice.
+"""Which of a project's devices each one a collection uses becomes, none twice
+unless a person says so.
 
-The devices on the same driver come first. One on another driver can be chosen
-for any of them, those that have the most of what the collection does under the
-same name first, and is chosen by itself only when that is all of it, to be
-looked at.
+The devices on the same driver come first, and of those the ones that nothing in
+the project works yet; and what the collection has on a driver the project has
+too chooses before the rest of it does. One on another driver can be chosen for any of them,
+those of the same sort that have the most of what the collection does under the
+same name first. The first of those is picked for a person to look at, or the
+only one there is of the same sort, and never one of another sort, whatever it
+has: a video switcher recalls presets too, and is no camera.
 """
 
 from __future__ import annotations
@@ -24,19 +28,33 @@ from openavc.core.project_loader import DeviceConfig
 from openavc.drivers.spec import CHILD_RESERVED_PROPS, PLATFORM_DEVICE_KEYS
 
 
+#: The category of a driver that is of none of the others, which says nothing of what it is.
+_ANY_SORT = "utility"
+
+
 class _Fit(NamedTuple):
-    """One device that could be the one: whether it is on the same driver, and
-    how many of the things the collection uses it has."""
+    """One device that could be the one: whether it is on the same driver, how
+    many of the things the collection uses it has, and whether it is the same
+    sort of device, None where one of the two drivers does not say."""
 
     device: DeviceConfig
     is_same: bool
     has: int
     of: int
-    is_like: bool = True
+    is_same_sort: bool | None = True
 
     @property
     def is_whole(self) -> bool:
         return self.has == self.of
+
+    @property
+    def is_like(self) -> bool:
+        return self.is_same or self.has > 0 or self.is_same_sort is True
+
+    @property
+    def is_likely(self) -> bool:
+        """Whether it can be picked for a person to look at."""
+        return self.is_whole and self.is_same_sort is not False or self.has > 0 and self.is_same_sort is True
 
 
 class Devices:
@@ -45,30 +63,49 @@ class Devices:
     def __init__(self, room: Room, roles: Mapping[str, DeviceRole], needs: Needs, under: str) -> None:
         self.room, self.roles, self.needs, self.under = room, roles, needs, under
         self._taken: set[str] = set()
+        self._before: dict[str, str] = {}
         self._unsure: set[str] = set()  # the drivers a question is open on
         #: The devices whose driver is installed.
         self._known = {id_ for id_ in room.devices if room.info(id_)}
 
     def settle(self, add: Callable[[Choice], Choice], answers: Mapping[str, str]) -> None:
         """Give ``add`` a choice for each, which gives it back with what
-        ``answers`` has for it."""
-        self._taken = {answers.get(device_key(id_), "") for id_ in self.roles}
-        for role_id, role in self.roles.items():
+        ``answers`` has for it. One that a person picks for one of them stays
+        what it was for another that has no other to be."""
+        picked = {answers[key] for id_ in self.roles if (key := device_key(id_)) in answers}
+        if picked:
+            self._before = {one.key: one.chosen for one in self._each(lambda choice: choice, set())}
+        self._each(add, picked)
+
+    def _each(self, add: Callable[[Choice], Choice], taken: set[str]) -> list[Choice]:
+        self._taken, self._unsure = taken, set()
+        found: list[Choice] = []
+        for role_id, role in sorted(self.roles.items(), key=lambda one: not self._has_its_own(one[1])):
             choice = add(self._choice(role_id, role))
             self._taken.add(choice.chosen)
             if choice.ask:
                 self._unsure.add(role.driver)
+            found.append(choice)
+        return found
+
+    def _has_its_own(self, role: DeviceRole) -> bool:
+        return any(device.driver == role.driver for device in self.room.project.devices)
 
     def _choice(self, role_id: str, role: DeviceRole) -> Choice:
         fits = self._fits(role, self.needs.by.get(role_id) or Want())
-        choice = Choice(device_key(role_id), role.name, _role_words(role), [
+        choice = Choice(device_key(role_id), role.name, role_words(role), [
             Option(fit.device.id, fit.device.name, self._note(fit)) for fit in fits
         ])
         choice.ask = any(fit.is_like for fit in fits)
-        whole = [fit for fit in fits if fit.is_whole]
-        same = [fit for fit in whole if fit.is_same]
-        self._choose(choice, role, [fit.device for fit in same or whole if fit.device.id not in self._taken], asked=not same)
+        same = [fit.device for fit in fits if fit.is_same and fit.is_whole]
+        self._choose(choice, role, self._free(choice, same or _of_another_make(fits, role)), asked=not same)
         return choice
+
+    def _free(self, choice: Choice, devices: list[DeviceConfig]) -> list[DeviceConfig]:
+        """Those that no other one took, those that nothing works yet first."""
+        free = [device for device in devices if device.id not in self._taken]
+        before = self._before.get(choice.key)
+        return sorted(free, key=lambda device: device.id in self.room.worked) or [one for one in devices if one.id == before]
 
     def _fits(self, role: DeviceRole, want: Want) -> list[_Fit]:
         """Every device it could be, the likeliest first."""
@@ -82,8 +119,9 @@ class Devices:
             choice.chosen, choice.ask = self.under, False
         elif free:
             found = _named(role_of(choice.key), role.name, free)
-            choice.chosen = (found or free[0]).id
-            choice.ask = asked or not self._is_sure(role, free, found)
+            likeliest = free[0] if found is None or found.id in self.room.worked else found
+            choice.chosen = likeliest.id
+            choice.ask = asked or not self._is_sure(role, free, found) or likeliest is not (found or free[0])
 
     def _is_sure(self, role: DeviceRole, free: list[DeviceConfig], found: DeviceConfig | None) -> bool:
         """Whether nobody has to be asked which of ``free`` it is: there is one
@@ -103,16 +141,25 @@ class Devices:
         readings = [one for one in want.reads if one not in PLATFORM_DEVICE_KEYS]
         has = sum(sure(Doing.of(use, role), there) is not None for use in want.does)
         has += sum(_has_reading(there, reading, role) for reading in readings)
-        is_like = has > 0 or role.category != "" and self.room.info(device.id).get("category") == role.category
-        return _Fit(device, False, has, len(want.does) + len(readings), is_like)
+        category = self.room.info(device.id).get("category")
+        is_same_sort = role.category == category if role.category and category else None
+        return _Fit(device, False, has, len(want.does) + len(readings), is_same_sort)
 
     def _note(self, fit: _Fit) -> str:
         make = self.room.there(fit.device.id).driver_name
-        return make if fit.is_same or not fit.of else f"{make}, a different make of device"
+        if fit.is_same or not fit.of:
+            return make
+        return f"{make}, a different kind of device" if fit.is_same_sort is False else f"{make}, a different brand or model"
 
 
-def _likeliest_first(fit: _Fit) -> tuple[bool, bool, float]:
-    return not fit.is_same, not fit.is_like, -fit.has / max(fit.of, 1)
+def _of_another_make(fits: list[_Fit], role: DeviceRole) -> list[DeviceConfig]:
+    others = [fit for fit in fits if not fit.is_same]
+    alike = [fit for fit in others if fit.is_same_sort and role.category != _ANY_SORT]
+    return [fit.device for fit in others if fit.is_likely or alike == [fit]]
+
+
+def _likeliest_first(fit: _Fit) -> tuple[bool, bool, bool, float]:
+    return not fit.is_same, not fit.is_like, fit.is_same_sort is False, -fit.has / max(fit.of, 1)
 
 
 def _has_reading(there: There, reading: str, role: DeviceRole) -> bool:
@@ -124,7 +171,7 @@ def _has_reading(there: There, reading: str, role: DeviceRole) -> bool:
     return any(there.same_reading(was, type_) for type_ in (there.child_types if child_type else ("",)))
 
 
-def _role_words(role: DeviceRole) -> str:
+def role_words(role: DeviceRole) -> str:
     """The device as it was called, with what it is when its name does not say."""
     return role.name if role.driver_name in ("", role.name) else f"{role.name} ({role.driver_name})"
 

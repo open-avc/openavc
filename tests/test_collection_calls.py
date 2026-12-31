@@ -42,7 +42,7 @@ def test_each_control_step_and_function_of_its_own_is_a_line():
             "follow runs by itself on the event custom.ready.",
             "follow runs by itself when device.mixer.power changes.",
             "Mute runs quiet.",
-            "Night, step 2 runs quiet.",
+            "Night (step 2) runs quiet.",
         ],
         "alone": [],
     }

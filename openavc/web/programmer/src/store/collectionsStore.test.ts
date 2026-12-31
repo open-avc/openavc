@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { CollectionContents } from "../api/collectionsClient";
-import { added, refused, summary } from "../test/collectionFixtures";
+import { added, listed, refused, summary } from "../test/collectionFixtures";
 
 // The collections kept on this system and what has been added, as the tab
 // reads them: a list that cannot be read keeps the last one and says why, and
@@ -41,20 +41,20 @@ describe("the collections kept here", () => {
 });
 
 it("keeps the list of what was added while the project cannot be read", async () => {
-  api.listAddedCollections.mockResolvedValueOnce([added()]).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  api.listAddedCollections.mockResolvedValueOnce(listed([added()])).mockRejectedValueOnce(new TypeError("Failed to fetch"));
   await store().loadAdded();
   await store().loadAdded();
   expect(store().added).toEqual([added()]);
 });
 
 it("keeps the last list of what was added that was asked for, whichever answer comes first", async () => {
-  let answerFirst!: (list: ReturnType<typeof added>[]) => void;
+  let answerFirst!: (list: ReturnType<typeof listed>) => void;
   api.listAddedCollections
     .mockReturnValueOnce(new Promise((resolve) => { answerFirst = resolve; }))
-    .mockResolvedValueOnce([added({ name: "Now" })]);
+    .mockResolvedValueOnce(listed([added({ name: "Now" })]));
   const first = store().loadAdded();
   await store().loadAdded();
-  answerFirst([added({ name: "Before" })]);
+  answerFirst(listed([added({ name: "Before" })]));
   await first;
   expect(store().added.map((one) => one.name)).toEqual(["Now"]);
 });

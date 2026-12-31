@@ -13,11 +13,14 @@ from dataclasses import dataclass
 from functools import cached_property
 
 from openavc.core.collection_alike import said
-from openavc.core.collection_children import USED, Found, Settled, busy_in, child_words, children_of, free_first, kept_in
+from openavc.core.collection_children import USED, Found, Settled, busy_in, child_words, children_of, free_first, kept_in, written_in
 from openavc.core.collection_choice import Option
 from openavc.core.collection_file import Children
 from openavc.core.collection_room import Room
 from openavc.core.not_connected import closed_name
+
+#: Said of one while nothing says which type it is there, and the device has none to pick from.
+CHOOSE_FIRST = "Choose what it does first."
 
 
 @dataclass(frozen=True)
@@ -50,12 +53,13 @@ class ChildrenThere:
         return self._held.get(self.type_, {})
 
     def _not_said_yet(self, uses: Children) -> dict[str, Found]:
-        """A device that has not said which it has keeps those it was saved with."""
+        """A device that has not said which it has keeps those it was saved
+        with, once it is known what they are there."""
         kept = kept_in(self.room, self.device, self.type_, {closed_name(name): name for name in uses.used})
-        return {
-            name: Found([], one._replace(id=typed_id(self.type_, one.id)) if self.type_ else Settled("", note=one.note))
-            for name, one in kept.items()
-        }
+        if not self.type_:
+            return {name: Found([], Settled("", note=CHOOSE_FIRST)) for name in kept}
+        typed = written_in(self.room.shape(self.device), self.type_, typed_id(self.type_, ""))
+        return {name: Found([], one._replace(id=typed_id(self.type_, one.id)), typed) for name, one in kept.items()}
 
     def _settled(self, uses: Children, busy: set[str]) -> dict[str, Settled]:
         known = self._known(uses)

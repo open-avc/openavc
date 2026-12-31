@@ -54,6 +54,17 @@ export function pickedDevice(draft: Draft, device: CollectionChoice, id: string)
   return { ...draft, answers };
 }
 
+/** A window as it opens, with what was picked before on the devices it suggests. */
+export function remembered(draft: Draft, choices: CollectionChoice[]): Draft {
+  const suggested = choices.filter((one) => one.kind === "device" && one.chosen && !(one.key in draft.answers));
+  const held = suggested.map((device) => {
+    const { own, make } = placesOf(device, device.chosen);
+    return { ...draft.byMake[make], ...draft.byDevice[own] };
+  });
+  const answers = Object.assign({}, ...held, draft.answers);
+  return Object.keys(answers).length > Object.keys(draft.answers).length ? { ...draft, answers } : draft;
+}
+
 /** Pick anything else, which is on `device` with the id `id` when it is on one. */
 export function pickedOn(draft: Draft, choice: CollectionChoice, value: string, device?: CollectionChoice, id = ""): Draft {
   const answers = { ...draft.answers, [choice.key]: value };

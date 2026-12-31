@@ -48,6 +48,7 @@ from openavc.core.collection_starts import Here, Logic, Start, logic_in, what_st
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS, STEP_FIELDS
 from openavc.core.not_connected import closed_name
 from openavc.core.project_loader import MacroConfig, MacroStep, PageBackground, UIElement, UIPage, VariableConfig
+from openavc.core.state_store import is_flat_primitive
 from openavc.core.ui_events import DISPATCHED_ACTIONS
 
 _ACTIONS = BUILTIN_STEP_ACTIONS | DISPATCHED_ACTIONS
@@ -93,6 +94,8 @@ class Saved:
     to_check: list[Check]
     #: What each thing that came along is used by, by (kind, id).
     used_by: dict[tuple[str, str], list[str]]
+    #: What is another way than when it was opened to be changed, and what that does.
+    news: list[LeftOut] = field(default_factory=list)
 
 
 def save(room: Room, picked: Picked, name: str) -> Saved:
@@ -399,7 +402,7 @@ class _Follower:
         self._quietly(lambda _node: self._names(script, part), {})
 
     def _names(self, script: str, source: str) -> ScriptNames:
-        names = ScriptNames(source, self.references, self.room.is_device, f"{script}.py")
+        names = ScriptNames(source, self.references, self.room.is_device, self.room.runs.called(script))
         names.rewritten()
         return names
 
@@ -541,7 +544,7 @@ def _keep_labels(info: SettingInfo, one: Setting, values: Iterable[Any]) -> None
 
 
 def _flat(sets: Mapping[str, Any]) -> dict[str, Any]:
-    return {name: value for name, value in sets.items() if value is None or isinstance(value, (str, bool, int, float))}
+    return {name: value for name, value in sets.items() if is_flat_primitive(value)}
 
 
 def _add(names: list[str], name: str) -> None:

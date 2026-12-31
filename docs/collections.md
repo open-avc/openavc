@@ -18,41 +18,41 @@ A device's address, settings and login are never saved in a collection, and neit
 
 ## Add a Collection
 
-Drag it onto the page, or press **Add**.
+Drag it onto the page, or press **Add**. If the page has no room for it, it goes on a page of its own.
 
 It connects to the devices in your project. If there is more than one it could use, you are asked which, and the same for a device's [child entities](devices-and-drivers.md#child-entities), such as its inputs, outlets or zones:
 
 ![The window that asks which mixer and which of its zones a collection works with](images/collection-add.png)
 
-Choose **Connect later** for anything your project does not have yet.
+Leave anything your project does not have yet at **Choose later**.
 
 To pick the devices yourself, even when there is only one it could use, open the **...** menu on the collection and choose **Choose devices, then add**.
 
-**Undo** takes out everything that was added. You can add the same collection as many times as you like, and each one is separate.
+**Undo** takes out everything that was added. Connecting and removing one can be undone too. You can add the same collection as many times as you like, and each one is separate.
 
 What you add belongs to the project. Edit it like anything else you made. Changing or deleting the collection later does not change it.
 
-### A different make of device
+### A different brand or model
 
-You can choose a device on another driver. The window then lists what each control does and what it becomes on that device. The closest match is already chosen and marked **Suggested**. Check those, and change any that are wrong. The list has everything the device can do, with the closest first. Where nothing is close enough, choose one yourself or leave it at **Set it later**. Until it is set, that control does nothing.
+You can choose a device on another driver. The window then lists what each control does and what it becomes on that device. The closest match is already chosen and marked **Suggested**. Check those, and change any that are wrong. The list has everything the device can do, with the closest first. A line under a choice says what it leaves out or also needs. What you choose for one control is filled in for others that send the same command. Where nothing is close enough, choose one yourself or leave it at **Choose later**. Until you choose, pressing that control only says that it is not set up yet.
 
-![The window that asks what each control in a lighting collection does on another make of lighting device](images/collection-other-make.png)
+![The window that asks what each control in a lighting collection does on another brand of lighting device](images/collection-other-make.png)
 
 ### Left to do
 
 A control that is not finished has a small **!** on it. Select it, and **Left to do** at the top of its properties shows what is missing. Choose it there and press **Connect**.
 
-To see everything that is left, open **Added to this project** at the bottom of the Collections tab. Some lines only ask you to check something: try the control, then press **Done**.
+To see everything that is left, open **Added to this project** at the bottom of the Collections tab. Some lines only ask you to check something: try the control, then press **Checked**.
 
 ## Edit a Collection
 
-1. Open the **...** menu on the collection and choose **Edit**. It opens on a page of its own.
-2. Change it like any other page. Its macros and scripts are listed above the page. Press one to go to it.
-3. Press **Save collection**, or **Cancel** to drop your changes. The page goes away either way.
+1. Open the **...** menu on the collection and choose **Edit**. It opens on a page that is only there while you edit. A macro or a script on its own opens in Macros or Code.
+2. Change it like any other page. Above the page you see which of your devices it is connected to while you edit, and its macros and scripts. Press a macro or script to go to it. A macro, script or page you make for it while it is open becomes part of it.
+3. Press **Save collection**, or **Cancel** to drop your changes. Either way, it is taken out of your project again. If something else in your project uses part of it, you are told first, and that part stays.
 
 ![A collection open for editing, with its name, its macro, Cancel and Save collection above the page](images/collection-edit.png)
 
-Projects that already have the collection do not change. While you edit, its triggers and scripts do not start by themselves.
+Projects that already have the collection do not change. While you edit, its triggers do not fire, and its scripts do not react to events.
 
 To change the command a control sends, open the collection in a project that has the device.
 
@@ -62,7 +62,7 @@ Open **Added to this project** at the bottom of the Collections tab and press **
 
 ## Use a Collection on Another System
 
-Open the **...** menu on a collection and choose **Download**. On the other system, press **Open a file** on the Collections tab. If it has a script in it, you are shown the script before it is added.
+Open the **...** menu on a collection and choose **Download**. On the other system, press **Open a collection file** on the Collections tab. If it has a script in it, you are shown the script before it is added.
 
 Collections are not part of a project backup or an **Export**, so download the ones you want to keep.
 

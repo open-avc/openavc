@@ -52,6 +52,9 @@ class ProjectDiff:
     scripts: bool = False
     isc: bool = False
     project_meta: bool = False
+    # A macro starts to rest, or no longer does (core/collection_at_rest). A
+    # script that does is among those to reload.
+    resting: bool = False
     # Script granularity for the EDIT path: configs to (re)load and ids to
     # unload. Empty for LOAD — a new project can replace script FILES while
     # the configs stay identical, so only a full script reload is safe there.
@@ -64,7 +67,8 @@ class ProjectDiff:
         after. Two reasons a section lands here: its reconcile deletes state
         keys (``var.*``, ``device.*``, ``plugin.*``) that a state_change
         trigger could otherwise fire on mid-cleanup, or it carries the
-        trigger definitions themselves (macros). A UI change pauses them
+        trigger definitions themselves (macros), or says which of them rest
+        while a collection is open. A UI change pauses them
         only when it removes a control that holds ``ui.*`` keys, which the
         sections cannot say (``project_reconcile.pauses_triggers``)."""
         return (
@@ -73,6 +77,7 @@ class ProjectDiff:
             or self.connections
             or self.plugins
             or self.macros
+            or self.resting
         )
 
     @property

@@ -7,9 +7,9 @@ import { answeredOver, forTheNext, NO_DRAFT, pickedDevice, pickedOn } from "./co
 
 const AMP = choice({
   key: "device:amp", options: [
-    { id: "bar", name: "Bar Amp", note: "Rival Amp, a different make of device" },
-    { id: "patio", name: "Patio Amp", note: "Rival Amp, a different make of device" },
-    { id: "hall", name: "Hall Amp", note: "Other Amp, a different make of device" },
+    { id: "bar", name: "Bar Amp", note: "Rival Amp, a different brand or model" },
+    { id: "patio", name: "Patio Amp", note: "Rival Amp, a different brand or model" },
+    { id: "hall", name: "Hall Amp", note: "Other Amp, a different brand or model" },
   ],
 });
 const MUTE = choice({ key: "do:amp:set_mute?muted=true", kind: "do" });

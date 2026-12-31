@@ -117,12 +117,16 @@ def can_take(there: Setting, setting: Setting, doing: Doing) -> bool:
     written = doing.given(setting)
     if there.is_listed:
         return written is None and (setting.is_listed or not setting.type)
-    return setting.type != "boolean" and (not there.is_number or _is_numeric(setting, written))
+    return setting.type != "boolean" and (not there.is_number or _is_numeric(there, setting, written))
 
 
-def _is_numeric(setting: Setting, written: Listed | None) -> bool:
-    """Whether what a setting is given is a number, or nothing says it is not."""
-    return setting.is_number or (written.is_plain_number if written else not setting.type)
+def _is_numeric(there: Setting, setting: Setting, written: Listed | None) -> bool:
+    """Whether what a setting is given is a number, or nothing says it is not:
+    a driver that only sends text calls a level text too, so one worked out as
+    it runs goes where the setting is called the same."""
+    if written:
+        return setting.is_number or written.is_plain_number
+    return setting.is_number or not setting.type or (setting.is_any_text and _is_same(there, setting))
 
 
 def _about(*commands: Command) -> frozenset[str]:

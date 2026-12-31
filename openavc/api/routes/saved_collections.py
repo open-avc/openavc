@@ -26,7 +26,7 @@ from openavc.api.errors import StructuredApiError, api_error, change_failure_err
 from openavc.api.host_policy import ProgrammerRoute
 from openavc.api.models import (
     CollectionAddRequest, CollectionAnswers, CollectionChangeRequest, CollectionChecked, CollectionPreviewRequest,
-    CollectionOpenRequest, CollectionQuestions, CollectionSaveRequest, PickedParts,
+    CollectionKeepRequest, CollectionOpenRequest, CollectionQuestions, CollectionSaveRequest, PickedParts,
 )
 from openavc.core.collection_add import NoPage
 from openavc.core.collection_connect import ChoiceGone
@@ -37,8 +37,10 @@ from openavc.core.collection_place import Spot
 from openavc.core.collection_room import Room
 from openavc.core.collection_save import Picked
 from openavc.core.project_collections import (
-    Adding, AlreadyAdded, NeedsAnswer, NotInProject, ProjectCollections, StaysBehind, Wording,
+    Adding, AlreadyAdded, Keeping, LookFirst, Looked, NeedsAnswer, NotInProject, ProjectCollections, Wording,
 )
+from openavc.core.collection_undo import CannotUndo
+from openavc.core.collection_whereabouts import lacks, uses_of
 from openavc.core.project_revision import ProjectRevisionConflictError
 
 router = APIRouter(route_class=ProgrammerRoute)
@@ -61,15 +63,22 @@ def _asks(problem: NeedsAnswer) -> StructuredApiError:
     return StructuredApiError(409, str(problem), code="needs_answer", choices=choices)
 
 
+def _looks(problem: LookFirst) -> StructuredApiError:
+    said = {"left_out": problem.left_out, "offers": problem.offers, "stays": problem.stays, "news": problem.news}
+    return StructuredApiError(
+        409, str(problem), code="look_first", changed_since=problem.is_newer,
+        **{name: [one._asdict() for one in held] for name, held in said.items()},
+    )
+
+
 #: What each problem is answered with.
 _ANSWERS: dict[type[Exception], Callable[[Any], Exception]] = {
     NoSuchCollection: lambda gone: api_error(404, str(gone)),
     NotInProject: lambda gone: api_error(404, str(gone)),
+    CannotUndo: lambda gone: api_error(404, str(gone)),
     NameTaken: lambda taken: StructuredApiError(409, str(taken), code="name_taken", id=taken.id),
     NeedsAnswer: _asks,
-    StaysBehind: lambda left: StructuredApiError(
-        409, str(left), code="stays_behind", left_out=[one._asdict() for one in left.left_out],
-    ),
+    LookFirst: _looks,
     ChoiceGone: lambda gone: StructuredApiError(409, str(gone), code="changed"),
     NoPage: lambda gone: api_error(422, str(gone)),
     ProjectRevisionConflictError: lambda conflict: change_failure_error(conflict),
@@ -251,14 +260,15 @@ def _check_can_add(kept: Kept, version: str, doing: str = "Adding") -> None:
 def _added(ours: ProjectCollections, add_id: str, response: Response) -> dict[str, Any]:
     """What an add did, the same however often it is asked while the project
     is as it left it, with what everything was connected to, which makes the
-    very same add again. Once that has changed, ``revision`` is empty and
-    ``connected`` is null."""
+    very same add again. ``is_apart`` is on one whose controls had no room on
+    the page, and are on a page of their own. Once the project has changed,
+    ``revision`` is empty and ``connected`` is null."""
     answer, did = _stands(ours, add_id).answer(), ours.answered("add", add_id)
     if did is not None:
         added, outcome = did
-        return {**answer, "connected": added.connected, **_applied(response, outcome)}
+        return {**answer, "connected": added.connected, "is_apart": added.is_apart, **_applied(response, outcome)}
     response.headers["ETag"] = f'"{_get_engine()._project_revision}"'
-    return {**answer, "connected": None, "revision": "", "not_running": []}
+    return {**answer, "connected": None, "is_apart": False, "revision": "", "not_running": []}
 
 
 def _stands(ours: ProjectCollections, add_id: str, room: Room | None = None) -> Stands:
@@ -279,16 +289,16 @@ async def open_collection(
     ``page`` the page it is on; for one that is open already, where it is.
     Nothing in it starts by itself meanwhile."""
     ours = _ours()
+    applied: dict[str, Any] = {"revision": "", "not_running": []}
     if ours.being_changed(collection_id) is None:
         kept = await _asked(lambda: ours.library.get(collection_id))
         _check_can_add(kept, body.version, "Editing")
-        with _answered():
+        with _answered(), suppress(AlreadyAdded):
             applied = _applied(response, await ours.open(kept.collection, body.id, _revision(if_match)))
         if kept.unread:
             await _asked(lambda: ours.library.read(collection_id))
-    else:
+    if not applied["revision"]:
         response.headers["ETag"] = f'"{_get_engine()._project_revision}"'
-        applied = {"revision": "", "not_running": []}
     record = ours.being_changed(collection_id)
     if record is None or record.editing is None:
         raise api_error(409, "This collection was just closed again.")
@@ -296,13 +306,20 @@ async def open_collection(
 
 
 @router.post("/project/collections/{add_id}/keep")
-async def keep_changed(add_id: str, response: Response, anyway: bool = False, if_match: IfMatch = None) -> dict[str, Any]:
-    """Keep a collection that is open as it is on its page now, and take it
-    out of the project. 409 ``stays_behind``, with nothing done, when its page
-    has something a collection cannot hold: ``anyway`` keeps it without. To
-    drop the changes, take it out with ``changed``."""
+async def keep_changed(
+    add_id: str, body: CollectionKeepRequest, response: Response, if_match: IfMatch = None,
+) -> dict[str, Any]:
+    """Keep a collection that is open as it is in the project now, with what
+    was made for it meanwhile, and take it out of the project. 409
+    ``look_first``, with nothing done, when a person has to know something
+    before: what is another way than it was (``news``), what it cannot hold (``left_out``), what could be saved with it
+    (``offers``) or what stays in the project, being used there (``stays``),
+    unless it was ``seen``, and that the collection was changed since it was
+    opened (``changed_since``), which ``clash`` answers. To drop the
+    changes, take it out with ``changed``."""
+    keeping = Keeping(frozenset(body.seen), tuple(body.also), body.clash)
     with _refusing_nothing(), _answered():
-        (kept, done), outcome = await _ours().keep_changed(add_id, anyway, _revision(if_match))
+        (kept, done), outcome = await _ours().keep_changed(add_id, keeping, _revision(if_match))
     return {"collection": summary(kept), **take_out_answer(done), **_applied(response, outcome)}
 
 
@@ -314,11 +331,21 @@ async def list_added() -> dict[str, Any]:
     """What has been added to this project, each with what is still not
     connected and what is left to do on the devices it is on. ``can_connect``
     says that some of it can be chosen with ``connect``. One that is open to
-    be changed is not among them."""
+    be changed is not among them: ``open`` has those, each with its parts,
+    with what was made for it since, and the devices it ``lacks`` here."""
     ours = _ours()
     room = ours.room()
     added = [record for record in room.project.added_collections if record.editing is None]
-    return {"added": [listed_answer(room, _stands(ours, record.id, room)) for record in added]}
+    return {
+        "added": [listed_answer(room, _stands(ours, record.id, room)) for record in added],
+        "open": [
+            {
+                "id": record.id, "uses": uses_of(room, record), "lacks": lacks(record),
+                "parts": {kind: list(ids) for kind, ids in record.parts.items()},
+            }
+            for record in ours.open_now(room)
+        ],
+    }
 
 
 @router.post("/project/collections/{add_id}/questions")
@@ -336,11 +363,21 @@ async def connect_added(
     add_id: str, body: CollectionAnswers, response: Response, if_match: IfMatch = None,
 ) -> dict[str, Any]:
     """Connect what ``answers`` names, in what this add brought and nowhere
-    else. ``connected`` is what everything was connected to."""
+    else. ``connected`` is what everything was connected to, and ``undo``
+    what undoing it is asked with."""
     ours = _ours()
     with _answered():
         done, outcome = await ours.connect(add_id, body.answers, _revision(if_match))
-        return {**_stands(ours, add_id).answer(), "connected": done.answers, **_applied(response, outcome)}
+        return {**_stands(ours, add_id).answer(), "connected": done.answers, "undo": done.undo, **_applied(response, outcome)}
+
+
+@router.post("/project/collections/undo/{change}")
+async def undo_change(change: str, response: Response, if_match: IfMatch = None) -> dict[str, Any]:
+    """Undo connecting one or taking one out, by the ``undo`` that was answered
+    with: what it changed is what it was, and the rest of the project stays.
+    404 when it is no longer known, or something else is in its place."""
+    with _answered():
+        return _applied(response, await _ours().undo(change, _revision(if_match)))
 
 
 @router.post("/project/collections/{add_id}/checked")
@@ -348,7 +385,7 @@ async def checked_added(add_id: str, body: CollectionChecked, response: Response
     """Take one thing to look at (``to_check``) off the list, for each of
     ``names``, or put it back with ``done`` false."""
     with _answered():
-        return _applied(response, await _ours().checked(add_id, body.note, body.names, body.done, _revision(if_match)))
+        return _applied(response, await _ours().checked(add_id, Looked(body.note, body.names, body.done), _revision(if_match)))
 
 
 @router.get("/project/collections/{add_id}/take-out")

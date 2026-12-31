@@ -3,17 +3,18 @@ files, and its devices as they are installed. Read-only; nothing here is kept.""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Any, NamedTuple
 
-from openavc.core.collection_names import CHILD, CONTROL, MACRO, PAGE, PICK, SCRIPT, Ref, Shape
+from openavc.core.collection_names import CHILD, CONTROL, DEVICE, MACRO, PAGE, PICK, SCRIPT, Ref, Shape
 from openavc.core.collection_refs import References
+from openavc.core.collection_runs import Held, Runs
 from openavc.core.collection_script import ScriptNames, call_roles
 from openavc.core.collection_there import There
 from openavc.core.collection_told import Said, Shown, Told, shown_the_same, told_the_same
-from openavc.core.collection_script_part import Handler, ScriptUnreadable, functions_in, handlers_in
+from openavc.core.collection_script_part import Handler, ScriptUnreadable, functions_in, handlers_in, part_of
 from openavc.core.project_loader import DeviceConfig, ProjectConfig
 
 
@@ -108,32 +109,58 @@ class Room:
         except ScriptUnreadable:
             return {}
 
-    def read_script(self, script: str, walk: References) -> None:
-        """Hand ``walk`` each name in a script. One that is not valid Python
-        does not run, so it has none."""
+    def read_script(self, script: str, walk: References, functions: Collection[str] = ()) -> None:
+        """Hand ``walk`` each name in a script, or in some ``functions`` of it
+        with what they use. One that is not valid Python does not run, so it has none."""
         walk.at = SCRIPT, script
         try:
-            ScriptNames(self.source(script), walk, self.is_device, f"{script}.py").rewritten()
+            source = part_of(self.source(script), functions) if functions else self.source(script)
+            ScriptNames(source, walk, self.is_device, self.runs.called(script)).rewritten()
         except ScriptUnreadable:
             pass
 
-    # --- What uses its zones ---
+    @cached_property
+    def runs(self) -> Runs:
+        """What runs what in it."""
+        ui = self.project.ui
+        return Runs(Held(
+            [page.model_dump(mode="json") for page in ui.pages], [macro.model_dump(mode="json") for macro in self.project.macros],
+            {script: self.source(script) for script in self.scripts}, self.script_with,
+        ))
+
+    # --- What uses its devices and zones ---
+
+    @cached_property
+    def worked(self) -> set[str]:
+        """The devices the project's pages, macros and scripts work or show."""
+        found: set[str] = set()
+
+        def visit(ref: Ref, where: str) -> str:
+            found.add(ref.name if ref.kind == DEVICE else ref.device)
+            return ref.name
+
+        for _by, read in self._each():
+            read(self.walk(visit))
+        return found & self.devices.keys()
 
     @cached_property
     def child_uses(self) -> list[ChildUse]:
         """Each zone the project's pages, macros and scripts work, not those
         they only pick from."""
         found: list[ChildUse] = []
+        for by, read in self._each():
+            self._find_uses(found, by, read)
+        return found
+
+    def _each(self) -> Iterator[tuple[frozenset[tuple[str, str]], Callable[[References], None]]]:
+        """Each control, macro and script, as what works something, with how to read it."""
         for page in self.project.ui.pages:
             for element in page.elements:
-                by = frozenset({(CONTROL, element.id), (PAGE, page.id)})
-                self._find_uses(found, by, lambda walk, held=element: walk.control(held.model_dump(mode="json")))
+                yield frozenset({(CONTROL, element.id), (PAGE, page.id)}), lambda walk, held=element: walk.control(held.model_dump(mode="json"))
         for macro in self.project.macros:
-            by = frozenset({(MACRO, macro.id)})
-            self._find_uses(found, by, lambda walk, held=macro: walk.macro(held.model_dump(mode="json")))
+            yield frozenset({(MACRO, macro.id)}), lambda walk, held=macro: walk.macro(held.model_dump(mode="json"))
         for script in self.scripts:
-            self._find_uses(found, frozenset({(SCRIPT, script)}), lambda walk, held=script: self.read_script(held, walk))
-        return found
+            yield frozenset({(SCRIPT, script)}), lambda walk, held=script: self.read_script(held, walk)
 
     def _find_uses(self, found: list[ChildUse], by: frozenset[tuple[str, str]], read: Callable[[References], None]) -> None:
         def visit(ref: Ref, where: str) -> str:

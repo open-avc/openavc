@@ -4,21 +4,21 @@
  * shown and said after, and its place in the undo history. The server makes
  * each change (store/collectionRequests.ts).
  *
- * An add is one entry of the UI Builder's history: undo has the server take
- * out what it brought, scripts and images included, and redo has it made
- * again, connected to the very same things.
+ * Each of them is one entry of the UI Builder's history, which the server
+ * undoes: undoing an add takes out what it brought, scripts and images
+ * included, and redo has it made again, connected to the very same things.
  */
 import * as api from "../api/collectionsClient";
 import type {
-  AddedCollection, AddedParts, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionSummary, LeftToDo, TakeOut,
+  AddedCollection, AddedParts, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionSummary, LeftToDo, TakenOut, TakeOut,
 } from "../api/collectionsClient";
 import { newClientId } from "../api/clientId";
 import { ApiError, apiErrorCode } from "../api/errors";
-import type { ProjectConfig, UIPage } from "../api/types";
+import type { UIPage } from "../api/types";
 import { showBuilder, showBuilderTab } from "./builderSidebarStore";
 import { answeredOver, forTheNext } from "./collectionAnswers";
 import { firstControl, howMuch, things } from "./collectionLeft";
-import { sendAdd, sendChecked, sendConnect, sendTakeOut, Unsaved, why } from "./collectionRequests";
+import { sendAdd, sendChecked, sendConnect, sendTakeOut, sendUndo, Unsaved, why } from "./collectionRequests";
 import { addingWindow, connectingWindow, useCollectionsStore, type CollectionSpot, type PendingAdd } from "./collectionsStore";
 import { useNavigationStore } from "./navigationStore";
 import { useProjectStore } from "./projectStore";
@@ -79,7 +79,7 @@ export async function tryToAdd(pending: PendingAdd, answers: CollectionAnswers):
     const { drafts, keepDraft } = useCollectionsStore.getState();
     const window = addingWindow(pending);
     if (drafts[window]) keepDraft(window, forTheNext(drafts[window]));
-    sayWhatCame(added);
+    sayWhatCame(added, spot);
   } catch (e) {
     await notAdded(pending, e);
   }
@@ -136,13 +136,23 @@ function outermost(page: UIPage, ids: Set<string>): string[] {
   return page.elements.filter((el) => ids.has(el.id) && !(el.parent && ids.has(el.parent))).map((el) => el.id);
 }
 
-/** Say what cannot be seen on the page: what is left to do, or a macro or a
- *  script that came alone. */
-function sayWhatCame(added: CollectionAdded) {
+/** Say what a person may not see or expect: that it is on a page of its own,
+ *  what is left to do, or where a macro or a script that came alone is. */
+function sayWhatCame(added: CollectionAdded, { page }: CollectionSpot) {
+  const wanted = project()?.ui.pages.find((one) => one.id === page)?.name ?? "";
+  const apart = added.is_apart ? ` There is not enough room for it on ${wanted}, so it is on a page of its own.` : "";
+  if (sayWhatIsLeft(added, (left) => `${added.name} was added.${apart} ${left}.`)) return;
   const elsewhere = notOnAPage(added.parts);
-  if (sayWhatIsLeft(added, (left) => `${added.name} was added. ${left}.`) || !elsewhere) return;
-  const show = { label: "Show", run: elsewhere.show };
-  useToastStore.getState().addToast(`${added.name} was added to ${elsewhere.called}.`, "success", 8000, show);
+  if (apart) showInfo(`${added.name} was added.${apart}`, 8000);
+  else if (elsewhere) sayWithShow(`${added.name} was added to ${elsewhere.called}.`, "success", 8000, elsewhere.show);
+}
+
+/** A message with Show, which goes once that is pressed. Answers its id. */
+function sayWithShow(message: string, severity: "success" | "warning", ms: number, show: () => void): string {
+  const { addToast, removeToast } = useToastStore.getState();
+  const run = () => { removeToast(id); show(); };
+  const id = addToast(message, severity, ms, { label: "Show", run });
+  return id;
 }
 
 /** The message about each add that says how much is left to do in it. */
@@ -151,13 +161,17 @@ const leftSaid = new Map<string, string>();
 /** Say how much is left to do, in place of what was said of it before: `said`
  *  puts it in a sentence. Answers whether there is any. */
 function sayWhatIsLeft(added: AddedParts, said: (left: string) => string): boolean {
-  const { addToast, removeToast } = useToastStore.getState();
-  removeToast(leftSaid.get(added.id) ?? "");
+  noLongerSaid(added.id);
   const left = howMuch(added);
   if (left === 0) return false;
-  const show = { label: "Show", run: () => showWhatIsLeft(added) };
-  leftSaid.set(added.id, addToast(said(`${things(left)} ${left === 1 ? "is" : "are"} left to do`), "warning", 12000, show));
+  const message = said(`${things(left)} ${left === 1 ? "is" : "are"} left to do`);
+  leftSaid.set(added.id, sayWithShow(message, "warning", 12000, () => showWhatIsLeft(added)));
   return true;
+}
+
+function noLongerSaid(id: string) {
+  useToastStore.getState().removeToast(leftSaid.get(id) ?? "");
+  leftSaid.delete(id);
 }
 
 /** Show the first control with something left to do, whose properties say
@@ -202,68 +216,59 @@ export function showPart({ kind, id, choose }: LeftToDo) {
 
 // --- Undo and redo ---
 
-/** One add made here: its entry in the history, what it brought when it was
- *  last made, and what it was connected to since, one for each time. */
-interface Made {
-  step: ServerStep;
-  added: CollectionAdded;
-  connected: CollectionAnswers[];
-  /** Each time something on its list was said to be done. */
-  checks: Set<ServerStep>;
-}
-
-/** Each of them, by its id. */
-const made = new Map<string, Made>();
-
-function stepOf(request: AddRequest, added: CollectionAdded): ServerStep {
+/** An add in the history. */
+function stepOf(request: AddRequest, made: CollectionAdded): ServerStep {
   const { collection: { name }, add: { id } } = request;
-  const one: Made = {
-    added, connected: [], checks: new Set(),
-    step: {
-      back: () => stepped(async () => {
-        const { stays } = await takeOut(id, name);
-        if (stays.length > 0) return "part";
-        // Made again it could be on other zones: what it was on is not known.
-        return one.added.connected ? "done" : "gone";
-      }, "it is still in the project"),
-      again: () => stepped(() => addedAgain(request, one), "nothing was added"),
-    },
+  const held = { added: made };
+  return {
+    of: id,
+    back: () => stepped(async () => {
+      const { stays } = await takeOut(id, name);
+      if (stays.length > 0) return "part";
+      // Made again it could be on other zones: what it was on is not known.
+      return held.added.connected ? "done" : "gone";
+    }, "it is still in the project"),
+    again: () => stepped(() => addedAgain(request, held), "nothing was added"),
   };
-  made.set(id, one);
-  return one.step;
 }
 
-/** Add one again on what it was on, and connect it as it was connected since. */
-async function addedAgain(request: AddRequest, one: Made): Promise<StepOutcome> {
+/** Add one again on what it was on. */
+async function addedAgain(request: AddRequest, held: { added: CollectionAdded }): Promise<StepOutcome> {
   const { collection, add } = request;
-  const answers = one.added.connected ?? add.answers;
-  const before = one.added;
+  const answers = held.added.connected ?? add.answers;
+  const before = held.added;
   try {
-    one.added = await sendAdd(collection, { ...add, answers });
+    held.added = await sendAdd(collection, { ...add, answers });
   } catch (e) {
     if (await askedAfresh({ ...request, add: { ...add, answers } }, e)) return "gone";
     throw e;
   }
-  select(one.added.parts);
-  let same = JSON.stringify(one.added.parts) === JSON.stringify(before.parts);
-  for (const chosen of one.connected) same = await connectedAgain(add.id, collection.name, chosen) && same;
-  if (same) return "done";
+  select(held.added.parts);
+  if (JSON.stringify(held.added.parts) === JSON.stringify(before.parts)) return "done";
   if (builder().redoStack.length > 1) {
     showInfo(`${collection.name} was added again, but not quite as it was, so changes made after it can no longer be redone.`, 8000);
   }
   return "differs";
 }
 
-/** Connect one made again as it was. One that cannot be is on the list of what
- *  is not connected. */
-async function connectedAgain(id: string, name: string, answers: CollectionAnswers): Promise<boolean> {
-  try {
-    await sendConnect(id, name, answers);
-    return true;
-  } catch (e) {
-    showError(why(e, `${name} is not connected`));
-    return false;
-  }
+/** One that is in the project. */
+type Named = Pick<AddedCollection, "id" | "name">;
+
+/** A change to one that is in the project, which the server undoes by the name
+ *  it gave it, and which `again` makes once more, answering its new name. */
+function changeStep({ id, name }: Named, made: string, again: () => Promise<string>, shown: () => void = () => undefined): ServerStep {
+  let last = made;
+  return {
+    of: id,
+    back: () => stepped(async () => {
+      await sendUndo(last, name);
+      repairWhatIsSelected();
+      shown();
+      return "done";
+      // What came before it was made in a project without it.
+    }, "it was not undone", "part"),
+    again: () => stepped(async () => { last = await again(); return "done"; }, "it was not done again"),
+  };
 }
 
 /** Redo cannot make an add as it was once the collection or what it connects
@@ -286,19 +291,20 @@ async function askedAfresh({ collection, spot, add }: AddRequest, refusal: unkno
  *  is no longer there. */
 const forGood = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 422);
 
-async function stepped(take: () => Promise<StepOutcome>, nothing: string): Promise<StepOutcome> {
+async function stepped(take: () => Promise<StepOutcome>, nothing: string, never: StepOutcome = "gone"): Promise<StepOutcome> {
   try {
     return await take();
   } catch (e) {
     showError(why(e, nothing));
-    return forGood(e) ? "gone" : "failed";
+    return forGood(e) ? never : "failed";
   }
 }
 
 // --- Taking out ---
 
-async function takeOut(id: string, name: string, changed = false): Promise<TakeOut> {
+async function takeOut(id: string, name: string, changed = false): Promise<TakenOut> {
   const out = await sendTakeOut(id, name, changed);
+  noLongerSaid(id);
   repairWhatIsSelected();
   sayWhatStayed(name, out.stays);
   return out;
@@ -311,7 +317,7 @@ export function repairWhatIsSelected() {
   useUIBuilderStore.setState(repairSelection({}, { selectedPageId, selectedElementIds, selectedMasterElementId }, { pages, masters }));
 }
 
-export function sayWhatStayed(name: string, stays: TakeOut["stays"]) {
+function sayWhatStayed(name: string, stays: TakeOut["stays"]) {
   if (stays.length === 0) return;
   const each = stays.map((part) => `${part.name}: ${part.why}`).join("\n");
   showInfo(`Part of ${name} stays in the project.\n${each}`, 12000);
@@ -328,16 +334,23 @@ export async function planRemoval(id: string, changed: boolean): Promise<TakeOut
 
 /** Take out what one add brought, from the list of what has been added.
  *  Answers why it could not, or null. */
-export async function removeAdded(id: string, name: string, changed: boolean): Promise<string | null> {
+export async function removeAdded({ id, name, parts }: AddedCollection, changed: boolean): Promise<string | null> {
   if (useCollectionsStore.getState().busy) return STILL_BUSY;
+  const take = async () => (await takeOut(id, name, changed)).undo;
   try {
-    await takeOut(id, name, changed);
+    keepInHistory(`Remove ${name}`, { id, name }, await take(), take, () => select(parts));
+    return null;
   } catch (e) {
     return why(e, "nothing was removed");
   }
-  // Entries made while it was in the project would write it back.
+}
+
+/** Put a change in the history, or drop that when the change cannot be undone:
+ *  entries made before it would write a page back as it was. */
+function keepInHistory(called: string, one: Named, undo: string, again: () => Promise<string>, shown?: () => void) {
+  if (undo) return builder().pushStep(changeStep(one, undo, again, shown), called);
+  if (builder().undoStack.length > 0) showInfo("Changes made before this can no longer be undone.");
   builder().clearUndoHistory();
-  return null;
 }
 
 // --- Connecting ---
@@ -346,12 +359,12 @@ export async function removeAdded(id: string, name: string, changed: boolean): P
  *  not, or null. */
 export async function connectAdded(id: string, name: string, answers: CollectionAnswers): Promise<string | null> {
   if (useCollectionsStore.getState().busy) return STILL_BUSY;
-  const before = project();
   try {
     const done = await sendConnect(id, name, answers);
-    const undo = keepHistoryThatFits(id, done.connected, before) ? "" : " Changes made before this can no longer be undone.";
+    // Connected again it is on the very same, what nobody was asked about included.
+    keepInHistory(`Connect ${name}`, { id, name }, done.undo, async () => (await sendConnect(id, name, done.connected)).undo);
     useCollectionsStore.getState().keepDraft(connectingWindow(id), null);
-    if (!sayWhatIsLeft(done, (left) => `Saved. ${left} in ${name}.${undo}`)) showSuccess(`${name} is connected.${undo}`);
+    if (!sayWhatIsLeft(done, (left) => `Saved. ${left} in ${name}.`)) showSuccess(`${name} is connected.`);
     return null;
   } catch (e) {
     return why(e, "nothing was connected");
@@ -369,27 +382,10 @@ export async function markChecked({ id, name }: AddedCollection, about: LeftToDo
     showError(why(e, "it is still on the list"));
     return;
   }
-  const step: ServerStep = {
+  noLongerSaid(id);
+  builder().pushStep({
+    of: id,
     back: () => stepped(async () => { await mark(false); return "done"; }, "it is still off the list"),
     again: () => stepped(async () => { await mark(true); return "done"; }, "it is still on the list"),
-  };
-  made.get(id)?.checks.add(step);
-  builder().pushStep(step, `Done in ${name}`);
-}
-
-/** Whether nothing was done since one was added but look at what it brought. */
-function isTheLast({ step, checks }: Made): boolean {
-  const others = builder().undoStack.filter((entry) => !entry.step || !checks.has(entry.step));
-  return others[others.length - 1]?.step === step;
-}
-
-/** Connecting has no undo of its own. Right after the add it is part of it,
- *  undone and made again with it; later, entries that would write a page back
- *  as it was before go. Answers whether all of them are kept. */
-function keepHistoryThatFits(id: string, connected: CollectionAnswers, before: ProjectConfig | null): boolean {
-  const mine = made.get(id);
-  mine?.connected.push(connected);
-  if (!mine || !isTheLast(mine)) return !builder().clearUndoHistoryIfStale(before, project());
-  useUIBuilderStore.setState({ redoStack: [] });
-  return true;
+  }, `Checked in ${name}`);
 }

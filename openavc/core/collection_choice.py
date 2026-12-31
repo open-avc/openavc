@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
+from openavc.core.collection_names import Part
 from openavc.drivers.usable_number import usable_number
 
 
@@ -18,21 +20,39 @@ class Option(NamedTuple):
     note: str = ""
 
 
+_AN_ID = re.compile(r"[A-Za-z0-9_-]+")
+
+
 class Typed(NamedTuple):
     """A value a person writes in, where there is nothing to pick from: a
-    number and how far it goes, or any text."""
+    number and how far it goes, or any text. With ``is_id`` it is the id of a
+    child entity: a whole number of at least so many ``digits``, or a name,
+    with ``before`` in front of it in the answer."""
 
     is_number: bool = False
     low: float | None = None
     high: float | None = None
+    before: str = ""
+    is_id: bool = False
+    digits: int = 0
 
     def read(self, text: str) -> float | str | None:
         """The value some text is, None for one it cannot be."""
         if not self.is_number:
-            return text or None
+            return text if text and (not self.is_id or _AN_ID.fullmatch(text)) else None
         value = usable_number(text)
-        is_in = value is not None and (self.low is None or value >= self.low) and (self.high is None or value <= self.high)
-        return value if is_in else None
+        return value if value is not None and self._goes_to(value) and not (self.is_id and value % 1) else None
+
+    def _goes_to(self, value: float) -> bool:
+        return (self.low is None or value >= self.low) and (self.high is None or value <= self.high)
+
+    def answer(self, text: str) -> str | None:
+        """The answer some text is, None for one it cannot be."""
+        written = text.removeprefix(self.before)
+        value = self.read(written)
+        if value is None:
+            return None
+        return self.before + (str(int(value)).zfill(self.digits) if self.is_id and self.is_number else written)
 
 
 @dataclass
@@ -63,12 +83,12 @@ class Choice:
     #: Written in, and not picked from ``options``.
     typed: Typed | None = None
 
-    def can_be(self, answer: str) -> bool:
-        """Whether an answer is one it can have. The one worked out is, also
-        where there is no list to pick from yet."""
+    def as_answer(self, answer: str) -> str | None:
+        """An answer as it is kept, None for one it cannot have. The one worked
+        out is one, also where there is no list to pick from yet."""
         if answer in {"", self.chosen, *(option.id for option in self.options)}:
-            return True
-        return self.typed is not None and self.typed.read(answer) is not None
+            return answer
+        return self.typed.answer(answer) if self.typed else None
 
 
 def key_of(kind: str, role: str, rest: str = "") -> str:
@@ -120,14 +140,20 @@ def outside_key(kind: str, name: str) -> str:
 
 class Check(NamedTuple):
     """Something for a person to look at, and why: ``kind`` and ``id`` are the
-    control, macro or script it is in, as the project calls it, and ``about``
-    marks what is said there (:func:`trace`): once that is no more, neither is this."""
+    control, macro or script it is in, as the project calls it, ``about``
+    marks what is said there (:func:`trace`): once that is no more, neither is
+    this; and ``function`` is the one it is in, of a script."""
 
     name: str
     note: str
     kind: str = ""
     id: str = ""
     about: str = ""
+    function: str = ""
+
+    @property
+    def part(self) -> Part:
+        return Part(self.kind, f"{self.id}:{self.function}" if self.function else self.id)
 
 
 def trace(*held: Any) -> str:

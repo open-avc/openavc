@@ -25,6 +25,7 @@ import { useConnectionStore } from "../../store/connectionStore";
 import { pressActionFields, pressAfterActionEdit, pressListWith, pressParts } from "./buttonBindingHelpers";
 import { macroLabel } from "../macros/macroHelpers";
 import { booleanWord, valueText } from "./booleanWords";
+import { commandWords } from "./notConnected";
 import { pressTiming } from "../../api/projectValues";
 import { reachSummary, type PanelChoice } from "./panelTargets";
 
@@ -199,7 +200,7 @@ export function ButtonBindingEditor({
       return action.macro ? `Macro: ${macroLabel(action.macro, project.macros)}` : "Incomplete";
     }
     if (action.action === "device.command") {
-      return action.device && action.command ? `${action.device}.${action.command}` : "Incomplete";
+      return action.device && action.command ? commandWords(String(action.device), String(action.command)) : "Incomplete";
     }
     if (action.action === "state.set") {
       if (!action.key) return "Incomplete";

@@ -20,24 +20,28 @@ from typing import Any, NamedTuple
 from openavc.core import asset_tree, file_news
 from openavc.core.change_files import ChangeFiles
 from openavc.core.collection_add import Added, add
+from openavc.core.collection_at_rest import MACRO, SCRIPT, Rests, Resting
+from openavc.core.collection_belongs import with_its_own
 from openavc.core.collection_connect import Connected, connect, questions, waiting
 from openavc.core.collection_controls import Controls
-from openavc.core.collection_edit import changed as as_changed, open_apart, waited
+from openavc.core.collection_edit import and_these, changed as as_changed, leave, mark_of, open_apart, waited
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import read_image
-from openavc.core.collection_library import Kept, Library
+from openavc.core.collection_library import Kept, Library, NoSuchCollection
 from openavc.core.collection_choice import Choice
 from openavc.core.collection_match import Match, match
 from openavc.core.collection_needs import needs_of
 from openavc.core.collection_place import Spot
 from openavc.core.collection_problems import Left, left_in
 from openavc.core.collection_record import DONE, record_of
-from openavc.core.collection_names import IMAGE, SCRIPT
+from openavc.core.collection_names import IMAGE
 from openavc.core.collection_room import Files, Installed, Room
-from openavc.core.collection_save import LeftOut, Picked, Saved, save
-from openavc.core.collection_take_out import TakeOut, plan, take_out
+from openavc.core.collection_save import LeftOut, Offer, Picked, Saved, save
+from openavc.core.collection_take_out import Stays, TakeOut, plan, take_out
+from openavc.core.collection_undo import Before, Undo, Undoable
 from openavc.core.custom_ui import UI_DIR_NAME
 from openavc.core.custom_ui_review import control_text_reader
+from openavc.core.project_diff import ProjectDiff
 from openavc.core.project_loader import AddedCollection, DeviceConfig, ProjectConfig
 from openavc.core.project_revision import ProjectRevisionConflictError
 from openavc.core.saved_params import commands_of
@@ -67,12 +71,36 @@ class NeedsAnswer(Exception):
         self.match = asked
 
 
-class StaysBehind(Exception):
-    """Something put in a collection that it cannot hold, for a person to look at."""
+@dataclass(eq=False)
+class LookFirst(Exception):
+    """What a person has to know before a collection that is open is kept:
+    what is another way than it was (``news``), what it cannot hold, what could be saved with it, what stays in the
+    project since something there uses it, and whether the one kept here was
+    changed since this one was opened."""
 
-    def __init__(self, left_out: list[LeftOut]) -> None:
-        super().__init__("Some of this cannot be in a collection.")
-        self.left_out = left_out
+    left_out: list[LeftOut]
+    offers: list[Offer]
+    stays: list[Stays]
+    news: list[LeftOut]
+    is_newer: bool
+
+    def __str__(self) -> str:
+        return "Look at what saving this does first."
+
+    def is_answered(self, keeping: Keeping) -> bool:
+        """Whether a person has seen each line of it, and said what to do about a newer one."""
+        lines = {*self.news, *self.left_out, *((offer.kind, offer.id) for offer in self.offers), *((stays.name, stays.why) for stays in self.stays)}
+        return lines <= keeping.seen and (not self.is_newer or bool(keeping.clash))
+
+
+class Keeping(NamedTuple):
+    """How to keep one that is open: what a person has ``seen`` of what
+    :class:`LookFirst` says, the offers they took ``also``, and ``clash`` for
+    what to do about one changed since it was opened."""
+
+    seen: frozenset[tuple[str, str]] = frozenset()
+    also: tuple[tuple[str, str], ...] = ()
+    clash: str = ""
 
 
 @dataclass(frozen=True)
@@ -94,6 +122,14 @@ class Adding(NamedTuple):
     answers: Mapping[str, str] = {}
 
 
+class Looked(NamedTuple):
+    """One thing a person had to look at, on what ``names`` says: ``done`` with, or on the list again."""
+
+    note: str
+    names: list[str]
+    done: bool
+
+
 class _Last(NamedTuple):
     """The last change made here: what was asked, what it did, and the project it left."""
 
@@ -107,6 +143,8 @@ class ProjectCollections:
         self._engine = engine
         self._library: Library | None = None
         self._last: _Last | None = None
+        self._rests = Rests(self.room, self._scripts_written)
+        self._undoable = Undoable()
 
     @property
     def library(self) -> Library:
@@ -232,14 +270,12 @@ class ProjectCollections:
         is still to be looked at."""
         return left_in(room or self.room(), self.record(id_))
 
-    async def checked(self, id_: str, note: str, names: list[str], done: bool, expected: str | None) -> Any:
-        """One thing a person had to look at is ``done`` with, in what
-        ``names`` says, or is on the list again."""
+    async def checked(self, id_: str, looked: Looked, expected: str | None) -> Any:
         def change(project: ProjectConfig, files: ChangeFiles) -> None:
             for one in self.record(id_, project).to_check:
-                if one.get("note") == note and one.get("name") in names:
+                if one.get("note") == looked.note and one.get("name") in looked.names:
                     one.pop(DONE, None)
-                    one |= {DONE: "yes"} if done else {}
+                    one |= {DONE: "yes"} if looked.done else {}
 
         return await self._change(change, expected)
 
@@ -248,34 +284,57 @@ class ProjectCollections:
 
     async def _connect(self, id_: str, answers: Mapping[str, str], expected: str | None) -> tuple[Any, Any]:
         done: list[Connected] = []
+        undo: list[Undo] = []
 
         def change(project: ProjectConfig, files: ChangeFiles) -> None:
-            connected = connect(self.room(project), self.record(id_, project), answers)
+            record = self.record(id_, project)
+            before = Before.of(self.room(project), record)
+            connected = connect(self.room(project), record, answers)
+            undo.append(before.connected(self.room(project), connected.scripts))
             names = {script.id: script.file for script in project.scripts}
             self._write(files, {names[script]: source for script, source in connected.scripts.items()}, {})
             done.append(connected)
 
         outcome = await self._change(change, expected)
-        return (done[0], outcome), outcome
+        return (done[0]._replace(undo=self._undoable.keep(undo[0])), outcome), outcome
+
+    async def undo(self, name: str, expected: str | None) -> Any:
+        """Undo connecting an add or taking one out, by the name that gave
+        (``undo``). :class:`CannotUndo` when that is not possible any more."""
+        return await self._once(("undo", name), lambda: self._undo(name, expected))
+
+    async def _undo(self, name: str, expected: str | None) -> tuple[Any, Any]:
+        kept = self._undoable.of(name)
+        scripts, images = kept.files()
+
+        def change(project: ProjectConfig, files: ChangeFiles) -> None:
+            kept.put_back(self.room(project))
+            self._write(files, scripts, images)
+
+        outcome = await self._change(change, expected)
+        if images:
+            await file_news.assets_changed(self._engine)
+        return outcome, outcome
 
     # --- Changing one that is kept ---
 
     def being_changed(self, collection: str, project: ProjectConfig | None = None) -> AddedCollection | None:
-        """The one that is open to be changed, with its page still there."""
-        project = project or self._engine.project
-        pages = {page.id for page in project.ui.pages}
-        held = _open_in(project, collection)
-        return held if held and held.editing and held.editing.page in pages else None
+        """The one a collection is open as."""
+        held = (project or self._engine.project).added_collections
+        return next((one for one in held if one.editing and one.editing.id == collection), None)
+
+    def open_now(self, room: Room) -> list[AddedCollection]:
+        """Each one that is open, with what was made for it among its parts."""
+        return [with_its_own(room, record) for record in room.project.added_collections if record.editing]
 
     async def open(self, collection: Collection, id_: str, expected: str | None) -> Any:
-        """Put a collection in the project to be changed (``core/collection_edit``),
-        in the place of what is left of one whose page was deleted."""
+        """Put a collection in the project to be changed (``core/collection_edit``).
+        :class:`AlreadyAdded` for one that is open."""
         came: list[Added] = []
 
         def change(project: ProjectConfig, files: ChangeFiles) -> None:
-            left = _open_in(project, collection.id)
-            if left is not None:
-                self._out(project, files, left.id, True)
+            if self.being_changed(collection.id, project) is not None:
+                raise AlreadyAdded
             added, record = open_apart(self.room(project), collection, id_)
             self._write(files, added.scripts, added.images)
             project.added_collections.append(record)
@@ -286,29 +345,60 @@ class ProjectCollections:
             await file_news.assets_changed(self._engine)
         return outcome
 
-    async def keep_changed(self, id_: str, anyway: bool, expected: str | None) -> tuple[tuple[Kept, TakeOut], Any]:
-        """Keep a collection as it is on its page now, and take it out of the
-        project. :class:`StaysBehind`, with nothing done, when that leaves
-        something out, unless ``anyway``."""
-        return await self._once(("keep", id_), lambda: self._keep_changed(id_, anyway, expected))
+    async def keep_changed(self, id_: str, keeping: Keeping, expected: str | None) -> tuple[tuple[Kept, TakeOut], Any]:
+        """Keep a collection as it is in the project now, with what was made
+        for it, and take it out of the project. :class:`LookFirst`, with
+        nothing done, when there is something to know first."""
+        return await self._once(("keep", id_), lambda: self._keep_changed(id_, keeping, expected))
 
-    async def _keep_changed(self, id_: str, anyway: bool, expected: str | None) -> tuple[Any, Any]:
+    async def _keep_changed(self, id_: str, keeping: Keeping, expected: str | None) -> tuple[Any, Any]:
         self.record(id_)
         kept: list[Kept] = []
 
-        def also(project: ProjectConfig, record: AddedCollection) -> None:
-            saved = as_changed(self.room(project, record), record)
-            if saved.left_out and not anyway:
-                raise StaysBehind(saved.left_out)
-            kept.append(self.library.put(record.editing.id if record.editing else "", saved.collection))
+        def first(project: ProjectConfig, record: AddedCollection) -> AddedCollection:
+            room = self.room(project, record)
+            record = and_these(room, record, keeping.also)
+            saved = as_changed(room, record, keeping.also)
+            look = LookFirst(saved.left_out, saved.offers, plan(room, record, True).stays, saved.news, self._is_newer(record))
+            if not look.is_answered(keeping):
+                raise look
+            kept.append(self.library.put(record.editing.id if record.editing else "", saved.collection, keeping.clash))
+            return record
 
-        done, outcome = await self._taken_out(id_, True, expected, also)
+        done, outcome = await self._taken_out(id_, True, expected, first)
         return ((kept[0], done), outcome), outcome
+
+    def _is_newer(self, record: AddedCollection) -> bool:
+        """Whether the collection kept here was changed since this one was opened from it."""
+        try:
+            return bool(record.editing) and mark_of(self.library.get(record.editing.id).collection) != record.editing.opened
+        except NoSuchCollection:
+            return False
+
+    # --- What rests while one is open ---
+
+    def at_rest(self, project: ProjectConfig | None = None) -> Resting:
+        """What nothing starts by itself in ``project``, the running one without one."""
+        return self._rests.of(project or self._engine.project)
+
+    def _scripts_written(self, project: ProjectConfig) -> tuple[int, ...]:
+        return tuple(_when(self._folder("scripts") / script.file) for script in project.scripts)
+
+    def follow_rest(self, diff: ProjectDiff, after: ProjectConfig) -> None:
+        """Have the running system take up what rests in the project ``after``
+        a change and did not before it, or the other way round."""
+        was, now = self.at_rest(), self.at_rest(after)
+        there = {macro.id for macro in after.macros}
+        diff.resting = not there.isdisjoint(was[MACRO] ^ now[MACRO])
+        reloaded = {script["id"] for script in diff.scripts_to_reload}
+        moved = (was[SCRIPT] ^ now[SCRIPT]) - reloaded
+        diff.scripts_to_reload += [script.model_dump() for script in after.scripts if script.id in moved]
 
     # --- Taking out ---
 
     def plan_out(self, id_: str, changed: bool) -> TakeOut:
-        return plan(self.room(), self.record(id_), changed)
+        room = self.room()
+        return plan(room, with_its_own(room, self.record(id_)), changed)
 
     async def take_out(self, id_: str, changed: bool, expected: str | None) -> tuple[TakeOut, Any]:
         """``changed`` takes what somebody has changed since too."""
@@ -316,29 +406,35 @@ class ProjectCollections:
 
     async def _take_out(self, id_: str, changed: bool, expected: str | None) -> tuple[Any, Any]:
         self.record(id_)  # one taken out already is said to be, also when that changed the project since
-        done = await self._taken_out(id_, changed, expected)
-        return done, done[1]
+        done, outcome = await self._taken_out(id_, changed, expected)
+        return (done, outcome), outcome
 
     async def _taken_out(
         self, id_: str, changed: bool, expected: str | None,
-        first: Callable[[ProjectConfig, AddedCollection], None] = lambda project, record: None,
+        first: Callable[[ProjectConfig, AddedCollection], AddedCollection] = lambda project, record: record,
     ) -> tuple[TakeOut, Any]:
-        """Take one out, once ``first`` has had it."""
+        """Take one out, as ``first`` has it, with what was made for it when it was open."""
         done: list[TakeOut] = []
+        undo: list[Undo] = []
 
         def change(project: ProjectConfig, files: ChangeFiles) -> None:
-            first(project, self.record(id_, project))
-            done.append(self._out(project, files, id_, changed))
+            record = first(project, with_its_own(self.room(project), self.record(id_, project)))
+            before = Before.of(self.room(project), record)
+            done.append(self._out(project, files, record, changed))
+            undo.extend([] if record.editing else [before.without(done[-1].goes)])
 
         outcome = await self._change(change, expected)
+        done[0].undo = self._undoable.keep(undo[0]) if undo else ""
         if done[0].ids(IMAGE):
             await file_news.assets_changed(self._engine)
         return done[0], outcome
 
-    def _out(self, project: ProjectConfig, files: ChangeFiles, id_: str, changed: bool) -> TakeOut:
+    def _out(self, project: ProjectConfig, files: ChangeFiles, record: AddedCollection, changed: bool) -> TakeOut:
         names = {script.id: script.file for script in project.scripts}
         themes = all_themes(project_themes_dir(self._engine.project_path))
-        out = take_out(self.room(project), self.record(id_, project), themes, changed)
+        out = take_out(self.room(project), record, themes, changed)
+        if record.editing:
+            leave(project, record)
         still_run = {script.file for script in project.scripts}
         self._remove(files, {names[id_] for id_ in out.ids(SCRIPT)} - still_run, out.ids(IMAGE))
         return out
@@ -392,8 +488,12 @@ class ProjectCollections:
             files.remove(self._folder(asset_tree.ASSETS_DIR_NAME) / name)
 
 
-def _open_in(project: ProjectConfig, collection: str) -> AddedCollection | None:
-    return next((held for held in project.added_collections if held.editing and held.editing.id == collection), None)
+def _when(path: Path) -> int:
+    """When a file was last written, 0 for none."""
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return 0
 
 
 def _code_in(ui: Path) -> Callable[[str], str]:

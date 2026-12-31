@@ -44,6 +44,9 @@ interface UIBuilderStore {
   contextMenu: { x: number; y: number; elementId: string; isMaster?: boolean } | null;
   undoStack: UndoEntry[];
   redoStack: UndoEntry[];
+  /** What was done before a collection was opened to be changed. It can be
+   *  undone once that is closed (`collectionEdits.ts`). */
+  undoBefore: UndoEntry[];
   /** A run of quick edits (typing in a field, a held arrow key, a dragged
    *  colour) is one undo entry. This is the run in progress, null when there
    *  is none. It lives here so that every other writer ends it without
@@ -159,6 +162,7 @@ export const useUIBuilderStore = create<UIBuilderStore>((set, get) => ({
   contextMenu: null,
   undoStack: [],
   redoStack: [],
+  undoBefore: [],
   editRun: null,
   stepping: false,
   lastMutationTime: 0,
@@ -329,9 +333,9 @@ export const useUIBuilderStore = create<UIBuilderStore>((set, get) => ({
   },
 
   clearUndoHistoryIfStale: (before, after, changed) => {
-    const { undoStack, redoStack } = get();
-    if (undoStack.length === 0 && redoStack.length === 0) return false;
-    if (!undoHistoryIsStale([...undoStack, ...redoStack], before, after, changed)) return false;
+    const { undoBefore, undoStack, redoStack } = get();
+    const all = [...undoBefore, ...undoStack, ...redoStack];
+    if (all.length === 0 || !undoHistoryIsStale(all, before, after, changed)) return false;
     get().clearUndoHistory();
     return true;
   },
@@ -340,7 +344,7 @@ export const useUIBuilderStore = create<UIBuilderStore>((set, get) => ({
     // The run goes too: left open, the next quick edit joins an entry that
     // no longer exists and is pushed nowhere.
     get().endEditRun();
-    set({ undoStack: [], redoStack: [] });
+    set({ undoStack: [], redoStack: [], undoBefore: [] });
   },
 
   touchMutation: () => {
@@ -438,4 +442,8 @@ async function takeStep(from: "undoStack" | "redoStack", to: "undoStack" | "redo
 // project store drops its own history with it; this one goes too, or its
 // next undo writes the replaced project's pages back. A plain refetch is
 // clearUndoHistoryIfStale's to decide, by what it moved.
-dropWithProjectUndo(() => useUIBuilderStore.getState().clearUndoHistory());
+// So does what is selected: it is not in the project that is there now.
+dropWithProjectUndo(() => {
+  useUIBuilderStore.getState().clearUndoHistory();
+  useUIBuilderStore.getState().selectElements([]);
+});

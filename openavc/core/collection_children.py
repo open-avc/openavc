@@ -15,12 +15,12 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping
 from typing import Any, NamedTuple
 
-from openavc.core.collection_choice import Option
+from openavc.core.collection_choice import Option, Typed
 from openavc.core.collection_file import Children
 from openavc.core.collection_names import Shape
 from openavc.core.collection_room import Room
 from openavc.core.not_connected import closed_name
-from openavc.drivers.child_ids import declared_child_ids
+from openavc.drivers.child_ids import DEFAULT_CHILD_ID_KIND, child_id_kind, declared_child_ids, integer_id_range
 
 
 class Settled(NamedTuple):
@@ -80,10 +80,24 @@ def _declared(room: Room, device: str, definition: Mapping[str, Any]) -> Collect
 
 
 class Found(NamedTuple):
-    """What one used can become, every one the device has, and what it does."""
+    """What one used can become, every one the device has, and what it does.
+    One of a device that has not said which it has is written in."""
 
     options: list[Option]
     settled: Settled
+    typed: Typed | None = None
+
+
+def written_in(shape: Shape, child_type: str, before: str = "") -> Typed | None:
+    """How the id of one is written in, None for a type the device does not have."""
+    definition = shape.child_types.get(child_type)
+    if definition is None:
+        return None
+    if child_id_kind(dict(definition)) != DEFAULT_CHILD_ID_KIND:
+        return Typed(before=before, is_id=True)
+    form = definition.get("id_format")
+    low, high = integer_id_range(form)
+    return Typed(True, low, high, before, is_id=True, digits=len(shape.child_text(child_type, low) or ""))
 
 
 def on_the_same(room: Room, device: str, child_type: str, uses: Children) -> dict[str, Found]:
@@ -91,14 +105,26 @@ def on_the_same(room: Room, device: str, child_type: str, uses: Children) -> dic
     nothing uses yet come first."""
     used, has = {closed_name(name): name for name in sorted(uses.used)}, children_of(room, device, child_type)
     busy = busy_in(room, device, child_type, uses)
-    options = [Option(id_, child_words(child_type, id_, has[id_]), USED if id_ in busy else "") for id_ in free_first(has, busy)]
+    options = _options(child_type, has, busy)
     if not has:
         settled = kept_in(room, device, child_type, used)
     elif uses.fixed:
         settled = {name: _fixed(id_, id_ in has, uses.fixed) for id_, name in used.items()}
     else:
-        settled = dict(zip(used.values(), _settled(list(used), list(has), busy, bool(uses.picked))))
-    return {name: Found(options, one) for name, one in settled.items()}
+        found = _settled(list(used), list(has), busy, bool(uses.picked))
+        settled = {name: _with_why(one, id_, id_ in busy, options) for (id_, name), one in zip(used.items(), found)}
+    typed = None if has else written_in(room.shape(device), child_type)
+    return {name: Found(options, one, typed) for name, one in settled.items()}
+
+
+def _options(child_type: str, has: Mapping[str, str], busy: set[str]) -> list[Option]:
+    return [Option(id_, child_words(child_type, id_, has[id_]), USED if id_ in busy else "") for id_ in free_first(has, busy)]
+
+
+def _with_why(one: Settled, was: str, is_used: bool, options: list[Option]) -> Settled:
+    """With why it is not the same one, where that is there and in use."""
+    called = next((option.name for option in options if option.id == was), "")
+    return one._replace(note=f"{called} is used in this project already.") if one.id and one.id != was and is_used and called else one
 
 
 #: Said beside one that something in the project works already.
@@ -125,7 +151,7 @@ def _why_kept(room: Room, device: str, child_type: str) -> str:
     called = room.devices[device].name
     if room.info(device) and child_type not in room.shape(device).child_types:
         return f"{called} has no {child_type.replace('_', ' ')} to use for it."
-    return f"Kept as saved. Check it once {called} is online."
+    return f"{called} has not reported any {child_type.replace('_', ' ')} yet. Check that this is the right one."
 
 
 def _fixed(id_: str, is_there: bool, why: str) -> Settled:

@@ -89,7 +89,16 @@ describe("what is left to do on a control", () => {
     expect(screen.getByText("Bar Amp has no Dim.")).toBeInTheDocument();
     expect(screen.queryByText("Level is not set yet.")).toBeNull();
     expect(screen.queryByRole("button", { name: /Connect|Everything left/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Checked" }));
     expect(changes.markChecked).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "a1" }), [looked]);
+    // The control is on screen already, so it is not named.
+    expect(screen.queryByRole("button", { name: "Mute" })).toBeNull();
+  });
+
+  it("leads to the macro or the script that a note on it is about", async () => {
+    const note = leftToDo("night.py", { kind: "script", id: "night", controls: ["mute"] });
+    await show("mute", [added({ to_check: [note] })]);
+    fireEvent.click(screen.getByRole("button", { name: "night.py" }));
+    expect(changes.showPart).toHaveBeenCalledExactlyOnceWith(note);
   });
 });

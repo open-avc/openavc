@@ -15,7 +15,7 @@ from openavc.core.collection_match import Match
 from openavc.core.collection_offer import Doing
 from openavc.core.collection_names import SCRIPT
 from openavc.core.collection_refs import References
-from openavc.core.collection_scale import Scale, is_other_level, scale_of, scale_sent, scale_shown
+from openavc.core.collection_scale import Scale, is_other_level, is_which_one, scale_of, scale_sent, scale_shown
 from openavc.core.collection_stand_in import StandIn
 from openavc.core.collection_there import Setting, There
 from openavc.core.collection_told import Said, Shown, Told, as_text, is_written, uses_of
@@ -36,7 +36,10 @@ class Notes:
     def named(self, name: Callable[[str, str], str]) -> list[Check]:
         """Each of them, with the id of what it is in as ``name`` has it."""
         there = {check: name(check.kind, check.id) for check in self.found}
-        return [one._replace(name=f"{id_}.py" if one.kind == SCRIPT else one.name, id=id_) for one, id_ in there.items()]
+        return [
+            one._replace(name=one.name.replace(f"{one.id}.py", f"{id_}.py") if one.kind == SCRIPT else one.name, id=id_)
+            for one, id_ in there.items()
+        ]
 
     def _another(self, role: str) -> StandIn | None:
         """What stands for a device, when it is another make."""
@@ -48,7 +51,7 @@ class Notes:
         stand_in, scale = self._another(told.device), scale_sent(self.walk.element)
         for sent in _carried(told, said, self.roles[told.device], stand_in.there) if stand_in and said else ():
             about = trace(self._device(told.device), said.command, sent.there.id, sent.value, scale)
-            self.add(*(Check(where, note, *self.walk.at, about) for note in sent.notes(self.walk.element)))
+            self.add(*(Check(where, note, *self.walk.at, about, self.walk.inside) for note in sent.notes(self.walk.element)))
 
     def _device(self, role: str) -> str:
         return self.match.chosen(device_key(role))
@@ -66,7 +69,7 @@ class Notes:
         if looked is None:
             return
         about = trace(self._device(shown.device), self.match.stand_ins[shown.device].reading(shown.reading), as_text(new))
-        self.add(*(Check(where, note, *self.walk.at, about) for note in looked.compared(shown.value, new)))
+        self.add(*(Check(where, note, *self.walk.at, about, self.walk.inside) for note in looked.compared(shown.value, new)))
 
     def reads(self, role: str, reading: str, where: str) -> None:
         """A level a control shows, as far as it went on the old device."""
@@ -102,9 +105,9 @@ def _on_another_scale(was: Setting, now: Setting) -> str:
     One of so many things, from 1 up, is no level."""
     before, after = scale_of(was), scale_of(now)
     if before and after:
-        return f"was on a scale of {before}" if is_other_level(before, after) else ""
+        return f"was on a scale of {before}" if is_other_level(was, now) else ""
     known = before or after
-    return "" if known and known.low > 0 else "?"
+    return "" if known and known.low > 0 or is_which_one(was) or is_which_one(now) else "?"
 
 
 class _Looked(NamedTuple):

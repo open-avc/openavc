@@ -16,7 +16,8 @@ const { api, getProject, saveProject } = vi.hoisted(() => ({
 vi.mock("../api/collectionsClient", async (orig) => ({ ...(await orig<object>()), ...api }));
 vi.mock("../api/restClient", () => ({ getProject, saveProject, ConflictError: class ConflictError extends Error {} }));
 
-import { cancelEdit, editCollection, editOf, editWith, saveEdit } from "./collectionEdits";
+import { cancelEdit, closedWithPage, editCollection, saveEdit } from "./collectionEdits";
+import { editOf, editWith, openEdits, partsOf } from "./openEdits";
 import { useCollectionsStore } from "./collectionsStore";
 import { useNavigationStore } from "./navigationStore";
 import { useProjectStore } from "./projectStore";
@@ -25,15 +26,19 @@ import { useUIBuilderStore } from "./uiBuilderStore";
 
 const EDIT = { id: "a1", name: "Zone audio" };
 const HOME = { home: ["hello"] };
-const record = { ...EDIT, parts: { page: { zone_audio: "m" }, control: { level: "m" } }, waiting: {}, editing: { id: "c1", page: "zone_audio" } };
+const record = { ...EDIT, parts: { page: { zone_audio: "m" }, control: { level: "m" } }, waiting: {}, editing: { id: "c1", page: "zone_audio", names: { control: { level: "level" } } } };
 const OPEN = projectOf({ ...HOME, zone_audio: ["level"] }, { added_collections: [record] });
 const CLOSED = projectOf(HOME);
 const ANSWER = { goes: [], stays: [] as { name: string; why: string }[], changed: 0, not_running: [] };
-const LEFT_OUT = [{ where: "Level", why: "It opens a page that is not in this collection." }];
+const LOOK = { news: [{ where: "Lamp", why: "Adding it asks for both." }], left_out: [{ where: "Level", why: "It is a plugin's." }], offers: [], stays: [], changed_since: false };
+const NOTHING_SEEN = { seen: [], also: [], clash: "" };
+const asked = (look: object) => refused(409, { code: "look_first", detail: "x", ...look });
 
 const builder = () => useUIBuilderStore.getState();
 const collections = () => useCollectionsStore.getState();
 const said = () => useToastStore.getState().toasts.map((t) => t.message);
+const pagesNow = () => useProjectStore.getState().project!.ui.pages;
+const changeTo = (pages: Record<string, string[]>) => useProjectStore.getState().update({ ui: { ...OPEN.ui, ...projectOf(pages).ui } });
 const undoes = () => builder().undoStack.map((entry) => entry.description);
 
 /** The project the server has, which each change leaves as `to`. */
@@ -54,6 +59,10 @@ function startsWith(project: ProjectConfig) {
 beforeEach(() => {
   for (const fn of [...Object.values(api), getProject, saveProject]) fn.mockReset();
   startsWith(CLOSED);
+  saveProject.mockImplementation(async (project: ProjectConfig) => {
+    held = { project, revision: held.revision + 1 };
+    return { etag: `"r${held.revision}"` };
+  });
   getProject.mockImplementation(async () => ({ ...held.project, _etag: `"r${held.revision}"` }));
   api.openCollection.mockImplementation(becomes(OPEN, { id: "a1", page: "zone_audio", not_running: [] }));
   api.keepChangedCollection.mockImplementation(becomes(CLOSED, ANSWER));
@@ -61,7 +70,7 @@ beforeEach(() => {
   api.planTakeOut.mockResolvedValue(ANSWER);
   api.listCollections.mockResolvedValue({ collections: [summary({ version: "v2" })], unusable: [] });
   useUIBuilderStore.setState({ undoStack: [], redoStack: [], stepping: false, selectedPageId: "home", selectedElementIds: [], previewMode: false });
-  useCollectionsStore.setState({ adding: null, busy: null, closing: null, collections: [summary()], unusable: [] });
+  useCollectionsStore.setState({ open: [], adding: null, busy: null, closing: null, collections: [summary()], unusable: [] });
   useToastStore.setState({ toasts: [] });
 });
 
@@ -70,8 +79,9 @@ describe("opening one", () => {
     await editCollection(summary());
     expect(api.openCollection).toHaveBeenCalledExactlyOnceWith("c1", { id: expect.any(String), version: "v1" }, '"r1"');
     expect(builder().selectedPageId).toBe("zone_audio");
-    expect(editWith(useProjectStore.getState().project, "page", "zone_audio")).toMatchObject(EDIT);
-    expect(editWith(useProjectStore.getState().project, "page", "home")).toBeUndefined();
+    const open = openEdits(useProjectStore.getState().project, []);
+    expect(editWith(open, "page", "zone_audio")).toMatchObject(EDIT);
+    expect(editWith(open, "page", "home")).toBeUndefined();
   });
 
   it("goes to the one that is open already", async () => {
@@ -94,11 +104,35 @@ describe("opening one", () => {
     expect(useNavigationStore.getState().activeView).toBe("ui-builder");
   });
 
-  it("opens it afresh when its page was deleted", async () => {
+  it("asks to close it when its page was deleted, and never opens it over what is left", async () => {
     startsWith({ ...CLOSED, added_collections: [record] });
-    expect(editOf(useProjectStore.getState().project, "c1")).toBeUndefined();
+    api.planTakeOut.mockResolvedValue({ ...ANSWER, changed: 1 });
     await editCollection(summary());
-    expect(api.openCollection).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(collections().closing).toMatchObject({ ...EDIT, look: null }));
+    expect(api.openCollection).not.toHaveBeenCalled();
+    expect(said()).toEqual([]);
+  });
+
+  it("closes it and says so when its page was deleted with nothing else changed", async () => {
+    startsWith({ ...CLOSED, added_collections: [record] });
+    await editCollection(summary());
+    await vi.waitFor(() => expect(said()).toEqual(["Zone audio was closed, because its page was deleted. The collection did not change."]));
+    expect(api.takeOutAddedCollection).toHaveBeenCalledOnce();
+  });
+
+  it("goes to the page that is left of one that is whole pages", async () => {
+    const pages = { ...record, parts: { page: { zone_audio: "m", more: "m" } }, editing: { ...record.editing, names: { page: { zone_audio: "a", more: "b" }, control: { on: "on" } } } };
+    startsWith(projectOf({ ...HOME, more: ["on"] }, { added_collections: [pages] }));
+    await editCollection(summary());
+    expect(builder().selectedPageId).toBe("more");
+  });
+
+  it("has what was made for it since, as the server says", () => {
+    const over = { added_collections: [record], macros: [{ id: "extra", name: "Extra", steps: [] }] };
+    const held = projectOf({ ...HOME, zone_audio: ["level"] }, over as never);
+    const [edit] = openEdits(held, [{ id: "a1", uses: [], lacks: [], parts: { page: ["zone_audio"], macro: ["extra"] } }]);
+    expect(editWith([edit], "macro", "extra")).toBe(edit);
+    expect(partsOf(edit, held).map(({ called }) => called)).toEqual([held.ui.pages[1].name, "Extra"]);
   });
 
   it("shows the scripts of one that came in a file first, and opens it once they are read", async () => {
@@ -126,7 +160,7 @@ describe("opening one", () => {
 });
 
 describe("closing one", () => {
-  const move = () => builder().pushUndo({ pages: CLOSED.ui.pages }, "Move");
+  const move = () => builder().pushUndo({ pages: projectOf({ home: ["hello", "before"] }).ui.pages }, "Move");
 
   it.each([["saved", saveEdit], ["cancelled", cancelEdit]])("goes back to the page and the undo history from before, once %s", async (_how, close) => {
     move();
@@ -138,38 +172,92 @@ describe("closing one", () => {
     expect(undoes()).toEqual(["Move"]);
   });
 
-  it("drops the undo history when something else was changed meanwhile", async () => {
+  it.each([["saved", saveEdit], ["cancelled", cancelEdit]])("can undo what was changed on another page meanwhile, once %s", async (_how, close) => {
     move();
     await editCollection(summary());
-    api.keepChangedCollection.mockImplementation(becomes(projectOf({ home: ["hello", "new"] }), ANSWER));
+    builder().pushUndo({ pages: pagesNow() }, "Label");
+    changeTo({ home: ["hello"], zone_audio: ["level", "mute"] });
+    builder().pushUndo({ pages: pagesNow() }, "Delete");
+    changeTo({ home: [], zone_audio: ["level", "mute"] });
+    const without = projectOf({ home: [] });
+    api.keepChangedCollection.mockImplementation(becomes(without, ANSWER));
+    api.takeOutAddedCollection.mockImplementation(becomes(without, ANSWER));
+    await close(EDIT);
+    expect(undoes()).toEqual(["Move", "Delete"]);
+    builder().undo();
+    expect(pagesNow()).toEqual(CLOSED.ui.pages);
+  });
+
+  it("keeps what came before it to itself until every one that is open is closed", async () => {
+    move();
+    await editCollection(summary());
+    builder().pushUndo({ pages: pagesNow() }, "Delete");
+    changeTo({ home: [], zone_audio: ["level"] });
+    const other = { ...record, id: "a2", parts: { page: { second: "m" } }, editing: { id: "c2", page: "second" } };
+    const both = { ...projectOf({ home: [], zone_audio: ["level"], second: ["level"] }), added_collections: [record, other] } as ProjectConfig;
+    api.openCollection.mockImplementation(becomes(both, { id: "a2", page: "second", not_running: [] }));
+    await editCollection(summary({ id: "c2" }));
+    expect(undoes()).toEqual([]);
+    api.takeOutAddedCollection.mockImplementation(becomes({ ...projectOf({ home: [], second: ["level"] }), added_collections: [other] } as ProjectConfig, ANSWER));
+    await cancelEdit(EDIT);
+    expect(undoes()).toEqual([]);
+    api.takeOutAddedCollection.mockImplementation(becomes(projectOf({ home: [] }), ANSWER));
+    await cancelEdit({ id: "a2", name: "Second" });
+    expect(undoes()).toEqual(["Move", "Delete"]);
+  });
+
+  it("drops the undo history when somebody else changed something meanwhile, and says so", async () => {
+    move();
+    await editCollection(summary());
+    api.keepChangedCollection.mockImplementation(async () => {
+      held = { project: projectOf({ home: ["hello", "new"] }), revision: held.revision + 2 };
+      return { ...ANSWER, revision: `r${held.revision - 1}` };
+    });
     await saveEdit(EDIT);
     expect(undoes()).toEqual([]);
+    expect(said()).toContainEqual(expect.stringContaining("Undo history was cleared"));
   });
 
   it("says that it is saved and that projects with it are not changed, and lists it as it is now", async () => {
     startsWith(OPEN);
     await saveEdit(EDIT);
-    expect(api.keepChangedCollection).toHaveBeenCalledExactlyOnceWith("a1", false, '"r1"');
+    expect(api.keepChangedCollection).toHaveBeenCalledExactlyOnceWith("a1", NOTHING_SEEN, '"r1"');
     expect(said()).toEqual(["Zone audio was saved. Projects that already have it did not change."]);
     await vi.waitFor(() => expect(collections().collections[0].version).toBe("v2"));
   });
 
-  it("asks before it is saved without something, and then saves it", async () => {
+  it("says what the new one is called when it was saved as one", async () => {
     startsWith(OPEN);
-    api.keepChangedCollection.mockRejectedValueOnce(refused(409, { code: "stays_behind", detail: "x", left_out: LEFT_OUT }));
+    api.keepChangedCollection.mockImplementation(becomes(CLOSED, { ...ANSWER, collection: summary({ id: "c9", name: "Zone audio 4" }) }));
     await saveEdit(EDIT);
-    expect(collections().closing).toEqual({ ...EDIT, without: LEFT_OUT });
+    expect(said()).toEqual(["Saved as a new collection, Zone audio 4."]);
+  });
+
+  it("shows what there is to know first, and then saves it", async () => {
+    startsWith(OPEN);
+    api.keepChangedCollection.mockRejectedValueOnce(asked(LOOK));
+    await saveEdit(EDIT);
+    expect(collections().closing).toEqual({ ...EDIT, look: LOOK, also: [], stays: [] });
     expect(said()).toEqual([]);
-    await saveEdit(EDIT, true);
-    expect(api.keepChangedCollection).toHaveBeenLastCalledWith("a1", true, '"r1"');
+    await saveEdit(EDIT, { look: LOOK, also: [], clash: "" });
+    expect(api.keepChangedCollection).toHaveBeenLastCalledWith("a1", { seen: [["Lamp", "Adding it asks for both."], ["Level", "It is a plugin's."]], also: [], clash: "" }, '"r1"');
     expect(collections().closing).toBeNull();
   });
 
-  it("stays open with nothing on its page, saying what to do", async () => {
+  it("asks again when an offer that was taken brings something new, with that offer still ticked", async () => {
     startsWith(OPEN);
-    api.keepChangedCollection.mockRejectedValue(refused(422, { code: "nothing_to_save", detail: "x" }));
+    const offer = { kind: "macro", id: "extra", name: "Extra", why: "It was made while this was open." };
+    api.keepChangedCollection.mockRejectedValueOnce(asked(LOOK));
+    await saveEdit(EDIT, { look: { ...LOOK, news: [], left_out: [], offers: [offer] }, also: [["macro", "extra"]], clash: "" });
+    expect(api.keepChangedCollection).toHaveBeenLastCalledWith("a1", { seen: [["macro", "extra"]], also: [["macro", "extra"]], clash: "" }, '"r1"');
+    expect(collections().closing).toEqual({ ...EDIT, look: { ...LOOK, offers: [offer] }, also: [["macro", "extra"]], stays: [] });
+  });
+
+  it("stays open when it cannot be saved, with the reason that was given", async () => {
+    startsWith(OPEN);
+    api.keepChangedCollection.mockRejectedValue(refused(422, { code: "nothing_to_save", detail: "It holds more than 512 controls." }));
     await saveEdit(EDIT);
-    expect(said()).toEqual(["There is nothing left in it to save. Add a control to its page, or choose Cancel."]);
+    expect(said()).toEqual(["It holds more than 512 controls."]);
     expect(editOf(useProjectStore.getState().project, "c1")).toBeDefined();
   });
 
@@ -177,11 +265,27 @@ describe("closing one", () => {
     startsWith(OPEN);
     api.planTakeOut.mockResolvedValue({ ...ANSWER, changed: 2 });
     await cancelEdit(EDIT);
-    expect(collections().closing).toEqual({ ...EDIT, without: null });
+    expect(collections().closing).toEqual({ ...EDIT, look: null, also: [], stays: [] });
     expect(api.takeOutAddedCollection).not.toHaveBeenCalled();
     await cancelEdit(EDIT, true);
     expect(api.takeOutAddedCollection).toHaveBeenCalledExactlyOnceWith("a1", true, '"r1"');
     expect(collections().closing).toBeNull();
+  });
+
+  it("asks when some of it would stay in the project, with nothing changed", async () => {
+    startsWith(OPEN);
+    const stays = [{ name: "Zone audio", why: "Go uses it." }];
+    api.planTakeOut.mockResolvedValue({ ...ANSWER, stays });
+    await cancelEdit(EDIT);
+    expect(collections().closing).toMatchObject({ ...EDIT, look: null, stays });
+    expect(api.takeOutAddedCollection).not.toHaveBeenCalled();
+  });
+
+  it("closes when the page it is on is deleted, and not with any other page", async () => {
+    startsWith(OPEN);
+    expect(closedWithPage("home")).toBe(false);
+    expect(closedWithPage("zone_audio")).toBe(true);
+    await vi.waitFor(() => expect(api.takeOutAddedCollection).toHaveBeenCalledExactlyOnceWith("a1", true, '"r1"'));
   });
 
   it("asks nothing when nothing was changed, however often Cancel is pressed", async () => {

@@ -72,18 +72,17 @@ def _every_way(needed: list[Setting]) -> list[dict[str, Listed]]:
 # --- What it would not do ---
 
 
-def in_full(doing: Doing, way: Offer) -> str:
-    """A way to do it in words, with what a person has to know before picking
-    it: what is not sent, what is given nothing, and a number it does not take."""
-    told = "; ".join([*_not_sent(doing, way), *_asked_for(doing, way), *_given_nothing(doing, way), *_too_far(doing, way)])
-    return way.called(doing) + (f" ({told})" if told else "")
+def to_know(doing: Doing, way: Offer) -> str:
+    """What a person has to know before picking a way to do it: what is not
+    sent, what it asks for, what is given nothing, and a number it does not take."""
+    return " ".join([*_not_sent(doing, way), *_asked_for(doing, way), *_given_nothing(doing, way), too_far(doing, way)]).strip()
 
 
 def _not_sent(doing: Doing, way: Offer) -> Iterator[str]:
     lost = [one for one in way.without(doing) if doing.given(one) is None]
     nowhere = [one.called for one in lost if not any(can_take(there, one, doing) for there in way.empty)]
     if nowhere:
-        yield f"{_and(nowhere)} {'is' if len(nowhere) == 1 else 'are'} not sent"
+        yield f"{_and(nowhere)} {'is' if len(nowhere) == 1 else 'are'} not sent."
 
 
 def _asked_for(doing: Doing, way: Offer) -> Iterator[str]:
@@ -91,7 +90,7 @@ def _asked_for(doing: Doing, way: Offer) -> Iterator[str]:
     lost = way.without(doing)
     needs = [one.called for one in way.missing if not any(can_take(one, setting, doing) for setting in lost)]
     if needs:
-        yield f"asks for {_and(needs)}"
+        yield f"Also asks for {_and(needs)}."
 
 
 def _given_nothing(doing: Doing, way: Offer) -> Iterator[str]:
@@ -99,7 +98,7 @@ def _given_nothing(doing: Doing, way: Offer) -> Iterator[str]:
     lost = way.without(doing)
     nothing = [one.called for one in free if not any(can_take(one, setting, doing) for setting in lost)]
     if nothing:
-        yield f"no {_and(nothing[:_MOST_SAID])}"
+        yield f"Nothing is sent for {_and(nothing[:_MOST_SAID])}."
 
 
 #: How many settings that are given nothing are named.
@@ -119,11 +118,16 @@ def _has_its_own(way: Offer, setting: Setting) -> bool:
 def sends_a_code(doing: Doing, way: Offer) -> bool:
     """Whether a number goes along that says something on the other make
     alone: one of a list, or one the setting there does not go to."""
-    return any(one.is_listed for one, _value in _goes_along(doing, way)) or any(_too_far(doing, way))
+    return any(one.is_listed for one, _value in _goes_along(doing, way)) or bool(too_far(doing, way))
 
 
 def _goes_along(doing: Doing, way: Offer) -> list[tuple[Setting, Listed]]:
     return [one for one in doing.written if one[0].id in way.names]
+
+
+def too_far(doing: Doing, way: Offer) -> str:
+    """How far it goes, where it would be given a number that it does not take."""
+    return " ".join(_too_far(doing, way))
 
 
 def _too_far(doing: Doing, way: Offer) -> Iterator[str]:
@@ -131,4 +135,4 @@ def _too_far(doing: Doing, way: Offer) -> Iterator[str]:
     for setting, value in _goes_along(doing, way):
         scale = scale_of(way.command.settings[way.names[setting.id]])
         if scale and not scale.has(value.text):
-            yield f"takes {scale}"
+            yield f"It takes {scale}, not {value.called}."

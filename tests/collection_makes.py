@@ -50,6 +50,7 @@ ACME = {
         "set_master": command("Set Master", level=number(0, 100, required=True)),
         "fade": command("Fade", seconds=number(0, 60)),
         "send_raw": command("Send Raw", text={"type": "string"}),
+        "set_volume": command("Set Volume", volume={"type": "string"}),
     },
     "state_variables": {
         "power": listing("on", "off"), "blackout": {"type": "boolean"}, "source": listing(("1", "HDMI 1"), ("2", "VGA")),
@@ -69,6 +70,7 @@ RIVAL = {
         "set_master": command("Set Master", level=number(0, 255, required=True)),
         "fade": command("Fade", curve=number(0, 60)),
         "send_raw": command("Send Raw", text={"type": "string"}),
+        "set_volume": command("Set Volume", volume=number(0, 100, required=True)),
     },
     "state_variables": {
         "power": listing(("active", "On"), ("cooling", "Cooling"), ("standby", "Off")), "blackout": listing("dark", "lit"),
@@ -92,7 +94,8 @@ def tell(name: str, **params: Any) -> dict[str, Any]:
 
 def piece_of(*controls: dict[str, Any], scripts: dict[str, str] | None = None, **parts: Any) -> Collection:
     """The controls, saved from a project whose lights are an Acme."""
-    room = project(page("main", *controls), devices=(device("lights", "acme_dimmer", "Lights", count=4),), **parts)
+    listed = [{"id": id_, "file": f"{id_}.py"} for id_ in scripts or {}]
+    room = project(page("main", *controls), devices=(device("lights", "acme_dimmer", "Lights", count=4),), scripts=listed, **parts)
     return save(Room(room, INSTALLED, files(scripts or {})), Picked("main"), "Piece").collection
 
 

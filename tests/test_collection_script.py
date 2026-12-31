@@ -20,7 +20,7 @@ def rewritten(source: str) -> tuple[str, ScriptNames]:
             return ref.name
         return f"{ref.name}x"
 
-    names = ScriptNames(source, References(visit, lambda id_: SHAPES.get(id_, Shape())), lambda n: n in ("mixer", "lamp"), "room.py")
+    names = ScriptNames(source, References(visit, lambda id_: SHAPES.get(id_, Shape())), lambda n: n in ("mixer", "lamp"), lambda function: "room.py")
     return names.rewritten(), names
 
 
@@ -99,7 +99,7 @@ def test_a_command_sent_with_no_zone_keeps_none():
 def test_what_stays_as_written_is_said():
     names = rewritten('for n in ZONES: devices.send("mixer", "set_level", {"zone": n})\nmacros.execute(name)\n')[1]
     assert [one[:2] for one in to_check(names, "room", {"mixer": "Bar Mixer"}.get)] == [
-        ("room.py", "Each zone it uses on Bar Mixer stays as written."),
+        ("room.py", "This script works out which zone of Bar Mixer it uses. Check in it that it is the right one."),
         ("room.py", "OpenAVC cannot tell what this line uses, so it stays as written: macros.execute(name)"),
     ]
     names = rewritten("macros.execute(one)\nmacros.execute(two)\n")[1]

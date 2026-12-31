@@ -14,8 +14,10 @@ import type {
   CollectionContents,
   CollectionList,
   CollectionSummary,
-  LeftOut,
+  LookFirst,
+  OpenParts,
   PickedParts,
+  Stays,
 } from "../api/collectionsClient";
 import { parseApiError } from "../api/errors";
 import type { Draft } from "./collectionAnswers";
@@ -53,13 +55,16 @@ export interface PendingAdd {
   failure: string | null;
 }
 
-/** Asked before one that is open is closed: to drop its changes, or to save it
- *  without what a collection cannot hold. */
+/** Asked before one that is open is closed. */
 export interface Closing {
   id: string;
   name: string;
-  /** Null while it is its changes that would go. */
-  without: LeftOut[] | null;
+  /** What there is to know before it is saved; null while it is its changes that would go. */
+  look: LookFirst | null;
+  /** The offers to save too that are taken. */
+  also: [string, string][];
+  /** What stays in the project when its changes are dropped. */
+  stays: Stays[];
 }
 
 interface CollectionsStore extends CollectionList {
@@ -70,6 +75,8 @@ interface CollectionsStore extends CollectionList {
   /** Everything in one, by its version, read when it is first drawn. */
   contents: Record<string, CollectionContents>;
   added: AddedCollection[];
+  /** What belongs to each one that is open to be changed. */
+  open: OpenParts[];
   /** The list of them is open, on the Collections tab. */
   addedOpen: boolean;
   saving: SavingParts | null;
@@ -113,6 +120,7 @@ export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
   error: null,
   contents: {},
   added: [],
+  open: [],
   addedOpen: false,
   saving: null,
   adding: null,
@@ -143,8 +151,8 @@ export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
   loadAdded: async () => {
     const mine = ++addedAsked;
     try {
-      const added = await api.listAddedCollections();
-      if (mine === addedAsked) set({ added });
+      const { added, open } = await api.listAddedCollections();
+      if (mine === addedAsked) set({ added, open });
     } catch {
       // The project was replaced or the server is away: the list is read
       // again when the project is.

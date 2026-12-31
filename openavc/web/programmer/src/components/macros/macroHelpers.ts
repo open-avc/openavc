@@ -4,6 +4,7 @@ import { ANY_CHANGE } from "../../api/conditionOperators.gen";
 import { conditionGroups, referencedKey, writtenOperator } from "../../api/conditionEval";
 import type { StepNames } from "./commandLabels";
 import { timingWarnings } from "./conversionTiming";
+import { isNotConnected, saidName } from "../shared/notConnected";
 import { BACK, DISMISS } from "../shared/pageType";
 import { TAKES_NO_COMMAND } from "../shared/devicePresence";
 import { STEP_FIELDS } from "../../api/projectValues.gen";
@@ -56,7 +57,7 @@ function namedLabel(objectId: unknown, objects: { id: string; name: string }[] |
   if (!id) return "?";
   if (!objects) return id;
   const found = objects.find((o) => o.id === id);
-  if (!found) return `${id} (missing)`;
+  if (!found) return isNotConnected(id) ? saidName(id) : `${id} (missing)`;
   return found.name || id;
 }
 
@@ -71,13 +72,13 @@ function namedLabel(objectId: unknown, objects: { id: string; name: string }[] |
 function groupCommandSummary(step: MacroStep, names: StepNames | undefined): string {
   const members = names?.groups?.find((g) => g.id === step.group?.trim())?.device_ids ?? [];
   const label = members.map((d) => names?.commandLabel?.(d, step.command)).find(Boolean);
-  return `${namedLabel(step.group, names?.groups)} → ${label ?? step.command ?? "?"}`;
+  return `${namedLabel(step.group, names?.groups)} → ${label ?? saidName(step.command ?? "?")}`;
 }
 
 function navigateSummary(page: string): string {
   if (page === BACK) return "Back";
   if (page === DISMISS) return "Dismiss overlay";
-  return `Go to ${page}`;
+  return `Go to ${saidName(page)}`;
 }
 
 /** A page move's summary, with the panels it moves when not every one. */
@@ -94,9 +95,9 @@ export const STEP_TYPES: StepTypeInfo[] = [
     color: "#3b82f6",
     summary: (step, devices, _macros, names) => {
       const dev = devices.find((d) => d.id === step.device);
-      const name = dev ? dev.name : step.device ?? "?";
+      const name = dev ? dev.name : saidName(step.device ?? "?");
       const command = names?.commandLabel?.(step.device, step.command) ?? step.command;
-      return `${name} → ${command ?? "?"}`;
+      return `${name} → ${saidName(command ?? "?")}`;
     },
     defaults: () => ({ action: "device.command", device: "", command: "" }),
   },

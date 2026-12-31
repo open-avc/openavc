@@ -10,6 +10,7 @@ the name it was made from.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 _OPEN = "not_connected_"
@@ -28,3 +29,14 @@ def closed_name(name: str) -> str:
 def is_open(value: Any) -> bool:
     """Whether a value is one written where something is not connected."""
     return isinstance(value, str) and value.startswith(_OPEN)
+
+
+def not_chosen(action: Mapping[str, Any]) -> str | None:
+    """What is still to be chosen of the command a step or a control sends,
+    None when nothing is. A device that is not here is another matter."""
+    if is_open(action.get("command")):
+        return "Its command is not chosen yet."
+    params = action.get("params")
+    if isinstance(params, Mapping) and any(map(is_open, params.values())):
+        return "One of its command's values is not chosen yet."
+    return None

@@ -3,6 +3,7 @@
 import asyncio
 import json
 from pathlib import Path
+from collections.abc import Callable, Iterable
 from typing import Any, Literal
 
 from openavc.api.host_policy import PanelRoute, ProgrammerRoute
@@ -33,6 +34,7 @@ from openavc.core.command_params import (
 )
 from openavc.core.device_config import resolve_device_config
 from openavc.core.engine import ProjectRevisionConflictError
+from openavc.core.not_connected import not_chosen
 from openavc.core.project_loader import ProjectConfig
 from openavc.drivers.child_ids import child_display_name
 from openavc.drivers import plugin_drivers
@@ -132,6 +134,11 @@ async def resolve_matrix_configs(request: Request) -> dict[str, Any]:
     }
 
 
+def _first_said(checks: Iterable[Callable[[dict[str, Any]], str | None]], action: dict[str, Any]) -> str | None:
+    """What the first of these checks that has something to say of an action says."""
+    return next((said for check in checks if (said := check(action))), None)
+
+
 @router.post("/ui/validate-actions")
 async def validate_ui_actions(request: Request) -> dict[str, Any]:
     """Which of these bindings name a command the device would refuse.
@@ -187,7 +194,8 @@ async def validate_ui_actions(request: Request) -> dict[str, Any]:
         # one thing said about it.
         # A value saved on another system that this one does not have is
         # refused at the press in its own sentence too (core/saved_params.py).
-        refused = file_check(action) or unsaved(action)
+        # So is what an added collection left to be chosen (core/not_connected.py).
+        refused = _first_said((not_chosen, file_check, unsaved), action)
         if refused:
             issues[str(key)] = [refused]
             continue

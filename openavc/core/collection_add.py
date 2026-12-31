@@ -16,6 +16,7 @@ the files to write with it (:class:`Added`); the caller saves both together
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Collection as Names, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -25,17 +26,18 @@ from openavc.core.collection_elsewhere import elsewhere
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import unpack
 from openavc.core.collection_match import Match
-from openavc.core.collection_needs import controls_in, roles_in, shapes, walked
+from openavc.core.collection_needs import controls_in, roles_in, runs_in, shapes, walked
 from openavc.core.collection_notes import Notes
-from openavc.core.collection_place import Spot, place
+from openavc.core.collection_place import Spot, has_room, place
 from openavc.core.collection_names import (
     CANCEL_GROUP, CHILD, CONTROL, DEVICE, EVENT, GROUP, IMAGE, MACRO, PAGE, READING, SCRIPT, SEND, VARIABLE, Ref,
-    actions_in,
+    script_calls,
 )
 from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames, to_check, words_in
 from openavc.core.collection_script_part import functions_in
+from openavc.core.collection_titles import retitle
 from openavc.core.collection_told import Said, Shown, Told
 from openavc.core.not_connected import open_name
 from openavc.core.project_loader import MacroConfig, MadeFor, ScriptConfig, UIPage, VariableConfig
@@ -46,6 +48,8 @@ class Added:
     """What came in, by its name in the project, and what is not connected."""
 
     pages: list[str] = field(default_factory=list)
+    #: Its controls had no place on the page they were for, and are on one of their own.
+    is_apart: bool = False
     controls: list[str] = field(default_factory=list)
     macros: list[str] = field(default_factory=list)
     variables: list[str] = field(default_factory=list)
@@ -66,6 +70,8 @@ class Added:
     wanted: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: Each of its own names, by kind, with the one it was given.
     names: dict[tuple[str, str], str] = field(default_factory=dict)
+    #: Each call of the project's own that was given the script it reaches: the control, the function and the script.
+    calls: list[list[str]] = field(default_factory=list)
 
 
 class NoPage(ValueError):
@@ -83,7 +89,7 @@ def add(room: Room, collection: Collection, match: Match, spot: Spot | None = No
     adder.scripts()
     content = walked(collection, adder.walk)
     adder.logic(content)
-    adder.whole_pages(content["pages"])
+    adder.whole_pages(content)
     if page is not None and content["controls"]:
         adder.controls(page, content["controls"], spot)
     adder.added.waiting, adder.added.unsure, adder.added.wanted = match.waiting, match.unsure, adder.wanted()
@@ -101,9 +107,9 @@ def add_apart(room: Room, collection: Collection, match: Match, names: Mapping[t
     adder.scripts()
     content = walked(collection, adder.walk)
     adder.logic(content)
-    adder.whole_pages(content["pages"])
+    adder.whole_pages(content)
     if content["controls"] or not content["pages"]:
-        adder.own_page(content["controls"])
+        adder.own_page(OWN_PAGE, adder.drawn(content["controls"]) if content["controls"] else UIPage(id=OWN_PAGE, name=""))
     adder.added.names = adder.new
     return adder.added
 
@@ -151,7 +157,7 @@ class _Names:
         names = cls()
         walked(collection, References(names.visit, shapes(collection)))
         for script in collection.scripts.values():
-            ScriptNames(script.source, References(names.visit), collection.devices.__contains__, "").rewritten()
+            ScriptNames(script.source, References(names.visit), collection.devices.__contains__, str).rewritten()
         return names
 
     @classmethod
@@ -333,10 +339,11 @@ class _Adder:
         project's own when that is the same script. One with something in it to
         connect later is never shared, since connecting changes it."""
         held: dict[str, str | None] = {s.id: self.room.files.script(s.id) for s in self.project.scripts}
+        runs = runs_in(self.collection)
         for id_ in self._in_order(SCRIPT, self.collection.scripts):
             script = self.collection.scripts[id_]
             self._left_open, self._on, self.walk.at = not self.is_shared, set(), (SCRIPT, id_)
-            names = ScriptNames(script.source, self.walk, self.collection.devices.__contains__, f"{id_}.py")
+            names = ScriptNames(script.source, self.walk, self.collection.devices.__contains__, runs.called(id_))
             source = names.rewritten()
             shared = set() if self._left_open else {name for name, there in held.items() if there == source}
             free = _numbered(self._name_for(SCRIPT, id_))
@@ -359,12 +366,12 @@ class _Adder:
         reaches, where a script that came in has a function of the same name:
         with two to choose from it would reach neither."""
         came = {function for source in self.added.scripts.values() for function in functions_in(source)}
-        ui = self.project.ui
-        for element in (*(e for page in ui.pages for e in page.elements), *ui.master_elements):
-            for call in actions_in(element.bindings, "script.call"):
-                function = str(call.get("function"))
-                reached = self._reached(function) if function in came and not call.get("script") else ""
-                call |= {"script": reached} if reached else {}
+        for control, call in script_calls(self.project.ui):
+            function = str(call.get("function"))
+            reached = self._reached(function) if function in came and not call.get("script") else ""
+            if reached:
+                call["script"] = reached
+                self.added.calls.append([control, function, reached])
 
     def _reached(self, function: str) -> str:
         """The one script of the project's own with a function, empty when several have it."""
@@ -395,30 +402,41 @@ class _Adder:
             self.project.variables.append(VariableConfig.model_validate(variable))
             self.added.variables.append(variable["id"])
 
-    def whole_pages(self, pages: list[dict[str, Any]]) -> None:
-        names = {page.name for page in self.project.ui.pages}
-        for data in pages:
-            page = self._page(data)
-            page.id, page.name = self.new[PAGE, page.id], first_free(page.name, names, " ")
-            names.add(page.name)
+    def whole_pages(self, content: Mapping[str, Any]) -> None:
+        """Each page under its own name. One that is all there is has the
+        collection's instead, where its own is taken or says nothing."""
+        names, is_all = {page.name for page in self.project.ui.pages}, len(content["pages"]) == 1 and not content["controls"]
+        for data in content["pages"]:
+            page = self.drawn(data)
+            if is_all and (page.name in names or _SAYS_NOTHING.fullmatch(page.name)):
+                page.name = self.collection.name
+            page.id, page.name = self.new[PAGE, page.id], self.page_name(page.name)
             self.project.ui.pages.append(page)
             self.added.pages.append(page.id)
 
     def controls(self, page: UIPage, data: dict[str, Any], spot: Spot) -> None:
-        controls = self._page(data)
+        """Put its controls on the page, or on one of their own where it has no room."""
+        controls = self.drawn(data)
+        if not has_room(page, controls, spot):
+            self.added.is_apart = True
+            self.own_page(_id_from(self.collection.name), controls)
+            return
         page.elements += [element.model_copy(deep=True) for element in controls.elements]
         place(page, controls, spot)
 
-    def own_page(self, data: dict[str, Any] | None) -> None:
-        """The controls on a page of their own, or an empty one."""
-        page = self._page(data) if data else UIPage(id=OWN_PAGE, name="")
+    def own_page(self, id_: str, page: UIPage) -> None:
+        """Put in a page that is called what the collection is, with the id where that is free."""
         ui, there = self.project.ui, _Names.in_project(self.room).used[PAGE]
-        page.id = first_free(OWN_PAGE, there | _ids(ui.pages))
-        page.name = first_free(self.collection.name, {held.name for held in ui.pages}, " ")
+        page.id = first_free(id_, there | _ids(ui.pages))
+        page.name = self.page_name(self.collection.name)
         ui.pages.append(page)
         self.added.pages.append(page.id)
 
-    def _page(self, data: dict[str, Any]) -> UIPage:
+    def page_name(self, name: str) -> str:
+        """A name for a page that no other has. One that is only here to be changed keeps its own."""
+        return first_free(name, {page.name for page in self.project.ui.pages}, " ") if self.is_shared else name
+
+    def drawn(self, data: dict[str, Any]) -> UIPage:
         """A page with its controls under their new names in it and in every arrangement."""
         page = UIPage.model_validate(data)
 
@@ -431,8 +449,17 @@ class _Adder:
             layout.placements = {new(id_): box for id_, box in layout.placements.items()}
             layout.hidden = [new(id_) for id_ in layout.hidden]
         self.added.controls += [element.id for element in page.elements]
+        if self.is_shared:
+            retitle(self.room, self.match, self.collection.devices, page.elements)
         return page
 
+
+def _id_from(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", name.casefold()).strip("_")[:40] or "page"
+
+
+#: A page that nobody has named.
+_SAYS_NOTHING = re.compile(r"Page \d+")
 
 #: Kinds of name nothing else refers to.
 TRIGGER = "trigger"

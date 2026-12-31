@@ -19,7 +19,7 @@ const project = (name: string) => ({ macros: [], ui: { pages: [page(name)] } }) 
 function step() {
   const answers: ((outcome: StepOutcome) => void)[] = [];
   const ask = () => new Promise<StepOutcome>((resolve) => { answers.push(resolve); });
-  const one = { back: vi.fn(ask), again: vi.fn(ask) };
+  const one = { of: "a1", back: vi.fn(ask), again: vi.fn(ask) };
   const answer = async (outcome: StepOutcome) => {
     answers.pop()!(outcome);
     await vi.waitFor(() => expect(builder().stepping).toBe(false));

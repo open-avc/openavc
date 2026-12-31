@@ -333,6 +333,7 @@ _OWN_READING_ALLOWED = {
     "core/condition_eval.py": "a state-change trigger's key, in its own condition",
     "core/reference_migration.py": "a state-change trigger's key, in a saved project",
     "core/collection_refs.py": "a state-change trigger's key, in a macro a collection takes",
+    "core/collection_runs.py": "a state-change trigger's key, for what sets a macro off",
     "audit/command_text.py": "the audit's own effect and query records",
 }
 

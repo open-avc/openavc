@@ -76,6 +76,7 @@ from openavc.core.condition_eval import (
     state_condition,
 )
 from openavc.core.event_bus import check_project_emit, silent_pattern_sentence, silent_platform_pattern
+from openavc.core.not_connected import not_chosen
 from openavc.core.project_loader import MacroStep, TriggerConfig, choice_rule
 from openavc.core.throttle_rule import is_seconds as _is_seconds, throttle_problems
 from openavc.core.state_store import (
@@ -275,6 +276,16 @@ def _finding(path: str, message: str, **where: Any) -> dict[str, Any]:
     return {"path": path, "message": message, **{k: v for k, v in where.items() if v is not None}}
 
 
+def _never_runs_findings(step: dict, path: str, lookups: _Lookups) -> list[dict[str, Any]]:
+    """A command no step can run at all, which takes or hands back a file, and
+    one an added collection left to be chosen (``core/not_connected``)."""
+    reasons = {
+        "file": lookups.file_command(step) if lookups.file_command is not None else None,
+        "not_chosen": not_chosen(step),
+    }
+    return [_finding(path, said, action=step.get("action", ""), refused=refused) for refused, said in reasons.items() if said]
+
+
 def _step_findings(step: dict, path: str, lookups: _Lookups) -> list[dict[str, Any]]:
     """The findings :func:`validate_macro_step` writes, as records."""
     found: list[dict[str, Any]] = []
@@ -303,11 +314,7 @@ def _step_findings(step: dict, path: str, lookups: _Lookups) -> list[dict[str, A
     # sentence is the runtime's own, word for word, for the AI tools and the
     # logs; the editor names the parameter as its form does, from `param_label`.
     found.extend(_missing_param_findings(step, path, lookups))
-    # And a command no step can run at all: it takes or hands back a file.
-    reason = lookups.file_command(step) if lookups.file_command is not None else None
-    if reason:
-        found.append(_finding(path, reason, action=action, refused="file"))
-
+    found.extend(_never_runs_findings(step, path, lookups))
     found.extend(_refused_step_findings(step, path, lookups.override_note))
 
     if action == "conditional":
@@ -754,9 +761,9 @@ def macro_issues(
     one of the command's parameters, with ``param`` naming it and, when
     ``param_label`` can say, ``param_label`` its label on the form; its
     ``message`` is the runtime's refusal, from ``required_sentence``; the
-    lookups are :class:`_Lookups`, by keyword). A step
-    whose command no macro can run (``file_command``) carries
-    ``refused: "file"``, an Emit Event step naming one of the platform's
+    lookups are :class:`_Lookups`, by keyword). A step whose command no macro
+    can run (``file_command``) carries ``refused: "file"``, one not chosen yet
+    ``refused: "not_chosen"``, an Emit Event step naming one of the platform's
     own events ``refused: "platform_event"``, and a Set Variable step whose
     write is refused ``refused: "platform_key"`` or ``refused: "value"``; each
     message is the runtime's own refusal. A trigger whose id a trigger loaded

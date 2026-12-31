@@ -6,6 +6,7 @@ import pytest
 from openavc.api.error_messages import describe_command_failure
 from openavc.core.device_manager import DeviceManager
 from openavc.core.event_bus import EventBus
+from openavc.core.macro_validation import macro_issues
 from openavc.core.not_connected import closed_name, is_open, open_name
 from openavc.core.state_store import StateStore
 from openavc.drivers.base import BaseDriver, CommandParamError
@@ -15,6 +16,16 @@ def test_a_name_is_opened_once_and_closed_to_what_it_was():
     assert open_name(open_name("amp")) == open_name("amp") != "amp"
     assert closed_name(open_name("amp")) == closed_name("amp") == "amp"
     assert [is_open(one) for one in (open_name("amp"), "amp", 2, None)] == [True, False, False, False]
+
+
+@pytest.mark.parametrize("step, said", [
+    ({"device": "amp", "command": open_name("mute")}, "Its command is not chosen yet."),
+    ({"device": "amp", "command": "mute", "params": {"zone": open_name("02")}}, "One of its command's values is not chosen yet."),
+    ({"device": open_name("amp"), "command": "mute", "params": {}}, None),
+])
+def test_a_step_with_something_still_to_choose_is_marked(step, said):
+    found = macro_issues([{"action": "device.command", **step}], [])
+    assert [one["message"] for one in found if one.get("refused") == "not_chosen"] == ([said] if said else [])
 
 
 class _Widget(BaseDriver):

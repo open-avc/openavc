@@ -64,7 +64,7 @@ def _too_far(command: Command, told: Told, control: Mapping[str, Any]) -> Iterat
     for setting in _given_its_value(command, told) if here else ():
         there = scale_of(setting)
         if there and not there.holds(here):
-            yield f"{command.called} takes {there}, and this control sends {here}."
+            yield f"{command.called} takes {there}, and this control sends {here}. Change its Min and Max."
 
 
 def _given_its_value(command: Command, told: Told) -> list[Setting]:

@@ -12,7 +12,7 @@ import { tryToAdd } from "../../store/collectionChanges";
 import { editCollection } from "../../store/collectionEdits";
 import { addingWindow, useCollectionsStore, type PendingAdd } from "../../store/collectionsStore";
 import { InlineError } from "../shared/InlineError";
-import { isBehind, Questions, QuestionsWindow } from "./QuestionsWindow";
+import { Questions, QuestionsWindow } from "./QuestionsWindow";
 import { useChoices } from "./useChoices";
 import styles from "./collections.module.css";
 
@@ -32,9 +32,13 @@ function ToAnswer({ pending, questions: start, onClose }: AddCollectionDialogPro
     name: addingWindow(pending), start, all: choosing,
     ask: (answers) => api.collectionQuestions(collection.id, answeredOver(before, answers)),
   });
+  const add = async () => {
+    const answers = await questions.ready();
+    if (answers) await tryToAdd(pending, answers);
+  };
   return (
-    <QuestionsWindow title={`Add ${collection.name}`} action="Add" onAction={() => void tryToAdd(pending, questions.answers())}
-      disabled={isBehind(questions)} onClose={onClose}>
+    <QuestionsWindow title={`Add ${collection.name}`} action="Add" onAction={() => void add()}
+      disabled={questions.failure !== null} onClose={onClose}>
       <Questions questions={questions} failure={failure} />
     </QuestionsWindow>
   );

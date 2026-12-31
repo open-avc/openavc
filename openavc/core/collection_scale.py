@@ -6,10 +6,16 @@ from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 from openavc.core.collection_there import Setting
+from openavc.drivers.param_labels import readable_key
 from openavc.drivers.usable_number import usable_number
 
 #: The travel of one that says none of its own, and of a level meter.
 _USUAL, _METER = (0, 100), (-60, 0)
+#: What a number is called that says which one it is, and not how much of something.
+_WHICH = frozenset({
+    "number", "num", "no", "index", "id", "preset", "scene", "snapshot", "memory", "slot", "position", "look", "cue", "macro",
+    "input", "output", "source", "channel", "page", "layout",
+})
 
 
 class Scale(NamedTuple):
@@ -55,10 +61,19 @@ def scale_shown(control: Mapping[str, Any]) -> Scale | None:
     return Scale(low, high)
 
 
-def is_other_level(was: Scale, now: Scale) -> bool:
-    """Whether a number means another level on the one than on the other. One
-    of so many things, from 1 up, is no level."""
-    return was != now and min(was.low, now.low) <= 0
+def is_other_level(was: Setting, now: Setting) -> bool:
+    """Whether a number means another level on the one than on the other, where
+    both say how far they go. One of so many things is no level."""
+    before, after = scale_of(was), scale_of(now)
+    if before is None or after is None or before == after:
+        return False
+    return min(before.low, after.low) <= 0 and not (is_which_one(was) or is_which_one(now))
+
+
+def is_which_one(setting: Setting) -> bool:
+    """Whether a number says which of so many things it is, by the last word
+    of what it is called: ``Preset Number`` is, ``Output Level`` is not."""
+    return any(words and words[-1] in _WHICH for words in (readable_key(name).casefold().split() for name in (setting.id, setting.label)))
 
 
 def _or(value: Any, other: float) -> float:

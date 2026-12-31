@@ -5,6 +5,7 @@ did not see."""
 import pytest
 
 from openavc.core.collection_add import add
+from openavc.core.collection_choice import Typed
 from openavc.core.collection_connect import connect
 from openavc.core.collection_place import Spot
 from openavc.core.collection_record import record_of
@@ -81,6 +82,14 @@ def test_two_that_are_as_close_are_first_and_neither_is_picked_unless_the_driver
     assert one_of(only(dim=command("Dim")), {**its, "quick_actions": ["dim_warm"]}, tell("dim")).chosen == "dim_warm"
 
 
+def test_where_the_names_say_nothing_one_that_does_all_of_it_is_first():
+    mine = only(level=command("Level", level=number(0, 100, required=True)), dark=command("Dark"))
+    its = only(beam=command("Beam"), wash=command("Wash", shine=number(0, 100, required=True)), amber=command("Amber", shine=number(0, 100, required=True)))
+    for level in (20, "$value"):
+        assert [one.id for one in one_of(mine, its, tell("level", level=level)).options] == ["amber", "wash", "beam"]
+    assert [one.id for one in one_of(mine, its, tell("dark")).options] == ["beam", "amber", "wash"]
+
+
 def test_one_that_is_asked_about_before_it_is_sent_is_suggested_only_for_the_very_same():
     careful = {**command("Restart Lamps Now"), "confirm": "Restart it?"}
     choice = one_of(only(restart=command("Restart Lamps")), only(now=careful), tell("restart"))
@@ -129,8 +138,8 @@ def test_a_value_the_collection_has_nothing_for_is_written_in_and_has_to_be_one_
     given = {f"{DO}dim": "fade_to"}
     done = asked(piece, room, given, installed)
     choice, = done.questions
-    assert (choice.name, choice.options, choice.typed) == ("Fade To: Amount", [], (True, 0, 100))
-    assert [choice.can_be(text) for text in ("40", "101", "low")] == [True, False, False]
+    assert (choice.name, choice.options, choice.typed) == ("Fade To: Amount", [], Typed(True, 0, 100))
+    assert [choice.as_answer(text) is not None for text in ("40", "101", "low")] == [True, False, False]
     add(in_room(room, installed), piece, asked(piece, room, {**given, choice.key: "40"}, installed), Spot("main"))
     assert does(room) == [("fade_to", {"amount": 40})]
 
@@ -179,6 +188,21 @@ def test_the_first_one_says_the_type_whichever_was_answered_first():
     assert {option.id.partition(":")[0] for option in choices[other].options} == {"fan"}
 
 
+def test_a_type_with_a_place_for_more_of_it_goes_before_one_with_a_command_of_the_same_name():
+    def take(type_, name, **params):
+        return command(name, **{type_: child(type_)}, **params)
+
+    level, look = {"level": number(0, 100, required=True)}, {"look": number(1, 9, required=True)}
+    mine = {"commands": {"set_level": take("area", "Set Output Level", **level), "look": take("area", "Set Main Look", **look)},
+            "child_entity_types": {"area": children()}}
+    its = {"commands": {"set_output_level": take("output", "Set Output Level", **level),
+                        "set_zone_level": take("zone", "Set Zone Level", **level), "set_zone_look": take("zone", "Set Zone Look", **look)},
+           "child_entity_types": {"output": children(), "zone": children()}}
+    installed = makes(mine, its)
+    piece = saved_with(installed, go(tell("set_level", area=2, level=5), tell("look", area=2, look=3)))
+    assert asked(piece, rival_room(), installed=installed).choices[CHILD].chosen == "zone:01"
+
+
 def test_the_next_one_that_nothing_uses_is_suggested_and_the_used_are_last():
     installed = makes(level_of("area"), level_of("lamp"))
     piece, room = saved_with(installed, slider()), rival_room()
@@ -197,6 +221,104 @@ def test_a_status_of_another_type_can_be_picked_and_says_which_one():
     assert (which.chosen, len(which.options)) == ("", 4)
     add(in_room(room, installed), piece, asked(piece, room, {**given, which.key: "04"}, installed), Spot("main"))
     assert element(room, "level").bindings["show"]["value"]["key"] == "device.hall.lamp.04.level"
+
+
+def routes(**ids):
+    """A make with inputs and outputs, and one command that is given one of each."""
+    return {"commands": {"route": command("Route", output=child("output"), input=child("input"))},
+            "child_entity_types": {name: {"id_format": {"type": "integer", **ids}, "state_variables": {}} for name in ("output", "input")}}
+
+
+def test_an_output_is_an_output_there_and_an_input_an_input():
+    installed = makes(routes(), {**routes(), "commands": {"tie": command("Route", input=child("input"), output=child("output"))}})
+    piece = saved_with(installed, go(tell("route", output=1, input=2)))
+    assert asked(piece, rival_room(), installed=installed).stand_ins["lights"].types == {"output": "output", "input": "input"}
+
+
+def test_one_of_a_device_that_has_not_said_which_it_has_is_written_in():
+    installed = makes(routes(pad_width=2, max=16), routes(pad_width=2, max=16))
+    piece, room = saved_with(installed, go(tell("route", output=1, input=2))), rival_room()
+    key = "child:lights:output:01"
+    choice = asked(piece, room, installed=installed).choices[key]
+    assert (choice.chosen, choice.options, choice.unsure, choice.typed) == ("output:01", [], True, Typed(True, 1, 16, "output:", True, 2))
+    assert [choice.as_answer(text) for text in ("3", "output:3", "17", "2.5", "x")] == ["output:03", "output:03", None, None, None]
+    add(in_room(room, installed), piece, asked(piece, room, {key: "output:3"}, installed), Spot("main"))
+    assert does(room) == [("route", {"output": 3, "input": 2})]
+
+
+def test_a_child_entity_the_collection_has_nothing_for_is_written_in_where_the_device_has_not_said_which_it_has():
+    mine, its = only(dim=command("Dim", level=number(0, 100, required=True))), {
+        **routes(), "commands": {"dim": command("Dim Output", output=child("output"), level=number(0, 100, required=True))}}
+    installed = makes(mine, its)
+    piece, room = saved_with(installed, go(tell("dim", level=5))), rival_room()
+    given = {f"{DO}dim?level=5": "dim"}
+    which, = [one for one in asked(piece, room, given, installed).choices.values() if one.key.startswith("with:")]
+    assert (which.options, which.typed) == ([], Typed(True, 1, None, is_id=True, digits=1))
+    add(in_room(room, installed), piece, asked(piece, room, {**given, which.key: "4"}, installed), Spot("main"))
+    assert does(room) == [("dim", {"output": 4, "level": 5})]
+
+
+# --- A number the device does not take, or that is no level ---
+
+
+def test_a_command_that_is_the_same_is_looked_at_where_it_does_not_take_the_number():
+    dim = {"level": number(-80, 15, required=True)}
+    installed = makes(only(dim=command("Dim", **dim)), only(dim=command("Dim", level=number(-30, 15, required=True))))
+    piece = saved_with(installed, go(tell("dim", level=-40), tell("dim", level=-20)))
+    asks = {one.key: (one.chosen, one.ask) for one in asked(piece, rival_room(), installed=installed).choices.values() if one.key.startswith(DO)}
+    assert asks == {f"{DO}dim?level=-40": ("dim", True), f"{DO}dim?level=-20": ("dim", False)}
+
+
+@pytest.mark.parametrize("label, said", [("Preset Number", []), ("Level", ["Sends 3, which was on a scale of 0 to 127. Go To on Hall Lights takes 0 to 255."])])
+def test_a_number_that_says_which_one_is_on_no_scale(label, said):
+    installed = makes(*(only(go_to=command("Go To", what=number(low, high, required=True, label=label))) for low, high in ((0, 127), (0, 255))))
+    piece, room = saved_with(installed, go(tell("go_to", what=3))), rival_room()
+    done = add(in_room(room, installed), piece, asked(piece, room, installed=installed), Spot("main"))
+    assert [one.note for one in done.to_check] == said
+
+
+def test_a_number_it_does_not_take_is_said_beside_it_once_it_is_known_which_setting_gets_it():
+    """A ``position`` here is a ``gain`` there, which only a person can say."""
+    installed = makes(only(move=command("Move", position=number(0, 127))), only(adjust=command("Adjust", gain=number(-80, 0, required=True))))
+    piece = saved_with(installed, go(tell("move", position=80)))
+    key, setting = f"{DO}move?position=80", "setting:lights:move>adjust:position"
+
+    def said(given):
+        choice = asked(piece, rival_room(), given, installed).choices[key]
+        return next((one.note for one in choice.options if one.id == choice.chosen), None)
+
+    assert [said({key: "adjust", setting: to}) for to in ("", "gain")] == ["", "It takes -80 to 0, not 80."]
+
+
+# --- The same with another number ---
+
+
+def _output_there():
+    """An output is set by its number here, and by which lamp it is there."""
+    mine = only(set_output=command("Set Output", number=number(1, 99), level=number(0, 100)))
+    its = {**only(fade_lamp=command("Fade Lamp", lamp=number(1, 9, required=True), brightness=number(0, 100, required=True))), "child_entity_types": {}}
+    return makes(mine, its)
+
+
+def test_what_is_picked_for_the_first_is_taken_for_one_with_another_number_that_has_a_place_there():
+    """The number that is the same for both has none, and what became of it for the first goes for the next."""
+    installed = _output_there()
+    piece = saved_with(installed, go(tell("set_output", number=3, level=100), tell("set_output", number=3, level=20)))
+    first, second = (f"{DO}set_output?level={level}&number=3" for level in (100, 20))
+    before = asked(piece, rival_room(), installed=installed).choices[second]
+    after = asked(piece, rival_room(), {first: "fade_lamp"}, installed).choices[second]
+    assert (before.chosen, before.ask, before.note) == ("", False, "Choose it for Go first.")
+    assert (after.chosen, after.ask) == ("fade_lamp", False)
+
+
+def test_what_is_picked_for_the_first_is_not_taken_for_one_whose_other_number_has_no_place_there():
+    installed = _output_there()
+    piece = saved_with(installed, go(tell("set_output", number=3, level=100), tell("set_output", number=4, level=100)))
+    first, second = (f"{DO}set_output?level=100&number={which}" for which in (3, 4))
+    after = asked(piece, rival_room(), {first: "blackout"}, makes(
+        only(set_output=command("Set Output", number=number(1, 99), level=number(0, 100))), only(blackout=command("Blackout")),
+    )).choices[second]
+    assert (after.chosen, after.ask) == ("", True)
 
 
 # --- Nothing unseen ---

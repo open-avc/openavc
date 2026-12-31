@@ -1,5 +1,6 @@
 import type { UIElement, Placement } from "../../api/types";
 import { CanvasCornerTag, cornerTag } from "./CanvasCornerTag";
+import { usePress } from "./usePress";
 
 interface CanvasElementProps {
   element: UIElement;
@@ -95,12 +96,10 @@ export function CanvasElement({
 
   const editable = editableTextIds.has(element.id);
 
+  const press = usePress(element.id, selected, onSelect);
   const handlePointerDown = (e: React.PointerEvent) => {
     if (previewMode || locked || e.button !== 0) return;
-    // Select on the way down so a drag that starts on an unselected element
-    // moves that element, not whatever was selected before.
-    if (!selected) onSelect(element.id, e.shiftKey);
-    else if (e.shiftKey) onSelect(element.id, true);
+    press.began(e);
     // The second press of a double-click arms no drag. Without this the text
     // editor opens on top of a live gesture, and a hand tremor between the two
     // clicks commits a real move (and an undo entry) on the way past -- which
@@ -120,12 +119,8 @@ export function CanvasElement({
     else onRefuseText(refusal);
   };
 
-  // Selection happens on pointer-down, but the click still has to be stopped
-  // here — the canvas background clears the selection on click, so letting it
-  // bubble deselects the element the pointer-down just picked.
   const handleClick = (e: React.MouseEvent) => {
-    if (previewMode) return;
-    e.stopPropagation();
+    if (!previewMode) press.ended(e);
   };
 
   const handleRightClick = (e: React.MouseEvent) => {

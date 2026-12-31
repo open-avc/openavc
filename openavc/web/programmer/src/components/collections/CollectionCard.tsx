@@ -10,7 +10,8 @@ import { Cable, Download, FileCode, MoreHorizontal, Pencil, Plus, Tag, Trash2, Z
 import * as api from "../../api/collectionsClient";
 import type { CollectionSummary } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
-import { editCollection, editOf, showEdit } from "../../store/collectionEdits";
+import { editCollection, showEdit } from "../../store/collectionEdits";
+import { editOf } from "../../store/openEdits";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { useProjectStore } from "../../store/projectStore";
 import { showError } from "../../store/toastStore";
@@ -52,7 +53,7 @@ export function CollectionCard({ collection, refusal, onAdd, onChoose }: Collect
         <Face collection={collection} />
         <div className={styles.name}>{collection.name}</div>
         <div className={styles.muted}>{holdsWords(collection.counts)}</div>
-        {drivers && <div className={styles.muted}>For {drivers}</div>}
+        {drivers && <div className={styles.muted}>Made with {drivers}</div>}
         {collection.description && <div className={styles.muted}>{collection.description}</div>}
       </div>
       <div className={styles.foot}>
@@ -118,11 +119,14 @@ function useSeen() {
   return { ref, seen };
 }
 
+const OPEN_NOW = "You are editing it in this project. Saving that later makes a new collection. ";
+
 function CardMenu({ collection, onChoose }: { collection: CollectionSummary; onChoose?: () => void }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<"menu" | "describe" | "delete" | null>(null);
   const close = () => setOpen(null);
   const { id, name } = collection;
+  const isOpen = useProjectStore((s) => !!editOf(s.project, id));
 
   const download = () => {
     close();
@@ -162,7 +166,7 @@ function CardMenu({ collection, onChoose }: { collection: CollectionSummary; onC
       {open === "delete" && (
         <ConfirmDialog
           title={`Delete ${name}?`}
-          message="It is removed from this system. Projects it was added to keep everything it brought."
+          message={`${isOpen ? OPEN_NOW : ""}It is removed from this system. Projects it was added to keep everything it brought.`}
           confirmLabel="Delete"
           destructive
           onConfirm={remove}

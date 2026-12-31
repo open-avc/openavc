@@ -24,13 +24,12 @@ import threading
 import time
 import traceback
 import types
-from collections.abc import Coroutine
+from collections.abc import Collection, Coroutine
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Callable, NoReturn, TYPE_CHECKING
 
 from openavc.core import script_api, script_failures, script_runs
-from openavc.core.collection_at_rest import SCRIPT, at_rest
 from openavc.core.handler_changes import Change, HandlerChanges
 # Defined beside the runner; importable from here, where they always were.
 from openavc.core.script_runs import HandlerTimedOut
@@ -226,6 +225,8 @@ class ScriptEngine:
         self.macro_engine = macro_engine
         # The running project, handed on to the script API (``configure``).
         self.project_provider = project_provider
+        # The scripts nothing starts by itself (core/collection_at_rest): a control can call them.
+        self.at_rest: Callable[[], Collection[str]] = tuple
         self.project_dir = project_dir
         self.scripts_dir = project_dir / "scripts"
 
@@ -646,7 +647,7 @@ class ScriptEngine:
             if handler_name:
                 script.handler_names.add(handler_name)
 
-        if self._is_at_rest(script.script_id):
+        if script.script_id in self.at_rest():
             script_api.discard_pending_timers()
             return 0
 
@@ -664,12 +665,6 @@ class ScriptEngine:
         script_api.materialize_pending_timers(script)
 
         return script.handler_count()
-
-    def _is_at_rest(self, script_id: str) -> bool:
-        """Whether it is part of a collection that is open to be changed: a
-        control can call it, and nothing in it starts by itself."""
-        project = self.project_provider() if self.project_provider else None
-        return project is not None and script_id in at_rest(project, SCRIPT)
 
     def unload_all(self) -> None:
         """Unload every script, then cancel any timer started outside one."""

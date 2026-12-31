@@ -16,7 +16,7 @@ from typing import Any
 from openavc.core.collection_alike import closest_first
 from openavc.core.collection_between import GIVES, NEEDS, Between
 from openavc.core.collection_carry import can_take
-from openavc.core.collection_children import child_words
+from openavc.core.collection_children import child_words, written_in
 from openavc.core.collection_choice import Choice, Option, Typed
 from openavc.core.collection_offer import Doing, Offer
 from openavc.core.collection_there import Listed, Setting
@@ -76,7 +76,7 @@ class Places:
             key, setting.called, f"{was.called}: {setting.called}",
             [Option(one.id, one.called) for one in can] + ([] if any(one.is_required for one in can) else [Option(LEFT_OUT, "Leave it out")]),
             can[0].id if len(can) == 1 and (self.between.suggests or can[0].is_required) else "", ask=True, optional=True,
-            note=f"Choose the setting of {now.called} it goes to.",
+            note=f"Which setting of {now.called} gets this value?",
         ))
         self._placed[key] = choice
         choice.used_by += [one for one in answer.by if one not in choice.used_by]
@@ -88,14 +88,14 @@ class Places:
         """What a setting there is given that the collection has nothing for."""
         doing, command = answer.doing, answer.offer.command
         rest, name = f"{doing.use.key}>{command.id}:{setting.id}", f"{command.called}: {setting.called}"
-        note, by = f"For {doing.called}.", list(answer.by)
+        by = list(answer.by)
         if setting.child_type:
-            id_ = self.which(rest, setting.child_type, Choice("", setting.called, name, [], note=note, used_by=by))
+            id_ = self.which(rest, setting.child_type, Choice("", setting.called, name, [], used_by=by))
             return Listed(self.between.there.shape.child_value(setting.child_type, id_)) if id_ else None
         called = {one.text: one.called for one in setting.values}
         said = [value.called for _setting, value in doing.written] or [doing.called]
         choice = self._ask(rest, f"{command.id}:{setting.id}", Choice(
-            "", setting.called, name, [Option(id_, called[id_]) for id_ in closest_first(said, called)], note=note, used_by=by,
+            "", setting.called, name, [Option(id_, called[id_]) for id_ in closest_first(said, called)], used_by=by,
             typed=None if setting.is_listed else Typed(setting.is_number, setting.low, setting.high),
         ))
         return _as_given(choice, setting) if choice.chosen else None
@@ -104,6 +104,7 @@ class Places:
         """Which child entity of a type nothing in the collection stands for:
         the one picked for the last such thing until another is."""
         choice.options = child_options(child_type, self.between.children(child_type))
+        choice.typed = None if choice.options else written_in(self.between.there.shape, child_type)
         return self._ask(rest, child_type, choice).chosen
 
     def _ask(self, rest: str, last: str, choice: Choice) -> Choice:

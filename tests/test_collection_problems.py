@@ -82,6 +82,23 @@ def test_what_is_on_the_make_it_was_saved_with_is_not_read():
 # --- Everywhere it is used ---
 
 
+def _in_script(line, answers):
+    """What is said of one line of a function that a button calls."""
+    script = f"from openavc import devices\n\n\nasync def up(level=1):\n    {line}\n"
+    piece = piece_of(go({"action": "script.call", "script": "room", "function": "up"}), scripts={"room": script})
+    room = rival_room()
+    record = recorded(piece, room, answers)
+    there = in_room(room)
+    there.files = files({"room": put_in(piece, rival_room(), answers).scripts["room.py"]})
+    return [one[:2] for one in problems_in(there, record)]
+
+
+def test_a_command_a_script_cannot_be_given_says_which_was_picked_and_where_to_write_it():
+    line = 'await devices.send("lights", "fade", {"seconds": level})'
+    assert _in_script(line, {"do:lights:fade?seconds=%24": "blackout_on"}) == [
+        ("Go", "up in room.py works out what it sends with Fade. Change it there to send Blackout On to Hall Lights.")]
+
+
 def test_a_macro_and_a_script_are_said_by_their_names():
     macro = {"id": "m", "name": "Doors", "steps": [tell("fade", seconds=1)]}
     script = 'from openavc import devices\n\n\nasync def up():\n    await devices.send("lights", "fade", {"seconds": 2})\n'
@@ -94,8 +111,8 @@ def test_a_macro_and_a_script_are_said_by_their_names():
     there = in_room(room)
     there.files = files({"room": done.scripts["room.py"]})
     assert [one[:4] for one in problems_in(there, record)] == [
-        ("Doors, step 1", "Choose what Fade: 1 does on Hall Lights.", "macro", "m"),
-        ("room.py", "Choose what Fade: 2 does on Hall Lights.", "script", "room")]
+        ("Doors (step 1)", "Choose what Fade: 1 does on Hall Lights.", "macro", "m"),
+        ("Go", "Choose what Fade: 2 does on Hall Lights.", "script", "room")]
 
 
 def test_a_status_and_a_value_left_for_later():
@@ -135,7 +152,7 @@ def test_a_group_with_a_device_that_does_not_have_the_command():
 
 def test_a_slider_that_goes_further_than_the_command_takes():
     slider = control("go", "slider", min=0, max=400, bindings={"do": {"change": [send("hall", "set_master", level="$value")]}})
-    assert on("", control_=slider) == ["Set Master takes 0 to 255, and this control sends 0 to 400."]
+    assert on("", control_=slider) == ["Set Master takes 0 to 255, and this control sends 0 to 400. Change its Min and Max."]
     assert on("", control_={**slider, "output_min": 0, "output_max": 255}) == []
     assert on("", control_={**slider, "max": 50}) == []  # kept short on purpose
 

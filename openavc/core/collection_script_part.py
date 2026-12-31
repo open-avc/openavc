@@ -138,6 +138,12 @@ def part_of(source: str, roots: Collection[str]) -> str:
     return text
 
 
+def left_out_of(source: str, part: str) -> list[str]:
+    """The functions of a script that a part of it is without."""
+    held = set(functions_in(part))
+    return [name for name in functions_in(source) if name not in held]
+
+
 def _gap(before: _Piece | None, piece: _Piece) -> str:
     """The blank lines between two pieces: two around a function, one after the imports."""
     if before is None:

@@ -67,7 +67,7 @@ export function SaveCollectionDialog({ saving, onClose }: { saving: SavingParts;
         </div>
         {preview && (
           <SaveContents
-            preview={preview} also={also} onAlso={setAlso}
+            preview={preview} picked={picked} also={also} onAlso={setAlso}
             wording={wording} onWording={setWording} onShowControl={(id) => { onClose(); showControl(saving.picked.page, id); }}
           />
         )}
@@ -76,6 +76,7 @@ export function SaveCollectionDialog({ saving, onClose }: { saving: SavingParts;
           <Taken name={name} busy={busy} onCancel={onClose} onSave={save} />
         ) : (
           <div className={styles.actions}>
+            {!name.trim() && preview && <span className={styles.muted}>Give it a name to save it.</span>}
             <button type="button" className={styles.button} onClick={onClose}>Cancel</button>
             <button type="submit" className={styles.primary} disabled={!ready || busy}>Save</button>
           </div>
@@ -161,6 +162,8 @@ function nameFor(preview: CollectionPreview | null): string {
   return preview?.devices.length === 1 ? `${preview.devices[0].name} controls` : "";
 }
 
+const isEmpty = ({ pages }: CollectionPreview) => pages.length > 0 && pages.every((page) => page.elements.length === 0);
+
 /** Its picture, when it has something to draw, and what it holds in words. */
 function WhatIsIn({ preview, waiting }: { preview: CollectionPreview | null; waiting: boolean }) {
   if (!preview) return waiting && <div className={styles.muted}>Finding what it uses…</div>;
@@ -172,7 +175,8 @@ function WhatIsIn({ preview, waiting }: { preview: CollectionPreview | null; wai
           <CollectionPicture drawing={preview} spans={preview.spans} height={PICTURE_HEIGHT} />
         </div>
       )}
-      <div className={styles.muted}>{holdsWords(preview.counts)}.{drivers && ` For ${drivers}.`}</div>
+      <div className={styles.muted}>{holdsWords(preview.counts)}.{drivers && ` Made with ${drivers}.`}</div>
+      {isEmpty(preview) && <div className={styles.muted}>There is nothing on this page yet.</div>}
     </>
   );
 }

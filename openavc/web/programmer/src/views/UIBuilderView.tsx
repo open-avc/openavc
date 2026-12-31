@@ -6,7 +6,6 @@ import { useBuilderSidebarStore } from "../store/builderSidebarStore";
 import { useUIBuilderStore } from "../store/uiBuilderStore";
 import { addCollection } from "../store/collectionChanges";
 import { usePluginStore } from "../store/pluginStore";
-import { useAddedKept } from "../components/collections/AddedCollections";
 import { EditBar } from "../components/collections/EditBar";
 import { CanvasToolbar } from "../components/ui-builder/CanvasToolbar";
 import { useEditRun } from "./ui-builder/useEditRun";
@@ -54,7 +53,6 @@ export function UIBuilderView() {
   const theme = useBuilderTheme(project?.ui?.settings);
 
   useFlushBeforeUnload();
-  useAddedKept();
 
   const edits = useElementEdits({
     project,

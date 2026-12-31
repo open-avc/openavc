@@ -38,7 +38,7 @@ from typing import Any
 from openavc.core.collection_lists import Lists
 from openavc.core.collection_names import (
     CANCEL_GROUP, CHILD, COMMAND, CONTROL, DEVICE, EVENT, FOREIGN, GROUP, IMAGE, LISTEN, MACRO, PAGE, PICK, READ,
-    READING, SCRIPT, SEND, STATUS, VARIABLE, WRITE, Ref, Shape, as_written, commands_in, in_words, mapping,
+    READING, SCRIPT, SEND, STATUS, VARIABLE, WRITE, Part, Ref, Shape, as_written, commands_in, in_words, mapping,
 )
 from openavc.core.collection_told import Said, Shown, Told, as_text, is_written, shown_the_same, told_the_same
 from openavc.core.condition_eval import VALUELESS_OPERATORS, canonical_operator
@@ -111,12 +111,20 @@ class References:
     to_group: Callable[[Told, str], None] = lambda told, where: None
     #: The kind and id of what is being read, and the control itself when it is one.
     at: tuple[str, str] = ("", "")
+    #: The function that is being read, of a script.
+    inside: str = ""
     element: Mapping[str, Any] = field(default_factory=dict)
     #: What was said of the commands that send what the control being read lists, by their place in it.
     _said: dict[int, Said | None] = field(default_factory=dict)
     #: The zones the control being read picks from, by device, type and id:
     #: showing one of those as well (what is on each output) does not work it.
     _picks: set[tuple[str, str, str | None]] = field(default_factory=set)
+
+    @property
+    def part(self) -> Part:
+        """What is being read: of a script, the function."""
+        kind, id_ = self.at
+        return Part(kind, f"{id_}:{self.inside}" if self.inside else id_)
 
     # --- Names in a text ---
 
@@ -228,7 +236,7 @@ class References:
         if macro.get("cancel_group"):
             macro["cancel_group"] = self.visit(Ref(CANCEL_GROUP, macro["cancel_group"]), name)
         for number, step in enumerate(macro.get("steps") or [], 1):
-            self._walk(step, f"{name}, step {number}")
+            self._walk(step, f"{name} (step {number})")
         for trigger in macro.get("triggers") or []:
             self.trigger(trigger, name)
 

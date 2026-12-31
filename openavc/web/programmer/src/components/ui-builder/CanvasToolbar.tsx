@@ -42,10 +42,12 @@ import { saveNow } from "../../store/saveState";
 import { SaveStatusWord } from "./SaveStatusWord";
 import { LayoutTab, OrientationIcon } from "./LayoutTab";
 import { isCustomPage } from "./customPage";
+import { closedWithPage } from "../../store/collectionEdits";
 import { removePageFromGroups, settingsWithoutPage } from "./projectRewrites";
 import { sayWhatAPageDeleteLeft } from "./stillNamed";
 import { canvasScreen, useChosenScreen } from "./canvasScreen";
 import { savePage } from "../collections/startSaving";
+import { EditedMark, useEditOn } from "../collections/WhileEditing";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { PromptDialog } from "../shared/PromptDialog";
 import { NumericInput } from "../shared/NumericInput";
@@ -170,6 +172,7 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
   const undo = useUIBuilderStore((s) => s.undo);
   const redo = useUIBuilderStore((s) => s.redo);
   const undoStack = useUIBuilderStore((s) => s.undoStack);
+  const editOn = useEditOn();
   const redoStack = useUIBuilderStore((s) => s.redoStack);
 
   const [renamingPageId, setRenamingPageId] = useState<string | null>(null);
@@ -292,6 +295,7 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
   };
 
   const handleDeletePage = (pageId: string) => {
+    if (closedWithPage(pageId)) return;
     if (pages.length <= 1) return;
     if (!ui) return;
     setPendingDeletePageId(pageId);
@@ -437,6 +441,7 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
 
   const renderTab = (page: UIPage) => {
     const isActive = selectedPageId === page.id;
+    const edit = editOn(page.id);
     return (
       <div
         key={page.id}
@@ -469,6 +474,7 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
             : `${page.elements.length} element${page.elements.length !== 1 ? "s" : ""}`
         }. Double-click to rename, right-click for more.`}
       >
+        {edit && <EditedMark edit={edit} />}
         {/* Page type icon. A custom page takes its own mark whatever its type
             is: what it DRAWS is the thing you cannot see from the tab. */}
         {isCustomPage(page) ? (
@@ -1066,7 +1072,7 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
                 }}
                 title={
                   undoStack.length > 0
-                    ? `Undo ${undoStack[undoStack.length - 1].description} (Ctrl+Z), ${undoStack.length} step${undoStack.length > 1 ? "s" : ""}`
+                    ? `Undo ${undoStack[undoStack.length - 1].description} (Ctrl+Z). ${undoStack.length} change${undoStack.length > 1 ? "s" : ""} can be undone.`
                     : "Undo (Ctrl+Z)"
                 }
               >
@@ -1083,7 +1089,7 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
                 }}
                 title={
                   redoStack.length > 0
-                    ? `Redo ${redoStack[redoStack.length - 1].description} (Ctrl+Y), ${redoStack.length} step${redoStack.length > 1 ? "s" : ""}`
+                    ? `Redo ${redoStack[redoStack.length - 1].description} (Ctrl+Y). ${redoStack.length} change${redoStack.length > 1 ? "s" : ""} can be redone.`
                     : "Redo (Ctrl+Y)"
                 }
               >
@@ -1240,7 +1246,7 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
           >
             <Copy size={12} /> Duplicate
           </button>
-          {!isCustomPage(menuPage) && (
+          {!isCustomPage(menuPage) && !editOn(menuPage.id) && (
             <button
               style={menuItemStyle}
               {...menuHover}
@@ -1252,7 +1258,7 @@ export function CanvasToolbar({ pages, selectedPageId, onValidate, issueCount = 
               <Save size={12} /> Save as collection
             </button>
           )}
-          {pages[0]?.id !== menuPage.id && isRegularPage(menuPage) && (
+          {pages[0]?.id !== menuPage.id && isRegularPage(menuPage) && !editOn(menuPage.id) && (
             <button
               style={menuItemStyle}
               {...menuHover}

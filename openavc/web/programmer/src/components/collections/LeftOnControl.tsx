@@ -7,14 +7,13 @@ import { useState } from "react";
 import * as api from "../../api/collectionsClient";
 import type { AddedCollection, CollectionChoice } from "../../api/collectionsClient";
 import { deviceOf } from "../../store/collectionAnswers";
-import { connectAdded } from "../../store/collectionChanges";
+import { connectAdded, showPart } from "../../store/collectionChanges";
 import { howMuch, isToChoose, leftOn, type Left } from "../../store/collectionLeft";
 import { connectingWindow, useCollectionsStore } from "../../store/collectionsStore";
 import { InlineError } from "../shared/InlineError";
 import { Section } from "../ui-builder/Section";
 import { ChoicePicker } from "./ChoicePicker";
 import { Notes, ToConnect } from "./LeftToDo";
-import { isBehind } from "./QuestionsWindow";
 import { useChoices, type Choices } from "./useChoices";
 import styles from "./collections.module.css";
 
@@ -28,7 +27,7 @@ export function LeftOnControl({ control }: { control: string }) {
       <div className={styles.stack} data-testid="left-on-control">
         {/* Once some of it is chosen, what is left is asked afresh. */}
         <ToChoose key={JSON.stringify([one.id, control, left])} one={one} control={control} left={left} />
-        <Notes one={one} left={{ ...left, problems: left.problems.filter((problem) => !problem.choose) }} />
+        <Notes one={one} left={{ ...left, problems: left.problems.filter((problem) => !problem.choose) }} onShow={showPart} here={control} />
         <ForAll one={one} left={left} />
       </div>
     </Section>
@@ -58,8 +57,10 @@ function ChooseHere({ one, control }: { one: AddedCollection; control: string })
     name: connectingWindow(one.id), start: [], isPart: true, ask: (answers) => api.addedCollectionQuestions(one.id, answers, control),
   });
   const [failure, setFailure] = useState<string | null>(null);
-  const answers = questions.answers();
-  const connect = async () => setFailure(await connectAdded(one.id, one.name, answers));
+  const connect = async () => {
+    const answers = await questions.ready();
+    if (answers) setFailure(await connectAdded(one.id, one.name, answers));
+  };
   const devices = questions.choices.filter((choice) => choice.kind === "device");
   const isOnNone = (choice: CollectionChoice) => !deviceOf(choice);
   return (
@@ -71,7 +72,7 @@ function ChooseHere({ one, control }: { one: AddedCollection; control: string })
       <Fields questions={questions} choices={questions.choices.filter(isOnNone)} />
       <InlineError message={failure ?? questions.failure} />
       <div>
-        <button className={styles.primary} onClick={() => void connect()} disabled={isBehind(questions) || !Object.values(answers).some(Boolean)}>
+        <button className={styles.primary} onClick={() => void connect()} disabled={questions.failure !== null || !Object.values(questions.answers()).some(Boolean)}>
           Connect
         </button>
       </div>

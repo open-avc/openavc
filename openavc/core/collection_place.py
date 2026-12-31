@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import chain
 from typing import NamedTuple
 
 from openavc.core.project_loader import Layout, Placement, UIPage
@@ -25,7 +26,7 @@ _STEP = 2.5
 class Spot:
     """Where to put the controls: a page, and on it a container, or a place for
     the top left corner in percent of the page. With neither they go where
-    they were on their own page, or in the first open place."""
+    they were on their own page, or in the first open place (:func:`has_room`)."""
 
     page: str
     x: float | None = None
@@ -62,6 +63,16 @@ def spans(controls: UIPage) -> dict[str, dict[str, float]]:
         if whole is not None:
             found[orientation] = whole._asdict()
     return found
+
+
+def has_room(page: UIPage, controls: UIPage, spot: Spot) -> bool:
+    """Whether they can go on the page and cover nothing, in its main
+    arrangement. A place that a person chose will do, whatever is there."""
+    if spot.container or spot.x is not None:
+        return True
+    layout = primary_layout(page)
+    found = _Landing(page, layout, _tops(controls), spot).look(_arrangement(controls, layout.orientation))
+    return found is None or found.corner is not None
 
 
 def place(page: UIPage, controls: UIPage, spot: Spot) -> None:
@@ -106,6 +117,16 @@ def _turned(layout: Layout, orientation: str, tops: set[str]) -> Layout:
     }})
 
 
+class _Found(NamedTuple):
+    """The boxes to put on a page, the box round them, what they go in, and
+    the corner that box goes to: None where every one covers something."""
+
+    boxes: dict[str, Box]
+    whole: Box
+    inside: Box
+    corner: tuple[float, float] | None
+
+
 @dataclass(frozen=True)
 class _Landing:
     """The controls going on a page in one of its arrangements. ``tops`` are
@@ -116,15 +137,36 @@ class _Landing:
     tops: set[str]
     spot: Spot
 
-    def take(self, source: Layout) -> None:
+    def look(self, source: Layout) -> _Found | None:
         drawn = absolute_placements(self.page, self.layout.id)
         inside = Box(**(drawn.get(self.spot.container) or PAGE_BOX))
         boxes = _to_fit(self._in_page(source), inside)
         whole = _around(boxes.values())
         if whole is None:
-            return
+            return None
         taken = [Box(**box) for id_, box in drawn.items() if id_ != self.spot.container and id_ not in self.tops]
-        x, y = _corner(whole, inside, taken, self.spot)
+        return _Found(boxes, whole, inside, self._corner(list(boxes.values()), whole, inside, taken))
+
+    def _corner(self, boxes: list[Box], whole: Box, inside: Box, taken: list[Box]) -> tuple[float, float] | None:
+        """Where the top left of the whole goes: where it was dropped, where it
+        was saved, or the first open place, looked for beside that first and
+        never off the edge. None where there is none. Where it was saved, what
+        is there already may be in between: it covers nothing there."""
+        if self.spot.x is not None and self.spot.y is not None:
+            return _kept_in(whole, inside, self.spot.x, self.spot.y)
+        x, y = _kept_in(whole, inside, whole.x, whole.y)
+        if not any(_meets_any(box._replace(x=box.x + x - whole.x, y=box.y + y - whole.y), taken) for box in boxes):
+            return x, y
+        beside = ((left, y) for left in _steps(x, inside.x + inside.w - whole.w))
+        places = chain(beside, _corners(whole, inside))
+        return next((at for at in places if not _meets_any(whole._replace(x=at[0], y=at[1]), taken)), None)
+
+    def take(self, source: Layout) -> None:
+        found = self.look(source)
+        if found is None:
+            return
+        boxes, whole, inside, corner = found
+        x, y = corner or _kept_in(whole, inside, whole.x, whole.y)
         for id_, box in boxes.items():
             moved = Box(box.x + x - whole.x, box.y + y - whole.y, box.w, box.h)
             self.layout.placements[id_] = _rounded(_within(moved, inside) if self.spot.container else moved)
@@ -158,20 +200,13 @@ def _to_fit(boxes: dict[str, Box], inside: Box) -> dict[str, Box]:
     return {id_: Box(b.x * size, b.y * size, b.w * size, b.h * size) for id_, b in boxes.items()}
 
 
-def _corner(whole: Box, inside: Box, taken: list[Box], spot: Spot) -> tuple[float, float]:
-    """Where the top left of the whole goes: where it was dropped, where it
-    was saved, or the first open place, never off the edge."""
-    if spot.x is not None and spot.y is not None:
-        return _kept_in(whole, inside, spot.x, spot.y)
-    x, y = _kept_in(whole, inside, whole.x, whole.y)
-    if not _meets_any(whole._replace(x=x, y=y), taken):
-        return x, y
-    return next((at for at in _corners(whole, inside) if not _meets_any(whole._replace(x=at[0], y=at[1]), taken)), (x, y))
+def _steps(start: float, end: float) -> Iterable[float]:
+    return (start + i * _STEP for i in range(int((end - start) / _STEP) + 1))
 
 
 def _corners(whole: Box, inside: Box) -> Iterable[tuple[float, float]]:
-    down, across = int((inside.h - whole.h) / _STEP), int((inside.w - whole.w) / _STEP)
-    return ((inside.x + i * _STEP, inside.y + j * _STEP) for j in range(down + 1) for i in range(across + 1))
+    down, across = (list(_steps(at, at + room)) for at, room in ((inside.y, inside.h - whole.h), (inside.x, inside.w - whole.w)))
+    return ((x, y) for y in down for x in across)
 
 
 def _meets_any(box: Box, taken: list[Box]) -> bool:
