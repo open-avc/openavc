@@ -255,10 +255,10 @@ def test_a_project_that_cannot_be_read_is_said_in_a_line(bench, text, said):
 
 
 def test_a_driver_that_does_not_load_and_a_file_that_is_not_there(bench):
-    bench.driver.write_text("id: acme_amp\n", encoding="utf-8")
-    assert "acme_amp.avcdriver: " in bench.save(*POWER, code=1)
     assert "there is no such file" in bench.run("save", bench.folder / "gone.py", bench.project, *POWER, code=1)
     assert "there is no such file" in bench.run("save", bench.driver, bench.folder / "gone.avc", *POWER, code=1)
+    bench.driver.write_text("id: acme_amp\n", encoding="utf-8")
+    assert "acme_amp.avcdriver: Missing required field: name" in bench.save(*POWER, code=1)
 
 
 def test_a_collections_file_that_cannot_be_used_is_said_and_kept(bench):
