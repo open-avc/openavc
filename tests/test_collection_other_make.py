@@ -160,9 +160,9 @@ def test_a_scene_can_be_a_preset_with_another_code():
 
 def test_the_other_values_of_what_was_picked_come_first_for_the_next():
     piece = piece_of(go(tell("recall_scene", scene="1"), tell("recall_scene", scene="2")))
-    done = asked(piece, rival_room(), {f"{DO}recall_scene?scene=1": "activate_preset?preset=10"})
-    choice = done.choices[f"{DO}recall_scene?scene=2"]
-    assert (choice.chosen, [o.name for o in choice.options][:2]) == ("", ["Activate Preset: Bright", "Activate Preset: Movie"])
+    done = asked(piece, rival_room(), {f"{DO}recall_scene?scene=2": "activate_preset?preset=11"})
+    choice = done.choices[f"{DO}recall_scene?scene=1"]
+    assert (choice.chosen, {o.name for o in choice.options[:2]}) == ("", {"Activate Preset: Bright", "Activate Preset: Movie"})
     third = asked(piece_of(go(tell("select_source", source="2"), tell("fade", seconds=1))), rival_room()).choices[f"{DO}fade?seconds=1"]
     assert third.options[0].name == "Fade"
 

@@ -34,13 +34,27 @@ What you add belongs to the project. Edit it like anything else you made. Changi
 
 ### A different make of device
 
-You can choose a device on another driver. The window then lists each thing the collection does, which controls use it, and what it becomes on that device. Commands and values with the same name are filled in. Choose the rest from the list. The closest ones are first. Leave one empty to choose it later. Until then, that button does nothing.
+You can choose a device on another driver. The window then lists what each control does and what it becomes on that device. The closest match is already chosen and marked **Suggested**. Check those, and change any that are wrong. The list has everything the device can do, with the closest first. Where nothing is close enough, choose one yourself or leave it at **Set it later**. Until it is set, that control does nothing.
 
 ![The window that asks what each control in a lighting collection does on another make of lighting device](images/collection-other-make.png)
 
 ### Left to do
 
-Anything that is not connected or not chosen yet, or that does not work on the device you chose, is listed under **Left to do** at the top of the Collections tab. Press **Connect** to choose what you left empty, or press the name of a control to go to it. A line goes away when it is fixed. Some lines only ask you to check something: try the control, then press **Done**.
+A control that is not finished has a small **!** on it. Select it, and **Left to do** at the top of its properties shows what is missing. Choose it there and press **Connect**.
+
+To see everything that is left, open **Added to this project** at the bottom of the Collections tab. Some lines only ask you to check something: try the control, then press **Done**.
+
+## Edit a Collection
+
+1. Open the **...** menu on the collection and choose **Edit**. It opens on a page of its own.
+2. Change it like any other page. Its macros and scripts are listed above the page. Press one to go to it.
+3. Press **Save collection**, or **Cancel** to drop your changes. The page goes away either way.
+
+![A collection open for editing, with its name, its macro, Cancel and Save collection above the page](images/collection-edit.png)
+
+Projects that already have the collection do not change. While you edit, its triggers and scripts do not start by themselves.
+
+To change the command a control sends, open the collection in a project that has the device.
 
 ## Remove What a Collection Added
 

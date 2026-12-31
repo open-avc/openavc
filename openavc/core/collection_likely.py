@@ -36,7 +36,8 @@ from openavc.drivers.truth_words import read_truth
 #: Words that say the same of a device.
 _SAME = {
     word: words[0] for words in (
-        ("level", "volume", "gain", "fader"), ("source", "input"), ("recall", "load"), ("preset", "scene", "snapshot"),
+        ("level", "volume", "gain", "fader"), ("source", "input"),
+        ("recall", "load", "run", "activate"), ("preset", "scene", "snapshot"),
     ) for word in words
 }
 #: A name with one of these, where the other has none, is about something else.

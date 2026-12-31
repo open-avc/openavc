@@ -55,6 +55,8 @@ def only(**commands):
     ("Shade", "Shade On", True),
     ("Unshade Lamp", "Shade Lamp Off", True),
     ("Fan Level", "Fan Volume", True),
+    ("Recall Scene", "Activate Preset", True),
+    ("Recall Scene", "Save Preset", False),
     ("Start Show", "Wash", False),
 ])
 def test_one_that_says_as_much_is_suggested_and_one_about_something_else_is_not(mine, its, is_suggested):
