@@ -1,12 +1,12 @@
 /**
  * The pickers of what a collection connects to, and what has been picked in
- * them. Naming a device brings up the zones it uses, so each pick asks the
+ * them. Naming a device brings up what is used on it, so each pick asks the
  * server again; only the answer to the last one asked counts.
  */
 import { useEffect, useRef, useState } from "react";
 import type { CollectionAnswers, CollectionChoice } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
-import { withoutItsZones } from "../../store/collectionsStore";
+import { withoutItsOwn } from "../../store/collectionsStore";
 import { pickedFor } from "./ChoiceList";
 
 export interface Choices {
@@ -58,7 +58,7 @@ export function useChoices(
 
   return {
     choices, answers, failure, asking,
-    answer: (key, value) => void askWith({ ...withoutItsZones(answers, key), [key]: value }),
+    answer: (key, value) => void askWith({ ...withoutItsOwn(answers, key), [key]: value }),
     take: () => {
       const all = Object.fromEntries(choices.map((choice) => [choice.key, pickedFor(choice, answers)]));
       setAnswers(all);

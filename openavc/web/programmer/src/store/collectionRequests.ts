@@ -137,7 +137,7 @@ export function sendConnect(id: string, name: string, answers: CollectionAnswers
     doing: `Connecting ${name}`,
     ask: (etag) => api.connectAddedCollection(id, answers, etag),
     made: (_refusal, lost) => lost && isConnected(id, answers),
-    asMade: () => ({ waiting: [], connected: answers, not_running: [], revision: "" }),
+    asMade: () => ({ waiting: [], connected: answers, to_check: [], not_running: [], revision: "" }),
   });
 }
 

@@ -43,6 +43,7 @@ from typing import Any
 
 from openavc.drivers.child_entities import child_id_text
 from openavc.drivers.child_ids import coerce_child_local_id, declared_child_ids
+from openavc.drivers.listed_values import listed_values
 from openavc.drivers.spec import ROUTING_INHERITED
 
 #: A state variable on a child that holds "what is routed here".
@@ -142,29 +143,6 @@ def _as_mapping(value: Any) -> dict[str, Any]:
     return dict(value) if isinstance(value, Mapping) else {}
 
 
-def _enum_values(param: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """A command parameter's declared options, as ``{value, label}`` pairs.
-
-    An entry is a bare wire value or a ``{value, label}`` pair (driver spec), so
-    both spellings land here the same way.
-    """
-    raw = param.get("values")
-    if not isinstance(raw, Sequence) or isinstance(raw, str | bytes):
-        return []
-    out: list[dict[str, Any]] = []
-    for entry in raw:
-        if isinstance(entry, Mapping):
-            if "value" not in entry:
-                continue
-            out.append({
-                "value": entry["value"],
-                "label": str(entry.get("label") or entry["value"]),
-            })
-        elif isinstance(entry, str | int | float) and not isinstance(entry, bool):
-            out.append({"value": entry, "label": str(entry)})
-    return out
-
-
 def _plane_label(prop: str, var_def: Mapping[str, Any]) -> str:
     """What to call this routing plane, in the driver's own words where it has any."""
     declared = str(var_def.get("label") or "").strip()
@@ -209,7 +187,7 @@ def _plane_params(
         spec = _as_mapping(raw)
         match = next(
             (
-                option for option in _enum_values(spec)
+                option for option in listed_values(spec)
                 if plane and plane in (str(option["value"]).lower(), option["label"].lower())
             ),
             None,
@@ -667,7 +645,7 @@ def _sources_from(
     and the declared range of the routed-source property is the loosest, because
     a range says how many there could be and nothing about which ones are patched.
     """
-    enum = _enum_values(source_param_def)
+    enum = listed_values(source_param_def)
     if enum:
         return (
             _with_report_values(

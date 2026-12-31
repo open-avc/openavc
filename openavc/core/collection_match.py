@@ -10,48 +10,29 @@ connected.
 A device is matched in this order: the one the collection was dropped under;
 the project's only one on the same driver, or the only one left; several on
 it, asked, unless each of the collection's is there under its own id or name;
-and with none, any device whose driver has every command and reading used. One zone or channel is
-one question however many places use it.
+and with none, one on another driver, always asked: the likeliest is chosen
+only when its driver has everything used, and what each device lacks is said
+beside it. What stands for the rest is then a choice too
+(``core/collection_stand_in``). One zone or channel is one question however many
+places use it.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, NamedTuple
+from typing import Any
 
+from openavc.core.collection_alike import alike
 from openavc.core.collection_children import child_words, children_of, settle
+from openavc.core.collection_choice import Choice, Option
 from openavc.core.collection_file import Collection, DeviceRole, OutsideRole
 from openavc.core.collection_refs import CHILD, CONTROL, DEVICE, GROUP, PAGE, Ref, closed_name, in_words
 from openavc.core.collection_room import Room
+from openavc.core.collection_stand_in import StandIn
 from openavc.core.project_loader import DeviceConfig
+from openavc.drivers.param_labels import param_label, readable_key
 from openavc.drivers.spec import CHILD_RESERVED_PROPS, PLATFORM_DEVICE_KEYS
-
-
-class Option(NamedTuple):
-    """One thing a choice can be, and what to know before choosing it."""
-
-    id: str
-    name: str
-    note: str = ""
-
-
-@dataclass
-class Choice:
-    """One thing outside the collection it connects to. ``key`` is how an
-    answer names it (``device:projector``, ``child:dsp:zone:2``), ``called``
-    what it was called where the collection was made, and ``name`` that and
-    what kind of thing it is."""
-
-    key: str
-    called: str
-    name: str
-    options: list[Option]
-    chosen: str = ""
-    ask: bool = False
-    note: str = ""
-    #: Kept as it was saved, with nothing here to check it against yet.
-    unsure: bool = False
 
 
 @dataclass
@@ -59,6 +40,18 @@ class Match:
     """Every choice, in the order to show them."""
 
     choices: dict[str, Choice] = field(default_factory=dict)
+    #: The devices that are not on the driver the collection was saved with, by role.
+    stand_ins: dict[str, StandIn] = field(default_factory=dict)
+
+    def said(self, ref: Ref) -> str:
+        """The name to write for a command, a setting, a value or a reading."""
+        stand_in = self.stand_ins.get(ref.device)
+        return stand_in.said(ref) if stand_in else ref.name
+
+    def child_type(self, role: str, child_type: str) -> str:
+        """The type a device has for one of the collection's child entities."""
+        stand_in = self.stand_ins.get(role)
+        return (stand_in.child_type(child_type) if stand_in else "") or child_type
 
     def chosen(self, key: str) -> str:
         choice = self.choices.get(key)
@@ -74,7 +67,7 @@ class Match:
 
     @property
     def waiting(self) -> list[Choice]:
-        return [choice for choice in self.choices.values() if not choice.chosen]
+        return [choice for choice in self.choices.values() if not choice.chosen and not choice.optional]
 
 
 def device_key(role: str) -> str:
@@ -99,6 +92,7 @@ def match(
     matcher = _Matcher(room, answers or {})
     _Devices(matcher, collection.devices, under).settle()
     for role, uses in collection.devices.items():
+        matcher.stand_in(role, uses)
         matcher.children(role, uses)
     for role, group in collection.groups.items():
         matcher.named(outside_key(GROUP, role), group.name, "device group", [(g.id, g.name) for g in room.project.device_groups])
@@ -130,12 +124,24 @@ class _Matcher:
         self.match.choices[choice.key] = choice
         return choice
 
+    def stand_in(self, role_id: str, role: DeviceRole) -> None:
+        """What a device on another driver has for each thing used, or one on
+        the same driver for the commands it does not have."""
+        device = self.room.devices.get(self.match.chosen(device_key(role_id)))
+        info = self.room.info(device.id) if device else {}
+        if device is None or not info:
+            return
+        other = device.driver != role.driver
+        if other or not (info.get("commands") or {}).keys() >= set(role.commands):
+            self.match.stand_ins[role_id] = StandIn(role_id, role, device.name, info, self.add).settle(readings=other)
+
     def children(self, role_id: str, role: DeviceRole) -> None:
         device = self.match.chosen(device_key(role_id))
         for child_type, uses in role.children.items() if device else ():
-            held = children_of(self.room, device, child_type)
-            options = [Option(id_, child_words(child_type, id_, name)) for id_, name in held.items()]
-            for name, settled in settle(self.room, device, child_type, uses).items():
+            there = self.match.child_type(role_id, child_type)
+            held = children_of(self.room, device, there)
+            options = [Option(id_, child_words(there, id_, name)) for id_, name in held.items()]
+            for name, settled in settle(self.room, device, there, uses).items():
                 called = uses.used[name]
                 self.add(Choice(
                     child_key(role_id, child_type, name), called, child_words(child_type, name, called), options, *settled,
@@ -175,23 +181,24 @@ class _Devices:
                 self.unsure.add(role.driver)
 
     def _choice(self, role_id: str, role: DeviceRole) -> Choice:
-        fits, short, others = self._candidates(role)
+        fits, short, others, partly = self._candidates(role)
         choice = Choice(device_key(role_id), role.name, _role_words(role), [
             *(Option(d.id, d.name) for d in fits),
-            *(Option(d.id, d.name, f"It has no {', '.join(self._lacks(d, role))}.") for d in short),
+            *(Option(d.id, d.name, f"It has no {_some(self._lacks(d, role))}.") for d in short),
             *(Option(d.id, d.name, "It uses another driver.") for d in others),
+            *(Option(d.id, d.name, f"It uses another driver, with no {_some(self._lacks(d, role))}.") for d in partly),
         ])
-        self._likeliest(choice, role_id, role, fits or others, asked=not fits)
+        free = [d for d in fits or others if d.id not in self.taken]
+        self._likeliest(choice, role, free, asked=not fits)
         return choice
 
-    def _likeliest(self, choice: Choice, role_id: str, role: DeviceRole, could: list[DeviceConfig], *, asked: bool) -> None:
+    def _likeliest(self, choice: Choice, role: DeviceRole, free: list[DeviceConfig], *, asked: bool) -> None:
         """Choose the likeliest of the devices it could be that no other one
         took, and whether a person has to look at it."""
-        free = [d for d in could if d.id not in self.taken]
         if any(d.id == self.under for d in free):
             choice.chosen = self.under
         elif free:
-            found = _named(role_id, role.name, free)
+            found = _named(choice.key.partition(":")[2], role.name, free)
             choice.chosen = (found or free[0]).id
             choice.ask = asked or not self._sure(role, free, found)
         else:
@@ -199,12 +206,15 @@ class _Devices:
 
     def _candidates(self, role: DeviceRole) -> tuple[list[DeviceConfig], ...]:
         """The devices on its driver that can do all of it, those that cannot,
-        and those on another driver that can."""
-        devices = self.room.project.devices
-        same = [d for d in devices if d.driver == role.driver]
-        fits = [d for d in same if not self._lacks(d, role)]
-        others = [d for d in devices if d.driver != role.driver and not self._lacks(d, role)]
-        return fits, [d for d in same if d not in fits], others
+        those on another driver that can, and those that can do some of it."""
+        found: tuple[list[DeviceConfig], ...] = ([], [], [], [])
+        for device in self.room.project.devices:
+            other, lacks = device.driver != role.driver, self._lacks(device, role)
+            does_some = len(lacks) < max(_asked_of(role), 1)
+            if does_some or not other:
+                found[2 * other + bool(lacks)].append(device)
+        found[3].sort(key=lambda device: len(self._lacks(device, role)))
+        return found
 
     def _sure(self, role: DeviceRole, free: list[DeviceConfig], found: DeviceConfig | None) -> bool:
         """Whether nobody has to be asked which of ``free`` it is: there is one
@@ -215,12 +225,14 @@ class _Devices:
         return len(free) == 1 or alike > 1 and found is not None
 
     def _lacks(self, device: DeviceConfig, role: DeviceRole) -> list[str]:
-        """The commands, and on another driver the readings, a device does not have."""
+        """The commands, and on another driver the readings, a device has
+        nothing for, under that name or one that says the same."""
         info, same = self.room.info(device.id), device.driver == role.driver
         if not info:
-            return [] if same else ["driver installed"]
-        commands = [name for name in role.commands if name not in (info.get("commands") or {})]
-        return commands + [name for name in role.readings if not same and not _has_reading(info, name)]
+            return [] if same else [*role.commands, *role.readings, "driver"]
+        commands = {id_: param_label(id_, one) for id_, one in (info.get("commands") or {}).items()}
+        lacks = [name for name in role.commands if name not in commands and not alike([name], commands).sure]
+        return lacks + [name for name in role.readings if not same and not _has_reading(info, name)]
 
 
 def _role_words(role: DeviceRole) -> str:
@@ -236,7 +248,23 @@ def _has_reading(info: Mapping[str, Any], reading: str) -> bool:
     """Whether a driver has a reading: its own, one OpenAVC gives every device,
     or a child's (``zone.*.level``)."""
     child_type, _, rest = reading.partition(".*.")
-    if rest:
-        definition = (info.get("child_entity_types") or {}).get(child_type) or {}
-        return rest in CHILD_RESERVED_PROPS or rest in (definition.get("state_variables") or {})
-    return reading in PLATFORM_DEVICE_KEYS or reading in (info.get("state_variables") or {})
+    definition = (info.get("child_entity_types") or {}).get(child_type) or {} if rest else info
+    held, always = definition.get("state_variables") or {}, CHILD_RESERVED_PROPS if rest else PLATFORM_DEVICE_KEYS
+    name = rest or reading
+    return name in always or name in held or alike([name], dict.fromkeys(held, "")).sure
+
+
+def _asked_of(role: DeviceRole) -> int:
+    """How much of what is used is a driver's own, and not in every device."""
+    return len(role.commands) + sum(name not in PLATFORM_DEVICE_KEYS for name in role.readings)
+
+
+#: How many of the things a device lacks are named beside it.
+_NAMED = 3
+
+
+def _some(lacks: list[str]) -> str:
+    """The names of what a device lacks, and how many more there are."""
+    named = [readable_key(name.replace(".*.", "_")) for name in lacks[:_NAMED]]
+    rest = [f"{len(lacks) - _NAMED} more"] if len(lacks) > _NAMED else []
+    return " or ".join(filter(None, [", ".join([*named, *rest][:-1]), [*named, *rest][-1]]))

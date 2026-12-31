@@ -284,7 +284,9 @@ async def connect_added(
     with _answered():
         done, outcome = await ours.connect(add_id, body.answers, _revision(if_match))
         waiting = [choice_answer(choice) for choice in ours.waiting(add_id)]
-    return {"waiting": waiting, "connected": done.answers, **_applied(response, outcome)}
+    return {
+        "waiting": waiting, "connected": done.answers, "to_check": [one._asdict() for one in done.to_check], **_applied(response, outcome),
+    }
 
 
 @router.get("/project/collections/{add_id}/take-out")

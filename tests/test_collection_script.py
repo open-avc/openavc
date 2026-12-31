@@ -4,6 +4,7 @@ import pytest
 
 from openavc.core.collection_refs import CHILD, References, Shape
 from openavc.core.collection_script import ScriptNames, to_check
+from openavc.core.collection_stand_in import SAID
 from openavc.core.collection_script_part import ScriptUnreadable, functions_in, handlers_in, part_of
 from tests.collection_helpers import MIXER
 
@@ -15,6 +16,8 @@ def rewritten(source: str) -> tuple[str, ScriptNames]:
     def visit(ref, where):
         if ref.kind == CHILD:
             return "07" if ref.name == "02" else ref.name
+        if ref.kind in SAID:
+            return ref.name
         return f"{ref.name}x"
 
     names = ScriptNames(source, References(visit, lambda id_: SHAPES.get(id_, Shape())), lambda n: n in ("mixer", "lamp"), "room.py")

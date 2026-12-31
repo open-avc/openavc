@@ -114,11 +114,12 @@ export interface CollectionSave {
   clash: "" | "replace" | "keep_both";
   /** What a device is asked for as, by its id in the preview. */
   devices: Record<string, string>;
-  /** The kinds of zone or channel that always stay the same, by device. */
+  /** The kinds of child entity that always stay the same, by device. */
   fixed: Record<string, string[]>;
 }
 
-/** One thing outside a collection that it connects to: a device, a zone, a page. */
+/** One thing a collection connects to: a device, one of its child entities, a
+ *  page, or what another make of device uses instead. */
 export interface CollectionChoice {
   key: string;
   kind: string;
@@ -169,7 +170,7 @@ export interface CollectionAdded extends ProjectChanged {
   /** What everything was connected to: the answers that add it the very same
    *  way again. Null when the server no longer knows. */
   connected: CollectionAnswers | null;
-  /** What was kept as it was saved: zones and channels, and what a script names. */
+  /** What was kept as it was saved, and what does not work on a device that is another make. */
   to_check: ToCheck[];
 }
 
@@ -177,6 +178,8 @@ export interface CollectionConnected extends ProjectChanged {
   waiting: CollectionChoice[];
   /** What everything was connected to, what nobody was asked about included. */
   connected: CollectionAnswers;
+  /** What does not work on a device that is another make. */
+  to_check: ToCheck[];
 }
 
 export interface AddedCollection {

@@ -97,6 +97,9 @@ class DeviceRole(_Strict):
     commands: list[str] = Field(default_factory=list)
     readings: list[str] = Field(default_factory=list)
     children: dict[str, Children] = Field(default_factory=dict)
+    #: What each command is given: its settings, and of one that takes a listed
+    #: value, those used with their labels.
+    settings: dict[str, dict[str, dict[str, str]]] = Field(default_factory=dict)
     #: Which parameters of a command take a zone or channel, and of which type.
     child_params: dict[str, dict[str, str]] = Field(default_factory=dict)
 

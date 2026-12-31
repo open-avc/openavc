@@ -32,7 +32,9 @@ export function AddCollectionDialog({ pending, onClose }: { pending: PendingAdd;
         ) : (
           <>
             <div className={styles.muted}>Choose what it works with in this project.</div>
-            <ChoiceList choices={choices} answers={answers} onAnswer={answer} />
+            <div className={styles.questions}>
+              <ChoiceList choices={choices} answers={answers} onAnswer={answer} />
+            </div>
           </>
         )}
         <InlineError message={failure ?? notAsked} />

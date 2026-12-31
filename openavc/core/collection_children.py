@@ -80,13 +80,20 @@ def settle(room: Room, device: str, child_type: str, uses: Children) -> dict[str
     """What each one in ``uses`` becomes on ``device``."""
     used, has = {closed_name(name): name for name in sorted(uses.used)}, children_of(room, device, child_type)
     if not has:
-        note = f"Kept as saved. Check it once {room.devices[device].name} is online."
+        note = _why_kept(room, device, child_type)
         return {name: Settled(id_, note=note, unsure=True) for id_, name in used.items()}
     if uses.fixed:
         return {name: _fixed(id_, id_ in has, uses.fixed) for id_, name in used.items()}
     busy = {use.name for use in room.child_uses if (use.device, use.child_type) == (device, child_type)}
     busy -= {closed_name(name) for name in uses.picked}
     return dict(zip(used.values(), _settled(list(used), list(has), busy, bool(uses.picked))))
+
+
+def _why_kept(room: Room, device: str, child_type: str) -> str:
+    called = room.devices[device].name
+    if room.info(device) and child_type not in room.shape(device).child_types:
+        return f"{called} has no {child_type.replace('_', ' ')} to use for it."
+    return f"Kept as saved. Check it once {called} is online."
 
 
 def _fixed(id_: str, is_there: bool, why: str) -> Settled:

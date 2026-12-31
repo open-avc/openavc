@@ -42,6 +42,8 @@ from openavc.ui.matrix_inference import is_source_param
 DEVICE, GROUP, MACRO, VARIABLE = "device", "group", "macro", "variable"
 PAGE, CONTROL, SCRIPT, IMAGE = "page", "control", "script", "image"
 EVENT, CHILD, READING, COMMAND = "event", "child", "reading", "command"
+#: A setting of a command, a value given to one, and a value a reading is compared with.
+SETTING, OPTION, SHOWN = "setting", "option", "shown"
 #: A whole key of a plugin's or of another system's, with which of the two as its ``device``.
 FOREIGN = "foreign"
 CANCEL_GROUP = "cancel_group"
@@ -77,6 +79,8 @@ _EVENTS_ABOUT = {"ui": CONTROL, "device": DEVICE, "macro": MACRO}
 _PAGE_MOVES = ("$back", "$dismiss")
 
 _KEY = re.compile(r"^(\$?)(device|var|ui|system\.macro)\.([^\s]+)$")
+#: A device and what is read of it.
+_DEVICE_KEY = re.compile(r"^\$?device\.([^\s.]+)\.([^\s]+)$")
 _FOREIGN_KEY = re.compile(r"^\$?((plugin|isc)\.[^\s]+)$")
 _EMBEDDED_KEY = re.compile(r"\$((?:device|var|ui|system\.macro)(?:\.[A-Za-z0-9_]+)+)")
 #: What an action sends that the control itself lists, and where it lists it.
@@ -112,13 +116,16 @@ def in_words(element: Mapping[str, Any]) -> str:
 
 
 class Ref(NamedTuple):
-    """One name. ``device`` and ``child_type`` say whose zone, reading or command it is."""
+    """One name. ``device`` and ``child_type`` say whose zone, reading or
+    command it is, and ``of`` what a setting or a value belongs to: the command
+    (``set_input``), its setting (``set_input.input``), or the reading."""
 
     kind: str
     name: str
     use: str = READ
     device: str = ""
     child_type: str = ""
+    of: str = ""
 
 
 @dataclass(frozen=True)
@@ -249,14 +256,13 @@ class References:
     def _reading(self, device: str, rest: list[str], where: str, use: str) -> list[str]:
         child_type = rest[0]
         if len(rest) < 2 or child_type not in self.shape(device).child_types:
-            self.visit(Ref(READING, ".".join(rest), use, device), where)
-            return rest
-        self.visit(Ref(READING, ".".join([child_type, "*", *rest[2:]]), use, device), where)
+            return self.visit(Ref(READING, ".".join(rest), use, device), where).split(".")
+        new = self.visit(Ref(READING, ".".join([child_type, "*", *rest[2:]]), use, device), where).split(".")
         if is_glob(rest[1]):
-            return rest
+            return [new[0], rest[1], *new[2:]]
         if (device, child_type, rest[1]) in self._picks:
             use = PICK
-        return [child_type, self.visit(Ref(CHILD, rest[1], use, device, child_type), where), *rest[2:]]
+        return [new[0], self.visit(Ref(CHILD, rest[1], use, device, child_type), where), *new[2:]]
 
     def event(self, name: str, where: str, use: str = LISTEN) -> str:
         """An event's name, or a pattern of one."""
@@ -297,7 +303,7 @@ class References:
         picked = [*((one, row["value"]) for one, row in listed), *self._sources(element)]
         self._picks = {(one.device, one.child_type, self.shape(one.device).child_text(one.child_type, value)) for one, value in picked}
         for one, row in listed:
-            row["value"] = self.child(one, row["value"], where)
+            row["value"] = self.given(one, row["value"], where)
         self._granted(element, where)
         self._walk(element, where)
         self._picks = set()
@@ -310,28 +316,47 @@ class References:
                 self.visit(Ref(kind, id_), where)
 
     def _listed(self, element: dict[str, Any]) -> Iterator[tuple[Ref, dict[str, Any]]]:
-        """Each zone or channel a control lists for its actions to send, whose
-        it is and the row it is in: the outputs of a matrix, the choices of a
-        dropdown."""
+        """Each value a control lists for its actions to send, a zone or any
+        other, whose it is and the row it is in: the outputs of a matrix, the
+        choices of a dropdown."""
         for token, path in _LISTED.items():
             for row in _rows(element, path):
                 taken = next(self._takers(token, row, element.get("bindings"), element.get("matrix_config")), None)
                 if taken is not None:
-                    yield Ref(CHILD, "", PICK, *taken), row
+                    yield taken, row
 
     def _sources(self, element: dict[str, Any]) -> Iterator[tuple[Ref, Any]]:
         """Each source a control's commands route, whose it is and its value."""
-        for node in _commands_in(element):
+        for node in commands_in(element):
             for name, (child_type, use) in self.shape(node["device"]).takes(node["command"]).items():
                 if use == PICK and name in _mapping(node.get("params")):
                     yield Ref(CHILD, "", PICK, node["device"], child_type), node["params"][name]
 
-    def _takers(self, token: str, *nodes: Any) -> Iterator[tuple[str, str]]:
-        """The device and child type of each command parameter given ``token``."""
-        for node in _commands_in(nodes):
-            takes = self.shape(node["device"]).child_params.get(node["command"], {})
-            yield from ((node["device"], takes[name]) for name, value in _mapping(node.get("params")).items()
-                        if value == token and name in takes)
+    def _takers(self, token: str, *nodes: Any) -> Iterator[Ref]:
+        """What each command parameter given ``token`` takes, a zone first."""
+        given = [
+            self._taken(node["device"], node["command"], name) for node in commands_in(nodes)
+            for name, value in _mapping(node.get("params")).items() if value == token
+        ]
+        yield from sorted(given, key=lambda ref: ref.kind != CHILD)
+
+    def _taken(self, device: str, command: str, name: str) -> Ref:
+        child_type = self.shape(device).child_params.get(command, {}).get(name)
+        if child_type:
+            return Ref(CHILD, "", PICK, device, child_type)
+        return Ref(OPTION, "", PICK, device, of=f"{command}.{name}")
+
+    def given(self, one: Ref, value: Any, where: str) -> Any:
+        """A value a command is given: a zone, or one of the values it takes."""
+        return self.child(one, value, where) if one.kind == CHILD else self.value(one, value, where)
+
+    def value(self, one: Ref, value: Any, where: str) -> Any:
+        """A value given to a command or compared with a reading, in the form
+        it was in. One worked out as it runs (``$value``) names nothing."""
+        if type(value) not in (str, int, float) or str(value).startswith("$"):
+            return value
+        new = self.visit(one._replace(name=str(value)), where)
+        return value if new == str(value) else new
 
     def macro(self, macro: dict[str, Any]) -> None:
         name = macro.get("name") or macro["id"]
@@ -345,6 +370,7 @@ class References:
     def trigger(self, trigger: dict[str, Any], where: str) -> None:
         if trigger.get("event_pattern"):
             trigger["event_pattern"] = self.event(trigger["event_pattern"], where)
+        self._compared(trigger, where)
         if trigger.get("state_key"):
             trigger["state_key"] = self.key(trigger["state_key"], where, LISTEN)
         for name in ("state_value", "conditions"):
@@ -361,6 +387,8 @@ class References:
         if isinstance(node, list):
             node[:] = [self._field("", value, where, handed_on) for value in node]
         elif isinstance(node, dict):
+            if not handed_on:
+                self._compared(node, where)
             done = set() if handed_on else self._action(node, where)
             node.update({
                 name: self._field(name, value, where, handed_on) for name, value in node.items() if name not in done
@@ -382,6 +410,20 @@ class References:
             return self.visit(Ref(ID_FIELDS[name], value), where)
         return self.text(value, where)
 
+    def _compared(self, node: dict[str, Any], where: str) -> None:
+        """The values a reading is compared with, beside the key that names it:
+        ``{"key": "device.tv.input", "value": "hdmi1"}``, and the states and
+        colors a look has for each."""
+        found = _DEVICE_KEY.match(str(node.get("key") or node.get("state_key") or ""))
+        if found is None:
+            return
+        one = Ref(SHOWN, "", device=found[1], of=found[2])
+        for holder, name in _tested(node):
+            holder[name] = self.value(one, holder[name], where)
+        for name in ("states", "map"):
+            looks = _mapping(node.get(name))
+            node |= {name: {self.value(one, value, where): look for value, look in looks.items()}} if looks else {}
+
     def _action(self, node: dict[str, Any], where: str) -> set[str]:
         """An action or a step's own fields that need more than their name to
         read. Answers the ones it has rewritten."""
@@ -399,12 +441,21 @@ class References:
         device, command, params = node.get("device"), node.get("command"), node.get("params")
         if not isinstance(device, str) or not isinstance(command, str):
             return set()
-        self.visit(Ref(COMMAND, command, device=device), where)
+        node["command"] = self.visit(Ref(COMMAND, command, device=device), where)
         if isinstance(params, dict):
-            for name, (child_type, use) in self.shape(device).takes(command).items():
-                if name in params:
-                    params[name] = self.child(Ref(CHILD, "", use, device, child_type), params[name], where)
+            node["params"] = {
+                self.visit(Ref(SETTING, name, device=device, of=command), where):
+                self.given(self.setting(device, command, name), value, where) for name, value in params.items()
+            }
         return set()
+
+    def setting(self, device: str, command: str, name: str) -> Ref:
+        """What a command takes for one of its settings: a zone, worked or only
+        picked from, or a value."""
+        child_type, use = self.shape(device).takes(command).get(name, ("", READ))
+        if child_type:
+            return Ref(CHILD, "", use, device, child_type)
+        return Ref(OPTION, "", device=device, of=f"{command}.{name}")
 
     def _group_command(self, node: dict[str, Any], where: str) -> set[str]:
         if isinstance(node.get("group"), str) and isinstance(node.get("command"), str):
@@ -464,6 +515,12 @@ def _rows(element: Any, path: tuple[str, ...]) -> list[dict[str, Any]]:
     return [row for row in element if "value" in _mapping(row)] if isinstance(element, list) else []
 
 
+def _tested(node: dict[str, Any]) -> list[tuple[dict[str, Any], str]]:
+    """Where a condition holds the value it tests for."""
+    places = ((node, "value"), (node, "state_value"), (node.get("condition"), "equals"))
+    return [(holder, name) for holder, name in places if isinstance(holder, dict) and name in holder]
+
+
 def actions_in(node: Any, action: str) -> Iterator[dict[str, Any]]:
     """Every action of one kind in some content, however deep."""
     if isinstance(node, dict):
@@ -476,7 +533,7 @@ def actions_in(node: Any, action: str) -> Iterator[dict[str, Any]]:
         yield from actions_in(inner, action)
 
 
-def _commands_in(node: Any) -> Iterator[dict[str, Any]]:
+def commands_in(node: Any) -> Iterator[dict[str, Any]]:
     """Every device command that names its device and its command."""
     for found in actions_in(node, "device.command"):
         if isinstance(found.get("device"), str) and isinstance(found.get("command"), str):

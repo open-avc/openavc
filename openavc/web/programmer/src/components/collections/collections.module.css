@@ -236,6 +236,11 @@
   gap: var(--space-lg);
 }
 
+.questions {
+  max-height: 56vh;
+  overflow: auto;
+}
+
 .scroll {
   display: flex;
   flex-direction: column;

@@ -13,7 +13,7 @@ const { api, tryToAdd } = vi.hoisted(() => ({
 vi.mock("../../api/collectionsClient", () => api);
 vi.mock("../../store/collectionChanges", () => ({ tryToAdd }));
 
-import { useCollectionsStore } from "../../store/collectionsStore";
+import { useCollectionsStore, withoutItsOwn } from "../../store/collectionsStore";
 import { AddCollectionDialog } from "./AddCollectionDialog";
 
 const SPOT = { page: "home", container: "" };
@@ -112,6 +112,30 @@ describe("the questions", () => {
     await pick("child:mixer:zone:02", "Patio (zone 03)");
     await pick("device:mixer", "West Mixer");
     expect(api.collectionQuestions).toHaveBeenLastCalledWith("c1", { "device:mixer": "west" });
+  });
+
+  it("ask what another make of device uses instead, and can leave it as it was saved", async () => {
+    const instead = choice({
+      key: "command:mixer:focus_in", kind: "command", name: "Instead of Focus In", chosen: "",
+      note: "West Mixer has no Focus In. The closest is Focus Near.",
+      options: [{ id: "focus_near", name: "Focus Near", note: "" }, { id: "mute", name: "Mute", note: "" }],
+    });
+    const pending = await show({ questions: [instead] });
+    expect(screen.getByTestId("choice-command:mixer:focus_in")).toHaveTextContent("Set it later");
+    expect(screen.getByText("West Mixer has no Focus In. The closest is Focus Near.")).toBeInTheDocument();
+    add();
+    expect(tryToAdd).toHaveBeenLastCalledWith(pending, { "command:mixer:focus_in": "" });
+  });
+
+  it.each([
+    ["device:mixer", ["device:display"]],
+    ["command:mixer:set_input", ["device:display", "command:mixer:mute", "reading:mixer:power"]],
+    ["setting:mixer:set_input.input", ["device:display", "command:mixer:mute", "setting:mixer:set_input.input", "reading:mixer:power"]],
+  ])("forget what was answered for %s when it is answered again", (key, left) => {
+    const answers = Object.fromEntries([
+      "device:display", "command:mixer:mute", "setting:mixer:set_input.input", "option:mixer:set_input.input.hdmi1", "reading:mixer:power",
+    ].map((one) => [one, "x"]));
+    expect(Object.keys(withoutItsOwn(answers, key))).toEqual(left);
   });
 
   it("go over what was answered before the window opened, a device's zones with it", async () => {

@@ -7,9 +7,9 @@ from typing import Any
 from openavc.core.collection_add import Added
 from openavc.core.collection_calls import runs_of
 from openavc.core.collection_children import child_words
+from openavc.core.collection_choice import Choice
 from openavc.core.collection_file import Collection
 from openavc.core.collection_library import Kept
-from openavc.core.collection_match import Choice
 from openavc.core.collection_place import spans
 from openavc.core.collection_record import Part, words
 from openavc.core.collection_refs import CHILD, CONTROL, DEVICE, GROUP, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, in_words

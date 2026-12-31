@@ -34,15 +34,17 @@ from openavc.core.collection_file import (
 from openavc.core.collection_images import image_problem, pack
 from openavc.core.collection_page import lifted, with_contents, without
 from openavc.core.collection_private import take_private_out
+from openavc.core.collection_choice import Check
 from openavc.core.collection_refs import (
-    CHILD, COMMAND, CONTROL, DEVICE, EVENT, FOREIGN, GROUP, IMAGE, MACRO, PAGE, PICK, READ, READING, SCRIPT,
-    SEND, VARIABLE, WRITE, Ref, closed_name, in_words,
+    CHILD, COMMAND, CONTROL, DEVICE, EVENT, FOREIGN, GROUP, IMAGE, MACRO, OPTION, PAGE, PICK, READ, READING, SCRIPT,
+    SEND, SETTING, VARIABLE, WRITE, Ref, closed_name, in_words,
 )
 from openavc.core.collection_room import Room
-from openavc.core.collection_script import Check, ScriptNames, to_check
+from openavc.core.collection_script import ScriptNames, to_check
 from openavc.core.collection_script_part import part_of
 from openavc.core.collection_starts import Here, Logic, Start, logic_in, what_starts
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS, STEP_FIELDS
+from openavc.drivers.listed_values import listed_values
 from openavc.core.project_loader import MacroConfig, MacroStep, PageBackground, UIElement, UIPage, VariableConfig
 from openavc.core.ui_events import DISPATCHED_ACTIONS
 
@@ -272,6 +274,17 @@ class _Follower:
         takes = self.room.shape(ref.device).child_params.get(ref.name)
         if takes:
             role.child_params[ref.name] = dict(takes)
+
+    def _setting(self, ref: Ref, where: str) -> None:
+        self._role(ref.device).settings.setdefault(ref.of, {}).setdefault(ref.name, {})
+
+    def _option(self, ref: Ref, where: str) -> None:
+        """A value a command is given, kept with its label when it is one the driver lists."""
+        command, _, setting = ref.of.partition(".")
+        definition = ((self.room.info(ref.device).get("commands") or {}).get(command) or {}).get("params", {}).get(setting) or {}
+        label = next((one["label"] for one in listed_values(definition) if str(one["value"]) == ref.name), None)
+        if label is not None:
+            self._role(ref.device).settings.setdefault(command, {}).setdefault(setting, {})[ref.name] = label
 
     def _group(self, ref: Ref, where: str) -> None:
         self._use(GROUP, ref.name, where)
@@ -519,7 +532,7 @@ def _used_control(follower: _Follower, ref: Ref, where: str) -> None:
 
 _TAKERS: dict[str, Callable[[_Follower, Ref, str], None]] = {
     DEVICE: _Follower._device, GROUP: _Follower._group, CHILD: _Follower._child,
-    READING: _Follower._reading, COMMAND: _Follower._command, VARIABLE: _Follower._variable,
+    READING: _Follower._reading, COMMAND: _Follower._command, SETTING: _Follower._setting, OPTION: _Follower._option, VARIABLE: _Follower._variable,
     MACRO: _Follower._macro, PAGE: _Follower._page, IMAGE: _Follower._image, SCRIPT: _Follower._script,
     EVENT: _Follower._event, CONTROL: _used_control, FOREIGN: _Follower._foreign,
 }

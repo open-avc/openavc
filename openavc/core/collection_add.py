@@ -20,17 +20,20 @@ from collections.abc import Callable, Collection as Names, Iterable, Iterator, M
 from dataclasses import dataclass, field
 from typing import Any
 
+from openavc.core.collection_choice import Check, Choice
 from openavc.core.collection_elsewhere import elsewhere
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import unpack
-from openavc.core.collection_match import Choice, Match, child_key, device_key, outside_key
+from openavc.core.collection_fit import Misfits
+from openavc.core.collection_match import Match, child_key, device_key, outside_key
 from openavc.core.collection_place import Spot, place
 from openavc.core.collection_refs import (
     CANCEL_GROUP, CHILD, CONTROL, DEVICE, EVENT, GROUP, IMAGE, MACRO, PAGE, SCRIPT, SEND, VARIABLE,
     Ref, References, Shape, actions_in, open_name,
 )
 from openavc.core.collection_room import Room
-from openavc.core.collection_script import Check, ScriptNames, call_roles, to_check, words_in
+from openavc.core.collection_script import ScriptNames, call_roles, to_check, words_in
+from openavc.core.collection_stand_in import SAID
 from openavc.core.collection_script_part import functions_in
 from openavc.core.project_loader import MacroConfig, ScriptConfig, UIPage, VariableConfig
 
@@ -52,7 +55,8 @@ class Added:
     waiting: list[Choice] = field(default_factory=list)
     #: The zones and channels kept as they were saved, for a person to check.
     unsure: list[Choice] = field(default_factory=list)
-    #: What its scripts keep as written, for the same.
+    #: What its scripts keep as written, and what does not work on a device
+    #: that is another kind, for the same.
     to_check: list[Check] = field(default_factory=list)
     #: The same, by the name written in its place, with what it has to be able to do.
     wanted: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -79,6 +83,7 @@ def add(room: Room, collection: Collection, match: Match, spot: Spot | None = No
     adder = _Adder(room, collection, match)
     adder.scripts()
     content = adder.content()
+    adder.fit.commands((e for page in _pages(content) for e in page["elements"]), content["macros"])
     adder.logic(content)
     adder.whole_pages(content["pages"])
     if page is not None and content["controls"]:
@@ -184,7 +189,7 @@ def _walk(collection: Collection, references: References) -> dict[str, Any]:
         "macros": [macro.model_dump(mode="json") for macro in collection.macros],
         "variables": [variable.model_dump(mode="json") for variable in collection.variables],
     }
-    for page in [*([content["controls"]] if content["controls"] else []), *content["pages"]]:
+    for page in _pages(content):
         references.page(page)
     for macro in content["macros"]:
         references.macro(macro)
@@ -193,14 +198,21 @@ def _walk(collection: Collection, references: References) -> dict[str, Any]:
     return content
 
 
+def _pages(content: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The selection, when there is one, and the whole pages."""
+    return [page for page in (content["controls"], *content["pages"]) if page]
+
+
 class _Adder:
     """One add. ``new`` holds each of the collection's own names that changed."""
 
     def __init__(self, room: Room, collection: Collection, match: Match) -> None:
         self.room, self.project, self.collection, self.match = room, room.project, collection, match
-        self.added = Added()
+        self.added, self.fit = Added(), Misfits(match, collection.devices)
+        self.added.to_check = self.fit.found
         self.new: dict[tuple[str, str], str] = {}
         self._left_open = False
+        self._on: set[str] = set()  # the devices the script being read uses
         self._rename()
 
     # --- Names ---
@@ -251,12 +263,17 @@ class _Adder:
 
     def visit(self, ref: Ref, where: str) -> str:
         """The name to write in place of one of the collection's."""
+        if ref.kind in SAID:
+            self.fit.reading(ref, where)
+            return self.match.said(ref)
         own = self.new.get((ref.kind, ref.name))
         if own is not None:
             return own
         key = CHOSEN.get(ref.kind)
         if key is None:
             return ref.name
+        if ref.kind == DEVICE:
+            self._on.add(ref.name)
         return self.match.chosen(key(ref)) or self._unconnected(ref)
 
     def _unconnected(self, ref: Ref) -> str:
@@ -274,7 +291,8 @@ class _Adder:
             about: dict[str, Any] = {"name": choice.called}
             if kind == CHILD:
                 role, child_type, used = name.split(":", 2)
-                key = child_key(self.match.chosen(device_key(role)), child_type, open_name(used))
+                there = self.match.child_type(role, child_type)
+                key = child_key(self.match.chosen(device_key(role)), there, open_name(used))
             else:
                 key = outside_key(kind, open_name(name))
                 role_there = {
@@ -293,13 +311,14 @@ class _Adder:
         held: dict[str, str | None] = {s.id: self.room.files.script(s.id) for s in self.project.scripts}
         references = References(self.visit, shapes(self.collection))
         for id_, script in self.collection.scripts.items():
-            self._left_open = False
+            self._left_open, self._on = False, set()
             names = ScriptNames(script.source, references, self.collection.devices.__contains__, id_)
             source = names.rewritten()
             shared = set() if self._left_open else {name for name, there in held.items() if there == source}
             name = next(n for n in _numbered(id_) if n in shared or n not in held and self._is_free(n, source))
             self.new[SCRIPT, id_] = name
-            self.added.to_check += to_check(names, f"{name}.py", self._called)
+            self.fit.add(*to_check(names, f"{name}.py", self._called))
+            self.fit.script(f"{name}.py", self._on)
             if name not in held:
                 held[name] = self.added.scripts[f"{name}.py"] = source
                 self.project.scripts.append(ScriptConfig(id=name, file=f"{name}.py", description=script.description))
@@ -337,8 +356,13 @@ class _Adder:
     def content(self) -> dict[str, Any]:
         """The pages, macros and variables with every name in them the project's."""
         def roles(call: Mapping[str, Any], references: References) -> Mapping[str, Ref]:
-            script = self.collection.scripts.get(str(call.get("script")))
-            return call_roles(script.source, call, references, self.collection.devices.__contains__) if script else {}
+            id_ = str(call.get("script"))
+            script = self.collection.scripts.get(id_)
+            if script is None:
+                return {}
+            found = call_roles(script.source, call, references, self.collection.devices.__contains__)
+            self.fit.script(f"{self.new[SCRIPT, id_]}.py", (ref.name for ref in found.values() if ref.kind == DEVICE))
+            return found
 
         return _walk(self.collection, References(self.visit, shapes(self.collection), roles))
 

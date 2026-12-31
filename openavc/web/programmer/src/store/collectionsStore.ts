@@ -45,18 +45,23 @@ export interface PendingAdd {
   failure: string | null;
 }
 
-/** The answers left once a device is picked again: its zones were picked from
- *  the one before. */
-export function withoutItsZones(answers: CollectionAnswers, key: string): CollectionAnswers {
+/** The answers left once one is picked again: what was picked from a device,
+ *  or for a command or a setting, belongs to the one before. */
+export function withoutItsOwn(answers: CollectionAnswers, key: string): CollectionAnswers {
   const [kind, device] = key.split(":");
-  if (kind !== "device") return answers;
-  return Object.fromEntries(Object.entries(answers).filter(([other]) => !other.startsWith(`child:${device}:`)));
+  const rest = key.slice(kind.length + device.length + 2);
+  const gone: Record<string, string[]> = {
+    device: ["child", "command", "setting", "option", "reading"].map((other) => `${other}:${device}:`),
+    command: [`setting:${device}:${rest}.`, `option:${device}:${rest}.`],
+    setting: [`option:${device}:${rest}.`],
+  };
+  return Object.fromEntries(Object.entries(answers).filter(([other]) => !gone[kind]?.some((start) => other.startsWith(start))));
 }
 
 /** Answers with later ones over them. */
 export function answeredOver(before: CollectionAnswers, now: CollectionAnswers): CollectionAnswers {
   const other = Object.keys(now).filter((key) => now[key] !== before[key]);
-  return { ...other.reduce(withoutItsZones, before), ...now };
+  return { ...other.reduce(withoutItsOwn, before), ...now };
 }
 
 interface CollectionsStore extends CollectionList {

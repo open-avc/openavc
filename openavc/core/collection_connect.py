@@ -12,14 +12,17 @@ from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 from openavc.core.collection_add import CHOSEN
+from openavc.core.collection_choice import Check, Choice
 from openavc.core.collection_file import Children, Collection, DeviceRole, GroupRole, OutsideRole
-from openavc.core.collection_match import Choice, Match, child_key, device_key, match, outside_key
+from openavc.core.collection_fit import Misfits
+from openavc.core.collection_match import Match, child_key, device_key, match, outside_key
 from openavc.core.collection_record import drop, is_changed, mark, parts_of, set_in
 from openavc.core.collection_refs import (
     CHILD, CONTROL, DEVICE, GROUP, MACRO, PAGE, SCRIPT, VARIABLE, Ref, References, Shape, open_name,
 )
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames
+from openavc.core.collection_stand_in import SAID
 from openavc.core.project_loader import AddedCollection, MacroConfig, UIElement, UIPage, VariableConfig
 
 
@@ -37,10 +40,12 @@ def waiting(room: Room, record: AddedCollection, answers: Mapping[str, str] | No
 class Connected(NamedTuple):
     """Each script that changed, by its id, for the caller to write, and what
     everything was connected to, by a choice's key, empty for one left open:
-    the answers that connect it the very same way again."""
+    the answers that connect it the very same way again. ``to_check`` is what
+    does not work on a device that is another kind."""
 
     scripts: dict[str, str]
     answers: dict[str, str]
+    to_check: list[Check]
 
 
 def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> Connected:
@@ -52,13 +57,14 @@ def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> 
         raise ChoiceGone("Something you chose is no longer in this project. Choose again.")
     done = _settled(chosen, answers)
     untouched = [part for part in parts_of(record) if not is_changed(room, record, part)]
-    scripts = _rewrite(room, record, _chosen(done))
+    fit = Misfits(chosen, _roles(room, record)[0])
+    scripts = _rewrite(room, record, _chosen(done), fit)
     for part in untouched:
         held = scripts.get(part.id) if part.kind == SCRIPT else None
         record.parts[part.kind][part.id] = mark(held if held is not None else set_in(room, part))
     record.waiting = _still(record, chosen, done)
     left_open = dict.fromkeys(_zones_of(done, chosen.choices), "")
-    return Connected(scripts, {**answers, **left_open, **_chosen(done)})
+    return Connected(scripts, {**answers, **left_open, **_chosen(done)}, fit.found)
 
 
 def _roles(room: Room, record: AddedCollection) -> tuple[dict[str, DeviceRole], dict[str, str]]:
@@ -111,10 +117,12 @@ def _chosen(done: Mapping[str, Choice]) -> dict[str, str]:
 
 
 def _settled(chosen: Match, answers: Mapping[str, str]) -> dict[str, Choice]:
-    """What is answered, and the one zone a device among these could mean."""
+    """What is answered, the one zone a device among these could mean, and
+    what one on another driver uses instead."""
     held = {key: choice for key, choice in chosen.choices.items() if choice.chosen}
     done = {key: choice for key, choice in held.items() if key in answers}
-    return done | {key: held[key] for key in _zones_of(done, held) if not held[key].ask}
+    instead = {key: c for key, c in chosen.choices.items() if c.optional and device_key(key.split(":")[1]) in done}
+    return done | instead | {key: held[key] for key in _zones_of(done, held) if not held[key].ask}
 
 
 def _kind(key: str) -> str:
@@ -134,31 +142,52 @@ def _still(record: AddedCollection, chosen: Match, done: Mapping[str, Choice]) -
         _child, device, rest = key.split(":", 2)
         if key not in done:
             child_type, _, used = rest.partition(":")
-            on_it = child_key(done[device_key(device)].chosen, child_type, open_name(used))
+            there = chosen.child_type(device, child_type)
+            on_it = child_key(done[device_key(device)].chosen, there, open_name(used))
             still.setdefault(on_it, {"name": chosen.choices[key].called})
     return still
 
 
-def _rewrite(room: Room, record: AddedCollection, new: Mapping[str, str]) -> dict[str, str]:
+def _rewrite(room: Room, record: AddedCollection, new: Mapping[str, str], fit: Misfits) -> dict[str, str]:
     """Write each connected name in place of the one that waited, in what the add brought."""
     def visit(ref: Ref, where: str) -> str:
+        if ref.kind in SAID:
+            fit.reading(ref, where)
+            return fit.match.said(ref) if device_key(ref.device) in new else ref.name
         key = CHOSEN.get(ref.kind)
         if key is None or key(ref) in new:
             return new[key(ref)] if key else ref.name
         left_open = ref.kind == CHILD and device_key(ref.device) in new
         return open_name(ref.name) if left_open else ref.name
 
-    roles, _settled = _roles(room, record)
-    shapes = {
-        name: Shape({t: {"id_format": c.id_format} for t, c in role.children.items()}, role.child_params)
-        for name, role in roles.items() if name not in room.devices
-    }
-    known = Room(room.project, room.installed, room.files, waited=shapes)
+    known = Room(room.project, room.installed, room.files, waited=_shapes(room, fit.roles))
     walk = known.walk(visit)
     ids = {kind: set(held) for kind, held in record.parts.items()}
     _rewrite_pages(room, walk, ids)
     _rewrite_logic(room, walk, ids)
-    return _rewritten_scripts(known, walk, ids.get(SCRIPT, set()))
+    fit.commands(*_brought(room, ids))
+    scripts = _rewritten_scripts(known, walk, ids.get(SCRIPT, set()))
+    for script in scripts:
+        fit.script(f"{script}.py", (role for role in fit.match.stand_ins if role in room.source(script)))
+    return scripts
+
+
+def _shapes(room: Room, roles: Mapping[str, DeviceRole]) -> dict[str, Shape]:
+    """What each device that is not in the project yet takes."""
+    return {
+        name: Shape({t: {"id_format": c.id_format} for t, c in role.children.items()}, role.child_params)
+        for name, role in roles.items() if name not in room.devices
+    }
+
+
+def _brought(room: Room, ids: Mapping[str, set[str]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The controls and the macros the add brought, as they are now."""
+    controls, pages, macros = (ids.get(kind, set()) for kind in (CONTROL, PAGE, MACRO))
+    elements = [e for page in room.project.ui.pages for e in page.elements if e.id in controls or page.id in pages]
+    return (
+        [element.model_dump(mode="json") for element in elements],
+        [macro.model_dump(mode="json") for macro in room.project.macros if macro.id in macros],
+    )
 
 
 def _rewrite_logic(room: Room, walk: References, ids: Mapping[str, set[str]]) -> None:

@@ -17,9 +17,12 @@ import ast
 import re
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
-from typing import Any, NamedTuple
+from typing import Any
 
-from openavc.core.collection_refs import CHILD, COMMAND, DEVICE, LISTEN, MACRO, READ, SEND, WRITE, Ref, References, Shape
+from openavc.core.collection_choice import Check
+from openavc.core.collection_refs import (
+    CHILD, COMMAND, DEVICE, LISTEN, MACRO, OPTION, READ, SEND, SETTING, WRITE, Ref, References, Shape,
+)
 from openavc.core.collection_script_given import given_by_a_control, set_once
 from openavc.core.collection_script_part import ScriptUnreadable, callee, functions_in, parse, text_of
 
@@ -69,13 +72,19 @@ def _first(call: ast.Call) -> ast.expr | None:
 
 @dataclass(frozen=True)
 class _Sent:
-    """One ``devices.send``: its device as it is given, its command, and the
-    parameters that are written out. ``more`` says there are others."""
+    """One ``devices.send``: its device and its command as they are given, and
+    the parameters that are written out, each with where it is ``named``.
+    ``more`` says there are others."""
 
     device: ast.expr | None
-    command: str
+    said: ast.expr | None
     params: Mapping[str, ast.expr]
+    named: Mapping[str, ast.expr]
     more: bool
+
+    @property
+    def command(self) -> str:
+        return text_of(self.said) or ""
 
 
 def _calls_in(node: ast.AST) -> Iterator[ast.Call]:
@@ -99,10 +108,11 @@ def _sent(call: ast.Call) -> _Sent | None:
     if callee(call) != "devices.send":
         return None
     given = _argument(call, 2, "params")
-    written = zip(given.keys, given.values) if isinstance(given, ast.Dict) else ()
+    written = list(zip(given.keys, given.values)) if isinstance(given, ast.Dict) else []
     params = {text_of(key) or "": value for key, value in written}
+    named = {text_of(key) or "": key for key, _ in written if key is not None}
     more = given is not None and ("" in params or not isinstance(given, ast.Dict))
-    return _Sent(_first(call), text_of(_argument(call, 1, "command")) or "", params, more)
+    return _Sent(_first(call), _argument(call, 1, "command"), params, named, more)
 
 
 # --- What a call's arguments are ---
@@ -213,11 +223,13 @@ def _given(text: str, params: Mapping[str, Any]) -> str:
 @dataclass
 class _Loose:
     """Devices a script does not write where it uses them: each such place, the
-    ids found in its lists and tables, and the zones it reaches on them."""
+    ids found in its lists and tables, and the zones it reaches on them and the
+    commands it sends them."""
 
     devices: list[ast.expr] = field(default_factory=list)
     listed: set[str] = field(default_factory=set)
     reached: list[Callable[[Shape], list[str]]] = field(default_factory=list)
+    sent: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -306,13 +318,32 @@ class ScriptNames:
         device = text_of(self._written(sent.device))
         if not device:
             self._loose.reached.append(lambda shape: [t for _, t, _ in self._children_sent(sent, shape)])
+            self._loose.sent |= {sent.command} if id(sent.device) not in self._given else set()
             return
-        self.references.visit(Ref(COMMAND, sent.command, device=device), self.where)
+        self._note_said(sent, device)
         for value, child_type, use in self._children_sent(sent, self.references.shape(device)):
             if isinstance(value, ast.Constant):
-                self._child(value, Ref(CHILD, "", use, device, child_type))
+                self._value(value, Ref(CHILD, "", use, device, child_type))
             else:
                 self.pinned.add((device, child_type))
+
+    def _note_said(self, sent: _Sent, device: str) -> None:
+        """The command's own name, its settings' and the values written for them."""
+        self._name(sent.said, Ref(COMMAND, sent.command, device=device))
+        for name, node in sent.named.items():
+            if not name:
+                continue
+            self._name(node, Ref(SETTING, name, device=device, of=sent.command))
+            value, taken = sent.params[name], self.references.setting(device, sent.command, name)
+            if taken.kind == OPTION and isinstance(value, ast.Constant):
+                self._value(value, taken)
+
+    def _name(self, node: Any, ref: Ref) -> None:
+        """A name written out in a place of its own."""
+        self._skip.add(id(node))
+        new = self.references.visit(ref, self.where)
+        if new != ref.name:
+            self._replace(node, self._requoted(node, new))
 
     def _children_sent(self, sent: _Sent, shape: Shape) -> Iterator[tuple[ast.expr | None, str, str]]:
         """Each zone a command is sent, as it is given, with its type and its
@@ -343,17 +374,25 @@ class ScriptNames:
     def _settle_loose(self) -> None:
         """What is known once the whole script is read: a device from a list
         changes with the list, and its zones stay. One from nowhere is unclear."""
-        for node in self._loose.devices:
-            looked_up = isinstance(node, (ast.Name, ast.Subscript, ast.Attribute)) and bool(self._loose.listed)
-            if not looked_up and id(node) not in self._given:
-                self.unclear.append(node.lineno)
+        self.unclear += [node.lineno for node in self._loose.devices if not self._is_known(node)]
         for device in self._loose.listed:
-            shape = self.references.shape(device)
-            self.pinned |= {(device, child_type) for reached in self._loose.reached for child_type in reached(shape)}
+            self._settle_listed(device)
 
-    def _child(self, node: ast.Constant, one: Ref) -> None:
+    def _is_known(self, node: ast.expr) -> bool:
+        """Whether a device is one a control gives, or one of a list."""
+        looked_up = isinstance(node, (ast.Name, ast.Subscript, ast.Attribute)) and bool(self._loose.listed)
+        return looked_up or id(node) in self._given
+
+    def _settle_listed(self, device: str) -> None:
+        shape = self.references.shape(device)
+        self.pinned |= {(device, child_type) for reached in self._loose.reached for child_type in reached(shape)}
+        for command in sorted(self._loose.sent):
+            self.references.visit(Ref(COMMAND, command, device=device), self.where)
+
+    def _value(self, node: ast.Constant, one: Ref) -> None:
+        """A value a command is sent: a zone, or one it takes."""
         self._skip.add(id(node))
-        new = self.references.child(one, node.value, self.where)
+        new = self.references.given(one, node.value, self.where)
         if new != node.value:
             self._replace(node, repr(new))
 
@@ -420,13 +459,6 @@ class ScriptNames:
 
     def _macro(self, text: str) -> str:
         return self.references.visit(Ref(MACRO, text), self.where)
-
-
-class Check(NamedTuple):
-    """Something a person has to look at after adding: what it is, and why."""
-
-    name: str
-    note: str
 
 
 #: The most of a line that is shown.

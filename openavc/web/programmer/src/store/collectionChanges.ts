@@ -10,7 +10,7 @@
  */
 import * as api from "../api/collectionsClient";
 import type {
-  AddedCollection, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionSummary, TakeOut,
+  AddedCollection, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionSummary, TakeOut, ToCheck,
 } from "../api/collectionsClient";
 import { newClientId } from "../api/clientId";
 import { ApiError, apiErrorCode } from "../api/errors";
@@ -121,13 +121,24 @@ function outermost(page: UIPage, ids: Set<string>): string[] {
  *  and anything not connected yet. */
 function showWhatCame({ name, parts, waiting, to_check: toCheck }: CollectionAdded) {
   const { addToast } = useToastStore.getState();
-  if (toCheck.length > 0) addToast(toCheck.map((c) => `${c.name}: ${c.note}`).join("\n"), "warning", 12000);
+  sayToCheck(toCheck);
   const elsewhere = notOnAPage(parts);
   if (waiting.length > 0) {
     addToast(`${name} was added. Not connected yet: ${waiting.map((w) => w.name).join(", ")}. Connect it on the Collections tab.`, "warning", 10000);
   } else if (elsewhere) {
     addToast(`${name} was added to ${elsewhere.called}.`, "success", 8000, { label: "Show", run: elsewhere.show });
   }
+}
+
+/** The most lines of it that are shown. */
+const LINES_TO_CHECK = 6;
+
+/** What a person has to look at, which stays until it is closed. */
+function sayToCheck(toCheck: ToCheck[]) {
+  if (toCheck.length === 0) return;
+  const lines = toCheck.slice(0, LINES_TO_CHECK).map((c) => `${c.name}: ${c.note}`);
+  const more = toCheck.length - lines.length;
+  useToastStore.getState().addToast([...lines, ...(more > 0 ? [`And ${more} more.`] : [])].join("\n"), "warning", 0);
 }
 
 /** The view a macro or a script alone goes to; null for what is on a page. */
@@ -292,8 +303,9 @@ export async function connectAdded(id: string, name: string, answers: Collection
   if (useCollectionsStore.getState().busy) return STILL_BUSY;
   const before = project();
   try {
-    const { connected } = await sendConnect(id, name, answers);
+    const { connected, to_check: toCheck } = await sendConnect(id, name, answers);
     keepHistoryThatFits(id, connected, before);
+    sayToCheck(toCheck);
     return null;
   } catch (e) {
     return why(e, "nothing was connected");

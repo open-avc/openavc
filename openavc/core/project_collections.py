@@ -24,7 +24,8 @@ from openavc.core.collection_connect import Connected, connect, waiting
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import read_image
 from openavc.core.collection_library import Kept, Library
-from openavc.core.collection_match import Choice, Match, match
+from openavc.core.collection_choice import Choice
+from openavc.core.collection_match import Match, match
 from openavc.core.collection_place import Spot
 from openavc.core.collection_record import record_of
 from openavc.core.collection_refs import IMAGE, SCRIPT

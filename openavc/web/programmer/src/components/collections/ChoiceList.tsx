@@ -1,6 +1,7 @@
 /**
  * What a collection connects to that only a person can say, one picker each:
- * the device it controls, the zone, the page a button goes to. Asked when it
+ * the device it controls, one of its child entities, the page a button goes to,
+ * and what another make of device uses instead of a command. Asked when it
  * is added, and in the list of what is not connected yet.
  */
 import type { CollectionAnswers, CollectionChoice } from "../../api/collectionsClient";
@@ -35,7 +36,7 @@ export function ChoiceList({ choices, answers, onAnswer }: ChoiceListProps) {
                 value={value}
                 onChange={(picked) => onAnswer(choice.key, picked)}
                 options={optionsOf(choice)}
-                placeholder="Connect later"
+                placeholder={AS_SAVED.has(choice.kind) ? "Set it later" : "Connect later"}
                 testId={`choice-${choice.key}`}
               />
             ) : (
@@ -48,6 +49,9 @@ export function ChoiceList({ choices, answers, onAnswer }: ChoiceListProps) {
     </div>
   );
 }
+
+/** What another make of device may have no match for: left alone, it stays as it was saved. */
+const AS_SAVED = new Set(["command", "setting", "option", "reading"]);
 
 /** Its options by name, with the id beside two that share one. */
 function optionsOf({ options }: CollectionChoice) {

@@ -75,10 +75,10 @@ def test_answering_one_of_two_settles_the_other(answered, other):
     assert (result.chosen(other), result.questions) == ("x", [])
 
 
-def test_another_driver_that_can_do_it_all_is_offered_and_one_that_cannot_is_not():
-    room = project(devices=(device("rival", "rival_display"), device("mixer", "acme_mixer")))
+def test_another_driver_that_can_do_it_all_is_chosen_and_asked_about():
+    room = project(devices=(device("mixer", "acme_mixer"), device("rival", "rival_display")))
     question, = matched(_one(), room).questions
-    assert ([o.id for o in question.options], question.chosen) == (["rival"], "rival")
+    assert ([o.id for o in question.options][0], question.chosen) == ("rival", "rival")
 
 
 @pytest.mark.parametrize("reading, offered", [("connected", ["rival"]), ("offline_reason", ["rival"]), ("lamp_hours", [])])
@@ -95,7 +95,7 @@ def test_a_device_on_the_driver_without_the_command_is_not_taken():
     room = project(devices=(device("bare", "acme_display"), device("able", "acme_display")))
     result = matched(_one(), room, installed)
     assert result.chosen("device:display") == "able" and result.questions == []
-    assert "power_on" in result.choices["device:display"].options[1].note
+    assert "Power On" in result.choices["device:display"].options[1].note
 
 
 def test_with_no_device_it_waits_and_never_takes_one_of_that_name():

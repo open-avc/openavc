@@ -83,7 +83,7 @@ const server = {
     return this.once(`connect ${id}`, () => {
       this.added.set(id, {});
       this.revision += 1;
-      return { waiting: [], connected: { ...answers, ...ZONE }, not_running: [], revision: `r${this.revision}` };
+      return { waiting: [], connected: { ...answers, ...ZONE }, to_check: [], not_running: [], revision: `r${this.revision}` };
     });
   },
   project() {
@@ -312,6 +312,15 @@ describe("adding", () => {
       "Bar (zone 02): Kept as saved.",
       "Zone audio was added. Not connected yet: House Mixer (Acme Mixer). Connect it on the Collections tab.",
     ]);
+  });
+
+  it("keeps what to check on screen until it is closed, the first few of many", async () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ name: `Button ${i + 1}`, note: "Wall TV has no Focus In." }));
+    api.addCollectionToProject.mockResolvedValue(cameIn({ to_check: many }));
+    await done(addCollection(summary(), HOME));
+    const [toast] = [...toasts.values()];
+    expect(toast.duration).toBe(0);
+    expect(toast.message.split("\n")).toEqual([...many.slice(0, 6).map((c) => `${c.name}: ${c.note}`), "And 3 more."]);
   });
 
   it.each([
