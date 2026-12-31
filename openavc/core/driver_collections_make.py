@@ -50,6 +50,7 @@ from openavc.ui.page_frame import PageFrames
 from openavc.ui.page_report import reported_issues
 from openavc.ui.page_review import review_page
 from openavc.ui.page_rules import SUBPAGE_CONTAINER
+from openavc.utils.fileio import atomic_write_bytes, atomic_write_text
 
 CONTROLS = "controls"
 
@@ -155,7 +156,7 @@ def start(shelf: DriverShelf, path: Path) -> list[Wanted]:
     })
     opened = [_opened(_room(project, path.parent), one.collection, path.parent) for one in kept]
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(project_text(project), encoding="utf-8")
+    atomic_write_text(path, project_text(project))
     return opened
 
 
@@ -185,7 +186,7 @@ def _write_beside(added: Added, folder: Path) -> None:
     files |= {folder / asset_tree.ASSETS_DIR_NAME / name: data for name, data in added.images.items()}
     for file, data in files.items():
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(data)
+        atomic_write_bytes(file, data)
 
 
 def _made_of(project: ProjectConfig, collection: Collection, added: Added, opened_on: str) -> tuple[str, str]:

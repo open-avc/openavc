@@ -405,7 +405,7 @@ python -m openavc.core.driver_collections_make save acme_sw4.avcdriver work/room
 
 - **`--controls`** saves the controls of a page, to go on any page. **`--page`** saves the page itself, with the dialogs it opens. **`--macro`** and **`--script`** save one of those. Repeat them to save several at once.
 - Saving one under a name the driver already has replaces it.
-- Whatever would not work with the driver is an error, and nothing is saved. A line that starts with `note:` is something to look at: a status the driver does not declare, a control too small to touch, controls that overlap.
+- Whatever would not work with the driver is an error, and nothing is saved. A line that starts with "note" is something to look at: a status the driver does not declare, a control too small to touch, controls that overlap.
 
 What to know when you write one:
 
