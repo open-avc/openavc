@@ -1,6 +1,7 @@
 /**
  * Collections: parts of a project (controls, pages, macros, scripts) kept on
- * this system to add to any project, and the ones added to this one.
+ * this system or in a driver to add to any project, and the ones added to
+ * this one. One in a driver is asked for by its id as any other is.
  *
  * A call that changes the project names the revision it was made against and
  * is made through the project store (`changeOnServer`), which takes in the
@@ -61,6 +62,26 @@ export interface CollectionSummary extends CollectionHolds {
   changed: string;
   /** It came from a file and holds a script nobody here has been shown. */
   unread: boolean;
+  /** What it does that the driver it is in does not have any more. */
+  misfits: Misfit[];
+}
+
+/** A place in a collection, and why a driver cannot do what it does. */
+export interface Misfit {
+  name: string;
+  note: string;
+}
+
+/** The collections in one installed driver. */
+export interface DriverCollections {
+  driver: string;
+  name: string;
+  /** False for a driver that comes with OpenAVC or a plugin. */
+  can_change: boolean;
+  /** Nothing in it was changed or removed here since it came. */
+  as_they_came: boolean;
+  collections: CollectionSummary[];
+  unusable: UnusableCollection[];
 }
 
 export interface CollectionContents extends CollectionSummary, CollectionDrawing {
@@ -80,6 +101,8 @@ export interface UnusableCollection {
 export interface CollectionList {
   collections: CollectionSummary[];
   unusable: UnusableCollection[];
+  /** Those in the installed drivers, one for each driver that has any. */
+  drivers: DriverCollections[];
 }
 
 /** What to save: controls on a page or all of it (`controls` null), or macros or scripts. */
@@ -312,6 +335,8 @@ export interface KeepHow {
   seen: [string, string][];
   also: [string, string][];
   clash: CollectionSave["clash"];
+  /** Keep one that is in a driver as one of your own instead. */
+  as_mine?: boolean;
 }
 
 const json = (method: string, body: unknown, etag?: string | null): RequestInit => ({
@@ -341,6 +366,28 @@ export const describeCollection = (id: string, name: string, description: string
   request<CollectionSummary>(kept(id), json("PATCH", { name, description }));
 
 export const deleteCollection = (id: string) => request<unknown>(kept(id), { method: "DELETE" });
+
+/** Put a copy of one in an installed driver, or with no driver among your own. */
+export const copyCollection = (id: string, driver: string, clash: CollectionSave["clash"] = "") =>
+  request<CollectionSummary>(`${kept(id)}/copy`, json("POST", { driver, clash }));
+
+/** What became of a driver's collections as it came in. */
+export interface ArrivedCollections {
+  /** Those changed here, which stayed as they are. */
+  stayed: string[];
+  /** Why they could not be taken; empty when they were. */
+  problem: string;
+}
+
+const ofDriver = (driver: string) => `/drivers/installed/${encodeURIComponent(driver)}/collections`;
+
+/** Get the collections the driver library has now for a driver, and nothing else of it. */
+export const getDriverCollections = (driver: string, fileUrl: string) =>
+  request<ArrivedCollections>(ofDriver(driver), json("POST", { file_url: fileUrl }));
+
+/** Take a driver's collections as they came with it, over what was changed here. */
+export const putBackDriverCollections = (driver: string) =>
+  request<ArrivedCollections>(`${ofDriver(driver)}/as-they-came`, { method: "POST" });
 
 export const downloadCollection = (id: string, name: string) =>
   downloadFromApi(`${kept(id)}/file`, `${name}.collection.json`);
@@ -398,6 +445,13 @@ export function lookFirst(e: unknown): LookFirst | null {
   if (apiErrorCode(e) !== "look_first" || !(e instanceof ApiError)) return null;
   const { news, left_out, offers, stays, changed_since } = JSON.parse(e.body);
   return { news, left_out, offers, stays, changed_since };
+}
+
+/** Why one cannot be in the driver, with each place that does not fit, or null when it failed for another reason. */
+export function notForDriver(e: unknown): { why: string; places: Misfit[] } | null {
+  if (apiErrorCode(e) !== "not_for_driver" || !(e instanceof ApiError)) return null;
+  const { detail, others } = JSON.parse(e.body);
+  return { why: detail, places: others };
 }
 
 /** Everything there is to choose, which an add was refused with while one of

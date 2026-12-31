@@ -1,5 +1,5 @@
 /**
- * The collections kept on this system, what has been added to this project,
+ * The collections kept on this system and in its drivers, what has been added to this project,
  * and what the collection dialogs are on (components/collections/).
  *
  * Changing the project (adding one, connecting it, taking it out) is
@@ -15,6 +15,7 @@ import type {
   CollectionList,
   CollectionSummary,
   LookFirst,
+  Misfit,
   OpenParts,
   PickedParts,
   Stays,
@@ -65,6 +66,8 @@ export interface Closing {
   also: [string, string][];
   /** What stays in the project when its changes are dropped. */
   stays: Stays[];
+  /** Why it cannot go back in the driver it is in, as it now is. */
+  refused?: { why: string; places: Misfit[] };
 }
 
 interface CollectionsStore extends CollectionList {
@@ -103,6 +106,10 @@ interface CollectionsStore extends CollectionList {
   keepDraft: (window: string, draft: Draft | null) => void;
 }
 
+/** Every collection there is to add, one's own first. */
+export const allCollections = ({ collections, drivers }: Pick<CollectionList, "collections" | "drivers">): CollectionSummary[] =>
+  [...collections, ...drivers.flatMap((driver) => driver.collections)];
+
 /** The windows that questions are answered in. */
 export const addingWindow = ({ collection }: PendingAdd) => `add ${collection.id}`;
 export const connectingWindow = (id: string) => `connect ${id}`;
@@ -116,6 +123,7 @@ const NOTHING_PICKED: PickedParts = { page: "", controls: null, macros: [], scri
 export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
   collections: [],
   unusable: [],
+  drivers: [],
   loaded: false,
   error: null,
   contents: {},
@@ -131,10 +139,10 @@ export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
 
   load: async () => {
     try {
-      const { collections, unusable } = await api.listCollections();
-      const versions = new Set(collections.map((c) => c.version));
+      const held = await api.listCollections();
+      const versions = new Set(allCollections(held).map((c) => c.version));
       const contents = Object.fromEntries(Object.entries(get().contents).filter(([version]) => versions.has(version)));
-      set({ collections, unusable, contents, loaded: true, error: null });
+      set({ ...held, contents, loaded: true, error: null });
     } catch (e) {
       set({ error: parseApiError(e) });
     }

@@ -96,6 +96,7 @@ EXPECTED_CONTROL = {
     ("GET", "/api/drivers"),
     ("GET", "/api/drivers/community"),
     ("GET", "/api/drivers/installed"),
+    ("GET", "/api/drivers/{driver_id}/bundle"),
     ("GET", "/api/drivers/{driver_id}/help"),
 
     # A problem report about a device, and Send on an audit's report: they
@@ -178,6 +179,8 @@ EXPECTED_CONTROL = {
     ("POST", "/api/driver-definitions/{driver_id}/reload"),
     ("POST", "/api/driver-definitions/{driver_id}/test-command"),
     ("POST", "/api/drivers/install"),
+    ("POST", "/api/drivers/installed/{driver_id}/collections"),
+    ("POST", "/api/drivers/installed/{driver_id}/collections/as-they-came"),
     ("POST", "/api/drivers/installed/{driver_id}/update"),
     ("POST", "/api/drivers/upload"),
     ("POST", "/api/drivers/upload-bundle"),

@@ -319,6 +319,21 @@ def test_a_newer_zip_keeps_what_was_changed_here_and_says_so(client, engine, dri
     assert names(client) == ["Their lamp"] and listed(client)[ID]["as_they_came"] is True
 
 
+def test_the_ones_it_came_with_can_be_had_again_once_all_are_removed(client, engine, driver, file, repo):
+    bundle = client.get(f"/api/drivers/{ID}/bundle").content
+    empty(repo)
+    ok(client.post("/api/drivers/upload-bundle", files={"file": ("a.zip", bundle)}))
+    held = listed(client)[ID]
+    # One that was added here is no reason to put anything back.
+    ok(copy(client, held["collections"][0], clash="keep_both"))
+    assert listed(client)[ID]["as_they_came"] is True
+    for one in listed(client)[ID]["collections"]:
+        ok(client.delete(f"/api/collections/{one['id']}"))
+    assert listed(client)[ID]["collections"] == [] and listed(client)[ID]["as_they_came"] is False
+    ok(client.post(f"/api/drivers/installed/{ID}/collections/as-they-came"))
+    assert names(client) == ["Lamp"]
+
+
 def test_somebody_elses_collections_in_a_zip_are_refused(client, repo, engine, kind, file):
     made = io.BytesIO()
     with zipfile.ZipFile(made, "w") as bundle:

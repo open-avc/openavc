@@ -46,6 +46,8 @@ INSTALLED = "The driver was not installed. Its file did not load"
 UPDATED = "The driver was not updated. Its new file did not load, and the version you had is unchanged"
 IMPORTED = "The driver was not imported. Fix the driver file first"
 BUNDLED = "The driver in the bundle was not imported. Fix its driver file first"
+#: What a door says of the collections of a driver that came with none.
+NO_COLLECTIONS = {"stayed": [], "problem": ""}
 
 
 def _loader_refused(heading: str, filename: str, data: bytes) -> str:
@@ -403,6 +405,7 @@ async def test_install_of_a_yaml_driver_and_its_companion_in_order(world):
         "driver_id": DRIVER_ID,
         "file": "acme_widget.avcdriver",
         "activated_devices": ["waiting_device"],
+        "collections": NO_COLLECTIONS,
     }
     assert world.events == [
         ("get", "acme_widget.avcdriver"),
@@ -660,6 +663,7 @@ async def test_update_finds_a_yaml_by_the_id_it_declares_and_removes_the_old_nam
         "file": "acme_widget.avcdriver",
         "devices_reconnected": ["d1"],
         "devices_not_reconnected": ["d2"],
+        "collections": NO_COLLECTIONS,
     }
     assert world.events == [
         ("get", "acme_widget.avcdriver"),
@@ -1045,6 +1049,7 @@ async def test_bundle_of_a_yaml_driver_renames_the_main_and_keeps_the_companion_
         "files": ["acme_widget.avcdriver", "copy_of_widget_discovery.py"],
         "activated_devices": ["waiting_device"],
         "notices": [],
+        "collections": NO_COLLECTIONS,
     }
     assert world.events == [("register", DRIVER_ID), *_followed()]
 

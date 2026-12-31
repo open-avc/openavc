@@ -30,8 +30,7 @@ from openavc.core.collection_choice import Check
 from openavc.core.collection_file import Collection, CollectionUnusable, open_file, write_file
 from openavc.core.collection_fit import NotForDriver, misfits, refuse_other_devices
 from openavc.core.collection_shelf import Broken, Kept, NoSuchCollection, Shelf, by_name
-from openavc.drivers.collections_beside import KINDS, driver_of, file_beside, read_marks
-from openavc.drivers.driver_file_kind import COLLECTIONS_SUFFIX
+from openavc.drivers.collections_beside import KINDS, drivers_with_any, file_beside, has_any, read_marks
 from openavc.drivers.driver_loader import driver_id_from_file, serving_file
 from openavc.drivers.registry import is_reserved_driver
 from openavc.utils.fileio import atomic_write_bytes, private_dir
@@ -194,12 +193,11 @@ class DriverCollections:
         self._ids: dict[Path, tuple[tuple[int, int], str]] = {}
 
     def all(self) -> list[DriverShelf]:
-        """Each driver that has any, by its name. Only the driver files beside
-        one are read, however many drivers there are."""
-        beside = [path for folder in self._folders() for path in sorted(folder.glob(f"*{COLLECTIONS_SUFFIX}"))]
-        mains = [main for path in beside if (main := driver_of(path)) is not None]
+        """Each driver that has any or came with some, by its name. Only those
+        driver files are read, however many there are."""
+        mains = [main for folder in self._folders() for main in drivers_with_any(folder)]
         shelves = [self.of(id_) for id_ in dict.fromkeys(self._id_in(main) for main in mains)]
-        return sorted((shelf for shelf in shelves if shelf.path.is_file()), key=lambda shelf: shelf.name.casefold())
+        return sorted((shelf for shelf in shelves if has_any(shelf.main)), key=lambda shelf: shelf.name.casefold())
 
     def of(self, driver_id: str) -> DriverShelf:
         """The one there is while the driver is the one it was, which keeps what it has read."""

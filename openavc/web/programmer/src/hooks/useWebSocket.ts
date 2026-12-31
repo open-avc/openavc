@@ -555,9 +555,12 @@ export function useWebSocket() {
 
       // A driver was installed, updated or removed, by this tab or any other
       // door (Discovery, a device page, the assistant, an upload, a project
-      // that brought its drivers). Drivers > Installed and the Builder follow.
+      // that brought its drivers). Drivers > Installed and the Builder follow,
+      // and so do the collections in the drivers, once they have been listed.
       if (msg.type === "drivers.changed") {
         useDriverBuilderStore.getState().refreshDriverLists().catch(console.error);
+        const collections = useCollectionsStore.getState();
+        if (collections.loaded) void collections.load();
       }
 
       // Plugin events — refresh plugin list AND macro builder's plugin

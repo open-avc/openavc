@@ -45,10 +45,17 @@ def _all(main: Path) -> tuple[Path, ...]:
     return file_beside(main), library_copy(main), imported_copy(main), read_marks(main)
 
 
-def driver_of(collections: Path) -> Path | None:
-    """The driver file a collections file is beside, None for one with none."""
-    stem = collections.name.removesuffix(COLLECTIONS_SUFFIX)
-    return next((main for kind in KINDS if (main := collections.with_name(f"{stem}{kind}")).is_file()), None)
+def has_any(main: Path) -> bool:
+    """Whether a driver has collections, or came with some that were all removed here."""
+    return any(path.is_file() for path in _all(main)[:3])
+
+
+def drivers_with_any(folder: Path) -> list[Path]:
+    """The driver files in ``folder`` that have (``has_any``)."""
+    came = [path.name.split(".")[0] for path in (folder / _KNOWN).glob("*.json")]
+    stems = {*came, *(path.name.removesuffix(COLLECTIONS_SUFFIX) for path in folder.glob(f"*{COLLECTIONS_SUFFIX}"))}
+    mains = (next((main for kind in KINDS if (main := folder / f"{stem}{kind}").is_file()), None) for stem in sorted(stems))
+    return [main for main in mains if main is not None]
 
 
 def forget(main: Path) -> None:

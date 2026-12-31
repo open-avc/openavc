@@ -84,6 +84,14 @@ def as_it_came(main: Path) -> bytes | None:
     return _read(library_copy(main)) or _read(imported_copy(main))
 
 
+def is_as_it_came(main: Path) -> bool:
+    """Whether every collection that came in with the driver is here as it
+    came, so that there is nothing to put back."""
+    came = _readable(as_it_came(main))
+    here = _readable(_read(file_beside(main)))
+    return all(_alike(collection, here.get(id_)) for id_, collection in came.items())
+
+
 def put_back(main: Path) -> Arrived:
     """Take each collection as it came in with the driver again, over what was
     changed or removed here since. One that was added here stays."""

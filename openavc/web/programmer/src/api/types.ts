@@ -1151,6 +1151,10 @@ export interface CommunityDriver {
   protocols?: string[];
   ports?: number[];
   min_platform_version?: string;
+  /** The hash of each file an install fetches, by its path. */
+  files?: Record<string, string>;
+  /** The names of the collections that come with it. */
+  collections?: string[];
   // Schema v1 fields produced by openavc-drivers/scripts/build_index.py
   source_url?: string;
   tags?: string[];
@@ -1177,6 +1181,9 @@ export interface InstalledDriver {
    *  a key the driver format does not have): the Driver Builder and the
    *  community catalog would refuse these. Empty when there is nothing. */
   load_notices?: string[];
+  /** The hash of the collections file it last had from the driver library;
+   *  empty when it has had none. */
+  collections_hash?: string;
 }
 
 /** -1 / 0 / 1 as `a` is older than, the same as, or newer than `b`, by the

@@ -30,7 +30,7 @@ from openavc.api.models import (
     CollectionKeepRequest, CollectionOpenRequest, CollectionQuestions, CollectionSaveRequest, PickedParts,
 )
 from openavc.core.collection_add import NoPage
-from openavc.core.collection_brought import as_it_came
+from openavc.core.collection_brought import is_as_it_came
 from openavc.core.collection_connect import ChoiceGone
 from openavc.core.collection_controls import Controls
 from openavc.core.collection_file import MAX_FILE, Collection, CollectionUnusable, open_one
@@ -130,8 +130,9 @@ def _applied(response: Response, outcome: Any) -> dict[str, Any]:
 async def list_collections() -> dict[str, Any]:
     """Every collection kept on this system, and each file here that cannot
     be used, with why. ``drivers`` has the same for each installed driver that
-    has any: ``can_change`` is off for one that comes with OpenAVC or a
-    plugin, and ``as_they_came`` says that they are as they came with it."""
+    has any or came with some: ``can_change`` is off for one that comes with
+    OpenAVC or a plugin, and ``as_they_came`` says that each one it came with
+    is as it was."""
     ours = ours_now()
     return await asked(lambda: {**_listed(*ours.library.all()), "drivers": [_driver(shelf) for shelf in ours.drivers.all()]})
 
@@ -144,10 +145,9 @@ def _listed(kept: list[Kept], broken: list[Broken]) -> dict[str, Any]:
 
 
 def _driver(shelf: DriverShelf) -> dict[str, Any]:
-    came = as_it_came(shelf.main)
     return {
         "driver": shelf.driver, "name": shelf.name, "can_change": shelf.can_change,
-        "as_they_came": came is None or came == shelf.path.read_bytes(), **_listed(*shelf.all()),
+        "as_they_came": is_as_it_came(shelf.main), **_listed(*shelf.all()),
     }
 
 

@@ -19,7 +19,7 @@ import { showBuilder, showBuilderTab } from "./builderSidebarStore";
 import { answeredOver, forTheNext } from "./collectionAnswers";
 import { firstControl, howMuch, things } from "./collectionLeft";
 import { sendAdd, sendChecked, sendConnect, sendTakeOut, sendUndo, Unsaved, why } from "./collectionRequests";
-import { addingWindow, connectingWindow, useCollectionsStore, type CollectionSpot, type PendingAdd } from "./collectionsStore";
+import { addingWindow, allCollections, connectingWindow, useCollectionsStore, type CollectionSpot, type PendingAdd } from "./collectionsStore";
 import { useNavigationStore } from "./navigationStore";
 import { useProjectStore } from "./projectStore";
 import { saveNow } from "./saveState";
@@ -114,7 +114,7 @@ async function notAdded(pending: PendingAdd, e: unknown) {
  *  to be read first. */
 async function asItIsNow(pending: PendingAdd): Promise<PendingAdd> {
   await useCollectionsStore.getState().load();
-  const collection = useCollectionsStore.getState().collections.find((one) => one.id === pending.collection.id);
+  const collection = allCollections(useCollectionsStore.getState()).find((one) => one.id === pending.collection.id);
   if (!collection) return pending;
   return { ...pending, collection, questions: collection.unread ? null : pending.questions };
 }
