@@ -51,13 +51,15 @@ def other_driver_in(path: Path | str, driver_id: str) -> str | None:
     return declared if declared is not None and declared != driver_id else None
 
 
-def keeps_installed_id(directories: Sequence[Path | str], driver_id: Any) -> bool:
+async def keeps_installed_id(directories: Sequence[Path | str], driver_id: Any) -> bool:
     """Whether a save of ``driver_id`` keeps an id outside the id pattern
     that a file in the library already serves, a refused copy too
-    (``driver_loader.serving_file``). An id in the pattern reads no file."""
+    (``driver_loader.serving_file``). An id in the pattern reads no file, and
+    any other has the library read off the event loop first."""
     from openavc.drivers.driver_id import id_refusal
-    from openavc.drivers.driver_loader import serving_file
+    from openavc.drivers.driver_loader import read_library_ahead, serving_file
 
     if not driver_id or id_refusal(driver_id) is None:
         return False
+    await read_library_ahead()
     return serving_file(directories, driver_id, refused_too=True) is not None

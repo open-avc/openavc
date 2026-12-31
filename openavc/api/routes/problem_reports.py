@@ -31,6 +31,7 @@ from openavc.api._engine import _get_engine
 from openavc.api.host_policy import ProgrammerRoute
 from openavc.api.models import ProblemReportRequest
 from openavc.audit.report_store import ReportStore
+from openavc.drivers.driver_loader import read_library_ahead
 from openavc.support import problem_report, report_upload
 from openavc.utils.logger import get_logger
 
@@ -70,7 +71,9 @@ async def _catalog() -> list[dict[str, Any]] | None:
 
 async def _snapshot(device_id: str) -> problem_report.Snapshot:
     try:
-        return problem_report.Snapshot(_get_engine(), device_id, await _catalog())
+        catalog = await _catalog()
+        await read_library_ahead()  # which file the device's driver runs from
+        return problem_report.Snapshot(_get_engine(), device_id, catalog)
     except problem_report.DeviceMissing:
         raise HTTPException(status_code=404, detail="That device is not in this project.") from None
 

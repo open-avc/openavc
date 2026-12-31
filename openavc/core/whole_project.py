@@ -134,20 +134,22 @@ def read_scripts(scripts_dir: Path) -> dict[str, str]:
 def driver_files(driver_deps: list[dict], driver_repo: Path) -> list[tuple[str, Path]]:
     """The installed file of each driver the project uses that is not part of
     OpenAVC, and its simulator and discovery companions, as ``(file name,
-    path)``. The file is the one that serves the driver (``serving_file``:
+    path)``. The file is the one that serves the driver (``serving_files``:
     either kind, the copy that loads, the one named for the id over a renamed
     copy), or the one that would when none loads; a file named for the id in
     some other spelling is the fallback for a driver whose id cannot be read."""
     if not driver_repo.exists():
         return []
 
-    from openavc.drivers.driver_loader import driver_companions
+    from openavc.drivers.driver_loader import driver_companions, serving_files
 
+    serving = serving_files([driver_repo], refused_too=True)
     files: dict[str, Path] = {}
     for dep in driver_deps:
         if dep.get("source") == "builtin":
             continue
-        main = _driver_file(driver_repo, dep.get("driver_id", ""))
+        driver_id = dep.get("driver_id", "")
+        main = serving.get(driver_id) or _named_for(driver_repo, driver_id)
         if main is None:
             continue
         files[main.name] = main
@@ -156,12 +158,12 @@ def driver_files(driver_deps: list[dict], driver_repo: Path) -> list[tuple[str, 
     return list(files.items())
 
 
-def _driver_file(driver_repo: Path, driver_id: str) -> Path | None:
-    """The file in ``driver_repo`` that serves ``driver_id``, or the one that
-    would when none loads, or a file named for the id in another spelling."""
-    from openavc.drivers.driver_loader import is_driver_file, serving_file
+def _named_for(driver_repo: Path, driver_id: str) -> Path | None:
+    """A driver file in ``driver_repo`` named for ``driver_id`` in another
+    spelling, for a driver no file there declares."""
+    from openavc.drivers.driver_loader import is_driver_file
 
-    return serving_file([driver_repo], driver_id, refused_too=True) or next(
+    return next(
         (
             f for ext in (".avcdriver", ".py") for f in sorted(driver_repo.glob(f"*{ext}"))
             if is_driver_file(f) and driver_id in (f.stem, f.stem.replace("-", "_"))

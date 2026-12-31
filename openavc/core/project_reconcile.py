@@ -265,6 +265,11 @@ class ProjectReconcileMixin:
         # A whole new project only: pick up out-of-band driver files copied
         # straight into driver_repo/. API-driven installs register their
         # driver themselves, so an edit-save never pays for a library rescan.
+        # Read off the event loop first: the rescan holds the loop, and with it
+        # every press and reply, only for what it does with each reading.
+        from openavc.drivers.driver_loader import read_library_ahead
+
+        await read_library_ahead()
         self._found_drivers += self._load_project_drivers() or ()
 
     @contextlib.asynccontextmanager

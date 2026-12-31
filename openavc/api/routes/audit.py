@@ -347,7 +347,7 @@ async def set_driver(session_id: str, body: AuditDriverRequest) -> dict[str, Any
     if session.check.status == "running":
         raise HTTPException(status_code=409, detail=CHECK_RUNNING)
     try:
-        choose_driver(
+        await choose_driver(
             session, body.driver_id,
             manufacturer=body.manufacturer, model=body.model, firmware=body.firmware,
             catalog=await _catalog() if body.driver_id else None,

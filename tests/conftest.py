@@ -316,8 +316,11 @@ def _reset_global_state(_isolated_system_config):
     # The record of driver files that did not load: a test's file outlives it
     # (pytest keeps its temp folders), so a later test naming the same driver
     # would be told its file is installed but did not load.
-    from openavc.drivers import refused_files
+    from openavc.drivers import driver_readings, refused_files
     refused_files.forget_all()
+    # What a driver file's text came to, which a test may have read with a
+    # part of the check replaced.
+    driver_readings.forget_all()
     # The listen plan is resolved once per process; a test that set one
     # (tests/listen_helpers.py) must not leave it for the next.
     from openavc import listen

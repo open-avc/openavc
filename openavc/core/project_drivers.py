@@ -41,6 +41,7 @@ from openavc.drivers.driver_loader import (
     DRIVER_EXTENSION,
     companion_names,
     declared_driver_info,
+    read_whole,
 )
 from openavc.drivers.registry import is_driver_registered
 from openavc.utils.logger import get_logger
@@ -106,7 +107,13 @@ def bundled_drivers(zf: zipfile.ZipFile) -> list[BundledDriver]:
 
 def declared_ids(zf: zipfile.ZipFile) -> list[str]:
     """The ids the drivers in a bundle declare: what a door holds while it
-    installs them (``admit`` claims one a file turns out to have instead)."""
+    installs them (``admit`` claims one a file turns out to have instead).
+
+    A door asks on a thread, so every driver file there is read whole now
+    (``driver_loader.read_whole``) and the install, which runs on the event
+    loop, parses none of them."""
+    for name, content in _driver_files(zf).items():
+        read_whole(name, content)
     return [driver.declared_id for driver in bundled_drivers(zf)]
 
 

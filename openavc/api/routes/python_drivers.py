@@ -59,6 +59,7 @@ from openavc.drivers.driver_loader import (
     driver_name_refusal,
     is_driver_file,
     python_driver_file,
+    read_library_ahead,
     require_mutable_driver_file,
     restore_driver_registration,
     serving_file,
@@ -121,6 +122,7 @@ async def list_python_drivers() -> dict:
     from openavc.drivers.driver_loader import list_python_drivers as _list
     from openavc.system_config import DRIVER_REPO_DIR
 
+    await read_library_ahead()
     drivers = _list([DRIVER_REPO_DIR])
 
     # The project devices on each driver, as its delete is refused for
@@ -136,6 +138,7 @@ async def get_python_driver_source(driver_id: str) -> dict:
     """Read the source code of a Python driver file, with the revision of
     the bytes it was read from (``driver_change.revision``), which a save
     names."""
+    await read_library_ahead()
     filepath = _safe_driver_path(driver_id)
 
     if not filepath.exists():
@@ -174,6 +177,7 @@ async def export_python_driver_bundle(driver_id: str):
 
     from openavc.utils.backup_zip import new_zip
 
+    await read_library_ahead()
     main_path = _safe_driver_path(driver_id)
     if not main_path.exists():
         raise HTTPException(status_code=404, detail=f"Python driver '{driver_id}' not found")
@@ -241,7 +245,7 @@ async def save_python_driver_source(driver_id: str, body: dict) -> dict:
 
         data = _source_bytes(source)
         require_mutable_driver_file(filepath.name, data)
-        problems = _source_problems(source, filepath.name)
+        problems = await _source_problems(source, filepath.name)
         if problems and body.get("require_valid_syntax"):
             return {"status": "error", "driver_id": driver_id, "saved": False, **problems}
 
@@ -273,7 +277,7 @@ def _source_bytes(source: str) -> bytes:
         raise HTTPException(status_code=422, detail=str(e)) from e
 
 
-def _source_problems(source: str, filename: str) -> dict[str, Any]:
+async def _source_problems(source: str, filename: str) -> dict[str, Any]:
     """What is wrong with the source, as the save answers it: why it will not
     parse (``error`` and ``line``), else what the driver check refuses
     (``error`` and ``issues``), else nothing."""
@@ -282,7 +286,7 @@ def _source_problems(source: str, filename: str) -> dict[str, Any]:
     syntax = python_source_syntax_error(source, filename)
     if syntax:
         return syntax
-    issues = _source_refusals(source, filename)
+    issues = await _source_refusals(source, filename)
     return {"error": _issues_sentence(issues), "issues": issues} if issues else {}
 
 
@@ -296,7 +300,7 @@ def _kept(problems: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
-def _source_refusals(source: str, filename: str) -> list[str]:
+async def _source_refusals(source: str, filename: str) -> list[str]:
     """What the driver check refuses in source that parses: the file's
     DRIVER_INFO read without importing it, as ``drivers.check`` reads it.
     Source with no DRIVER_INFO written as a literal class attribute has
@@ -313,7 +317,7 @@ def _source_refusals(source: str, filename: str) -> list[str]:
         info, _ = extract_python_driver_info_from_source(source, filename)
     except ExtractError:
         return []
-    kept = keeps_installed_id([DRIVER_REPO_DIR], info.get("id"))
+    kept = await keeps_installed_id([DRIVER_REPO_DIR], info.get("id"))
     return python_driver_refusals(info, keeps_id=kept)
 
 

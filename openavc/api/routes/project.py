@@ -828,7 +828,7 @@ async def import_library_project(request: Request) -> dict[str, Any]:
         override_id = staged.fields.get("id")
 
         installs = BundleInstalls()
-        async with holding(*bundled_driver_ids(staged.path)):
+        async with holding(*await asyncio.to_thread(bundled_driver_ids, staged.path)):
             try:
                 result = await _import_into_library(staged.path, filename, override_id, installs)
             finally:
@@ -940,7 +940,7 @@ async def open_from_library(data: LibraryOpenRequest) -> dict[str, Any]:
     from openavc.core.project_library import Opened, bundled_driver_ids, library_bundle
 
     opened = Opened()
-    async with holding(*bundled_driver_ids(library_bundle(data.library_id))):
+    async with holding(*await asyncio.to_thread(bundled_driver_ids, library_bundle(data.library_id))):
         engine = await _open_library_copy(data, opened)
     return {
         "status": "created",

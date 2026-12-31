@@ -121,6 +121,7 @@ from openavc.drivers.driver_loader import (
     driver_name_refusal,
     load_python_driver_file,
     read_driver_file,
+    read_library_ahead,
     require_mutable_driver_file,
 )
 from openavc.drivers.python_modules import module_name, trial_driver_import
@@ -255,7 +256,11 @@ async def holding(*driver_ids: str) -> AsyncIterator[None]:
     """Hold ``driver_ids`` for one change: wait until no other change holds
     any of them, take them all at once, and give them back when the change
     ends, however it ends. Ids this change holds already (a door that calls
-    another) are not waited for or given back here. An empty id is ignored."""
+    another) are not waited for or given back here. An empty id is ignored.
+
+    The driver library is read off the event loop before the change begins
+    (``read_library_ahead``): its checks ask which files are the driver, and
+    the room goes on running while they are found out."""
     loop = asyncio.get_running_loop()
     holds = _holds_on(loop)
     change = asyncio.current_task()
@@ -271,6 +276,7 @@ async def holding(*driver_ids: str) -> AsyncIterator[None]:
     taken = holds.take(change, wanted)
     token = _this_change.set(taken)
     try:
+        await read_library_ahead()
         yield
     finally:
         _this_change.reset(token)

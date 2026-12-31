@@ -32,6 +32,7 @@ refusal for an invalid definition lives there because its import doors ask it
 too.
 """
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
@@ -142,9 +143,10 @@ async def list_driver_definitions() -> dict[str, Any]:
     Builder or installed from the community catalog). The Driver Builder
     uses this to gate edit-in-place vs. customize-a-copy.
     """
-    from openavc.drivers.driver_loader import list_driver_definitions as _list
+    from openavc.drivers.driver_loader import list_driver_definitions as _list, read_library_ahead
     from openavc.system_config import DRIVER_DEFINITIONS_DIR
 
+    await read_library_ahead()
     dirs = _get_driver_dirs()
     definitions = _list(dirs)
     builtin_root = str(Path(DRIVER_DEFINITIONS_DIR).resolve())
@@ -158,12 +160,13 @@ async def list_driver_definitions() -> dict[str, Any]:
     return {"definitions": definitions}
 
 
-def served_definition(driver_id: str) -> dict[str, Any] | None:
+async def served_definition(driver_id: str) -> dict[str, Any] | None:
     """THE read of one definition, the Builder's and the AI's: the listed
     definition that serves ``driver_id``, without the file it was read from,
     or None when no definition does."""
-    from openavc.drivers.driver_loader import list_driver_definitions as _list
+    from openavc.drivers.driver_loader import list_driver_definitions as _list, read_library_ahead
 
+    await read_library_ahead()
     current = next((d for d in _list(_get_driver_dirs()) if d.get("id") == driver_id), None)
     if current is not None:
         current.pop("_source_file", None)
@@ -173,7 +176,7 @@ def served_definition(driver_id: str) -> dict[str, Any] | None:
 @router.get("/driver-definitions/{driver_id}")
 async def get_driver_definition(driver_id: str) -> dict:
     """Get a single JSON driver definition by ID (``served_definition``)."""
-    definition = served_definition(driver_id)
+    definition = await served_definition(driver_id)
     if definition is None:
         raise _definition_not_found(driver_id)
     return definition
@@ -222,9 +225,8 @@ async def validate_driver_definition_draft(
     # strict: this is an authoring surface, so an undeclared key is a typo to
     # show now rather than a mystery when the save refuses it. An id the
     # library already serves is kept, not given (the save's own rule).
-    issues = validate_driver_issues(
-        draft, strict=True, keeps_id=keeps_installed_id(_get_driver_dirs(), draft.get("id"))
-    )
+    kept = await keeps_installed_id(_get_driver_dirs(), draft.get("id"))
+    issues = validate_driver_issues(draft, strict=True, keeps_id=kept)
     return {
         "issues": issues + unjudged_placeholder_issues(draft) + _missing_companion_issues(draft)
     }
@@ -355,6 +357,7 @@ async def _save_definition(
     """
     from openavc.drivers.driver_file_name import keeps_installed_id
     from openavc.drivers.driver_loader import (
+        read_ahead,
         replaced_definition,
         restore_driver_registration,
         validate_driver_definition,
@@ -363,14 +366,15 @@ async def _save_definition(
     new_id = driver_def["id"]
     kept = replacing == new_id
     errors = validate_driver_definition(
-        driver_def, strict=True, keeps_id=kept and keeps_installed_id(dirs, new_id)
+        driver_def, strict=True, keeps_id=kept and await keeps_installed_id(dirs, new_id)
     )
     if errors:
         raise definition_invalid(errors)
 
     repo = Path(dirs[1])  # driver_repo/
     repo.mkdir(parents=True, exist_ok=True)
-    name, data = _file_saved_as(driver_def, repo, replacing)
+    name, data = await asyncio.to_thread(_file_saved_as, driver_def, repo, replacing)
+    await read_ahead(name, data)
     replaced = (
         replaced_definition(replacing, dirs, keep=repo / name) if replacing is not None else None
     )

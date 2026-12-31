@@ -47,6 +47,7 @@ from openavc.drivers.driver_loader import (
     DISCOVERY_COMPANION_SUFFIX,
     companion_relpath_from_yaml,
     declared_driver_info,
+    read_ahead,
     require_mutable_driver_file,
 )
 from openavc.utils.logger import get_logger
@@ -397,6 +398,7 @@ class CatalogFiles:
                 or f"Failed to download driver '{self.driver_id}'",
                 e,
             )
+        await read_ahead(self.file_name, resp.content)
         require_mutable_driver_file(self.file_name, resp.content)
         return resp.text, resp.content
 

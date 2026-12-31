@@ -110,7 +110,7 @@ def _drafted(definition: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _issues(definition: dict) -> list[dict[str, str]]:
+async def _issues(definition: dict) -> list[dict[str, str]]:
     """Every issue the checker finds in a draft, errors and warnings, each
     with its place: the records the Driver Builder's Validate answers
     (``validate_driver_issues``), strict because the AI is authoring here,
@@ -119,7 +119,7 @@ def _issues(definition: dict) -> list[dict[str, str]]:
     from openavc.drivers.driver_file_name import keeps_installed_id
     from openavc.drivers.driver_loader import validate_driver_issues
 
-    kept = keeps_installed_id(_get_driver_dirs(), definition.get("id"))
+    kept = await keeps_installed_id(_get_driver_dirs(), definition.get("id"))
     return validate_driver_issues(definition, strict=True, keeps_id=kept)
 
 
@@ -186,7 +186,7 @@ async def _through_the_builder(
     if missing:
         return missing
     definition = _drafted(sent)
-    issues = _issues(definition)
+    issues = await _issues(definition)
     try:
         saved = await door(definition)
     except HTTPException as refused:
@@ -216,9 +216,11 @@ class DriverToolsMixin:
 
     async def _get_installed_drivers(self, input: dict) -> Any:
         from openavc.api.routes.drivers import installed_drivers
+        from openavc.drivers.driver_loader import read_library_ahead
 
         if not self._get_engine():
             return {"drivers": []}
+        await read_library_ahead()
         return {"drivers": installed_drivers(self._get_driver_repo_dir())}
 
     async def _get_driver_definition(self, input: dict) -> Any:
@@ -242,7 +244,7 @@ class DriverToolsMixin:
         from openavc.api.routes.driver_definitions import served_definition
 
         driver_id = input.get("driver_id", "")
-        definition = served_definition(driver_id)
+        definition = await served_definition(driver_id)
         if definition is not None:
             return _marked(definition, "avcdriver")
         loaded = _loaded_surface(driver_id)

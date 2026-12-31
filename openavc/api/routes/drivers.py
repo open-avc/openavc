@@ -69,7 +69,10 @@ from openavc.drivers.driver_file_name import is_driver_file_name, is_driver_file
 from openavc.drivers.driver_loader import (
     COMPANION_SUFFIXES,
     declared_driver_info,
+    definition_as_written,
     owned_discovery_file,
+    read_ahead,
+    read_library_ahead,
     require_mutable_driver_file,
     restore_driver_registration,
     serving_file,
@@ -390,6 +393,7 @@ async def upload_driver(request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail="File must be .avcdriver or .py")
 
     content = await upload.read()
+    await read_ahead(filename, content)
     async with holding(_import_id(filename, content)):
         return await _import_driver_file(driver_repo, filename, content)
 
@@ -465,6 +469,7 @@ async def upload_driver_bundle(request: Request) -> dict[str, Any]:
 
     entries = _bundle_entries(await upload.read())
     main_name = _bundle_main(entries)
+    await read_ahead(main_name, entries[main_name])
     async with holding(_import_id(main_name, entries[main_name])):
         for name, data in entries.items():
             require_mutable_driver_file(name, data)
@@ -592,20 +597,14 @@ def _python_companion_suffix(name: str, main_name: str) -> str | None:
 
 def _installed_definition_entry(filepath: Path) -> dict[str, Any] | None:
     """An ``.avcdriver`` in the driver folder as Installed lists it: by its own
-    id, name and version; by its file name when it cannot be read, decoded as
-    UTF-8 (``UnicodeDecodeError`` is a ``ValueError``) or parsed; and not at
-    all when it parses to something other than a mapping. ``load_error`` is
-    why it did not load (``refused_files``), else None; ``load_notices`` what
-    the author's doors refuse in a file that loaded anyway."""
-    import yaml
-
-    try:
-        data = yaml.safe_load(filepath.read_text(encoding="utf-8"))
-    except (yaml.YAMLError, OSError, ValueError):
-        data = {}
-    else:
-        if not isinstance(data, dict):
-            return None
+    id, name and version; by its file name when it cannot be read or parsed;
+    and not at all when it parses to something other than a mapping
+    (``definition_as_written``). ``load_error`` is why it did not load
+    (``refused_files``), else None; ``load_notices`` what the author's doors
+    refuse in a file that loaded anyway."""
+    data = definition_as_written(filepath)
+    if data is None:
+        return None
     return {
         "id": data.get("id", filepath.stem),
         "name": data.get("name", filepath.stem),
@@ -662,6 +661,7 @@ def installed_drivers(driver_repo: Path) -> list[dict[str, Any]]:
 @router.get("/drivers/installed")
 async def list_installed_community_drivers() -> dict[str, Any]:
     """List drivers installed in driver_repo/ (``installed_drivers``)."""
+    await read_library_ahead()
     return {"drivers": installed_drivers(_get_driver_repo_dir())}
 
 

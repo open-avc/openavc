@@ -1406,7 +1406,8 @@ def bundled_driver_ids(bundle: Path | bytes | None) -> list[str]:
     """The ids the drivers in a project bundle declare: what a door holds
     (``driver_change.holding``) while it installs them. None for no bundle,
     or one this library would not open, which the install then refuses in
-    its own words."""
+    its own words. A door runs it on a thread
+    (``project_drivers.declared_ids``)."""
     if bundle is None:
         return []
     try:

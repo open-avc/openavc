@@ -26,6 +26,7 @@ from openavc.audit.driver_choice import (
 )
 from openavc.audit.driver_reading import installed
 from openavc.audit.session import AuditError
+from openavc.drivers.driver_loader import read_library_ahead
 from openavc.drivers.secret_params import readings_marked_not_secret
 from openavc.utils.log_redaction import mask_secret_fields, secret_config_keys
 from openavc.utils.logger import get_logger
@@ -182,7 +183,7 @@ def open_runs(session: "AuditSession") -> None:
     session.add_state_provider(lambda: runs_state(session))
 
 
-def choose_driver(
+async def choose_driver(
     session: "AuditSession",
     driver_id: str | None,
     *,
@@ -199,6 +200,7 @@ def choose_driver(
     current run has connected replaces that choice; once it has, the person
     finishes it first (``next_driver``).
     """
+    await read_library_ahead()  # which file the driver runs from, for the report
     entered = {
         "manufacturer": manufacturer.strip(),
         "model": model.strip(),

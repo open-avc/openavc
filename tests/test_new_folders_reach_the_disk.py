@@ -212,7 +212,6 @@ PLAIN_WRITES: dict[str, tuple[int, str]] = {
     "ui/guide_gen.py": (1, _GENERATOR),
     "core/script_api_gen.py": (1, _GENERATOR),
     "drivers/driver_change.py": (1, "staged, then put in place with replace_durably"),
-    "drivers/driver_loader.py": (1, "a probe in a temporary folder"),
     "core/custom_ui.py": (1, _FOLDERS_OWNER),
     "core/asset_tree.py": (1, _FOLDERS_OWNER),
     "core/theme_tree.py": (1, _FOLDERS_OWNER),

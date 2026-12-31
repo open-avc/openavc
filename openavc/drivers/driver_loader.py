@@ -16,11 +16,15 @@ The drivers in an installed plugin's own ``drivers`` folder are registered by
 Each valid driver is registered in the global driver registry. Which file
 serves a driver id is THE rule ``serving_file`` keeps (``_rank``), and the
 id a file declares THE one ``driver_id_from_file`` reads (a ``.py`` file's
-from the class the runtime registers, ``python_info.driver_info_ast``): the
+from the class the runtime registers, as ``python_info`` reads it): the
 loader, every listing, remover, updater and exporter, the audit and the
-simulator ask them. A driver file's text is read once, as THE reading
+simulator ask them. A driver file's text is read as THE reading
 ``definition_from_text`` gives (YAML 1.1, so a bare on or off is a boolean),
-which the loader and the Driver Builder's import ask. Whether a
+which the loader and the Driver Builder's import ask. What a file's bytes say
+is worked out once and kept (``driver_readings``), and a door that is about to
+ask it of the whole library, or of a file it was just sent, has it read off the
+event loop first (``read_library_ahead``, ``read_ahead``), so the room goes on
+running meanwhile. Whether a
 file loads, and why not, is decided once per kind (``read_driver_file``,
 ``python_modules.read_python_driver_file``); the library pass keeps each
 refused file's reasons in ``refused_files`` (``read_library_definition``,
@@ -30,10 +34,9 @@ the driver not installed asks.
 
 from __future__ import annotations
 
-import ast
 import sys
-import tempfile
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Iterator, Sequence
 
@@ -55,6 +58,7 @@ from openavc.drivers.avcdriver_semantic import (
     validate_driver_issues as _validate_definition_issues,
 )
 from openavc.drivers import refused_files
+from openavc.drivers.driver_readings import library_pass, off_the_loop, remembered
 from openavc.drivers.driver_warnings import high_byte_warnings
 from openavc.drivers.python_modules import (
     NO_DRIVER_CLASS,
@@ -62,9 +66,12 @@ from openavc.drivers.python_modules import (
     is_imported as _is_imported,
     load_python_driver_file as load_python_driver_file,
     python_source_syntax_error as python_source_syntax_error,
+    kept_import,
     read_python_driver_file as read_python_driver_file,
     reload_python_driver as reload_python_driver,
 )
+from openavc.drivers.python_info import ExtractError, extract_python_driver_info_from_source
+from openavc.drivers.python_source import decode_python_source
 from openavc.drivers.registry import (
     register_driver,
     unregister_driver,
@@ -80,31 +87,18 @@ DRIVER_EXTENSION = ".avcdriver"
 
 
 def declared_driver_info(filename: str, content: bytes) -> dict[str, Any]:
-    """Read declarative metadata before writing a driver, without executing it.
+    """Read declarative metadata before writing a driver, without executing it:
+    a definition's fields as written, or the values written out in a Python
+    driver's ``DRIVER_INFO`` (``python_driver_info``). To read, not to change:
+    what a field holds is shared (``driver_readings``).
 
     Incomplete source remains saveable in Code. Dynamically computed metadata
     cannot be established here; registration still enforces reserved identity.
     This is a workflow guard, not a sandbox for imported Python code.
     """
     if filename.endswith(".py"):
-        from openavc.drivers.python_info import ExtractError, extract_python_driver_info_full
-
-        with tempfile.TemporaryDirectory() as tmp:
-            # A fixed name, never the one the file arrived with: on Windows
-            # the last part of an uploaded or bundled ``D:x.py`` names drive
-            # D:, and the probe would be written there instead of in ``tmp``.
-            probe = Path(tmp) / "driver.py"
-            try:
-                probe.write_bytes(content)
-                info, _opaque = extract_python_driver_info_full(probe)
-                return info
-            except (ExtractError, OSError, ValueError):
-                return {}
-    try:
-        info = yaml.safe_load(content)
-    except (yaml.YAMLError, ValueError):
-        return {}
-    return info if isinstance(info, dict) else {}
+        return dict(remembered(_python_declares, content))
+    return dict(remembered(_written, content).mapping or {})
 
 
 def require_mutable_driver_file(filename: str, content: bytes) -> None:
@@ -131,11 +125,13 @@ def driver_companions(main_path: Path) -> list[Path]:
 
 
 def _definition_bytes(main_path: Path) -> bytes | None:
-    """A definition's text as UTF-8, or None when it cannot be read as text."""
+    """A definition's bytes, or None when they cannot be read as UTF-8 text."""
     try:
-        return main_path.read_text(encoding="utf-8").encode("utf-8")
+        data = main_path.read_bytes()
+        data.decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return None
+    return data
 
 
 def companion_names(main_name: str, content: bytes) -> list[str]:
@@ -282,15 +278,12 @@ def companion_relpath_from_yaml(yaml_text: str | bytes) -> str | None:
     ``None`` when the text does not parse to a mapping or names no companion;
     the caller decides what that means in context.
     """
-    try:
-        parsed = definition_from_text(yaml_text)
-    except NotADefinition:
-        return None
-    return companion_relpath_from_def(parsed)
+    data = yaml_text.encode("utf-8", "surrogatepass") if isinstance(yaml_text, str) else yaml_text
+    return companion_relpath_from_def(remembered(_written, data).mapping or {})
 
 
-def count_comment_lines(filepath: Path) -> int:
-    """How many comment lines a driver file carries.
+def count_comment_lines(data: bytes) -> int:
+    """How many comment lines a driver file's bytes carry.
 
     A ``.avcdriver`` is loaded as YAML and saved by dumping the parsed
     structure, so a save through an editor cannot carry comments back out —
@@ -306,11 +299,7 @@ def count_comment_lines(filepath: Path) -> int:
     form editor needs a round-trip YAML engine, and this says what will happen
     instead of pretending otherwise.
     """
-    try:
-        text = filepath.read_text(encoding="utf-8")
-    except OSError:
-        return 0
-    return sum(1 for line in text.splitlines() if line.lstrip().startswith("#"))
+    return sum(1 for line in data.splitlines() if line.lstrip().startswith(b"#"))
 
 
 @dataclass(frozen=True)
@@ -356,17 +345,27 @@ def definition_from_text(text: str | bytes) -> dict[str, Any]:
     it means installed. Raises ``NotADefinition`` with the sentence to say
     when the text is not YAML (a bare value it cannot read, such as a date
     that does not exist, among it) or holds no mapping."""
+    driver_def = _yaml_value(text)
+    if not isinstance(driver_def, dict):
+        raise NotADefinition(_NO_MAPPING)
+    return without_null_sections(driver_def)
+
+
+_NO_MAPPING = "The file holds no driver definition: its top level is not a YAML mapping."
+_NOT_UTF8 = "The file is not UTF-8 text. Save it as UTF-8."
+
+
+def _yaml_value(text: str | bytes) -> Any:
+    """What the YAML in a driver file comes to, whatever it is;
+    ``NotADefinition`` when it is not YAML."""
     try:
-        driver_def = yaml.safe_load(text)
+        return yaml.safe_load(text)
     except yaml.YAMLError as e:
         raise NotADefinition(f"The file is not valid YAML: {_yaml_problem(e)}") from e
     except ValueError as e:  # a bare 2024-13-45 (no such date), or a number too long to read
         raise NotADefinition(
             f"The file is not valid YAML: a bare value could not be read ({e}). Put it in quotes."
         ) from e
-    if not isinstance(driver_def, dict):
-        raise NotADefinition("The file holds no driver definition: its top level is not a YAML mapping.")
-    return without_null_sections(driver_def)
 
 
 def _yaml_problem(error: yaml.YAMLError) -> str:
@@ -381,50 +380,178 @@ def _yaml_problem(error: yaml.YAMLError) -> str:
     return f"{problem}{where}."
 
 
+# --- the readings kept (driver_readings), each made from a file's bytes alone ------
+
+
+@dataclass(frozen=True)
+class _Written:
+    """What a definition file's bytes hold, before any check: the mapping as
+    written (empty when they are not YAML, None when they hold something else),
+    and why the loader reads no definition in them, when it does not."""
+
+    mapping: dict[str, Any] | None
+    problem: str | None = None
+
+
+def _written(data: bytes) -> _Written:
+    text: str | bytes = data
+    problem = None
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:  # YAML reads UTF-16 by its mark, so its id is still known
+        problem = _NOT_UTF8
+    try:
+        value = _yaml_value(text)
+    except NotADefinition as e:
+        return _Written({}, problem or str(e))
+    if not isinstance(value, dict):
+        return _Written(None, problem or _NO_MAPPING)
+    return _Written(value, problem)
+
+
+@dataclass(frozen=True)
+class _Verdict:
+    """The driver check on a definition's bytes: why it does not load, what
+    its load says out loud, and the keys the contract does not declare."""
+
+    errors: tuple[str, ...]
+    notices: tuple[str, ...]
+    unknown_keys: tuple[str, ...]
+
+
+def _verdict(data: bytes) -> _Verdict:
+    definition = without_null_sections(remembered(_written, data).mapping)
+    verdict = check_driver_definition(definition)
+    if verdict.errors:
+        return _Verdict(tuple(verdict.errors), (), ())
+    high_bytes = (message for _, message in high_byte_warnings(definition))
+    return _Verdict((), (*verdict.notices, *high_bytes), tuple(_unknown_key_errors(definition)))
+
+
+def _python_declares(data: bytes) -> dict[str, str | int | float | bool]:
+    """The values written out in a Python driver's ``DRIVER_INFO``; none when
+    no class has a table, or the source cannot be read or parsed."""
+    try:
+        info, _opaque = extract_python_driver_info_from_source(
+            decode_python_source(data, "driver.py"), "driver.py"
+        )
+    except (ExtractError, ValueError):
+        return {}
+    return {key: value for key, value in info.items() if isinstance(value, (str, int, float, bool))}
+
+
+def read_whole(filename: str, data: bytes) -> None:
+    """Make every reading above of one driver file, for ``remembered`` to
+    answer from: what ``read_ahead`` does, for a caller on a thread already. A
+    file one cannot take is that file's problem: the reader that asks it says
+    so, never a door that only had the library read ahead."""
+    try:
+        if filename.endswith(".py"):
+            remembered(_python_declares, data)
+        elif remembered(_written, data).problem is None:
+            remembered(_verdict, data)
+    except Exception as exc:
+        log.debug(f"Driver file {filename} could not be read ahead: {exc}")
+
+
+def _read_library() -> None:
+    """``read_whole`` for every driver file installed. A folder or a file that
+    cannot be read is left to the reader that asks for it, as ``read_whole``
+    leaves a file a check cannot take."""
+    from openavc.drivers import plugin_drivers
+    from openavc.system_config import DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR
+
+    try:
+        with library_pass():
+            folders = [*plugin_drivers.folders(), DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR]
+            for _dir_index, filepath in _main_files(folders):
+                read_whole(filepath.name, _bytes_now(filepath))
+    except OSError as e:
+        log.debug(f"Could not read the driver library ahead: {e}")
+
+
+def _bytes_now(filepath: Path) -> bytes:
+    """A listed file's bytes; none when it has gone since, or is not ours to read."""
+    try:
+        return filepath.read_bytes()
+    except OSError as e:
+        log.debug(f"Could not read driver file {filepath}: {e}")
+        return b""
+
+
+async def read_library_ahead() -> None:
+    """Read every driver file installed (the library's, and each plugin's own)
+    that has not been read as it is now, on a thread of its own, so the
+    questions asked of the library next are answered from memory. Every door
+    that asks any awaits this first: on the event loop a library's first
+    reading takes seconds, in which no press reaches a device and an appliance
+    panel can take the server for hung."""
+    await off_the_loop(_read_library)
+
+
+async def read_ahead(filename: str, content: bytes) -> None:
+    """``read_library_ahead`` for one driver file a door was just sent or is
+    about to write."""
+    await off_the_loop(read_whole, filename, content)
+
+
 def read_driver_file(filepath: Path) -> DefinitionRead:
     """Read and check one driver definition file: THE verdict on whether an
     ``.avcdriver`` loads and, when it does not, why. Each reason is also
-    logged, with the file's path."""
+    logged, with the file's path. The definition is the caller's own."""
+    read, _data = _read_definition(filepath)
+    return replace(read, definition=deepcopy(read.definition))
+
+
+def _read_definition(filepath: Path) -> tuple[DefinitionRead, bytes]:
+    """``read_driver_file`` with the bytes it read, and the definition the one
+    every reader shares: for a caller that hands it to nobody."""
     try:
-        text = filepath.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        log.warning(f"Driver file {filepath} is not UTF-8 text; save it as UTF-8 to load it")
-        return DefinitionRead(None, ("The file is not UTF-8 text. Save it as UTF-8.",))
+        data = filepath.read_bytes()
     except OSError as e:
         log.warning(f"Failed to load driver file {filepath}: {e}")
-        return DefinitionRead(None, (f"The file could not be read: {e.strerror or e}",))
-    try:
-        driver_def = definition_from_text(text)
-    except NotADefinition as e:
-        log.warning(f"Failed to load driver file {filepath}: {e}")
-        return DefinitionRead(None, (str(e),))
+        return DefinitionRead(None, (f"The file could not be read: {e.strerror or e}",)), b""
+    written = remembered(_written, data)
+    declared_id = _id_in(written.mapping or {})
+    if written.problem is not None:
+        log.warning(
+            f"Driver file {filepath} is not UTF-8 text; save it as UTF-8 to load it"
+            if written.problem == _NOT_UTF8
+            else f"Failed to load driver file {filepath}: {written.problem}"
+        )
+        return DefinitionRead(None, (written.problem,), declared_id), data
 
-    declared = driver_def.get("id")
-    declared_id = declared if isinstance(declared, str) and declared else None
+    definition = without_null_sections(written.mapping)
     try:
-        reasons, notices = _definition_refusals(filepath, driver_def)
+        reasons, notices = _definition_refusals(filepath, definition, data)
     except Exception as exc:  # one file a check cannot take is that file's problem
         log.warning(f"Driver file {filepath} could not be checked, so it was not loaded: {exc}")
         reasons, notices = (f"The driver check could not read it: {exc}",), ()
     if reasons:
-        return DefinitionRead(None, reasons, declared_id)
-    return DefinitionRead(driver_def, (), declared_id, notices)
+        return DefinitionRead(None, reasons, declared_id), data
+    return DefinitionRead(definition, (), declared_id, notices), data
+
+
+def _id_in(info: dict[str, Any]) -> str | None:
+    """The id a driver's own declaration gives it, when it is text."""
+    declared = info.get("id")
+    return declared if isinstance(declared, str) and declared else None
 
 
 def _definition_refusals(
-    filepath: Path, driver_def: dict[str, Any]
+    filepath: Path, driver_def: dict[str, Any], data: bytes
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """``read_driver_file``'s verdict on a definition it read: why the loader
     drops it (each reason logged), or nothing when it loads, with what the
     author's doors would refuse in it, and a framing byte it writes so that it
     is sent as two (each logged too)."""
-    verdict = check_driver_definition(driver_def)
+    verdict = remembered(_verdict, data)
     if verdict.errors:
         log.warning(
             f"Invalid driver definition in {filepath}: "
             + "; ".join(verdict.errors)
         )
-        return tuple(verdict.errors), ()
+        return verdict.errors, ()
 
     # Loud, but not fatal. A value of the wrong kind is said out loud: logged
     # here and shown on the driver's Installed entry (the notices). A key the
@@ -433,10 +560,7 @@ def _definition_refusals(
     # hasn't learned yet, which is no mistake in the file. Neither is worth
     # dropping the driver over, which would take its devices offline; the
     # authoring gates refuse both outright.
-    notices = (*verdict.notices, *(message for _, message in high_byte_warnings(driver_def)))
-    for message in notices:
-        log.warning(f"Driver definition {filepath}: {message}")
-    for message in _unknown_key_errors(driver_def):
+    for message in (*verdict.notices, *verdict.unknown_keys):
         log.warning(f"Driver definition {filepath}: {message}")
 
     missing = missing_companion(driver_def, filepath.parent)
@@ -444,7 +568,7 @@ def _definition_refusals(
         log.warning(f"Driver {filepath.name}: {missing} Skipping driver")
         return (missing,), ()
 
-    return (), notices
+    return (), verdict.notices
 
 
 def missing_companion(driver_def: dict[str, Any], folder: Path) -> str | None:
@@ -477,18 +601,27 @@ def missing_companion(driver_def: dict[str, Any], folder: Path) -> str | None:
 
 def python_driver_info(filepath: Path) -> dict[str, str | int | float | bool]:
     """The values written out in a ``.py`` driver's ``DRIVER_INFO``, read
-    without running it from the class the runtime registers
-    (``python_info.driver_info_ast``); empty when no class has a table, or the
-    source cannot be read or parsed. A value built in code is left out."""
-    from openavc.drivers.python_info import ExtractError, driver_info_ast
-
+    without running it from the class the runtime registers (``python_info``);
+    empty when no class has a table, or the source cannot be read or parsed. A
+    value built in code is left out."""
     try:
-        return _ast_dict_to_simple(driver_info_ast(filepath))
-    except ExtractError:  # no class with a table, or source that does not parse
-        return {}
+        return dict(remembered(_python_declares, filepath.read_bytes()))
     except OSError as e:
         log.debug(f"Could not read DRIVER_INFO from {filepath}: {e}")
         return {}
+
+
+def definition_as_written(filepath: Path) -> dict[str, Any] | None:
+    """The fields an ``.avcdriver`` declares, whether or not it loads: none
+    when it cannot be read or parsed, and None when it parses to something
+    other than a mapping. To read, not to change, as
+    ``declared_driver_info``'s."""
+    try:
+        mapping = remembered(_written, filepath.read_bytes()).mapping
+    except OSError as e:
+        log.debug(f"Could not read driver file {filepath}: {e}")
+        return {}
+    return dict(mapping) if mapping is not None else None
 
 
 def driver_id_from_file(filepath: Path) -> str | None:
@@ -507,17 +640,8 @@ def driver_id_from_file(filepath: Path) -> str | None:
     Returns the declared id, or None if it can't be determined.
     """
     if filepath.suffix == ".py":
-        declared = python_driver_info(filepath).get("id")
-        return declared if isinstance(declared, str) and declared else None
-    try:
-        data = yaml.safe_load(filepath.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError, ValueError) as e:
-        log.debug(f"Could not read driver id from {filepath}: {e}")
-        return None
-    if isinstance(data, dict):
-        did = data.get("id")
-        return did if isinstance(did, str) and did else None
-    return None
+        return _id_in(python_driver_info(filepath))
+    return _id_in(definition_as_written(filepath) or {})
 
 
 def _is_driver(filepath: Path, driver_id: str) -> bool:
@@ -652,8 +776,15 @@ def _loads(filepath: Path) -> bool:
     if refused_files.refusal_of(filepath) is not None:
         return False
     if filepath.suffix == DRIVER_EXTENSION:
-        return read_driver_file(filepath).definition is not None
+        return _read_definition(filepath)[0].definition is not None
     return True
+
+
+def _main_files(directories: Sequence[Path | str]) -> Iterator[tuple[int, Path]]:
+    """Every main driver file in the library with its directory's index,
+    definitions then Python files, each in library order."""
+    yield from _library_files(directories, f"*{DRIVER_EXTENSION}")
+    yield from _python_driver_files(directories)
 
 
 def _library_copies(directories: Sequence[Path | str]) -> dict[str, list[tuple[int, Path]]]:
@@ -661,11 +792,7 @@ def _library_copies(directories: Sequence[Path | str]) -> dict[str, list[tuple[i
     declares, else its file name), definitions then Python files, each in
     library order."""
     copies: dict[str, list[tuple[int, Path]]] = {}
-    files = [
-        *_library_files(directories, f"*{DRIVER_EXTENSION}"),
-        *_python_driver_files(directories),
-    ]
-    for dir_index, filepath in files:
+    for dir_index, filepath in _main_files(directories):
         driver_id = driver_id_from_file(filepath) or filepath.stem
         copies.setdefault(driver_id, []).append((dir_index, filepath))
     return copies
@@ -775,11 +902,15 @@ def read_library_definition(filepath: Path) -> DefinitionRead:
     return read
 
 
-def read_library_python_driver(filepath: Path) -> PythonRead:
+def read_library_python_driver(filepath: Path, *, again: bool = True) -> PythonRead:
     """``read_python_driver_file`` for a file in the driver library, imported
     where it is, its verdict and its notices kept in ``refused_files`` as
-    ``read_library_definition`` keeps a definition's."""
-    read = read_python_driver_file(filepath)
+    ``read_library_definition`` keeps a definition's.
+
+    Not ``again``: a file loaded already, and unchanged since, is not run a
+    second time (``python_modules.kept_import``). The library pass asks that
+    way, since a project's load makes one over every driver installed."""
+    read = (None if again else kept_import(filepath)) or read_python_driver_file(filepath)
     if read.driver_class is None:
         refused_files.record(
             filepath, driver_id_from_file(filepath) or filepath.stem, (read.reason or NO_DRIVER_CLASS,)
@@ -819,7 +950,7 @@ def _load_python_file(
     """One ``.py`` driver of the library pass: imported, and registered when
     it serves its id (``registered`` records it); a file that does not load
     is kept in ``refused_files`` with why."""
-    driver_class = read_library_python_driver(filepath).driver_class
+    driver_class = read_library_python_driver(filepath, again=False).driver_class
     if driver_class is None:
         return
     driver_id = driver_class.DRIVER_INFO.get("id", "")
@@ -1090,11 +1221,11 @@ def list_driver_definitions(directories: Sequence[Path | str]) -> list[dict[str,
 
     Returns a list of driver definition dicts.
     """
-    loaded = {
-        filepath: read
-        for _dir_index, filepath in _library_files(directories, f"*{DRIVER_EXTENSION}")
-        if (read := _definition_at_revision(filepath)) is not None
-    }
+    loaded: dict[Path, tuple[dict[str, Any], bytes]] = {}
+    for _dir_index, filepath in _library_files(directories, f"*{DRIVER_EXTENSION}"):
+        read, data = _read_definition(filepath)  # logs why a file it cannot take is skipped
+        if read.definition is not None:
+            loaded[filepath] = (read.definition, data)
 
     def loads(path: Path) -> bool:  # each definition was just read
         return path in loaded if path.suffix == DRIVER_EXTENSION else _loads(path)
@@ -1110,31 +1241,18 @@ def list_driver_definitions(directories: Sequence[Path | str]) -> list[dict[str,
     ]
 
 
-def _definition_at_revision(filepath: Path) -> tuple[dict[str, Any], str] | None:
-    """A definition file that loads, with its revision, or None. The revision
-    is read before the definition: a write landing between the two leaves the
-    revision older than what was read, so a save from it is refused as made
-    from an older copy, never let through over a change it never saw."""
-    from openavc.drivers.driver_change import file_revision
+def _listed_definition(definition: dict[str, Any], data: bytes, filepath: Path) -> dict[str, Any]:
+    """A definition as the Builder lists it, the caller's own copy: with the
+    file it was read from (``_source_file``), the revision of the bytes it was
+    read from, and how many comment lines they hold."""
+    from openavc.drivers.driver_change import revision
 
-    try:
-        revision: str | None = file_revision(filepath)
-    except OSError:
-        revision = None
-    driver_def = load_driver_file(filepath)  # logs why a file it cannot take is skipped
-    if driver_def is None or revision is None:
-        return None
-    return driver_def, revision
-
-
-def _listed_definition(driver_def: dict[str, Any], revision: str, filepath: Path) -> dict[str, Any]:
-    """A definition as the Builder lists it: with the file it was read from
-    (``_source_file``), that file's revision, and how many comment lines it
-    holds."""
-    driver_def["_source_file"] = str(filepath)
-    driver_def["_revision"] = revision
-    driver_def["_comment_lines"] = count_comment_lines(filepath)
-    return driver_def
+    return {
+        **deepcopy(definition),
+        "_source_file": str(filepath),
+        "_revision": revision(data),
+        "_comment_lines": count_comment_lines(data),
+    }
 
 
 def list_python_drivers(directories: Sequence[Path | str]) -> list[dict[str, Any]]:
@@ -1213,15 +1331,3 @@ def _registered_from(driver_id: str, filepath: Path) -> bool:
 
     driver_class = get_driver_class(driver_id)
     return driver_class is not None and imported_from(driver_class, filepath)
-
-
-def _ast_dict_to_simple(node: Any) -> dict[str, str | int | float | bool]:
-    """Extract simple key-value pairs from an AST Dict node."""
-    result: dict[str, str | int | float | bool] = {}
-    if not isinstance(node, ast.Dict):
-        return result
-    for key, value in zip(node.keys, node.values):
-        if isinstance(key, ast.Constant) and isinstance(key.value, str):
-            if isinstance(value, ast.Constant) and isinstance(value.value, (str, int, float, bool)):
-                result[key.value] = value.value
-    return result

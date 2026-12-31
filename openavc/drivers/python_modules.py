@@ -17,6 +17,12 @@ Code view words one, or the retired-name sentence) or no driver class.
 a throwaway name. The start-up pass keeps a library file's verdict in
 ``refused_files``; an import door answers the staged copy's.
 
+A driver file is run once for as long as it stays the same: what its import
+came to is kept beside its module (``kept_import``), and the library pass a
+project's load makes over every driver installed asks that before importing a
+file again. A file that did not load is tried again each time, since what it
+was missing may be there now.
+
 ``driver_class_in`` is the one rule for which class is the driver: the first,
 by name, defined in that module, whose ``DRIVER_INFO`` is a mapping with an id
 (any other ``DRIVER_INFO`` makes it no driver, so the scan never raises), and
@@ -44,11 +50,13 @@ library and the tests use.
 from __future__ import annotations
 
 import ast
+import hashlib
 import importlib.util
 import inspect
 import re
 import sys
 import traceback
+import weakref
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -241,12 +249,49 @@ def load_python_driver_file(filepath: Path) -> type | None:
 def read_python_driver_file(filepath: Path) -> PythonRead:
     """Import a ``.py`` driver file under its module name: THE verdict on
     whether a Python driver file loads and, when it does not, why."""
+    source = _source_of(filepath)  # before the import: a write between the two reads as a change
     read = _import_driver(filepath, module_name(filepath))
     if read.driver_class is not None:
+        if source is not None:
+            _imports[sys.modules[module_name(filepath)]] = _Import(source, read)
         driver_id = read.driver_class.DRIVER_INFO.get("id", read.driver_class.__name__)
         for message in read.notices:
             log.warning(f"Python driver '{driver_id}': {message}")
     return read
+
+
+@dataclass(frozen=True)
+class _Import:
+    """What a driver module was imported from (``_source_of``), and what came
+    of it."""
+
+    source: tuple[Path, bytes]
+    read: PythonRead
+
+
+# Each driver module's, for as long as the module is loaded: a reload, a
+# removal or a module put back takes its own record with it.
+_imports: weakref.WeakKeyDictionary[ModuleType, _Import] = weakref.WeakKeyDictionary()
+
+
+def _source_of(filepath: Path) -> tuple[Path, bytes] | None:
+    """A driver file as it is now: its path and the SHA-256 of its bytes; None
+    when it cannot be read."""
+    try:
+        return filepath, hashlib.sha256(filepath.read_bytes()).digest()
+    except OSError:
+        return None
+
+
+def kept_import(filepath: Path) -> PythonRead | None:
+    """What importing ``filepath`` came to, when its module is still the one
+    loaded and the file still holds the bytes it was imported from; None when
+    it has to be imported (not loaded, changed since, or it never loaded)."""
+    module = sys.modules.get(module_name(filepath))
+    made = _imports.get(module) if module is not None else None
+    if made is not None and made.source == _source_of(filepath):
+        return made.read
+    return None
 
 
 def _import_driver(filepath: Path, name: str) -> PythonRead:

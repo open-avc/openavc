@@ -26,6 +26,7 @@ import io
 import json
 import logging
 import zipfile
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -156,29 +157,22 @@ def test_project_import_skips_a_script_named_for_another_drive(tmp_path, monkeyp
     assert sorted(p.name for p in scripts.iterdir()) == ["main.py"]
 
 
-def test_a_driver_is_read_from_a_probe_whose_name_is_never_the_arrival_name(monkeypatch):
-    """A driver's declared id is read, before anything is installed, from a
-    copy in a temporary folder. The copy is named ``driver.py`` whatever the
-    file arrived as: an upload or a bundle member named ``D:x.py`` would
-    otherwise write that copy to drive D: on Windows."""
-    from openavc.drivers import python_info
+def test_a_driver_is_read_before_an_install_without_being_written_anywhere(monkeypatch):
+    """A driver's declared id is read, before anything is installed, from the
+    bytes in hand. No copy is written to read it from: one named for what the
+    file arrived as would land on drive D: on Windows, for an upload or a
+    bundle member named ``D:x.py``."""
     from openavc.drivers.driver_loader import declared_driver_info
 
-    read_from = []
-    real = python_info.extract_python_driver_info_full
+    def refuse(self, *_args, **_kwargs):
+        raise AssertionError(f"{self} was written")
 
-    def recording(path):
-        read_from.append(path)
-        return real(path)
-
-    monkeypatch.setattr(python_info, "extract_python_driver_info_full", recording)
+    monkeypatch.setattr(Path, "write_bytes", refuse)
+    monkeypatch.setattr(Path, "write_text", refuse)
     source = (
         b"from openavc.drivers.base import BaseDriver\n\n\n"
         b"class AcmeWidget(BaseDriver):\n"
         b"    async def send_command(self, command, params=None): ...\n"
         b"    DRIVER_INFO = {'id': 'acme_widget', 'name': 'Acme Widget'}\n"
     )
-    info = declared_driver_info("D:escape.py", source)
-
-    assert info.get("id") == "acme_widget"
-    assert [p.name for p in read_from] == ["driver.py"]
+    assert declared_driver_info("D:escape.py", source).get("id") == "acme_widget"

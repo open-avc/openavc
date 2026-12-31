@@ -225,6 +225,8 @@ def _python(driver_id: str = DRIVER_ID, mark: str = "new") -> bytes:
 
 
 COMPANION = b"async def probe(ctx):\n    return None\n"
+# A comment line a definition file cannot be read as text for.
+NOT_UTF8 = b"# caf\xe9\n"
 
 
 def _followed(driver_id: str = DRIVER_ID) -> list:
@@ -773,18 +775,10 @@ async def test_update_removes_only_an_old_companion_that_is_a_discovery_file_her
 
 
 @pytest.mark.asyncio
-async def test_update_reads_an_unreadable_old_yaml_as_naming_no_companion(world, monkeypatch):
+async def test_update_reads_an_unreadable_old_yaml_as_naming_no_companion(world):
     old = world.repo / "acme_widget.avcdriver"
-    old.write_bytes(_yaml(companion="./acme_widget_discovery.py"))
+    old.write_bytes(_yaml(companion="./acme_widget_discovery.py") + NOT_UTF8)
     (world.repo / "acme_widget_discovery.py").write_bytes(b"OLD = 1\n")
-    real_read_text = Path.read_text
-
-    def _read_text(self, *args, **kwargs):
-        if self == old and old.read_bytes() != _yaml(version="2.0.0"):
-            raise PermissionError("locked")
-        return real_read_text(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "read_text", _read_text)
     world.catalog.pages[CATALOG + "acme_widget.avcdriver"] = _yaml(version="2.0.0")
     await _update("acme_widget.avcdriver")
     assert set(_tree(world.repo)) == {"acme_widget.avcdriver", "acme_widget_discovery.py"}
@@ -1219,18 +1213,10 @@ async def test_update_leaves_an_old_companion_that_links_outside_the_folder(worl
 
 
 @pytest.mark.asyncio
-async def test_uninstall_reads_an_unreadable_yaml_as_naming_no_companion(world, monkeypatch):
+async def test_uninstall_reads_an_unreadable_yaml_as_naming_no_companion(world):
     main = world.repo / "acme_widget.avcdriver"
-    main.write_bytes(_yaml(companion="./acme_widget_discovery.py"))
+    main.write_bytes(_yaml(companion="./acme_widget_discovery.py") + NOT_UTF8)
     (world.repo / "acme_widget_discovery.py").write_bytes(COMPANION)
-    real_read_text = Path.read_text
-
-    def _read_text(self, *args, **kwargs):
-        if self == main:
-            raise PermissionError("locked")
-        return real_read_text(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "read_text", _read_text)
     await uninstall_driver(DRIVER_ID)
     assert set(_tree(world.repo)) == {"acme_widget_discovery.py"}
 

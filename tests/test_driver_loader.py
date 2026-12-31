@@ -1353,33 +1353,24 @@ def _write(tmp_path: Path, text: str, name: str = "acme_widget") -> Path:
     return path
 
 
-def test_count_comment_lines_counts_whole_line_comments(tmp_path):
+def test_count_comment_lines_counts_whole_line_comments():
     from openavc.drivers.driver_loader import count_comment_lines
 
-    path = _write(tmp_path, COMMENTED_DRIVER)
     # The two leading `#` lines only — a trailing comment after a value is part
     # of that line and rewriting the file does not lose the line itself.
-    assert count_comment_lines(path) == 2
+    assert count_comment_lines(COMMENTED_DRIVER.encode()) == 2
 
 
-def test_count_comment_lines_counts_indented_comments(tmp_path):
+def test_count_comment_lines_counts_indented_comments():
     from openavc.drivers.driver_loader import count_comment_lines
 
-    path = _write(tmp_path, "id: a\nname: A\ntransport: tcp\n    # indented\n")
-    assert count_comment_lines(path) == 1
+    assert count_comment_lines(b"id: a\nname: A\ntransport: tcp\n    # indented\n") == 1
 
 
-def test_count_comment_lines_is_zero_for_a_file_without_any(tmp_path):
+def test_count_comment_lines_is_zero_for_a_file_without_any():
     from openavc.drivers.driver_loader import count_comment_lines
 
-    path = _write(tmp_path, "id: a\nname: A\ntransport: tcp\n")
-    assert count_comment_lines(path) == 0
-
-
-def test_count_comment_lines_on_a_missing_file_is_zero(tmp_path):
-    from openavc.drivers.driver_loader import count_comment_lines
-
-    assert count_comment_lines(tmp_path / "nope.avcdriver") == 0
+    assert count_comment_lines(b"id: a\nname: A\ntransport: tcp\n") == 0
 
 
 def test_listing_reports_the_comment_count(tmp_path):

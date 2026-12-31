@@ -49,6 +49,7 @@ happens, and a start clears one a stop left
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 import shutil
 import zipfile
@@ -205,7 +206,7 @@ class WholeRestores:
         from openavc.drivers.driver_change import announce, holding
 
         devices = staged.project_json.get("devices") or []
-        async with holding(*project_library.bundled_driver_ids(staged.path)):
+        async with holding(*await asyncio.to_thread(project_library.bundled_driver_ids, staged.path)):
             installs = await project_library.bring_bundle(staged.path, devices, again=AGAIN)
         # Again: a backup may have started an upload while the copy came.
         await self._copies.stop()
