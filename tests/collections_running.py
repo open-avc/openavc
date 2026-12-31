@@ -93,7 +93,7 @@ def on_disk(folder: Path) -> dict:
     """The project and every file beside it, as they are on disk."""
     return {
         "project": json.loads((folder / "project.avc").read_text(encoding="utf-8")),
-        "files": {str(p.relative_to(folder)): p.read_bytes() for d in ("scripts", "assets") for p in (folder / d).glob("*") if p.is_file()},
+        "files": {p.relative_to(folder).as_posix(): p.read_bytes() for d in ("scripts", "assets") for p in (folder / d).glob("*") if p.is_file()},
     }
 
 

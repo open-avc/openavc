@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -125,6 +126,14 @@ def _taken_out(client, folder):
     assert plan["stays"] == [] and {(one["kind"], one["name"]) for one in plan["goes"]} == {
         ("control", "Go"), ("macro", "Start 2"), ("script", "room_2.py"), ("image", "go_2.png")} and on_disk(folder) == now
     ok(client.post(f"/api/project/collections/{ADD}/take-out"))
+
+
+def test_a_script_with_windows_line_endings_is_added_with_each_line_ending_once(client, folder):
+    script = folder / "scripts" / "room.py"
+    script.write_bytes(script.read_bytes().replace(b"\n", b"\r\n"))
+    ok(add(client, save(client, "go")))
+    added = (folder / "scripts" / "room_2.py").read_bytes()
+    assert b"\r" not in added.replace(os.linesep.encode(), b"\n") and added.count(b"\n") == script.read_bytes().count(b"\n")
 
 
 def _undo(client, answer):

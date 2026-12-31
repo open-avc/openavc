@@ -504,11 +504,13 @@ def _code_in(ui: Path) -> Callable[[str], str]:
 
 def _script(folder: Path, name: str) -> str | None:
     """A script file's source, None when there is no such file. One that is not
-    UTF-8 text, or cannot be read, is there all the same: it reads as no script."""
+    UTF-8 text, or cannot be read, is there all the same: it reads as no script.
+    Its lines end the one way whatever the file has, since writing it again
+    gives each the ending this system uses."""
     if not is_safe_script_filename(name) or not os.path.lexists(folder / "scripts" / name):
         return None
     path = safe_path_within(folder / "scripts", name)
     try:
-        return path.read_bytes().decode("utf-8", "surrogateescape") if path else _NO_SCRIPT
+        return path.read_bytes().decode("utf-8", "surrogateescape").replace("\r\n", "\n") if path else _NO_SCRIPT
     except OSError:
         return _NO_SCRIPT
