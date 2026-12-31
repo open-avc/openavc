@@ -4,12 +4,13 @@
  * draws them.
  *
  * Only how it looks goes to the frame that draws it: no bindings, macros or
- * scripts, and none of this project's devices. Nothing is fetched to draw it,
+ * scripts, and none of this project's devices. A label that is only a reading
+ * keeps its sentence, with "--" for the number. Nothing is fetched to draw it,
  * since a file from anyone can name any address: the images are the ones it
  * carries (web/panel/modules/base_path.js), and a web page is an empty box.
  */
 import type { CollectionDrawing, ScreenBox } from "../../api/collectionsClient";
-import type { ProjectConfig, UIPage } from "../../api/types";
+import type { ProjectConfig, UIElement, UIPage } from "../../api/types";
 import { canvasBox, type ScreenSize } from "../ui-builder/canvasScreen";
 import { presetForOrientation } from "../ui-builder/uiBuilderHelpers";
 
@@ -70,7 +71,7 @@ function addresses(images: Record<string, string>): Record<string, string> {
 }
 
 function onlyLooks(page: UIPage, source: ProjectConfig): ProjectConfig {
-  const still = { ...page, elements: page.elements.map((element) => ({ ...element, bindings: {}, url: undefined })) };
+  const still = { ...page, elements: page.elements.map((element) => ({ ...element, text: words(element), bindings: {}, url: undefined })) };
   return {
     openavc_version: source.openavc_version,
     settings: source.settings,
@@ -80,6 +81,20 @@ function onlyLooks(page: UIPage, source: ProjectConfig): ProjectConfig {
     variables: [], monitors: [], macros: [], scripts: [],
     isc: { enabled: false, shared_state: [], auth_key: "", peers: [], allowed_remote_commands: [] },
   };
+}
+
+interface Reading {
+  format?: string;
+  condition?: unknown;
+  text_false?: string;
+}
+
+/** What a control says with nothing reported, as the panel words a label then
+ *  (web/panel/modules/label.js). Its own text stands for a label that has some. */
+function words({ type, text, bindings }: UIElement): string | undefined {
+  const reading = (bindings as { show?: { value?: Reading } } | undefined)?.show?.value;
+  if (type !== "label" || text || !reading) return text;
+  return reading.condition ? reading.text_false : (reading.format || "{value}").split("{value}").join("--");
 }
 
 /** How large a picture is drawn: as wide as there is room for, never over

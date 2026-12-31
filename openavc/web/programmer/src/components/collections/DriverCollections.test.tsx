@@ -88,6 +88,12 @@ describe("on the Collections tab", () => {
     expect(changes.addCollection).toHaveBeenCalledWith(THEIRS, { page: "home", container: "" });
   });
 
+  it("does not say who they are for twice, when the device has the driver's name", async () => {
+    useProjectStore.setState(withDevices(["Acme Mixer", "acme_mixer"]));
+    await show(tab);
+    expect(screen.queryByText(/^For /)).toBeNull();
+  });
+
   it("lists a driver once however many devices use it", async () => {
     useProjectStore.setState(withDevices(...["A", "B", "C", "D", "E"].map((name): [string, string] => [name, "acme_mixer"])));
     await show(tab);

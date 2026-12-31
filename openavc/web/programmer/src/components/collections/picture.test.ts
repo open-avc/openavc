@@ -24,6 +24,16 @@ describe("the picture of a collection", () => {
     expect([project.devices, project.macros, project.scripts, project.plugins]).toEqual([[], [], [], {}]);
   });
 
+  it.each([
+    ["its own words", { text: "Amp" }, { format: "{value} A" }, "Amp"],
+    ["its sentence without the number", {}, { format: "Lamp: {value} h" }, "Lamp: -- h"],
+    ["no more than that there is no number", {}, {}, "--"],
+    ["the word for when it is not so", {}, { condition: { equals: true }, text_true: "Live", text_false: "Off air" }, "Off air"],
+  ])("has a label that shows a reading say %s", (_what, own, reading, said) => {
+    const label = el("amps", "label", { ...own, bindings: { show: { value: { key: "device.amp.amps", ...reading } } } } as never);
+    expect(drawn(page("controls", [label], {})).project.ui.pages[0].elements[0]).toMatchObject({ text: said, bindings: {} });
+  });
+
   it("holds no address of a web page, which would be opened just to look at it", () => {
     const web = page("controls", [el("site", "web", { url: "http://192.0.2.1/off" } as never)], {});
     expect(drawn(web).project.ui.pages[0].elements[0].url).toBeUndefined();

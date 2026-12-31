@@ -13,9 +13,12 @@ export function HasCollections({ driver, style }: { driver: CommunityDriver; sty
 function ComesWith({ id, names, style }: { id: string; names: string[]; style?: CSSProperties }) {
   const offer = useToGet().get(id);
   return (
-    <div className={`${styles.muted} ${styles.row}`} style={style} title="Ready-made controls and pages for this driver, on the UI Builder's Collections tab once it is installed">
-      <Package size={12} style={{ flexShrink: 0 }} /> Comes with {names.length === 1 ? "a collection" : `${names.length} collections`}: {names.join(", ")}
-      {offer && <GetButton offer={offer} isLink />}
+    <div className={`${styles.muted} ${styles.oneRow}`} style={style} title="Ready-made controls and pages for this driver, on the UI Builder's Collections tab once it is installed">
+      <Package size={12} style={{ flexShrink: 0 }} />
+      <span>
+        Comes with {names.length === 1 ? "a collection" : `${names.length} collections`}: {names.join(", ")}
+        {offer && <> <GetButton offer={offer} isLink /></>}
+      </span>
     </div>
   );
 }

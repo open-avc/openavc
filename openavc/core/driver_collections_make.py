@@ -40,7 +40,7 @@ from openavc.core.project_changes import ProjectInvalidError
 from openavc.core.project_loader import DeviceConfig, ProjectConfig, UIPage, project_text
 from openavc.core.project_migration import CURRENT_VERSION
 from openavc.core.project_replace import read_as_loaded
-from openavc.core.themes import project_element_defaults
+from openavc.core.themes import VARIABLES, project_element_defaults
 from openavc.drivers.base import BaseDriver
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.driver_loader import read_driver_file
@@ -228,7 +228,8 @@ def _made(shelf: DriverShelf, room: Room, wanted: Wanted, folder: Path) -> Made:
     except ValueError as error:
         raise CannotMake(f"{wanted.name}: {error}") from None
     collection = saved.collection.model_copy(update={"description": wanted.description.strip()})
-    return Made(collection, [*_said_of(saved), *_never_reported(shelf, collection), *_drawn_wrong(room, wanted, folder)])
+    drawn = {page.id for page in collection.pages} | ({wanted.id} if wanted.kind == CONTROLS else set())
+    return Made(collection, [*_said_of(saved), *_never_reported(shelf, collection), *_drawn_wrong(room, drawn, folder)])
 
 
 def _does_not_fit(shelf: DriverShelf, collection: Collection) -> list[str]:
@@ -255,20 +256,36 @@ def _never_reported(shelf: DriverShelf, collection: Collection) -> Iterator[str]
             yield f"look at: {shelf.name} declares no status {reading}. A control that shows it stays as it is until the device reports it."
 
 
-def _drawn_wrong(room: Room, wanted: Wanted, folder: Path) -> Iterator[str]:
-    """What the page review says of the page it came from."""
+def _drawn_wrong(room: Room, drawn: set[str], folder: Path) -> Iterator[str]:
+    """What the page review says of the pages it came from."""
     project = room.project
-    page = next((page for page in project.ui.pages if page.id == wanted.id and wanted.kind in (CONTROLS, PAGE)), None)
-    if page is None:
-        return
-    yield from (issue.message for issue in reported_issues(project.ui.pages) if issue.page == page.id)
+    yield from (issue.message for issue in reported_issues(project.ui.pages) if issue.page in drawn)
     theme = project_element_defaults(project, folder / "project.avc")
     frames = PageFrames(project.ui, project.macros, theme.get(SUBPAGE_CONTAINER))
-    findings, _ = review_page(
-        page, theme=theme.get("slider"), declared_range=lambda key: _declared(room, key),
-        set_field=lambda *_: None, frame=frames.of(page),
-    )
-    yield from (finding.message for finding in findings)
+    for page in (page for page in project.ui.pages if page.id in drawn):
+        findings, _ = review_page(
+            page, theme=theme.get("slider"), declared_range=lambda key: _declared(room, key),
+            set_field=lambda *_: None, frame=frames.of(page),
+        )
+        yield from (finding.message for finding in findings)
+        yield from _no_color(page)
+
+
+def _no_color(page: UIPage) -> Iterator[str]:
+    """Each color written as the name of a theme's, which the panel draws as none."""
+    themes = {one.name: one.css_property for one in VARIABLES if one.kind == "color"}
+    for element in page.elements:
+        for name in sorted({value for value in _colors(element.model_dump()) if value in themes}):
+            yield f'{element.id} has the color "{name}", which draws nothing. For the theme\'s own, write var({themes[name]}).'
+
+
+def _colors(held: Any) -> Iterator[Any]:
+    """The value of every field that is a color, however deep."""
+    for name, value in held.items() if isinstance(held, dict) else enumerate(held):
+        if isinstance(value, (dict, list)):
+            yield from _colors(value)
+        elif str(name).endswith("color") and isinstance(value, str):
+            yield value
 
 
 def _declared(room: Room, key: str) -> Mapping[str, Any] | None:

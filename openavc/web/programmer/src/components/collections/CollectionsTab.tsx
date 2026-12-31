@@ -143,7 +143,7 @@ const noneHere = ({ driver: { id, name } }: ToGet): DriverCollections => (
 /** How many devices a heading names. */
 const NAMED = 3;
 
-/** The driver, and the devices here that its collections are for. */
+/** The driver, and the devices here that its collections are for, unless the one there is has the driver's own name. */
 function DriverHeading({ home }: { home: DriverCollections }) {
   const devices = useProjectStore((s) => s.project?.devices);
   const names = devices?.filter((device) => device.driver === home.driver).map((device) => device.name) ?? [];
@@ -151,7 +151,9 @@ function DriverHeading({ home }: { home: DriverCollections }) {
   return (
     <div>
       <h4 className={styles.heading}>{home.name}</h4>
-      <div className={styles.muted}>For {names.slice(0, more > 1 ? NAMED : undefined).join(", ")}{more > 1 && ` and ${more} more`}</div>
+      {names.some((name) => name !== home.name) && (
+        <div className={styles.muted}>For {names.slice(0, more > 1 ? NAMED : undefined).join(", ")}{more > 1 && ` and ${more} more`}</div>
+      )}
     </div>
   );
 }

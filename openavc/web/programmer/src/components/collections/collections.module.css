@@ -33,6 +33,17 @@
   flex-wrap: wrap;
 }
 
+/* An icon and what it says, which wraps beside the icon and not under it. */
+.oneRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+}
+
+.oneRow > svg {
+  transform: translateY(2px);
+}
+
 .stack {
   display: flex;
   flex-direction: column;

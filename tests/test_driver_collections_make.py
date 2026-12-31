@@ -201,15 +201,25 @@ def test_a_python_driver_is_read_as_it_runs_what_it_works_out_included(tmp_path,
     (lambda e, p: e["bindings"]["show"]["look"].update(key="device.acme_amp.output.01.lvl"), "declares no status output.*.lvl"),
     (lambda e, p: e.update(type="knob"), "on has type 'knob'"),
     (lambda e, p: e["bindings"]["do"]["press"].append({"action": "macro", "macro": "gone"}), "left out: On: It uses the macro gone"),
+    (lambda e, p: e["bindings"]["show"]["look"].update(style_active={"bg_color": "accent"}), 'on has the color "accent", which draws nothing. For the theme\'s own, write var(--panel-accent).'),
     (lambda e, p: p["layouts"][0]["placements"]["on"].update(w=1, h=1), "touch minimum"),
     (lambda e, p: p["layouts"][1]["placements"]["on"].update(y=22), "overlap"),
-], ids=["status", "child status", "type", "macro", "too small", "over another"])
+], ids=["status", "child status", "type", "macro", "color", "too small", "over another"])
 def test_what_would_not_work_or_draw_is_said(bench, change, said):
     held = page("power", json.loads(json.dumps(ON)), OFF)
     change(held["elements"][0], held)
     bench.write(held)
     assert said in bench.save(*POWER)
     assert bench.file.is_file()
+
+
+def test_the_page_it_opens_over_itself_is_looked_at_too_and_no_other(bench):
+    opens = control("more", bindings=press({"action": "ui.navigate", "page": "extra"}))
+    small = page("extra", control("tiny"), page_type="overlay")
+    small["layouts"][0]["placements"]["tiny"].update(w=1, h=1)
+    bench.write(page("power", ON, OFF), page("mix", LEVEL, opens), small)
+    assert "tiny" in bench.save(*MIX)
+    assert "tiny" not in bench.save(*POWER)
 
 
 def test_a_fader_outside_what_the_driver_takes_is_refused_and_a_right_one_has_nothing_said(bench):
