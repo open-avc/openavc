@@ -108,12 +108,23 @@ class Setting:
         """Whether it is given one of the values it lists, just as it is written."""
         return self.is_listed and self.type != "boolean"
 
+    @property
+    def sort(self) -> str:
+        """Whether it is a number or one of some words, empty where its driver does not say."""
+        return "number" if self.is_number else "word" if self.is_listed else ""
+
     def takes(self, value: Any) -> bool:
         """Whether a value is one of those it lists, as a condition compares it."""
         return any(same_value(one.value, value) or one.text == as_text(value) for one in self.values)
 
-    def lists(self, one: Listed | None) -> bool:
-        return one is not None and any(held.text == one.text for held in self.values)
+    def can_be(self, value: Any) -> bool:
+        """Whether it is ever a value, as far as its driver says."""
+        if self.is_number:
+            return usable_number(value) is not None or isinstance(value, bool)
+        return not self.is_listed or self.takes(value)
+
+    def lists(self, text: str) -> bool:
+        return any(one.text == text for one in self.values)
 
     def value(self, text: str) -> Listed:
         """One of its values by its text, or any other as it is."""

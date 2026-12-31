@@ -7,7 +7,7 @@ device can do.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -24,6 +24,8 @@ class Want:
     reads: dict[str, list[str]] = field(default_factory=dict)
     #: By the reading and the value as text.
     shown: dict[tuple[str, str], list[str]] = field(default_factory=dict)
+    #: The readings looked at for whether they are on, or not, by the same.
+    any: dict[tuple[str, str], list[str]] = field(default_factory=dict)
     #: The child entities named, by their type and id.
     children: dict[tuple[str, str], list[str]] = field(default_factory=dict)
     #: The commands that stay as they are written, whatever the device.
@@ -59,16 +61,20 @@ class Wants:
         return ref.name
 
     def tell(self, told: Told, where: str) -> Said:
+        self.asked(told, self._shape(told.device).child_params, where)
+        return Said.same(told)
+
+    def asked(self, told: Told, children: Mapping[str, Mapping[str, str]], where: str) -> None:
+        """``children`` are the settings of each command that name a child entity, with its type."""
         want = self.of(told.device)
         if told.kept:
             want.kept.add(told.command)
-            return Said.same(told)
-        for use in uses_of(told, self._shape(told.device).child_params.get(told.command, {})):
+        for use in () if told.kept else uses_of(told, children.get(told.command, {})):
             _note(want.does, use, where)
-        return Said.same(told)
 
     def shown(self, shown: Shown, where: str) -> Any:
-        _note(self.of(shown.device).shown, (shown.reading, as_text(shown.value)), where)
+        want = self.of(shown.device)
+        _note(want.any if shown.is_any else want.shown, (shown.reading, as_text(shown.value)), where)
         return shown.value
 
 

@@ -14,11 +14,11 @@ from openavc.core.collection_choice import Choice, Option, device_key
 from openavc.core.collection_file import DeviceRole
 from openavc.core.collection_needs import Needs
 from openavc.core.collection_offer import Doing
-from openavc.core.collection_names import closed_name
 from openavc.core.collection_room import Room
 from openavc.core.collection_there import Setting, There
 from openavc.core.collection_ways import sure
 from openavc.core.collection_wants import Want
+from openavc.core.not_connected import closed_name
 from openavc.core.project_loader import DeviceConfig
 from openavc.drivers.spec import CHILD_RESERVED_PROPS, PLATFORM_DEVICE_KEYS
 
@@ -106,9 +106,12 @@ class Devices:
         return _Fit(device, False, has, len(want.does) + len(readings), is_like)
 
     def _note(self, fit: _Fit) -> str:
+        make = self.room.there(fit.device.id).driver_name
         if fit.is_whole or not fit.of:
-            return self.room.there(fit.device.id).driver_name
-        return f"{self.room.there(fit.device.id).driver_name}. {fit.has} of {fit.of} match by name."
+            return make
+        if fit.has == 0:
+            return f"{make}. Nothing matches by name. You choose what to use."
+        return f"{make}. {fit.has} of {fit.of} match by name. You choose the rest."
 
 
 def _likeliest_first(fit: _Fit) -> tuple[bool, bool, float]:

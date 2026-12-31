@@ -24,11 +24,11 @@ from openavc.core.collection_connect import Connected, connect, questions, waiti
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import read_image
 from openavc.core.collection_library import Kept, Library
-from openavc.core.collection_choice import Check, Choice
+from openavc.core.collection_choice import Choice
 from openavc.core.collection_match import Match, match
 from openavc.core.collection_needs import needs_of
 from openavc.core.collection_place import Spot
-from openavc.core.collection_problems import problems_in
+from openavc.core.collection_problems import Left, left_in
 from openavc.core.collection_record import record_of
 from openavc.core.collection_names import IMAGE, SCRIPT
 from openavc.core.collection_room import Files, Installed, Room
@@ -213,9 +213,10 @@ class ProjectCollections:
         """Everything there is to choose in connecting an add."""
         return questions(self.room(), self.record(id_), answers)
 
-    def problems(self, id_: str, room: Room | None = None) -> list[Check]:
-        """What an add brought that does not work on the devices it is on."""
-        return problems_in(room or self.room(), self.record(id_))
+    def left(self, id_: str, room: Room | None = None) -> Left:
+        """What an add brought that does not work on the devices it is on, or
+        is still to be looked at."""
+        return left_in(room or self.room(), self.record(id_))
 
     async def checked(self, id_: str, note: str, names: list[str], expected: str | None) -> Any:
         """One thing a person had to look at is done with, in what ``names`` says."""

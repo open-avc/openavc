@@ -4,6 +4,7 @@ and used without asking, what is asked, and what is written."""
 import pytest
 
 from openavc.core.collection_connect import connect, waiting
+from openavc.core.collection_connect import questions as later_questions
 from openavc.core.collection_match import match
 from openavc.core.collection_needs import needs_of
 from openavc.core.collection_place import Spot
@@ -50,7 +51,7 @@ def test_every_device_is_there_to_pick_with_its_make_and_how_much_of_it_matches(
     piece = piece_of(go(tell("power_on"), tell("set_blackout", state="1")))
     room = rival_room(device("hall", "rival_lights", "Hall"), device("own", "acme_dimmer", "Own"))
     choice = device_choice(piece, room)
-    assert [(o.id, o.note) for o in choice.options] == [("own", "Acme Dimmer"), ("hall", "Rival Lights. 1 of 2 match by name.")]
+    assert [(o.id, o.note) for o in choice.options] == [("own", "Acme Dimmer"), ("hall", "Rival Lights. 1 of 2 match by name. You choose the rest.")]
     assert (choice.chosen, choice.ask) == ("own", False)
 
 
@@ -195,10 +196,10 @@ def test_the_answer_is_used_everywhere():
     assert 'devices.send("hall", "blackout_on", {})' in done.scripts["room.py"]
 
 
-def test_left_without_an_answer_it_stays_as_it_was_saved():
+def test_left_without_an_answer_it_sends_nothing_and_is_kept_as_it_was_saved():
     room = rival_room()
     done = put_in(piece_of(go(tell("fade", seconds=2), tell("power_on"))), room, {f"{DO}fade?seconds=2": ""})
-    assert does(room) == [("fade", {"seconds": 2}), ("power_on", {})] and done.waiting == []
+    assert does(room) == [("not_connected_fade", {"seconds": 2}), ("power_on", {})] and done.waiting == []
 
 
 # --- Child entities ---
@@ -218,7 +219,8 @@ def test_until_something_stands_for_it_no_child_entity_is_asked_and_it_keeps_its
     piece, room = piece_of(level_slider()), rival_room()
     assert not [key for key in asked(piece, room).choices if key.startswith("child:")]
     done = put_in(piece, room, {AREA: "", "reading:lights:area.*.level": ""})
-    assert does(room, "level", "change") == [("set_area_level", {"area": 2, "level": "$value"})] and done.waiting == []
+    assert does(room, "level", "change") == [("not_connected_set_area_level", {"area": 2, "level": "$value"})] and done.waiting == []
+    assert element(room, "level").bindings["show"]["value"]["key"] == "device.hall.not_connected_area.02.level"
 
 
 @pytest.mark.parametrize("name, count, chosen", [("Stage", 4, "04"), ("Balcony", 4, ""), ("Balcony", 1, "01")])
@@ -302,13 +304,14 @@ def test_the_choices_of_a_list_follow_what_it_sends(type_, field):
     assert does(room, "pick", "change") == [("select_source", {"input": "$value"})]
 
 
-def test_choices_that_would_each_need_a_command_of_their_own_stay_and_are_said():
+def test_choices_that_would_each_need_a_command_of_their_own_send_nothing_and_are_said():
     piece, room = piece_of(dropdown("1", "0", send_="set_blackout", name="state")), rival_room()
     assert problems(piece, room, {ON: "blackout_on", OFF: "blackout_off"}) == [
-        ("Pick", "Hall Lights has no Set Blackout. Choose another command for it.")]
+        ("Pick", "One list cannot send what you chose for Set Blackout on Hall Lights. Use a button for each choice.")]
+    assert does(room, "pick", "change") == [("not_connected_set_blackout", {"state": "$value"})]
 
 
-def test_a_list_for_two_devices_that_need_it_another_way_stays_as_it_was():
+def test_a_list_for_two_devices_goes_to_the_one_that_takes_it_as_it_is():
     pick = dropdown("1", "2")
     pick["bindings"]["do"]["change"].append({**tell("select_source", source="$value"), "device": "own"})
     held = device("own", "acme_dimmer", "Own")
@@ -316,8 +319,9 @@ def test_a_list_for_two_devices_that_need_it_another_way_stays_as_it_was():
     there = rival_room(device("hall", "rival_lights", "Hall Lights"), held)
     record = recorded(piece, there, {"device:own": "own"})
     assert [row["value"] for row in element(there, "pick").options] == ["1", "2"]
+    assert [name for name, _params in does(there, "pick", "change")] == ["not_connected_select_source", "select_source"]
     assert [one.note for one in problems_in(in_room(there), record)] == [
-        "Select Source: Input is required.", "Select Source on Hall Lights has no Source."]
+        "One list cannot send what you chose for Select Source on Hall Lights. Use a button for each choice."]
 
 
 # --- The same driver, and later ---
@@ -355,18 +359,133 @@ def test_connected_later_it_is_the_same_as_connected_on_adding():
                      go(tell("set_blackout", state="1"), id_="dark"), level_slider())
     answers = {ON: "blackout_on", AREA: "set_zone_level", "child:lights:area:02": "03"}
     at_once = rival_room()
-    put_in(piece, at_once, answers)
+    at_once_record = recorded(piece, at_once, answers)
     room, record = later(piece)
     given = {OPEN: "hall", **{key.replace(":lights:", ":not_connected_lights:"): value for key, value in answers.items()}}
     connect(in_room(room), record, given)
     assert [e.model_dump() for e in room.ui.pages[0].elements] == [e.model_dump() for e in at_once.ui.pages[0].elements]
-    assert record.waiting == {} and record.made_for == {"hall": "Acme Dimmer"}
+    assert record.waiting == {} and list(record.made_for) == ["hall"] and record.made_for == at_once_record.made_for
 
 
 def test_what_was_answered_stays_on_the_list_until_it_is_connected():
     room, record = later(piece_of(go(tell("power_on"), tell("set_blackout", state="1"), tell("fade", seconds=1))))
     given = {OPEN: "hall", "do:not_connected_lights:set_blackout?state=1": "blackout_on", "do:not_connected_lights:fade?seconds=1": ""}
-    assert {one.key: one.chosen for one in waiting(in_room(room), record, given)} == given
+    held = {one.key: (one.chosen, one.ask) for one in later_questions(in_room(room), record, given)}
+    assert {key: held[key][0] for key in given} == given and [one.key for one in waiting(in_room(room), record)] == [OPEN]
+
+
+# --- What was left for later ---
+
+
+@pytest.mark.parametrize("scenes, picked", [(2, ""), (150, "s7")])
+def test_a_value_of_too_many_to_list_with_the_command_is_asked_once_it_is_picked(scenes, picked):
+    values = [(f"s{n}", f"Scene {n}") for n in range(1, scenes + 1)]
+    installed = lights_like(set_scene=command("Set Scene", scene=listing(*values, required=True)))
+    piece, room = piece_of(go(tell("fade", seconds=2))), rival_room()
+    offered = sorted(one.id for one in asked(piece, room, installed=installed).questions[0].options)
+    if not picked:
+        assert offered == ["set_scene?scene=s1", "set_scene?scene=s2"]
+        return
+    assert offered == ["set_scene"]
+    given = {f"{DO}fade?seconds=2": "set_scene"}
+    value, = asked(piece, room, given, installed).questions
+    assert (value.name, value.note, value.chosen) == ("Set Scene: Scene", "For Fade: 2.", "")
+    add(in_room(room, installed), piece, asked(piece, room, {**given, value.key: picked}, installed), Spot("main"))
+    assert does(room) == [("set_scene", {"scene": picked})]
+
+
+def test_a_setting_that_goes_nowhere_can_be_left_out():
+    installed = lights_like(go_to=command("Go To", step=number(1, 99), bank=number(1, 99)))
+    piece, room = piece_of(go(tell("recall_look", look=3))), rival_room()
+    given = {f"{DO}recall_look?look=3": "go_to"}
+    place, = asked(piece, room, given, installed).questions
+    assert [one.name for one in place.options] == ["Step", "Bank", "Leave it out"]
+    add(in_room(room, installed), piece, asked(piece, room, {**given, place.key: place.options[-1].id}, installed), Spot("main"))
+    assert does(room) == [("go_to", {})]
+
+
+def test_a_family_takes_the_first_answer_only_where_that_has_a_place_for_the_number():
+    piece = piece_of(*(go(tell("recall_look", look=n), id_=f"look_{n}") for n in (1, 2)))
+    first, second = f"{DO}recall_look?look=1", f"{DO}recall_look?look=2"
+    given = asked(piece, rival_room(), {first: "blackout_on"}, lights_like(blackout_on=command("Blackout On"), dim=command("Dim")))
+    assert (given.chosen(second), given.choices[second].ask) == ("", True)
+
+
+def test_on_by_itself_is_asked_where_the_device_says_a_word():
+    """A light that is lit while a status is on, on a device whose word for off is as good as on."""
+    piece = piece_of({**go(tell("power_on")), "visible_when": {"key": "device.lights.blackout", "operator": "truthy"}})
+    room, key = rival_room(), "value:lights:blackout=true"
+    assert questions(piece) == {key: ("Blackout is On", "")}
+    put_in(piece, room, {key: "dark"})
+    seen = element(room, "go").visible_when
+    assert (seen["key"], seen["operator"], seen["value"]) == ("device.hall.blackout", "eq", "dark")
+
+
+def left(record, room, answers=None):
+    """What there is still to choose, by its key."""
+    return {one.key: one.chosen for one in later_questions(in_room(room), record, answers) if one.ask}
+
+
+def test_what_was_left_for_later_is_asked_again_and_is_then_as_if_it_was_answered_at_once():
+    look = {"key": "device.lights.blackout", "condition": {"equals": True}}
+    hours = control("hours", "label", bindings=shows("device.lights.lamp_hours"))
+    piece = piece_of(go(tell("fade", seconds=2), tell("power_on"), look=look), hours, level_slider())
+    answers = {
+        f"{DO}fade?seconds=2": "blackout_on", AREA: "set_zone_level", "child:lights:area:02": "03",
+        "value:lights:blackout=true": "dark", "reading:lights:lamp_hours": "lamp_time",
+    }
+    at_once, room = rival_room(), rival_room()
+    whole = recorded(piece, at_once, answers)
+    record = recorded(piece, room, dict.fromkeys(answers, "") | {"reading:lights:area.*.level": ""})
+    assert equals(room) == ("device.hall.blackout", "not_connected_true")
+    given = {key.replace(":lights:", ":hall:"): value for key, value in answers.items()}
+    # A child entity is asked once something stands for its type.
+    assert left(record, room).keys() | {"child:hall:area:02"} == {*given, "reading:hall:area.*.level"}
+    connect(in_room(room), record, given)
+    assert left(record, room) == {} and problems_in(in_room(room), record) == problems_in(in_room(at_once), whole)
+    assert room.ui.model_dump() == at_once.ui.model_dump() and record.made_for == whole.made_for
+
+
+def test_only_what_is_left_is_asked_and_what_is_settled_stays_as_somebody_changed_it():
+    piece, room = piece_of(go(tell("fade", seconds=2)), go(tell("set_blackout", state="1"), id_="dark")), rival_room()
+    record = recorded(piece, room, {ON: "blackout_on", f"{DO}fade?seconds=2": ""})
+    element(room, "dark").bindings["do"]["press"][0]["command"] = "blackout_off"
+    assert left(record, room) == {"do:hall:fade?seconds=2": ""}
+    connect(in_room(room), record, {"do:hall:fade?seconds=2": "power_on"})
+    assert does(room) + does(room, "dark") == [("power_on", {}), ("blackout_off", {})]
+
+
+def test_what_was_set_by_hand_or_deleted_is_not_asked_any_more():
+    piece, room = piece_of(go(tell("fade", seconds=2)), go(tell("set_blackout", state="1"), id_="dark")), rival_room()
+    record = recorded(piece, room, {ON: "", f"{DO}fade?seconds=2": ""})
+    element(room, "go").bindings["do"]["press"][0].update(command="power_on", params={})
+    assert left(record, room).keys() == {"do:hall:set_blackout?state=1"}
+    room.ui.pages[-1].elements = [one for one in room.ui.pages[-1].elements if one.id != "dark"]
+    assert left(record, room) == {} and problems_in(in_room(room), record) == []
+
+
+def test_half_an_answer_sets_nothing_and_the_rest_is_asked_later():
+    """The command is picked, and which setting the number goes to is not."""
+    installed = lights_like(go_to=command("Go To", step=number(1, 99), bank=number(1, 99)))
+    piece, room = piece_of(go(tell("recall_look", look=3))), rival_room()
+    given = {f"{DO}recall_look?look=3": "go_to"}
+    done = add(in_room(room, installed), piece, asked(piece, room, given, installed), Spot("main"))
+    record = record_of(in_room(room, installed), "one", "Piece", done)
+    assert does(room) == [("not_connected_recall_look", {"look": 3})]
+    again = {"do:hall:recall_look?look=3": "go_to", "setting:hall:recall_look>go_to:look": "bank"}
+    connect(in_room(room, installed), record, again)
+    assert does(room) == [("go_to", {"bank": 3})]
+
+
+def test_a_child_entity_left_open_waits_under_the_command_that_is_set():
+    piece, room = piece_of(level_slider()), rival_room()
+    record = recorded(piece, room, {AREA: "set_zone_level", "child:lights:area:02": ""})
+    assert does(room, "level", "change") == [("set_zone_level", {"zone": "not_connected_02", "value": "$value"})]
+    choice, = waiting(in_room(room), record)
+    assert (choice.key, choice.name) == ("child:hall:area:02", "Area 02")
+    connect(in_room(room), record, {choice.key: "04"})
+    assert does(room, "level", "change") == [("set_zone_level", {"zone": 4, "value": "$value"})]
+    assert waiting(in_room(room), record) == []
 
 
 def test_the_answers_make_the_very_same_add_again():

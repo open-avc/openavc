@@ -1,5 +1,5 @@
 """A script's own commands and readings, on another make of device: written as
-they are there where the whole of a command can be, else left as they were."""
+they are there where the whole of a command can be, else so that it sends nothing."""
 
 import pytest
 
@@ -30,7 +30,7 @@ SCENE = {"do:lights:recall_scene?scene=1": "activate_preset?preset=10"}
     ('"lights", "recall_look", {"look": level}', {}, '"hall", "look_recall", {"number": level}'),
     ("'lights', 'recall_look', params={'look': level}", {}, "'hall', 'look_recall', params={'number': level}"),
     ('"lights", "set_blackout", {"state": "1"}', BLACKOUT, '"hall", "blackout_on", {}'),
-    ('"lights", "recall_scene", {"scene": "1"}', {}, '"hall", "recall_scene", {"scene": "1"}'),
+    ('"lights", "recall_scene", {"scene": "1"}', {}, '"hall", "not_connected_recall_scene", {"scene": "1"}'),
     ('"lights", "fade", {"seconds": 5}', {"do:lights:fade?seconds=5": "fade", "setting:lights:fade>fade:seconds": "curve"}, '"hall", "fade", {"curve": 5}'),
     ('"lights", "power_on"', {"do:lights:power_on": "activate_preset?preset=10"}, """"hall", "activate_preset", {'preset': '10'}"""),
     ('"lights", command="power_on"', {"do:lights:power_on": "activate_preset?preset=10"},
@@ -42,7 +42,8 @@ def test_a_command_is_written_as_it_is_there(before, answers, after):
 
 def test_a_setting_the_script_works_out_is_never_dropped():
     line = sent('"lights", "fade", {"seconds": level}')
-    assert rewritten(line, {"do:lights:fade?seconds=%24": "blackout_on"}) == line.replace("lights", "hall")
+    after = line.replace("lights", "hall").replace("fade", "not_connected_fade")
+    assert rewritten(line, {"do:lights:fade?seconds=%24": "blackout_on"}) == after
 
 
 @pytest.mark.parametrize("before, after", [

@@ -229,7 +229,7 @@ def test_the_answer_says_what_everything_was_connected_to_and_those_answers_make
 
 
 def test_what_waited_waits_again_in_an_add_made_again_with_the_device_there_now(client, folder):
-    """Its zones were chosen when it was connected, so they are not guessed."""
+    """The device was left open, so it is not guessed, and what is on it is asked once it is chosen."""
     kept = _save(client, "level")
     bare = {**_on_disk(folder)["project"], "devices": []}
     _ok(client.put("/api/project", json=bare))
@@ -238,7 +238,7 @@ def test_what_waited_waits_again_in_an_add_made_again_with_the_device_there_now(
     _ok(client.post(f"/api/project/collections/{ADD}/take-out"))
     _ok(client.put("/api/project", json={**bare, "devices": [device("mixer", "acme_mixer", zones=4)]}))
     again = _ok(_add(client, kept, answers=first["connected"]))
-    assert [w["key"] for w in again["waiting"]] == ["device:not_connected_mixer", "child:not_connected_mixer:zone:02"]
+    assert [w["key"] for w in again["waiting"]] == ["device:not_connected_mixer"] and again["can_connect"]
 
 
 def test_a_project_changed_underneath_is_left_as_it_is(client, engine, folder):
@@ -425,7 +425,7 @@ def test_what_does_not_work_is_listed_until_it_is_put_right(client, folder, monk
     one = _ok(_add(client, kept))
     assert one["problems"] == []
     document = _on_disk(folder)["project"]
-    document["added_collections"][0]["made_for"] = {"display": "Rival Display"}
+    document["added_collections"][0]["made_for"] = {"display": {"role": {"name": "Display", "driver": "rival_display"}}}
     macro = next(m for m in document["macros"] if m["id"] in one["parts"]["macro"])
     was, macro["steps"][0]["command"] = macro["steps"][0]["command"], "gone"
     _ok(client.put("/api/project", json=document))

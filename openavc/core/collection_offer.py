@@ -76,10 +76,21 @@ class Offer:
         return in_words(self.command, [*((self.command.settings[name], one.called) for name, one in self.fixed.items()), *carried])
 
     @property
-    def missing(self) -> list[Setting]:
-        """The settings it has to be given and is not."""
+    def empty(self) -> list[Setting]:
+        """The settings it is given nothing for."""
         filled = {*self.fixed, *self.names.values()}
-        return [one for one in self.command.settings.values() if one.is_required and one.id not in filled]
+        return [one for one in self.command.settings.values() if one.id not in filled]
+
+    @property
+    def missing(self) -> list[Setting]:
+        """Those it has to be given."""
+        return [one for one in self.empty if one.is_required]
+
+    def without(self, doing: Doing) -> list[Setting]:
+        """The settings whose value has no place in it: one that is written is
+        not among them, once another was picked for what it does."""
+        written = {name for name, _value in doing.use.written} if self.fixed else set()
+        return [one for name, one in doing.command.settings.items() if name not in self.names and name not in written]
 
 
 def in_words(command: Command, given: list[tuple[Setting, str]]) -> str:

@@ -14,7 +14,9 @@ from math import prod
 
 from openavc.core.collection_carry import by_name, can_take, carried, to_carry
 from openavc.core.collection_offer import Doing, Offer
+from openavc.core.collection_scale import scale_of
 from openavc.core.collection_there import Command, Listed, Setting, There
+from openavc.drivers.usable_number import usable_number
 
 #: The most ways of giving a command its values that are listed one by one.
 _MOST_WAYS = 100
@@ -61,7 +63,8 @@ def _values(command: Command, base: Offer) -> list[dict[str, Listed]]:
 
 
 def _every_way(needed: list[Setting]) -> list[dict[str, Listed]]:
-    """Each with each, none when there are too many to look through."""
+    """Each with each, none when there are too many to look through: the
+    values are asked for then, once the command is picked."""
     if prod(len(one.values) for one in needed) > _MOST_WAYS:
         return []
     return [dict(zip((one.id for one in needed), values)) for values in product(*(one.values for one in needed))]
@@ -69,6 +72,47 @@ def _every_way(needed: list[Setting]) -> list[dict[str, Listed]]:
 
 def _can_be_done(doing: Doing, way: Offer) -> bool:
     """Whether something the collection sends can go to each setting the
-    command needs. One with too many values to list each is picked without."""
+    command needs, or a value it lists can be picked for it."""
     left = [setting for id_, setting in doing.command.settings.items() if id_ not in way.names]
-    return all(len(one.values) > _MOST_WAYS or any(can_take(one, setting, doing) for setting in left) for one in way.missing)
+    return all(one.is_listed or any(can_take(one, setting, doing) for setting in left) for one in way.missing)
+
+
+# --- What it would not do ---
+
+
+def in_full(doing: Doing, way: Offer) -> str:
+    """A way to do it in words, with what a person has to know before picking
+    it: what is not sent, what is given nothing, and a number it does not take."""
+    lost = way.without(doing)
+    can = {id(there) for one in lost for there in way.empty if can_take(there, one, doing)}
+    nowhere = [one.called for one in lost if doing.given(one) is None and not any(can_take(there, one, doing) for there in way.empty)]
+    nothing = [one.called for one in way.empty if id(one) not in can and not one.is_required and not _has_its_own(way, one)]
+    said = [
+        f"{_and(nowhere)} {'is' if len(nowhere) == 1 else 'are'} not sent" if nowhere else "",
+        f"no {_and(nothing[:_MOST_SAID])}" if nothing else "", *_too_far(doing, way),
+    ]
+    told = "; ".join(filter(None, said))
+    return way.called(doing) + (f" ({told})" if told else "")
+
+
+#: How many settings that are given nothing are named.
+_MOST_SAID = 2
+
+
+def _and(names: list[str]) -> str:
+    return " and ".join(names)
+
+
+def _has_its_own(way: Offer, setting: Setting) -> bool:
+    """Whether the driver has a value for a setting that is given none."""
+    definition = way.command.defined.get(setting.id)
+    return isinstance(definition, dict) and definition.get("default") not in (None, "")
+
+
+def _too_far(doing: Doing, way: Offer) -> Iterator[str]:
+    """How far each setting goes that would be given a number outside it."""
+    for setting, value in doing.written:
+        scale = scale_of(way.command.settings[way.names[setting.id]]) if setting.id in way.names else None
+        number = usable_number(value.text)
+        if scale and number is not None and not scale.low <= number <= scale.high:
+            yield f"takes {scale}"

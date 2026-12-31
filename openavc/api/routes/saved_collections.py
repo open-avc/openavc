@@ -259,7 +259,7 @@ def _added(ours: ProjectCollections, add_id: str, response: Response) -> dict[st
 
 def _stands(ours: ProjectCollections, add_id: str, room: Room | None = None) -> Stands:
     room = room or ours.room()
-    return Stands(ours.record(add_id), ours.waiting(add_id, room), ours.problems(add_id, room))
+    return Stands(ours.record(add_id), ours.waiting(add_id, room), ours.left(add_id, room))
 
 
 # --- What has been added to the project ---
@@ -268,7 +268,8 @@ def _stands(ours: ProjectCollections, add_id: str, room: Room | None = None) -> 
 @router.get("/project/collections")
 async def list_added() -> dict[str, Any]:
     """What has been added to this project, each with what is still not
-    connected and what does not work on the devices it is on."""
+    connected and what is left to do on the devices it is on. ``can_connect``
+    says that some of it can be chosen with ``connect``."""
     ours = _ours()
     room = ours.room()
     return {"added": [listed_answer(room, _stands(ours, record.id, room)) for record in room.project.added_collections]}

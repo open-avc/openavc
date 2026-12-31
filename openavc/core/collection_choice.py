@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass, field
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 
 class Option(NamedTuple):
@@ -44,15 +46,44 @@ def child_key(role: str, child_type: str, used: str) -> str:
     return f"child:{role}:{child_type}:{used}"
 
 
+#: What a choice can be about that is outside any device.
+_OUTSIDE = ("group", "page", "control")
+
+
+def role_of(key: str) -> str:
+    """The collection's device a choice is about, itself or something on it,
+    empty for one that is about none."""
+    kind, name, *_rest = key.split(":")
+    return "" if kind in _OUTSIDE else name
+
+
+def without_role(key: str) -> str:
+    """The key of something on a device, whichever that is."""
+    kind, _role, *rest = key.split(":")
+    return ":".join([kind, *rest])
+
+
+def with_role(key: str, role: str) -> str:
+    kind, _, rest = key.partition(":")
+    return f"{kind}:{role}:{rest}"
+
+
 def outside_key(kind: str, name: str) -> str:
     return f"{kind}:{name}"
 
 
 class Check(NamedTuple):
     """Something for a person to look at, and why: ``kind`` and ``id`` are the
-    control, macro or script it is in, as the project calls it."""
+    control, macro or script it is in, as the project calls it, and ``about``
+    marks what is said there (:func:`trace`): once that is no more, neither is this."""
 
     name: str
     note: str
     kind: str = ""
     id: str = ""
+    about: str = ""
+
+
+def trace(*held: Any) -> str:
+    """A short mark of something a control, a macro or a script does."""
+    return hashlib.sha256(json.dumps(held, default=str).encode()).hexdigest()[:12]

@@ -37,10 +37,12 @@ from typing import Any
 
 from openavc.core.collection_lists import Lists
 from openavc.core.collection_names import (
-    CANCEL_GROUP, CHILD, COMMAND, CONTROL, DEVICE, EVENT, FOREIGN, GROUP, IMAGE, LISTEN, MACRO, PAGE, PICK, READ, READING,
-    SCRIPT, SEND, STATUS, VARIABLE, WRITE, Ref, Shape, as_written, commands_in, in_words, is_open, mapping,
+    CANCEL_GROUP, CHILD, COMMAND, CONTROL, DEVICE, EVENT, FOREIGN, GROUP, IMAGE, LISTEN, MACRO, PAGE, PICK, READ,
+    READING, SCRIPT, SEND, STATUS, VARIABLE, WRITE, Ref, Shape, as_written, commands_in, in_words, mapping,
 )
 from openavc.core.collection_told import Said, Shown, Told, as_text, is_written, shown_the_same, told_the_same
+from openavc.core.condition_eval import VALUELESS_OPERATORS, canonical_operator
+from openavc.core.not_connected import closed_name, is_open, open_name
 from openavc.core.pattern_index import is_glob
 
 #: The fields that hold an id, and what each names.
@@ -73,8 +75,8 @@ _KEY = re.compile(r"^(\$?)(device|var|ui|system\.macro)\.([^\s]+)$")
 _DEVICE_KEY = re.compile(r"^\$?device\.([^\s.]+)\.([^\s]+)$")
 _FOREIGN_KEY = re.compile(r"^\$?((plugin|isc)\.[^\s]+)$")
 _EMBEDDED_KEY = re.compile(r"\$((?:device|var|ui|system\.macro)(?:\.[A-Za-z0-9_]+)+)")
-#: Each field that names a reading, and those beside it that hold a value it is compared with.
-_COMPARED = (("key", "value"), ("state_key", "state_value"), ("toggle_key", "toggle_value"))
+#: Each field that names a reading, the one beside it that holds a value it is compared with, and the one that says how.
+_COMPARED = (("key", "value", "operator"), ("state_key", "state_value", "state_operator"), ("toggle_key", "toggle_value", ""))
 #: What a look has for each value of its reading.
 _LOOKS = ("states", "map", "style_map")
 _ASSET = "assets://"
@@ -98,12 +100,15 @@ class References:
     shape: Callable[[str], Shape] = lambda device: Shape()
     call_roles: CallRoles = _names_nothing
     script_with: Callable[[str], str] = lambda function: ""
-    #: The command to write in the place of one, None to leave it as it is, its zones too.
+    #: The command to write in the place of one, None for one that is not set
+    #: yet: it is written as open, with what it was given as it is.
     tell: Callable[[Told, str], Said | None] = told_the_same
     #: The value to write in the place of one a reading is compared with.
     shown: Callable[[Shown, str], Any] = shown_the_same
-    #: Told of a device that needs what a control lists to be another thing than the first it is sent to.
-    apart: Callable[[str, str, str], None] = lambda first, other, where: None
+    #: The child entity to write in the place of one, in the form its device takes, given how it was written and how a state key spells it.
+    child_form: Callable[[Ref, Any, str, str], Any] = lambda one, value, text, new: as_written(value, text, new)
+    #: Told of each command given to a device group, by the group's id.
+    to_group: Callable[[Told, str], None] = lambda told, where: None
     #: The kind and id of what is being read, and the control itself when it is one.
     at: tuple[str, str] = ("", "")
     element: Mapping[str, Any] = field(default_factory=dict)
@@ -150,7 +155,8 @@ class References:
             return [new[0], rest[1], *new[2:]]
         if (device, child_type, rest[1]) in self._picks:
             use = PICK
-        return [new[0], self.visit(Ref(CHILD, rest[1], use, device, child_type), where), *new[2:]]
+        child = self.visit(Ref(CHILD, rest[1], use, device, child_type), where)
+        return [new[0], rest[1] if is_open(new[0]) else child, *new[2:]]
 
     def event(self, name: str, where: str, use: str = LISTEN) -> str:
         """An event's name, or a pattern of one."""
@@ -235,9 +241,12 @@ class References:
                 trigger[name] = self._field(name, trigger[name], where, handed_on=False)
 
     def variable(self, variable: dict[str, Any]) -> None:
-        self.at = VARIABLE, variable["id"]
+        self.at, where = (VARIABLE, variable["id"]), variable.get("label") or variable["id"]
+        one, held = self.reading_of(variable.get("source_key")), mapping(variable.get("source_map"))
+        if one is not None and held:
+            variable["source_map"] = self._looks(held, one, where)
         if variable.get("source_key"):
-            variable["source_key"] = self.key(variable["source_key"], variable.get("label") or variable["id"])
+            variable["source_key"] = self.key(variable["source_key"], where)
 
     # --- The walk ---
 
@@ -272,9 +281,12 @@ class References:
         """The values a reading is compared with, beside the key that names it:
         ``{"key": "device.tv.input", "value": "hdmi1"}``, and the looks a
         control has for each."""
-        for key, value in _COMPARED:
+        for key, value, operator in _COMPARED:
             one = self.reading_of(node.get(key))
-            if one is not None:
+            if one is not None and canonical_operator(node.get(operator)) in VALUELESS_OPERATORS:
+                new = self._look_for_any(node[operator], one, where)
+                node |= {} if new is None else {operator: "eq", value: new}
+            elif one is not None:
                 self._compare(node, one._replace(value=value), where)
 
     def reading_of(self, key: Any) -> Shown | None:
@@ -287,11 +299,17 @@ class References:
             parts[1] = "*"
         return Shown(device, ".".join(parts), None)
 
+    def _look_for_any(self, operator: str, one: Shown, where: str) -> Any:
+        """What stands for a condition with no value, that the reading is on or
+        is not: the word it says so with there, None where it needs none."""
+        new = self.shown(one._replace(value=canonical_operator(operator) == "truthy", is_any=True), where)
+        return None if isinstance(new, bool) else new
+
     def _compare(self, node: dict[str, Any], one: Shown, where: str) -> None:
         """Each value beside a key, which is under the name ``one`` has for its value."""
         places = [(node, one.value)]
         if one.value == "value":
-            places.append((mapping(node.get("condition")), "equals"))
+            places += [(mapping(node.get("condition")), "equals"), (node, "default_state")]
             node |= {name: self._looks(looks, one, where) for name in _LOOKS if (looks := mapping(node.get(name)))}
         for holder, name in places:
             if is_written(holder.get(name)):
@@ -330,9 +348,9 @@ class References:
             for name, (child_type, use) in takes.items() if name in params
         }
         said = self._said[id(node)] if id(node) in self._said else self.tell(Told(device, command, params), where)
+        node["command"] = said.command if said else open_name(command)
         if said is None:
             return set()
-        node["command"] = said.command
         if isinstance(node.get("params"), dict) or said.values:
             held = {**params, **named}
             node["params"] = {**{new: held[name] for name, new in said.names.items() if name in held}, **said.values}
@@ -341,6 +359,7 @@ class References:
     def _group_command(self, node: dict[str, Any], where: str) -> set[str]:
         if isinstance(node.get("group"), str) and isinstance(node.get("command"), str):
             self.visit(Ref(COMMAND, node["command"], device=node["group"], child_type=GROUP), where)
+            self.to_group(Told(node["group"], node["command"], mapping(node.get("params"))), where)
         return set()
 
     def _state_set(self, node: dict[str, Any], where: str) -> set[str]:
@@ -373,18 +392,19 @@ class References:
         return {"script"}
 
     def child(self, one: Ref, value: Any, where: str) -> Any:
-        """A zone or channel given as a value, 2, "2" or "002", kept in the form
-        it was in, also while it is not connected. ``one`` says whose it is and
-        how it is used."""
+        """A child entity given as a value, 2, "2" or "002", kept in the form
+        it was in, or in the one its device takes, also while it is not
+        connected. ``one`` says whose it is and how it is used."""
         shape = self.shape(one.device)
         if one.child_type not in shape.child_types:
             return value
         name, value = shape.opened(one.child_type, value)
-        text = shape.child_text(one.child_type, value)
-        if text is None:
+        text = shape.child_text(one.child_type, value) or (name and closed_name(name))
+        if not text:
             return value
-        new = self.visit(one._replace(name=name or text), where)
-        return shape.left_open(one.child_type, new, value, text) if is_open(new) else as_written(value, text, new)
+        one = one._replace(name=name or text)
+        new = self.visit(one, where)
+        return shape.left_open(one.child_type, new, value, text) if is_open(new) else self.child_form(one, value, text, new)
 
 
 _ACTIONS: dict[Any, Callable[[References, dict[str, Any], str], set[str]]] = {

@@ -7,8 +7,9 @@ from collections.abc import Iterable
 
 from openavc.core.collection_children import child_words, children_of
 from openavc.core.collection_record import read_parts
-from openavc.core.collection_names import CHILD, CONTROL, DEVICE, PAGE, Ref, closed_name
+from openavc.core.collection_names import CHILD, CONTROL, DEVICE, PAGE, Ref
 from openavc.core.collection_room import Room
+from openavc.core.not_connected import closed_name
 from openavc.core.project_loader import AddedCollection
 
 

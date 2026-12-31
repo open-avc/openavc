@@ -52,6 +52,7 @@ from openavc.core.command_gates import (
     check_file_door,
     coerce_child_id_params,
     fill_saved_params,
+    refuse_not_connected,
     refuse_saved_where_not_secret,
     register_secret_values,
     send_file_command,
@@ -170,6 +171,7 @@ class DeviceCommandsMixin:
         secret. Any other saved-on-this-system marker is refused with
         CommandParamError.
         """
+        refuse_not_connected(device_id, command, params)
         driver = self._live_driver(device_id)
         # Before the connected-gate on purpose: a command name the driver does
         # not declare is wrong whether or not the device happens to be online,

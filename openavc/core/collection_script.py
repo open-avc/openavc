@@ -25,6 +25,7 @@ from openavc.core.collection_refs import References
 from openavc.core.collection_script_given import given_by_a_control, set_once
 from openavc.core.collection_script_part import ScriptUnreadable, callee, functions_in, parse, text_of
 from openavc.core.collection_told import Said, Told, is_written
+from openavc.core.not_connected import open_name
 
 #: A key in an f-string, whole where all of it is written out.
 _KEY_IN_TEXT = re.compile(
@@ -345,8 +346,10 @@ class ScriptNames:
             return
         self._skip |= {id(node) for node in (sent.said, *sent.named.values(), *_written_in(sent))}
         said = self.references.tell(_told(sent, device), self.where)
-        carried = said.names if said is not None and self._write(sent, said) else ()
-        self._note_children(sent, device, {id(node) for name, node in sent.params.items() if name in carried})
+        carried = said.names if said is not None and self._write(sent, said) else None
+        if carried is None:
+            self._requote(sent.said, open_name(sent.command))
+        self._note_children(sent, device, {id(node) for name, node in sent.params.items() if name in (carried or ())})
 
     def _note_children(self, sent: _Sent, device: str, carried: set[int]) -> None:
         """Each child entity a command is sent: written as it is there when its
@@ -363,7 +366,8 @@ class ScriptNames:
     def _write(self, sent: _Sent, said: Said) -> bool:
         """Write a command as it is there: its name, its settings' names, a
         setting it has besides, and none of one it does not have. Answers
-        whether it was, which is all of it or nothing."""
+        whether it was, which is all of it or nothing: a setting that is worked
+        out may do something else too, so it is never taken out."""
         dropped = [name for name in sent.named if name and name not in said.names]
         if not all(isinstance(sent.params[name], ast.Constant) for name in dropped):
             return False

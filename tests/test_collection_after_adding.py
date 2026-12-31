@@ -4,7 +4,7 @@ import pytest
 from pydantic import BaseModel, Field
 
 from openavc.core.collection_add import add
-from openavc.core.collection_connect import ChoiceGone, connect, waiting
+from openavc.core.collection_connect import ChoiceGone, connect, questions, waiting
 from openavc.core.collection_match import match
 from openavc.core.collection_needs import needs_of
 from openavc.core.collection_place import Spot
@@ -291,6 +291,11 @@ def _uses(place: Place, id_: str = "level") -> tuple:
     return action["device"], action["params"]["zone"], bindings["show"]["value"]["key"]
 
 
+def _asked(place: Place, record, answers=None) -> dict[str, str]:
+    """What is still to be chosen, by its key, with what is chosen for it."""
+    return {choice.key: choice.chosen for choice in questions(place.room, record, answers) if choice.ask}
+
+
 def _join(place: Place, *devices) -> None:
     place.project.devices += project(devices=devices).devices
 
@@ -312,11 +317,12 @@ def test_naming_the_device_brings_up_its_zones_and_both_are_connected():
     place = Place(project())
     record = place.add(_fader())
     _join(place, device("dsp", "acme_mixer", zones=3))
-    assert [c.key for c in waiting(place.room, record, {"device:not_connected_mixer": "dsp"})] == [
+    assert [c.key for c in waiting(place.room, record)] == ["device:not_connected_mixer"]
+    assert list(_asked(place, record, {"device:not_connected_mixer": "dsp"})) == [
         "device:not_connected_mixer", "child:not_connected_mixer:zone:02"]
     # One that was answered is still there, as it was answered, until it is connected.
     both = {"device:not_connected_mixer": "dsp", "child:not_connected_mixer:zone:02": "03"}
-    assert {c.key: c.chosen for c in waiting(place.room, record, both)} == both
+    assert {choice.key: choice.chosen for choice in questions(place.room, record, both)} == both
     place.connect(record, device__not_connected_mixer="dsp", child__not_connected_mixer__zone__02="03")
     assert _uses(place) == ("dsp", 3, "device.dsp.zone.03.level") and record.waiting == {}
 
@@ -393,7 +399,7 @@ def test_the_same_one_added_twice_is_connected_apart():
     place.connect(first, device__not_connected_mixer="dsp", child__not_connected_mixer__zone__02="01")
     other = waiting(place.room, second)[0].key
     assert _uses(place)[0] == "dsp" and _uses(place, "level_2")[0] != "dsp"
-    zone = waiting(place.room, second, {other: "dsp"})[1].key
+    zone = list(_asked(place, second, {other: "dsp"}))[1]
     place.connect(second, **{other.replace(":", "__"): "dsp", zone.replace(":", "__"): "02"})
     assert _uses(place, "level_2") == ("dsp", 2, "device.dsp.zone.02.level") and _uses(place)[1] == 1
 
@@ -452,7 +458,7 @@ def test_where_its_own_zone_is_there_and_free_that_is_the_likeliest():
     place = Place(project())
     record = place.add(_fader())
     _join(place, device("mixer", "acme_mixer", zones=4))
-    assert [choice.chosen for choice in waiting(place.room, record)] == ["mixer", "02"]
+    assert list(_asked(place, record).values()) == ["mixer", "02"]
     place.connect(record, device__not_connected_mixer="mixer", child__not_connected_mixer__zone__02="04")
     assert _uses(place) == ("mixer", 4, "device.mixer.zone.04.level") and record.waiting == {}
 

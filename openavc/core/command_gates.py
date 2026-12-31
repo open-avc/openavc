@@ -42,6 +42,7 @@ from typing import Any
 from openavc.core import saved_markers, saved_params
 
 from openavc.core.device_traffic import RX, TX, get_traffic_recorder
+from openavc.core.not_connected import is_open
 from openavc.drivers import secret_params
 from openavc.drivers.avcdriver_semantic import undeclared_child_type_reason
 from openavc.drivers.base import (
@@ -199,6 +200,13 @@ def _not_saved_here(driver: Any, command: str, key: str) -> CommandParamError:
 def _not_secret_here(driver: Any, command: str, key: str, device_name: str) -> CommandParamError:
     """Why this device is not handed a saved value: the parameter is not secret on it."""
     return CommandParamError(saved_params.not_secret_sentence(*_labels(driver, command, key), [device_name]))
+
+
+def refuse_not_connected(device_id: str, command: str, params: dict[str, Any] | None) -> None:
+    """Refuse what an added collection has not been connected or set for yet
+    (``core/not_connected``), whatever the driver would make of the name."""
+    if is_open(command) or is_open(device_id) or any(map(is_open, (params or {}).values())):
+        raise CommandParamError("This is not set up yet. Finish it on the Collections tab of the UI Builder.")
 
 
 def check_command_declared(driver: Any, device_id: str, command: str) -> None:

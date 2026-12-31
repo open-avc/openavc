@@ -10,6 +10,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
+from openavc.core.not_connected import closed_name, is_open, open_name
 from openavc.drivers.child_entities import child_id_text
 from openavc.drivers.child_ids import (
     DEFAULT_CHILD_ID_KIND, child_id_kind, coerce_child_local_id, integer_id_range_error,
@@ -31,22 +32,9 @@ READ, WRITE, SEND, LISTEN, PICK, STATUS = "read", "write", "send", "listen", "pi
 #: ``output``, ``output_id``: a parameter called what the driver calls its children.
 _PARAM_SUFFIX = re.compile(r"_(id|no|num|index)$")
 _WORDS = 40
-_OPEN = "not_connected_"
 #: Between a zone left open and how its number was written, where that was as
 #: text: ``not_connected_02 as 2``. No id has a space in it.
 _WRITTEN_AS = " as "
-
-
-def open_name(name: str) -> str:
-    """What is written where something is not connected: a name nothing has, for
-    a device, a page or a zone alike. What names it does nothing until it is
-    connected, and is found again by it (``core/collection_connect``)."""
-    return _OPEN + closed_name(name)
-
-
-def closed_name(name: str) -> str:
-    """The name it was saved with, whether or not it is connected."""
-    return name.removeprefix(_OPEN)
 
 
 def in_words(element: Mapping[str, Any]) -> str:
@@ -86,6 +74,16 @@ class Shape:
             for command, definition in mapping(commands).items()
         }
         return cls(types, {command: found for command, found in params.items() if found})
+
+    def beside(self, saved: Shape) -> Shape:
+        """This device's, with what another make of it had, each type and
+        command of that by the name it is written with while it is not set."""
+        types = {open_name(type_): held for type_, held in saved.child_types.items()}
+        params = {
+            open_name(command): {name: open_name(type_) for name, type_ in held.items()}
+            for command, held in saved.child_params.items()
+        }
+        return Shape({**self.child_types, **types}, {**self.child_params, **params})
 
     def child_text(self, child_type: str, value: Any) -> str | None:
         """A child's id as its state keys spell it, None when it is not one, as
@@ -133,11 +131,6 @@ def _child_type_of(name: str, param: Mapping[str, Any], types: Mapping[str, Any]
     named = _PARAM_SUFFIX.sub("", name)
     numbered = named in types and child_id_kind(dict(types[named])) == DEFAULT_CHILD_ID_KIND
     return named if numbered and param.get("type") in ("integer", "string", "enum") else None
-
-
-def is_open(value: Any) -> bool:
-    """Whether a value is one written where something is not connected."""
-    return isinstance(value, str) and value.startswith(_OPEN)
 
 
 def mapping(value: Any) -> Mapping[str, Any]:

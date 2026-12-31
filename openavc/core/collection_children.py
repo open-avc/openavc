@@ -16,8 +16,9 @@ from typing import Any, NamedTuple
 
 from openavc.core.collection_alike import said
 from openavc.core.collection_file import Children
-from openavc.core.collection_names import Shape, closed_name
+from openavc.core.collection_names import Shape
 from openavc.core.collection_room import Room
+from openavc.core.not_connected import closed_name
 from openavc.drivers.child_ids import declared_child_ids
 
 

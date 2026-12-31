@@ -46,11 +46,13 @@ class Said(NamedTuple):
 
 class Shown(NamedTuple):
     """A value compared with something a device reports, a child entity's as
-    ``zone.*.level``."""
+    ``zone.*.level``. ``is_any`` says it is looked at for whether it is on or
+    holds anything at all, with ``value`` the True or False that comes to."""
 
     device: str
     reading: str
     value: Any
+    is_any: bool = False
 
 
 def told_the_same(told: Told, where: str) -> Said | None:

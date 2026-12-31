@@ -25,15 +25,17 @@ from typing import Any
 
 from openavc.core.collection_between import Between
 from openavc.core.collection_children import child_words, children_of, settle, settle_by_name
-from openavc.core.collection_choice import Choice, Option, child_key, device_key, outside_key
+from openavc.core.collection_choice import Choice, Option, child_key, device_key, outside_key, role_of, without_role
 from openavc.core.collection_devices import Devices
 from openavc.core.collection_file import Collection, DeviceRole, OutsideRole
 from openavc.core.collection_needs import Needs
-from openavc.core.collection_names import CONTROL, GROUP, PAGE, Ref, closed_name, in_words
+from openavc.core.collection_names import CONTROL, GROUP, PAGE, Ref, as_written, in_words
 from openavc.core.collection_room import Room
 from openavc.core.collection_stand_in import StandIn
 from openavc.core.collection_told import Said, Shown, Told
 from openavc.core.collection_wants import Want
+from openavc.core.project_loader import MadeFor
+from openavc.core.not_connected import closed_name
 
 
 @dataclass
@@ -57,9 +59,23 @@ class Match:
         stand_in = self.stand_ins.get(shown.device)
         return stand_in.shown(shown) if stand_in else shown.value
 
-    def made_for(self, roles: Mapping[str, DeviceRole]) -> dict[str, str]:
-        """Each project device that is not what the collection was saved with, and what that was."""
-        return {self.chosen(device_key(id_)): roles[id_].driver_name or roles[id_].name for id_ in self.stand_ins}
+    def child_form(self, ref: Ref, value: Any, text: str, new: str) -> Any:
+        """A child entity as the device's own commands take it."""
+        stand_in = self.stand_ins.get(ref.device)
+        return stand_in.child_form(ref.child_type, value, text, new) if stand_in else as_written(value, text, new)
+
+    def made_for(self, roles: Mapping[str, DeviceRole]) -> dict[str, MadeFor]:
+        """Each project device that is not what the collection was saved with,
+        with what it was and what stands for what."""
+        return {
+            self.chosen(device_key(id_)): MadeFor(
+                role=roles[id_].model_dump(mode="json", exclude_defaults=True), types=stand_in.types,
+                answers={
+                    without_role(key): choice.chosen for key, choice in self.choices.items()
+                    if choice.chosen and role_of(key) == id_ and key not in {device_key(id_), *stand_in.half}
+                },
+            ) for id_, stand_in in self.stand_ins.items()
+        }
 
     def child_type(self, role: str, child_type: str) -> str:
         """The type a device has for one of the collection's child entities,
@@ -86,11 +102,13 @@ class Match:
 
 def match(
     collection: Collection, room: Room, needs: Needs, *, under: str = "", answers: Mapping[str, str] | None = None,
+    types: Mapping[str, Mapping[str, str]] | None = None,
 ) -> Match:
     """``needs`` is what the collection asks of each device and names outside
-    itself, ``under`` the device it was dropped under, and ``answers`` what the
-    programmer has chosen, by a choice's key."""
-    matcher = _Matcher(room, answers or {})
+    itself, ``under`` the device it was dropped under, ``answers`` what the
+    programmer has chosen, by a choice's key, and ``types`` what is known
+    already to stand for the types of child entity of each device."""
+    matcher = _Matcher(room, answers or {}, types or {})
     Devices(room, collection.devices, needs, under).settle(matcher.add, matcher.answers)
     for role_id, role in collection.devices.items():
         want = needs.by.get(role_id) or Want()
@@ -113,6 +131,7 @@ def match(
 class _Matcher:
     room: Room
     answers: Mapping[str, str]
+    types: Mapping[str, Mapping[str, str]]
     match: Match = field(default_factory=Match)
 
     def add(self, choice: Choice) -> Choice:
@@ -134,7 +153,8 @@ class _Matcher:
             return
         there, is_same = self.room.there(device.id), device.driver == role.driver
         if not is_same or not there.defined.keys() >= want.commands:
-            self.match.stand_ins[role_id] = StandIn(Between(role_id, role, there, is_same, self.add), want)
+            between = Between(role_id, role, there, is_same, self.add, self.types.get(role_id) or {})
+            self.match.stand_ins[role_id] = StandIn(between, want)
 
     def children(self, role_id: str, role: DeviceRole, want: Want) -> None:
         device = self.match.chosen(device_key(role_id))

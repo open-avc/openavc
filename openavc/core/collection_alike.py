@@ -2,17 +2,19 @@
 ``hdmi1`` and ``HDMI 1``.
 
 A name is its words, whatever joins them, in any alphabet. Their order counts
-where it says something: next to a number, and around ``to`` and ``from``
-(``1x2`` is not ``2x1``, and ``PC to TV`` is not ``TV to PC``). A plus or a
-minus is a word too (``Zoom +``, ``-10 dB``), and the dash that only joins
+where it says something: next to a number, and around a word that sets one
+thing against another (``1x2`` is not ``2x1``, ``PC to TV`` is not ``TV to
+PC``, nor ``Camera over Laptop`` the other way about). A sign or a symbol is a
+word too (``Zoom +``, ``-10 dB``, ``Skip >>``), and the dash that only joins
 (``HDMI-1``) is not.
 
 :class:`Named` is a thing as a driver names it: the id it goes by and the label a
-person reads. Two are the same when either says the same, unless the labels
-have another number or sign in them (``zoom``, one called Zoom + and one
-Zoom). The values a driver lists are stricter (:func:`is_same_value`): the
-label decides, since ``1`` is HDMI 1 on one device and VGA on another.
-Names that are only close are never taken for one another
+person reads. Two are the same when their labels say the same, or their ids do
+and the labels do not each say something else (``mute``, one called Audio Mute
+and one Picture Mute). Where only one label says more, it is the same and worth
+a look (:meth:`Named.is_surely`). The values a driver lists are stricter
+(:func:`is_same_value`): the label decides, since ``1`` is HDMI 1 on one device
+and VGA on another. Names that are only close are never taken for one another
 (:func:`closest_first` lists those first, for a person to pick from).
 """
 
@@ -24,18 +26,18 @@ from collections.abc import Callable, Container, Iterable, Mapping
 from functools import lru_cache
 from typing import NamedTuple
 
-from openavc.drivers.truth_words import read_truth
-
 _LETTERS, _DIGITS = r"[^\W\d_]+", r"\d+"
 _DASH = "[-\u2212\u2013]"
-#: ``-10``, ``Vol -``, ``Zoom - (slow)``, and a plus anywhere.
-_SIGN = rf"\+|(?:(?<=\s)|(?<=\()|(?<![\s\S])){_DASH}(?=\d)|{_DASH}(?=\s*(?:$|[()]))"
-_WORD = re.compile(f"{_SIGN}|{_LETTERS}|{_DIGITS}")
+#: ``-10``, ``- 10``, ``Vol -``, ``Zoom - (slow)``.
+_SIGN = rf"(?:(?<=\s)|(?<=\()|(?<![\s\S])){_DASH}(?=\s*\d)|{_DASH}(?=\s*(?:$|[()]))"
+#: A plus, an arrow: anything that is no letter, digit, space or punctuation.
+_SYMBOL = r"[+<>=~^|\u00ab\u00bb]|[^\w\s\x00-\x7f\u2010-\u2027\u2030-\u205e\u3000-\u303f\u2212]"
+_WORD = re.compile(f"{_SIGN}|{_LETTERS}|{_DIGITS}|{_SYMBOL}")
 #: Where a word starts inside another: ``setInput``, and not ``dB``.
 _STEP = re.compile(r"(?<=[a-z])(?=[A-Z][a-z])|(?<=[a-z]{2})(?=[A-Z])")
-_ORDERED = frozenset({"to", "from"})
-#: The fewest letters that make a value a word, and not a code of the device's own.
-_WORD_LETTERS = 3
+_ORDERED = frozenset({"to", "from", "over", "under", "in", "into", "on", "onto", "before", "after", "with", "by", "and"})
+#: What a label says of any command, and so of none.
+_ANY_COMMAND = frozenset({"set", "select", "choose", "send"})
 
 Said = tuple[str, ...]
 
@@ -43,16 +45,19 @@ Said = tuple[str, ...]
 @lru_cache(maxsize=16384)
 def said(name: str) -> Said:
     """What a name says: its words, sorted where their order says nothing."""
-    plain = _STEP.sub(" ", unicodedata.normalize("NFKC", name)).casefold()
-    words = [_one(word) for word in _WORD.findall(plain)]
-    in_order = any(word.isdecimal() or word in _ORDERED for word in words)
+    words = [_one(word) for word in _words_in(name)]
+    in_order = any(not word.isalpha() or word in _ORDERED for word in words[1:])
     return tuple(words if in_order else sorted(words))
+
+
+def _words_in(name: str) -> list[str]:
+    return _WORD.findall(_STEP.sub(" ", unicodedata.normalize("NFKC", name)).casefold())
 
 
 def _one(word: str) -> str:
     if word.isdecimal():
         return word.lstrip("0") or "0"
-    return word if word.isalpha() or word == "+" else "-"
+    return "-" if re.fullmatch(_DASH, word) else word
 
 
 class Named(NamedTuple):
@@ -62,31 +67,35 @@ class Named(NamedTuple):
     label: str = ""
 
     def is_same(self, other: Named) -> bool:
-        if _is_one(self.id, other.id):
-            return not (self.label and other.label) or _counts(self.label) == _counts(other.label)
+        if self.is_surely(other):
+            return True
+        apart = _is_one(self.id, other.id) and self._counts() == other._counts()
+        return apart and not (self._more() and other._more())
+
+    def is_surely(self, other: Named) -> bool:
+        """Whether nothing in the names says that they are two."""
+        if _is_one(self.id, other.id) and self._counts() == other._counts():
+            return self._more() == other._more()
         return _is_one(self.label or self.id, other.label or other.id)
+
+    def _more(self) -> frozenset[str]:
+        """What the label says that the id does not."""
+        return frozenset(said(self.label)) - set(said(self.id)) - _ANY_COMMAND
+
+    def _counts(self) -> Said:
+        """The numbers and signs in the label, or in the id where it has none."""
+        return tuple(word for word in said(self.label or self.id) if not word.isalpha())
 
 
 def is_same_value(one: Named, other: Named) -> bool:
-    """The same for two values a driver lists: their labels are, or one that
-    has none is a word that says it."""
-    if one.label and other.label:
-        return _is_one(one.label, other.label)
-    return any(_is_one(mine, its) for mine in _value_names(one) for its in _value_names(other))
-
-
-def _value_names(one: Named) -> tuple[str, ...]:
-    is_word = sum(map(str.isalpha, one.id)) >= _WORD_LETTERS or read_truth(one.id) is not None and not one.id.isdecimal()
-    return tuple(filter(None, (one.label, one.id if is_word or not one.label else "")))
+    """The same for two values a driver lists: what a person reads for each,
+    the value itself where it has no label, is the very same."""
+    mine, its = ([_one(word) for word in _words_in(two.label or two.id)] for two in (one, other))
+    return mine == its != []
 
 
 def _is_one(mine: str, its: str) -> bool:
     return said(mine) == said(its) != ()
-
-
-def _counts(name: str) -> Said:
-    """The numbers and signs in a name."""
-    return tuple(word for word in said(name) if not word.isalpha())
 
 
 def the_same(one: Named, others: Iterable[Named], same: Callable[[Named, Named], bool] = Named.is_same) -> str:
@@ -97,16 +106,23 @@ def the_same(one: Named, others: Iterable[Named], same: Callable[[Named, Named],
 
 def closest_first(names: Iterable[str], others: Mapping[str, str], less: Container[str] = ()) -> list[str]:
     """The ids of ``others``, those with the most words of ``names`` first,
-    each in ``less`` after all that have as many."""
+    each in ``less`` after all that have as many, and any that are as close as
+    each other in the order a person counts (Cue 2 before Cue 10)."""
     wanted = _words(names)
     close = {id_: _shared(wanted, _words((id_, called))) - (id_ in less) / 2 for id_, called in others.items()}
-    return sorted(others, key=lambda id_: (-close[id_], others[id_].casefold()))
+    return sorted(others, key=lambda id_: (-close[id_], _in_order(others[id_])))
+
+
+@lru_cache(maxsize=16384)
+def _in_order(name: str) -> tuple[tuple[int, int, str], ...]:
+    pieces = re.split(r"(\d+)", name.casefold())
+    return tuple((0, int(piece), "") if piece.isdecimal() else (1, 0, piece) for piece in pieces if piece)
 
 
 def _words(names: Iterable[str]) -> frozenset[str]:
-    return frozenset(word for name in names for word in said(name))
+    return frozenset().union(*map(said, names))
 
 
 def _shared(wanted: frozenset[str], its: frozenset[str]) -> float:
     """How close it is: the words both have, a little less for each one that only it has."""
-    return len(wanted & its) - len(its - wanted) / 100
+    return len(wanted & its) and len(wanted & its) - len(its - wanted) / 100

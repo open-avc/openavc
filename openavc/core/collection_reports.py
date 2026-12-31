@@ -1,9 +1,11 @@
 """What another make of device reports in the place of each reading a
-collection uses, and in the place of each value it compares one with."""
+collection uses, and in the place of each value it compares one with.
+
+What has no answer is not set: it is written as a status, or a value, that
+nothing ever is, so nothing lights or runs by it."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -12,8 +14,10 @@ from openavc.core.collection_between import REPORTS, VALUE, Between
 from openavc.core.collection_choice import Choice, Option
 from openavc.core.collection_does import Answer, Does
 from openavc.core.collection_offer import Doing
-from openavc.core.collection_there import Listed, Setting
+from openavc.core.collection_there import ON_OR_OFF, Listed, Setting
 from openavc.core.collection_told import Shown, as_text
+from openavc.core.collection_wants import Want
+from openavc.core.not_connected import open_name
 from openavc.drivers.param_labels import readable_key
 from openavc.drivers.spec import CHILD_RESERVED_PROPS, PLATFORM_DEVICE_KEYS
 
@@ -34,18 +38,25 @@ class Reports:
         self._readings: dict[str, str] = {}
         self._values: dict[tuple[str, str], Any] = {}
 
-    def settle(self, reads: Mapping[str, list[str]], shown: Mapping[tuple[str, str], list[str]]) -> None:
-        for reading in [one for one in reads if one not in PLATFORM_DEVICE_KEYS]:
-            self._read(reading, reads[reading])
-        for (reading, value), by in shown.items():
+    def settle(self, want: Want) -> None:
+        for reading in [one for one in want.reads if one not in PLATFORM_DEVICE_KEYS]:
+            self._read(reading, want.reads[reading])
+        for (reading, value), by in want.shown.items():
             there, was = self.there.readings.get(self._readings.get(reading, "")), self.was(reading)
             if there is not None:
                 self._show(_Compared(reading, was, there, was.value(value)), by)
+        for (reading, value), by in want.any.items():
+            there, was = self.there.readings.get(self._readings.get(reading, "")), self.was(reading)
+            if there is not None and _is_on_by_a_word(was, there):
+                self._show(_Compared(reading, was, there, _ON_OR_OFF[value]), by)
 
     def reading(self, reading: str) -> str:
-        return self._readings.get(reading) or reading
+        if self.between.is_same_driver or reading in PLATFORM_DEVICE_KEYS:
+            return reading
+        return self._readings.get(reading) or open_name(reading)
 
     def shown(self, shown: Shown) -> Any:
+        """The value there, as it is where nothing needs another."""
         value = self._values.get((shown.reading, as_text(shown.value)))
         return shown.value if value is None or as_text(value) == as_text(shown.value) else value
 
@@ -75,13 +86,19 @@ class Reports:
             id_: _in_words(id_, one) for id_, one in self.there.readings.items()
             if (".*" in id_) == is_child and type_ in ("", id_.partition(".*")[0])
         }
-        another_type = {id_ for id_ in called if self.there.readings[id_].is_number != was.is_number}
+        another_sort = {id_ for id_ in called if self.there.readings[id_].is_number != was.is_number}
         choice = self.between.add(Choice(
             self.between.key(REPORTS, reading), was.called, f"Status: {_in_words(reading, was)}",
-            [Option(id_, called[id_]) for id_ in closest_first([was.called], called, another_type)], same,
-            ask=not same and bool(called), optional=True, used_by=by,
+            [Option(id_, called[id_]) for id_ in closest_first([was.called], called, another_sort)], same,
+            ask=bool(called) and not self._is_surely(was, same), optional=True, used_by=by,
         ))
         self._found(reading, choice.chosen)
+
+    def _is_surely(self, was: Setting, same: str) -> bool:
+        """Whether one of the same name need not be looked at: neither name
+        says more, and it is no number where the other was a word."""
+        there = self.there.readings.get(same)
+        return there is not None and was.named.is_surely(there.named) and not {was.sort, there.sort} >= {"number", "word"}
 
     def _found(self, reading: str, new: str) -> None:
         self._readings[reading] = new
@@ -91,9 +108,10 @@ class Reports:
     # --- What it is compared with ---
 
     def _show(self, one: _Compared, by: list[str]) -> None:
-        found = one.there.the_one(one.meant) or self._as_it_is_sent(one)
-        if one.there.is_listed and not one.there.lists(found):
-            found = self._ask_value(one, by)
+        found = one.there.the_one(one.meant)
+        if found is None:
+            sent = self._as_it_is_sent(one)
+            found = self._ask_value(one, sent, by) if one.there.is_listed else sent
         if found is not None:
             self._values[one.reading, one.meant.text] = found.value
 
@@ -103,14 +121,24 @@ class Reports:
         given = {new for answer in self._does.answers.values() if _sends(answer, one) for new in answer.offer.fixed.values()}
         return given.pop() if len(given) == 1 else None
 
-    def _ask_value(self, one: _Compared, by: list[str]) -> Listed | None:
+    def _ask_value(self, one: _Compared, sent: Listed | None, by: list[str]) -> Listed:
+        """``sent`` is the likeliest, where a command that sets it was
+        answered. Without an answer it is one it never is."""
         called = {value.text: value.called for value in one.there.values}
         choice = self.between.add(Choice(
             self.between.key(VALUE, f"{one.reading}={one.meant.text}"), one.meant.called, f"{one.was.called} is {one.meant.called}",
             [Option(id_, f"{one.there.called} is {called[id_]}") for id_ in closest_first([one.meant.called], called)],
-            ask=True, optional=True, used_by=by,
+            sent.text if sent and sent.text in called else "", ask=True, optional=True, used_by=by,
         ))
-        return one.there.value(choice.chosen) if choice.chosen else None
+        return one.there.value(choice.chosen) if choice.chosen else Listed(open_name(one.meant.text))
+
+
+_ON_OR_OFF = {as_text(one.value): one for one in ON_OR_OFF}
+
+
+def _is_on_by_a_word(was: Setting, there: Setting) -> bool:
+    """Whether what was on, or was not, by itself says so with a word there."""
+    return (was.type == "boolean" or was.is_number) and there.has_codes
 
 
 def _sends(answer: Answer, one: _Compared) -> bool:

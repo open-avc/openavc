@@ -10,8 +10,10 @@ from openavc.core.collection_choice import Choice
 from openavc.core.collection_file import DeviceRole
 from openavc.core.collection_there import There
 
-#: The kinds of question about what a device does and reports.
-DOES, GIVES, REPORTS, VALUE = "do", "setting", "reading", "value"
+#: The kinds of question about what a device does and reports: the command, the
+#: setting something goes to, a value a command there needs besides, the status,
+#: and the value it is compared with.
+DOES, GIVES, NEEDS, REPORTS, VALUE = "do", "setting", "with", "reading", "value"
 
 
 @dataclass
@@ -25,12 +27,14 @@ class Between:
     there: There
     is_same_driver: bool
     add: Callable[[Choice], Choice]
-    #: The type there that stands for each type of child entity the collection uses.
+    #: The type there that stands for each type of child entity the collection uses, those known already to begin with.
     types: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.is_same_driver:
             self.types = {type_: type_ for type_ in self.there.child_types}
+        else:
+            self.types = dict(self.types)
 
     def key(self, kind: str, rest: str) -> str:
         return f"{kind}:{self.id}:{rest}"

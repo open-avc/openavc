@@ -7,8 +7,8 @@ from typing import Any, NamedTuple
 
 from openavc.core.collection_there import Setting
 
-#: The travel of one that says none of its own.
-_USUAL = (0, 100)
+#: The travel of one that says none of its own, and of a level meter.
+_USUAL, _METER = (0, 100), (-60, 0)
 
 
 class Scale(NamedTuple):
@@ -34,6 +34,15 @@ def scale_sent(control: Mapping[str, Any]) -> Scale | None:
         return None
     shown = sorted(_or(control.get(name), usual) for name, usual in zip(("min", "max"), _USUAL))
     low, high = sorted(_or(control.get(name), end) for name, end in zip(("output_min", "output_max"), shown))
+    return Scale(low, high)
+
+
+def scale_shown(control: Mapping[str, Any]) -> Scale | None:
+    """How far what a control shows goes, None for one that shows no level."""
+    if control.get("type") not in ("gauge", "level_meter", "slider", "fader"):
+        return None
+    ends = _METER if control["type"] == "level_meter" else _USUAL
+    low, high = sorted(_or(control.get(name), usual) for name, usual in zip(("min", "max"), ends))
     return Scale(low, high)
 
 

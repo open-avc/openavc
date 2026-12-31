@@ -30,6 +30,9 @@ def test_another_order_sign_or_alphabet_says_something_else(one, other):
     (("recall", ""), ("cmd_7", "Recall"), True),
     (("on", "Power On"), ("off", "Power Off"), False),
     (("", ""), ("", ""), False),
+    # The same id, and each label says something the other does not.
+    (("set_mute", "Set Audio Mute"), ("set_mute", "Set Picture Mute"), False),
+    (("power", "Power"), ("power", "Power Draw"), True),  # one says more, so it is looked at
 ])
 def test_a_thing_is_the_same_by_its_id_or_by_its_label(one, other, same):
     assert Named(*one).is_same(Named(*other)) is same
@@ -42,6 +45,9 @@ def test_a_thing_is_the_same_by_its_id_or_by_its_label(one, other, same):
     (("1", ""), ("1", ""), True),
     (("1", ""), ("1", "HDMI 1"), False),
     (("on", ""), ("1", "On"), True),
+    (("1", "Camera over Laptop"), ("1", "Laptop over Camera"), False),
+    (("1", "Left | Right"), ("1", "Right | Left"), False),
+    (("a", "Laptop Camera"), ("a", "Camera Laptop"), False),
 ])
 def test_a_listed_value_is_the_same_by_its_label_never_by_a_code(one, other, same):
     assert is_same_value(Named(*one), Named(*other)) is same
@@ -60,3 +66,16 @@ def test_the_closest_are_listed_first():
 def test_of_those_as_close_one_that_fits_less_comes_after_and_a_closer_one_does_not():
     others = {"a": "Mute", "b": "Volume", "c": "Main Level"}
     assert closest_first(["Level"], others, {"a", "c"}) == ["c", "b", "a"]
+
+
+@pytest.mark.parametrize("one, other, surely", [
+    (("power", "Power"), ("power", "Power Draw"), False), (("mute", "Mute"), ("mute", "Set Mute"), True),
+    (("a1", "Recall"), ("b2", "Recall"), True), (("power", ""), ("power", "Power"), True),
+])
+def test_one_that_says_more_is_worth_a_look(one, other, surely):
+    assert Named(*one).is_surely(Named(*other)) is surely
+
+
+def test_as_close_as_each_other_they_are_in_the_order_a_person_counts():
+    others = {str(n): f"Cue {n}" for n in (10, 2, 1)}
+    assert closest_first(["Lights"], others) == ["1", "2", "10"]

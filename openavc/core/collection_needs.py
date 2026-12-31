@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from openavc.core.collection_file import Collection
+from openavc.core.collection_file import Collection, DeviceRole
 from openavc.core.collection_names import CONTROL, PAGE, Ref, Shape
 from openavc.core.collection_refs import CallRoles, References
 from openavc.core.collection_script import ScriptNames, call_roles
@@ -47,11 +47,12 @@ def controls_in(collection: Collection) -> set[str]:
 
 def shapes(collection: Collection) -> Callable[[str], Shape]:
     """What each device a collection uses takes, from the collection itself."""
-    held = {
-        id_: Shape({t: {"id_format": c.id_format} for t, c in role.children.items()}, role.child_params)
-        for id_, role in collection.devices.items()
-    }
+    held = {id_: shape_of(role) for id_, role in collection.devices.items()}
     return lambda device: held.get(device) or Shape()
+
+
+def shape_of(role: DeviceRole) -> Shape:
+    return Shape({type_: {"id_format": held.id_format} for type_, held in role.children.items()}, role.child_params)
 
 
 def roles_in(collection: Collection) -> CallRoles:

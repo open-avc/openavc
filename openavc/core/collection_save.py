@@ -37,7 +37,7 @@ from openavc.core.collection_private import take_private_out
 from openavc.core.collection_choice import Check
 from openavc.core.collection_names import (
     CHILD, COMMAND, CONTROL, DEVICE, EVENT, FOREIGN, GROUP, IMAGE, MACRO, PAGE, PICK, READ, READING, SCRIPT, SEND,
-    VARIABLE, WRITE, Ref, closed_name, in_words,
+    VARIABLE, WRITE, Ref, in_words,
 )
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames, to_check
@@ -46,6 +46,7 @@ from openavc.core.collection_there import Setting
 from openavc.core.collection_told import Said, Shown, Told, as_text, is_written
 from openavc.core.collection_starts import Here, Logic, Start, logic_in, what_starts
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS, STEP_FIELDS
+from openavc.core.not_connected import closed_name
 from openavc.core.project_loader import MacroConfig, MacroStep, PageBackground, UIElement, UIPage, VariableConfig
 from openavc.core.ui_events import DISPATCHED_ACTIONS
 

@@ -1,20 +1,19 @@
 """What a control lists for a person to pick from, while the names in it are
 changed: a dropdown's choices, a matrix's sources and outputs.
 
-A row goes to every command that sends it, so it is what all of them have it
-as. Where two need it to be different things it is what the first child entity
-it stands for is now, which is said (``References.apart``), else as it was, and
-a command that has it another way is left as it is. A row that is only shown,
-lit by something a device reports, is what that reports.
+A row goes to every command that sends it, so it can only be one thing for all
+of them. Where two commands need it to be different things the list has those
+of one, the one it can stay as it was for when there is one, and the other is
+written as not set: it sends nothing, and never the wrong thing. A row that is
+only shown, lit by something a device reports, is what that reports.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from openavc.core.collection_names import CHILD, PICK, Ref, actions_in, commands_in, mapping
-from openavc.core.collection_row import Now, Row, Sent, Taken
 from openavc.core.collection_told import Said, Shown, Told, as_text, is_written
 from openavc.core.ui_events import DESTINATION_ROUTE, VALUE_MAP_ENTRIES
 
@@ -28,6 +27,22 @@ _LISTED = {
     _OUTPUT: (("matrix_config", "destinations"),),
     _INPUT: (("matrix_config", "sources"),),
 }
+
+
+Row = dict[str, Any]
+
+
+class Sent(NamedTuple):
+    """One command that sends what the control lists: the rows each of its
+    settings can be given, and the type of child entity it takes there."""
+
+    node: dict[str, Any]
+    rows: Mapping[str, list[Row]]
+    children: Mapping[str, str]
+
+
+#: What an output of a matrix is showing.
+_ROUTE_KEYS = ("route_key", "audio_route_key")
 
 
 class Lists:
@@ -71,45 +86,49 @@ class Lists:
         show = mapping(mapping(self.element.get("bindings")).get("show"))
         return self.walk.reading_of(mapping(show.get("value")).get("key"))
 
+    def lights(self) -> Iterator[tuple[Shown, list[Row]]]:
+        """Each thing a device reports that says which of some rows is on: one
+        for a list, and one for each output of a matrix, which is a source."""
+        if self.lit:
+            yield self.lit, self._lists.get(_VALUE, [])
+        for row in self._lists.get(_OUTPUT, ()):
+            for name in _ROUTE_KEYS:
+                if lit := self.walk.reading_of(row.get(name)):
+                    yield lit, self._lists.get(_INPUT, [])
+
     # --- Changing them ---
 
     def write(self) -> dict[int, Said | None]:
         """Write what each row is now. Answers what is to be written for each
-        command that sends them, by its place, None for one that is left."""
+        command that sends them, by its place, None for one that is not set."""
         said = {id(one.node): self.walk.tell(self._told(one), self.where) for one in self._sent}
-        rows = self._taken(said)
+        now = {id(one.node): self._now(one, said[id(one.node)]) for one in self._sent}
+        rows, taken = {id(row): row for one in self._sent for held in one.rows.values() for row in held}, dict[int, Any]()
+        for one in sorted(self._sent, key=lambda one: any(rows[row]["value"] != value for row, value in now[id(one.node)])):
+            fits = _fitting(now[id(one.node)], taken)
+            said[id(one.node)] = said[id(one.node)] if fits is not None else None
+            taken |= fits or {}
+        for row, value in taken.items():
+            rows[row]["value"] = value
         self._show([row for row in self._lists.get(_VALUE, ()) if id(row) not in rows])
-        return said | dict.fromkeys(self._write_rows(list(rows.values())))
-
-    def _write_rows(self, rows: list[Taken]) -> set[int]:
-        """Answers the places of the commands that have to stay as they are."""
-        left = {id(one.sent.node) for taken in rows for one in taken.left()}
-        for first, other in [(taken.child, one) for taken in rows for one in taken.apart()]:
-            self.walk.apart(first.sent.node["device"], other.sent.node["device"], self.where)
-        for row, value in [(taken.row, taken.now(left)) for taken in rows]:
-            row["value"] = value
-        return left
+        return said
 
     def _told(self, sent: Sent) -> Told:
         """A command with the rows it can send, a child entity's apart."""
         rows = {name: tuple(row["value"] for row in held) for name, held in sent.rows.items() if name not in sent.children}
         return Told(sent.node["device"], sent.node["command"], sent.node["params"], rows)
 
-    def _taken(self, said: Mapping[int, Said | None]) -> dict[int, Taken]:
-        """Every row that is sent, by its place."""
-        found: dict[int, Taken] = {}
-        for sent in self._sent:
-            for name, rows in sent.rows.items():
-                for row, value in zip(rows, self._now(sent, name, said[id(sent.node)])):
-                    found.setdefault(id(row), Taken(row)).each.append(Now(sent, value, name in sent.children))
+    def _now(self, sent: Sent, said: Said | None) -> list[tuple[int, Any]]:
+        """What one command needs each row to be, by the row's place."""
+        found: list[tuple[int, Any]] = []
+        for name, rows in sent.rows.items() if said else ():
+            as_is = [row["value"] for row in rows]
+            if name in sent.children:
+                values: Iterable[Any] = [self.walk.child(_child(sent, name), value, self.where) for value in as_is]
+            else:
+                values = said.rows.get(name, as_is)
+            found += zip(map(id, rows), values)
         return found
-
-    def _now(self, sent: Sent, name: str, said: Said | None) -> Iterable[Any]:
-        """What the rows of one setting are for one command."""
-        as_is = [row["value"] for row in sent.rows[name]]
-        if name in sent.children:
-            return [self.walk.child(_child(sent, name), value, self.where) for value in as_is]
-        return said.rows.get(name, as_is) if said else as_is
 
     def _show(self, rows: list[Row]) -> None:
         """The rows that nothing sends, lit by what a device reports, and what
@@ -130,6 +149,16 @@ def _gives(node: Any, token: str) -> bool:
     if isinstance(node, (dict, list)):
         return any(_gives(inner, token) for inner in (node.values() if isinstance(node, dict) else node))
     return node == token
+
+
+def _fitting(now: Iterable[tuple[int, Any]], taken: Mapping[int, Any]) -> dict[int, Any] | None:
+    """What a command needs of its rows, None where one of them is something else already."""
+    found: dict[int, Any] = {}
+    for row, value in now:
+        if (taken | found).get(row, value) != value:
+            return None
+        found[row] = value
+    return found
 
 
 def _child(sent: Sent, name: str) -> Ref:

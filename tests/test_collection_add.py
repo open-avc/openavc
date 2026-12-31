@@ -96,7 +96,7 @@ def test_a_device_on_the_driver_without_the_command_is_not_taken():
     room = project(devices=(device("bare", "acme_display"), device("able", "acme_display")))
     result = matched(_one(), room, installed)
     assert result.chosen("device:display") == "able" and result.questions == []
-    assert result.choices["device:display"].options[1].note == "Acme Display. 0 of 1 match by name."
+    assert result.choices["device:display"].options[1].note == "Acme Display. Nothing matches by name. You choose what to use."
 
 
 def test_with_no_device_it_waits_and_never_takes_one_of_that_name():

@@ -30,14 +30,15 @@ from openavc.core.collection_notes import Notes
 from openavc.core.collection_place import Spot, place
 from openavc.core.collection_names import (
     CANCEL_GROUP, CHILD, CONTROL, DEVICE, EVENT, GROUP, IMAGE, MACRO, PAGE, READING, SCRIPT, SEND, VARIABLE, Ref,
-    actions_in, open_name,
+    actions_in,
 )
 from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames, to_check, words_in
 from openavc.core.collection_script_part import functions_in
 from openavc.core.collection_told import Said, Shown, Told
-from openavc.core.project_loader import MacroConfig, ScriptConfig, UIPage, VariableConfig
+from openavc.core.not_connected import open_name
+from openavc.core.project_loader import MacroConfig, MadeFor, ScriptConfig, UIPage, VariableConfig
 
 
 @dataclass
@@ -60,7 +61,7 @@ class Added:
     #: What a person has to look at that the project does not show by itself (``core/collection_notes``).
     to_check: list[Check] = field(default_factory=list)
     #: The devices that are not what it was saved with, each with what that was.
-    made_for: dict[str, str] = field(default_factory=dict)
+    made_for: dict[str, MadeFor] = field(default_factory=dict)
     #: The same, by the name written in its place, with what it has to be able to do.
     wanted: dict[str, dict[str, Any]] = field(default_factory=dict)
 
@@ -170,8 +171,10 @@ class _Adder:
     def __init__(self, room: Room, collection: Collection, match: Match) -> None:
         self.room, self.project, self.collection, self.match = room, room.project, collection, match
         self.added = Added()
-        self.walk = References(self.visit, shapes(collection), self._in_call, tell=self.tell, shown=self.shown)
-        self.notes = Notes(match, collection.devices, self.walk, self._called)
+        self.walk = References(
+            self.visit, shapes(collection), self._in_call, tell=self.tell, shown=self.shown, child_form=match.child_form,
+        )
+        self.notes = Notes(match, collection.devices, self.walk)
         self.new: dict[tuple[str, str], str] = {}
         self._left_open = False
         self._on: set[str] = set()  # the devices the script being read uses
@@ -226,6 +229,7 @@ class _Adder:
     def visit(self, ref: Ref, where: str) -> str:
         """The name to write in place of one of the collection's."""
         if ref.kind == READING:
+            self.notes.reads(ref.device, ref.name, where)
             return self.match.reading(ref)
         own = self.new.get((ref.kind, ref.name))
         if own is not None:
@@ -267,7 +271,7 @@ class _Adder:
     def wanted(self) -> dict[str, dict[str, Any]]:
         """What is not connected, for connecting it later (``core/collection_connect``)."""
         held: dict[str, dict[str, Any]] = {}
-        for choice in self.match.waiting:
+        for choice in [one for one in self.match.waiting if not self._is_read_again(one)]:
             kind, _, name = choice.key.partition(":")
             about: dict[str, Any] = {"name": choice.called}
             if kind == CHILD:
@@ -282,6 +286,12 @@ class _Adder:
                 about |= {"role": role_there.model_dump(mode="json", exclude_defaults=True)} if role_there else {}
             held[key] = about
         return held
+
+    def _is_read_again(self, choice: Choice) -> bool:
+        """Whether it is a child entity of another make of device, which is
+        known by that device (``Added.made_for``) and needs no word of its own."""
+        kind, _, name = choice.key.partition(":")
+        return kind == CHILD and name.partition(":")[0] in self.match.stand_ins
 
     # --- Pieces ---
 

@@ -10,6 +10,7 @@ from openavc.core.collection_choice import Check, Choice
 from openavc.core.collection_file import Collection
 from openavc.core.collection_library import Kept
 from openavc.core.collection_place import spans
+from openavc.core.collection_problems import Left
 from openavc.core.collection_record import Part, words
 from openavc.core.collection_names import CHILD, CONTROL, DEVICE, GROUP, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, in_words
 from openavc.core.collection_room import Room
@@ -97,11 +98,11 @@ def choice_answer(choice: Choice) -> dict[str, Any]:
 
 class Stands(NamedTuple):
     """How one add stands: its record, what is still not connected, and what
-    does not work on the devices it is on."""
+    is left to do on the devices it is on."""
 
     record: AddedCollection
     waiting: list[Choice]
-    problems: list[Check]
+    left: Left
 
     def answer(self) -> dict[str, Any]:
         """That, with what it brought, by kind, and what a person has to look at."""
@@ -109,9 +110,15 @@ class Stands(NamedTuple):
             "id": self.record.id, "name": self.record.name,
             "parts": {kind: list(ids) for kind, ids in self.record.parts.items()},
             "waiting": [choice_answer(choice) for choice in self.waiting],
-            "problems": [one._asdict() for one in self.problems],
-            "to_check": [Check(**one)._asdict() for one in self.record.to_check],
+            "problems": _each_once(self.left.problems), "to_check": _each_once(self.left.to_check),
+            "can_connect": bool(self.waiting) or self.left.can_be_set,
         }
+
+
+def _each_once(checks: list[Check]) -> list[dict[str, str]]:
+    """Each as it is said, one said of two things in the same place once."""
+    said = dict.fromkeys(one._replace(about="") for one in checks)
+    return [{"name": one.name, "note": one.note, "kind": one.kind, "id": one.id} for one in said]
 
 
 def listed_answer(room: Room, stands: Stands) -> dict[str, Any]:
