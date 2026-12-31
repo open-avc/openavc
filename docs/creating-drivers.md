@@ -301,11 +301,15 @@ You can export any driver as an `.avcdriver` file:
 
 This downloads an `.avcdriver` file you can share with other OpenAVC users, commit to a git repo, or back up.
 
+An installed driver of either kind can also be exported from its page under **Installed**. A Python driver is a `.zip` with its simulator and discovery files.
+
+If the driver has [collections](collections.md#collections-in-a-driver), you are asked whether they go with it. Choose **With its collections** for a `.zip` with the driver and its collections, or **Driver only** for a system on OpenAVC 0.43.0 or older, which cannot open one that has collections.
+
 #### Importing a driver someone shared with you
 
 Click **Import from File** in the left panel. You have two options:
 
-- **Choose a file**: Click "Choose a .avcdriver file" to pick a driver definition file.
+- **Choose a file**: Click "Choose a .avcdriver or .zip file" to pick a driver definition file, or the `.zip` of an exported driver of either kind.
 - **Paste JSON/YAML**: Paste the definition text directly into the text area and click Import.
 
 The driver is validated, saved to `driver_repo/`, and immediately available for use.
@@ -329,6 +333,10 @@ so: check it, then save. A copy is named the same way (`acme_widget_2_copy`).
 #### What about Python drivers?
 
 Python drivers (`.py` files) can also be imported through the UI or installed from the community repository. They are saved to `driver_repo/` and loaded automatically at startup.
+
+#### Ready-made controls for your driver
+
+You can put [collections](collections.md) in a driver, so whoever installs it has controls or whole pages to start from. Build them on a page with a device on your driver and save them, then open the driver under **Installed** and choose **Add a collection**. They are kept in a file named for the driver's own, `acme_widget_collections.json` beside `acme_widget.avcdriver`, and exporting and importing the driver takes it along. `python -m openavc.drivers.check` on the driver file checks the collections too, and names each command or status in them that the driver does not have.
 
 ### Community Driver Repository
 
@@ -3310,7 +3318,7 @@ These companions sit next to the main file in `driver_repo/`. They don't appear 
 
 In the **Code** view, the **Python Drivers** section header has an **Import** button (the upload icon), and each driver row has an **Export** button (the download icon):
 
-- **Export** downloads the driver and any companions as a single `.zip` bundle, so you can hand the whole driver to someone else in one file.
+- **Export** downloads the driver and any companions as a single `.zip` bundle, so you can hand the whole driver to someone else in one file. If it has [collections](collections.md#collections-in-a-driver), you are asked whether they go with it.
 - **Import** accepts either a single `.py` file or a `.zip` bundle. A bundle is unpacked into `driver_repo/`, the main driver is loaded, and the companions come along with it. The driver is saved under the `id` in its `DRIVER_INFO`, whatever the file was called, so a renamed copy or a second browser download (`my_driver (2).py`) imports like the original. Importing a driver that is already installed replaces it, once the new copy has loaded, whichever format the installed one is in: a Python driver imported over an `.avcdriver` with the same ID takes its place. An import that is refused (a mistake in the file, a missing companion, a newer OpenAVC needed) leaves the installed copy exactly as it was.
 
 A single `.py` file is enough to control hardware on its own; importing the bundle is what brings the simulator and the discovery companion too.

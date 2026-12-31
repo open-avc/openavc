@@ -2,7 +2,7 @@
 
 A collection is a set of controls you save once and add to any project. The macros, scripts, variables and images they use are saved with them. You can also save a whole page, a macro or a script.
 
-Your collections are on the **Collections** tab of the UI Builder's left panel. Every project on that system can use them.
+Your collections are on the **Collections** tab of the UI Builder's left panel. Every project on that system can use them. [Some drivers come with collections](#collections-in-a-driver) too, listed below yours.
 
 ## Save a Collection
 
@@ -59,6 +59,26 @@ To change the command a control sends, open the collection in a project that has
 ## Remove What a Collection Added
 
 Open **Added to this project** at the bottom of the Collections tab and press **Remove**. You see what goes before anything changes. Anything the rest of the project uses stays, and so does anything you have edited unless you tick **Also remove what was changed since it was added**.
+
+## Collections in a Driver
+
+A driver can have collections for its device. When a device in your project uses that driver, its collections are on the Collections tab under the driver's name. Add them the same way as your own. To keep a copy of one as yours, open its **...** menu and choose **Save to my collections**.
+
+To put one of yours in a driver, open its **...** menu and choose **Add to a driver**. You can also open the driver under **Devices > Drivers > Installed** and choose **Add a collection**. Then:
+
+- Every project on this system that uses the driver has it, and so does a copy of the driver you customize.
+- It goes with the driver when you export it, or export a project that uses it.
+- You can edit, rename or remove it from its **...** menu. Projects that already have it do not change.
+
+A driver takes a collection that uses its own device and no other, and only what that driver can do. If one does not fit, you are told what does not. A driver that comes with OpenAVC or with a plugin cannot be changed: choose **Customize a Copy** on its page and add the collection to the copy.
+
+If a driver changes and part of a collection no longer works with it, the collection says so and lists what.
+
+### When the Driver Is Updated
+
+New collections, and those you have not changed, come in with the update. Any you changed, added or removed stay as you left them, and you are told when the driver has a different version of one you changed. To take the driver's versions, open the driver's page and choose **Use the ones it came with**. The ones you added stay.
+
+The driver library can also have new collections for a driver that has not changed. The driver's page then says so, with **Get them**. Your devices keep running.
 
 ## Use a Collection on Another System
 

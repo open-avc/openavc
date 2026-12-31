@@ -120,7 +120,7 @@ A project is copied three ways: the backup taken before an update or rollback, a
 | System settings (`system.json`) | Yes | No | No |
 | Approved panels | Yes | No | No |
 | Installed drivers and plugins | Yes | No | The ones the project uses |
-| Collections | Yes | No | No |
+| Collections you saved (one in a driver goes with the driver) | Yes | No | No |
 | Project Library | No | No | No |
 | Plugin data | No | No | No |
 | The key the device logins are sealed with | No | No | No |

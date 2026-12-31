@@ -315,6 +315,7 @@ The left panel lists all registered drivers. Click a driver to see its details. 
 - **Open in Builder** — open a YAML driver in the Driver Builder for editing.
 - **Customize a Copy** — built-in drivers are read-only; this clones one into your library so you can edit the copy.
 - **Open in Code Editor** — open a Python driver in the script editor.
+- **Export** — save an installed driver as a file for another system. If it has collections, you choose whether they go with it.
 - **Uninstall** — remove the driver from the system. The button is disabled while a device in the current project uses it; the detail panel lists those devices, each with **Open Device**, so you can move them to another driver first.
 
 A driver that came with a plugin shows **Part of the &lt;name&gt; plugin** in place of those actions, and the Add Device driver list names the plugin beside it. It is updated and uninstalled with the plugin, in the [Plugins](plugins.md) view.
@@ -328,6 +329,7 @@ A driver that loaded but has a value of the wrong kind in its file (a number whe
 The body of the detail panel shows:
 
 - **Overview.** What the driver controls and which devices it supports.
+- **Collections.** Ready-made controls and pages that come with the driver, and **Add a collection** to put one of yours in it. See [Collections in a Driver](collections.md#collections-in-a-driver).
 - **Setup instructions.** Step-by-step guide for connecting and configuring the device.
 - **Configuration.** The settings you need to provide (IP address, port, display ID, etc.).
 - **Commands.** All available commands with descriptions.
@@ -358,13 +360,15 @@ Search and install drivers from the [community driver library](https://github.co
 4. Click **Install** for one-click download and installation
 5. The driver is immediately available in the Installed tab and the Add Device dropdown
 
+A driver that has ready-made controls and pages says **Comes with** and their names. Once it is installed, they are on the UI Builder's [Collections](collections.md#collections-in-a-driver) tab.
+
 Available categories include projectors, displays, matrix switchers, DSPs, cameras, lighting, and more. If a driver does not exist for your equipment, you can build one.
 
 Installs come from the official driver library and nowhere else, and the download is checked against the SHA-256 the library publishes for each file before anything is written to disk. A driver whose contents don't match is refused with an error on its card rather than installed. See the [network and security guide](it-network-guide.md) for what this check does and does not prove.
 
 The refresh button beside the search box fetches the library's list from GitHub again, so a driver published or updated in the last few minutes appears at its new version.
 
-The library is fetched from `raw.githubusercontent.com`. When the system cannot reach it, the tab says so, with **Retry**. On a system with no internet access, a YAML driver (`.avcdriver` file) downloaded elsewhere can be added with **Import from File** on the **Create** tab.
+The library is fetched from `raw.githubusercontent.com`. When the system cannot reach it, the tab says so, with **Retry**. On a system with no internet access, a driver (an `.avcdriver` file, or the `.zip` of one exported from another system) can be added with **Import from File** on the **Create** tab.
 
 ### Updating Drivers
 
@@ -384,6 +388,8 @@ Devices already using the driver are rebuilt on the new version as part of the u
 
 For a few minutes after a driver is updated in the library, GitHub can serve the new file alongside the previous list of hashes, or the other way around. OpenAVC checks a download that doesn't match against a fresh copy of the list before refusing it. If they still disagree, the update is refused with "This driver was updated a few minutes ago and cannot be installed yet. Try again in five minutes."
 
+A driver's [collections](collections.md#when-the-driver-is-updated) are updated with it, except the ones you changed.
+
 ### Uninstalling Drivers
 
 To remove a driver you no longer need:
@@ -392,7 +398,7 @@ To remove a driver you no longer need:
 2. Click the driver in the left panel
 3. Click **Uninstall** in the detail header, then confirm
 
-You cannot uninstall or delete a driver while a device in the project uses it. The Uninstall button is disabled in that case, and the detail panel lists the devices that use the driver, each with **Open Device**. Open each one and choose another driver in **Edit Device** (or delete the device), then uninstall. The delete buttons in the Driver Builder and the Code view show the same list instead of deleting the driver. You can always reinstall from Browse Community.
+You cannot uninstall or delete a driver while a device in the project uses it. The Uninstall button is disabled in that case, and the detail panel lists the devices that use the driver, each with **Open Device**. Open each one and choose another driver in **Edit Device** (or delete the device), then uninstall. The delete buttons in the Driver Builder and the Code view show the same list instead of deleting the driver. You can always reinstall from Browse Community. A driver's collections are removed with it, and the confirmation says how many. Projects keep what they already added.
 
 ### Drivers a Project Needs
 
@@ -414,7 +420,7 @@ If the driver isn't in the community catalog, the banner says so and offers **Br
 
 When the driver's file is installed but did not load, the banner reads **Driver Did Not Load** and says why, and its install button reads **Install Again from Community**. The device list reads "(did not load)" next to the driver name instead of "(not installed)". A project import names such a driver the same way in its warnings: installed but did not load, with the reason, rather than not installed.
 
-A driver that came inside a project `.zip`, or with a starter project, is checked before it is installed: it must load on this system, and it must not need a newer OpenAVC than this one. One that fails is left out. The import or open then says which driver it was and why, and names the devices that use it. A driver this system already has keeps its installed copy and is not replaced by the project's.
+A driver that came inside a project `.zip`, or with a starter project, is checked before it is installed: it must load on this system, and it must not need a newer OpenAVC than this one. One that fails is left out. The import or open then says which driver it was and why, and names the devices that use it. A driver this system already has keeps its installed copy, with its collections, and is not replaced by the project's.
 
 A driver can load and still fail to set up one device, for example when it cannot read part of its own definition or one of the device's settings. That device stays in the project and in the device counts, and its **Offline** banner names the driver and the error. It does not retry on its own. Saving a fixed version of the driver (or updating it from Browse Community) sets the device up again, and so do editing the device and pressing **Reconnect**. Its `device.<id>.offline_reason` is `driver_failed`.
 
