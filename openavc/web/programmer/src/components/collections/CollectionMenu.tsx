@@ -61,13 +61,21 @@ export function CollectionMenu({ collection, home, onChoose }: CollectionMenuPro
           <Rows collection={collection} home={home} onChoose={onChoose} onOpen={setOpen} onSaveMine={() => void saveMine()} />
         </AnchoredMenu>
       )}
-      {open === "describe" && <DescribeDialog collection={collection} onClose={close} />}
-      {open === "driver" && <AddToDriverDialog collection={collection} onClose={close} />}
-      {open === "delete" && <Removing collection={collection} home={home} onClose={close} />}
-      {open === "back" && home && <PutBackDialog home={home} one={collection} onClose={close} />}
+      <Window open={open} collection={collection} home={home} onClose={close} />
       {open === "taken" && <NameTaken what={name} onAnswer={(clash) => void saveMine(clash)} onCancel={close} />}
     </>
   );
+}
+
+/** The window a row of the menu opened. */
+function Window({ open, collection, home, onClose }: Pick<CollectionMenuProps, "collection" | "home"> & { open: Open; onClose: () => void }) {
+  switch (open) {
+    case "describe": return <DescribeDialog collection={collection} onClose={onClose} />;
+    case "driver": return <AddToDriverDialog collection={collection} onClose={onClose} />;
+    case "delete": return <Removing collection={collection} home={home} onClose={onClose} />;
+    case "back": return home ? <PutBackDialog home={home} one={collection} onClose={onClose} /> : null;
+    default: return null;
+  }
 }
 
 interface RowsProps extends CollectionMenuProps {
@@ -86,14 +94,23 @@ function Rows({ collection, home, onChoose, onOpen, onSaveMine }: RowsProps) {
   return (
     <>
       {onChoose && <Row icon={Cable} says="Choose devices, then add" onClick={() => { onOpen(null); onChoose(); }} />}
-      {canChange && <Row icon={Pencil} says="Edit" onClick={() => { onOpen(null); void editCollection(collection); }} />}
-      {canChange && <Row icon={Tag} says="Rename or describe" onClick={() => onOpen("describe")} />}
+      {canChange && <ToChange collection={collection} onOpen={onOpen} />}
       {home
         ? <Row icon={Save} says="Save to my collections" onClick={onSaveMine} />
         : <Row icon={Cpu} says="Add to a driver" onClick={() => onOpen("driver")} />}
-      {canChange && collection.changed_here && <Row icon={Undo2} says="Use the one it came with" onClick={() => onOpen("back")} />}
       <Row icon={Download} says="Download" onClick={download} />
       {canChange && <Row icon={Trash2} says={home ? "Remove from the driver" : "Delete"} danger onClick={() => onOpen("delete")} />}
+    </>
+  );
+}
+
+/** The rows that change it, for one that can be. */
+function ToChange({ collection, onOpen }: Pick<RowsProps, "collection" | "onOpen">) {
+  return (
+    <>
+      <Row icon={Pencil} says="Edit" onClick={() => { onOpen(null); void editCollection(collection); }} />
+      <Row icon={Tag} says="Rename or describe" onClick={() => onOpen("describe")} />
+      {collection.changed_here && <Row icon={Undo2} says="Use the one it came with" onClick={() => onOpen("back")} />}
     </>
   );
 }

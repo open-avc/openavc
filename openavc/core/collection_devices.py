@@ -115,13 +115,20 @@ class Devices:
     def _choose(self, choice: Choice, role: DeviceRole, free: list[DeviceConfig], *, asked: bool) -> None:
         """Choose the likeliest of the devices no other one took, and whether a
         person has to look at it."""
-        if any(device.id == self.first for device in free):
-            choice.chosen, choice.ask = self.first, asked or not self._is_sure(role, free, None)
-        elif free:
-            found = _named(role_of(choice.key), role.name, free)
-            likeliest = free[0] if found is None or found.id in self.room.worked else found
-            choice.chosen = likeliest.id
-            choice.ask = asked or not self._is_sure(role, free, found) or likeliest is not (found or free[0])
+        if not free:
+            return
+        found = _named(role_of(choice.key), role.name, free)
+        likeliest = self._likeliest(free, found)
+        choice.chosen = likeliest.id
+        choice.ask = asked or not self._is_sure(role, free, found) or likeliest is not (found or free[0])
+
+    def _likeliest(self, free: list[DeviceConfig], found: DeviceConfig | None) -> DeviceConfig:
+        """The one a person came from, or the one of its name (``found``)
+        unless something works that already, or the first of them."""
+        first = next((device for device in free if device.id == self.first), None)
+        if first is None and found is not None and found.id not in self.room.worked:
+            return found
+        return first or free[0]
 
     def _is_sure(self, role: DeviceRole, free: list[DeviceConfig], found: DeviceConfig | None) -> bool:
         """Whether nobody has to be asked which of ``free`` it is: there is one
