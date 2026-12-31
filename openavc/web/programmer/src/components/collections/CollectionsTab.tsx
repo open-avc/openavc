@@ -20,6 +20,7 @@ import { InlineError } from "../shared/InlineError";
 import { isCustomPage } from "../ui-builder/customPage";
 import { AddedList } from "./AddedCollections";
 import { CollectionCard } from "./CollectionCard";
+import { GetCollections, useLibraryRead, useToGet, type ToGet } from "./GetCollections";
 import { NameTaken } from "./NameTaken";
 import { saveControls, savePage } from "./startSaving";
 import { Unusable } from "./Unusable";
@@ -34,6 +35,7 @@ export function CollectionsTab({ page }: { page: UIPage | null }) {
   const error = useCollectionsStore((s) => s.error);
   const added = useCollectionsStore((s) => s.added);
   useEffect(() => { void useCollectionsStore.getState().load(); }, []);
+  useLibraryRead();
 
   return (
     <div className={styles.tab}>
@@ -52,11 +54,12 @@ export function CollectionsTab({ page }: { page: UIPage | null }) {
 function Kept({ page }: { page: UIPage | null }) {
   const [search, setSearch] = useState("");
   const own = useCollectionsStore((s) => s.collections);
-  const drivers = useDriversHere();
+  const offers = useToGet();
+  const drivers = useDriversHere(offers);
   if (own.length + drivers.length === 0) return <><NoneOfYourOwn /><UnusableOfYourOwn /></>;
 
   const mine = own.filter((one) => foundBy(one, search));
-  const theirs = drivers.map((home) => found(home, search)).filter((home) => home.collections.length + home.unusable.length > 0);
+  const theirs = drivers.map((home) => found(home, search)).filter((home) => !search || home.collections.length > 0);
   const count = [mine, ...theirs.map((home) => home.collections)].flat().length;
   return (
     <>
@@ -65,7 +68,7 @@ function Kept({ page }: { page: UIPage | null }) {
       {drivers.length > 0 && <OwnHeading isListed={mine.length > 0 || !search} isAny={own.length > 0} />}
       <Cards collections={mine} page={page} />
       <UnusableOfYourOwn />
-      {theirs.map((home) => <InDriver key={home.driver} home={home} page={page} />)}
+      {theirs.map((home) => <InDriver key={home.driver} home={home} offer={search ? undefined : offers.get(home.driver)} page={page} />)}
     </>
   );
 }
@@ -81,18 +84,19 @@ function OwnHeading({ isListed, isAny }: { isListed: boolean; isAny: boolean }) 
   return <><h4 className={styles.heading}>My collections</h4>{!isAny && <div className={styles.muted}>{NONE_YET}</div>}</>;
 }
 
-/** What of a driver's is found, and what of it cannot be used while nothing is searched for. */
+/** What of a driver's is found. */
 function found(home: DriverCollections, search: string): DriverCollections {
   const collections = home.collections.filter((one) => foundBy(one, search, home.name));
-  return { ...home, collections, unusable: search && collections.length === 0 ? [] : home.unusable };
+  return { ...home, collections };
 }
 
-function InDriver({ home, page }: { home: DriverCollections; page: UIPage | null }) {
+function InDriver({ home, offer, page }: { home: DriverCollections; offer: ToGet | undefined; page: UIPage | null }) {
   return (
     <section className={styles.stack} aria-label={home.name}>
       <DriverHeading home={home} />
       <Cards collections={home.collections} home={home} page={page} />
       {home.unusable.map((file) => <Unusable key={file.id} {...file} canDelete={home.can_change} />)}
+      <GetCollections offer={offer} isFirst={home.collections.length === 0} />
     </section>
   );
 }
@@ -117,15 +121,21 @@ function Cards({ collections, home, page }: { collections: CollectionSummary[]; 
   ));
 }
 
-/** The drivers with collections that a device in this project uses. */
-function useDriversHere(): DriverCollections[] {
+/** The drivers a device in this project uses that have collections, here or in the library. */
+function useDriversHere(offers: Map<string, ToGet>): DriverCollections[] {
   const drivers = useCollectionsStore((s) => s.drivers);
   const devices = useProjectStore((s) => s.project?.devices);
   return useMemo(() => {
     const used = new Set(devices?.map((device) => device.driver));
-    return drivers.filter((one) => used.has(one.driver) && one.collections.length + one.unusable.length > 0);
-  }, [drivers, devices]);
+    const here = drivers.filter((one) => one.collections.length + one.unusable.length > 0);
+    const others = [...offers.values()].filter(({ driver }) => !here.some((one) => one.driver === driver.id)).map(noneHere);
+    return [...here, ...others].filter((one) => used.has(one.driver));
+  }, [drivers, devices, offers]);
 }
+
+const noneHere = ({ driver: { id, name } }: ToGet): DriverCollections => (
+  { driver: id, name, can_change: true, as_they_came: true, collections: [], unusable: [] }
+);
 
 /** How many devices a heading names. */
 const NAMED = 3;

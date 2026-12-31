@@ -120,7 +120,7 @@ A project is copied three ways: the backup taken before an update or rollback, a
 | System settings (`system.json`) | Yes | No | No |
 | Approved panels | Yes | No | No |
 | Installed drivers and plugins | Yes | No | The ones the project uses |
-| Collections you saved (one in a driver goes with the driver) | Yes | No | No |
+| Collections | Yes | No | No |
 | Project Library | No | No | No |
 | Plugin data | No | No | No |
 | The key the device logins are sealed with | No | No | No |
@@ -128,6 +128,8 @@ A project is copied three ways: the backup taken before an update or rollback, a
 | OpenAVC SSH key | No | No | No |
 | Time zone | No | No | No |
 | Update History | No | No | No |
+
+The Collections row is the ones you saved. A [collection in a driver](collections.md#collections-in-a-driver) goes wherever its driver does.
 
 An automatic rollback of an update to a version later than v0.41.0 leaves the cloud pairing as the system has it. On appliance hardware, it puts the project's themes back when the update started from a version later than v0.41.0.
 

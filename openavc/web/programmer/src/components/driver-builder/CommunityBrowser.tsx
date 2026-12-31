@@ -779,7 +779,7 @@ function DriverCard({
         {driver.description}
       </div>
 
-      <HasCollections names={driver.collections} />
+      <HasCollections driver={driver} />
 
       <ModelCount count={compatibleModelCount} />
 
@@ -1146,7 +1146,7 @@ function CommunityDriverDetail({
           </div>
         )}
 
-        <HasCollections names={driver.collections} style={{ marginTop: "var(--space-md)" }} />
+        <HasCollections driver={driver} style={{ marginTop: "var(--space-md)" }} />
 
         <CompatibleModels models={driver.compatible_models} />
 

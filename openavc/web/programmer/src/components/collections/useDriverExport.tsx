@@ -42,7 +42,7 @@ export function useDriverExport(): { start: (driver: ExportedDriver) => Promise<
     asking: asked && (
       <ConfirmDialog
         title={`Export ${asked.home.name} with its collections?`}
-        message={<><p>It has {asked.home.collections.map(({ name }) => name).join(", ")}.</p><p style={{ marginTop: "var(--space-sm)" }}>{TOO_OLD}</p></>}
+        message={<><p>Its collections: {asked.home.collections.map(({ name }) => name).join(", ")}.</p><p style={{ marginTop: "var(--space-sm)" }}>{TOO_OLD}</p></>}
         confirmLabel="With its collections" extraActionLabel="Driver only"
         onConfirm={() => void save(asked, true)} onExtraAction={() => void save(asked, false)} onCancel={() => setAsked(null)}
       />

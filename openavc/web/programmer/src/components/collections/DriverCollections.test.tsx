@@ -29,6 +29,7 @@ import { useToastStore } from "../../store/toastStore";
 import { CollectionsTab } from "./CollectionsTab";
 import { DriverCollectionsNote } from "./DriverCollectionsNote";
 import { DriverCollectionsSection } from "./DriverCollectionsSection";
+import { HasCollections } from "./HasCollections";
 import { useDriverExport } from "./useDriverExport";
 
 const MIXER = { id: "acme_mixer", name: "Acme Mixer" };
@@ -69,7 +70,7 @@ beforeEach(() => {
   api.getCollection.mockResolvedValue({ ...summary(), pages: [], images: {}, scripts: {}, runs: {} });
   useCollectionsStore.setState({ collections: [], unusable: [], drivers: [], loaded: false, error: null, contents: {}, added: [] });
   useProjectStore.setState(withDevices(["East Mixer", "acme_mixer"], ["Screen", "acme_screen"]));
-  useDriverBuilderStore.setState({ installedDrivers: [installed()], communityDrivers: [] });
+  useDriverBuilderStore.setState({ installedDrivers: [installed()], communityDrivers: [], communityLoaded: true });
   useConnectionStore.setState({ liveState: { "system.version": "1.0.0" } });
   useToastStore.setState({ toasts: [] });
 });
@@ -96,6 +97,26 @@ describe("on the Collections tab", () => {
     await show(tab, { held: [inDriver({ driver: "rival_mixer", name: "Rival Mixer" })] });
     expect(screen.queryByText("Rival Mixer")).toBeNull();
     expect(screen.queryByText("My collections")).toBeNull();
+  });
+
+  it("offers those in the driver library that a driver here is without", async () => {
+    useDriverBuilderStore.setState({ communityDrivers: [inLibrary({ collections: ["Level", "Presets"] })] });
+    await show(tab, { own: [], held: [] });
+    const section = screen.getByRole("region", { name: "Acme Mixer" });
+    expect(within(section).getByText("The driver library has 2 collections for this driver: Level, Presets.")).toBeInTheDocument();
+    api.getDriverCollections.mockResolvedValue({ stayed: [], problem: "" });
+    api.listCollections.mockResolvedValue({ collections: [], unusable: [], drivers: [inDriver()] });
+    drivers.listInstalledDrivers.mockResolvedValue([installed({ collections_hash: "new" })]);
+    await press("Get them");
+    expect(within(section).getByRole("button", { name: "Add" })).toBeInTheDocument();
+    expect(within(section).queryByText(/The driver library has/)).toBeNull();
+  });
+
+  it("offers nothing from the library for a driver that nothing here uses", async () => {
+    useProjectStore.setState(withDevices(["Screen", "acme_screen"]));
+    useDriverBuilderStore.setState({ communityDrivers: [inLibrary({ collections: ["Level"] })] });
+    await show(tab);
+    expect(screen.queryByText("Acme Mixer")).toBeNull();
   });
 
   it("says how to make your own while only a driver has any", async () => {
@@ -208,6 +229,25 @@ describe("putting one in a driver", () => {
   });
 });
 
+describe("in Browse Community", () => {
+  const COMES_WITH = inLibrary({ collections: ["Level"] });
+
+  it.each([
+    ["to get, when the driver is here without them", [installed()], 1],
+    ["and no more, when they are here", [installed({ collections_hash: "new" })], 0],
+    ["and no more, when the driver is not installed", [], 0],
+  ])("names those a driver comes with, %s", async (_when, here, offers) => {
+    useDriverBuilderStore.setState({ installedDrivers: here, communityDrivers: [COMES_WITH] });
+    const open = vi.fn();
+    await show(<div onClick={open}><HasCollections driver={COMES_WITH} /></div>);
+    expect(screen.getByText(/Comes with a collection: Level/)).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: "Get it" })).toHaveLength(offers);
+    if (offers) await press("Get it");
+    expect(api.getDriverCollections).toHaveBeenCalledTimes(offers);
+    expect(open).not.toHaveBeenCalled();
+  });
+});
+
 describe("on the driver's page", () => {
   const section = <DriverCollectionsSection driver={MIXER} installed={installed()} />;
 
@@ -219,6 +259,7 @@ describe("on the driver's page", () => {
   it("offers what the library has now, for the version that is here", async () => {
     useDriverBuilderStore.setState({ communityDrivers: [inLibrary()] });
     await show(section);
+    expect(screen.getByText("The driver library has new or changed collections for this driver.")).toBeInTheDocument();
     api.getDriverCollections.mockResolvedValue({ stayed: ["Level"], problem: "" });
     await press("Get them");
     expect(api.getDriverCollections).toHaveBeenCalledWith("acme_mixer", expect.stringMatching(/main\/audio\/acme_mixer\.avcdriver$/));

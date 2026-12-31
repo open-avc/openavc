@@ -78,7 +78,7 @@ If a driver changes and part of a collection no longer works with it, the collec
 
 New collections, and those you have not changed, come in with the update. Any you changed, added or removed stay as you left them, and you are told when the driver has a different version of one you changed. To take the driver's versions, open the driver's page and choose **Use the ones it came with**. The ones you added stay.
 
-The driver library can also have new collections for a driver that has not changed. The driver's page then says so, with **Get them**. Your devices keep running.
+The driver library can also have new collections for a driver that has not changed. The Collections tab and the driver's page then say so, with **Get them**. Your devices keep running.
 
 ## Use a Collection on Another System
 
