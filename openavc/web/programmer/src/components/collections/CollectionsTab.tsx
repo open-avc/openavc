@@ -85,15 +85,20 @@ function refusalOn(page: UIPage | null): string | undefined {
   return isCustomPage(page) ? CUSTOM_PAGE : undefined;
 }
 
-/** Saves what is selected, or the page while nothing is. */
+/** Saves what is selected, or the page while nothing is. A page a collection
+ *  is being edited on is saved as that collection. */
 function SaveButton({ page }: { page: UIPage | null }) {
   const selected = useUIBuilderStore((s) => s.selectedElementIds);
   const project = useProjectStore((s) => s.project);
-  const some = selected.length > 0;
-  const edit = some ? undefined : editOnPage(project, page?.id);
-  if (edit) {
+  const edit = editOnPage(project, page?.id);
+  if (edit && selected.length === 0) {
     return <button className={styles.button} onClick={() => void saveEdit(edit)}><Save size={14} /> Save {edit.name}</button>;
   }
+  return <SaveNew page={page} selected={selected} />;
+}
+
+function SaveNew({ page, selected }: { page: UIPage | null; selected: string[] }) {
+  const some = selected.length > 0;
   const refusal = page && !some && isCustomPage(page) ? OWN_PAGE : undefined;
   return (
     <button

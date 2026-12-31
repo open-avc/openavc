@@ -455,7 +455,80 @@ def test_another_make_does_what_was_picked_and_what_was_not_is_listed_with_its_c
     window = _add(card)
     _choose(window, "device:mix", "Amp Two")
     expect(window.get_by_test_id(f"choice-{mute}")).to_contain_text("Silence")
-    expect(window.get_by_test_id(f"choice-{output}")).to_contain_text("Connect later")
+    # Its own outputs: the first is suggested, and not the one picked on the other.
+    expect(window.get_by_test_id(f"choice-{output}")).to_contain_text("Stage")
+    expect(window.get_by_role("row").filter(has=page.get_by_test_id(f"choice-{output}"))).to_contain_text("Suggested")
+
+
+def test_an_unfinished_control_is_marked_and_finished_in_its_properties(bar, page: Page) -> None:
+    _builder(page, bar.base_url, "mute")
+    _save_both(page, "Bar controls")
+    page.get_by_text("Second", exact=True).first.click()
+    window = _add(page.get_by_test_id("collection-card"))
+    _choose(window, "child:mix:zone:02", "Connect later")
+    _confirm(window)
+    # The message leads to the control that is not finished.
+    page.get_by_role("button", name="Show", exact=True).click()
+    mute = page.locator('[data-canvas-element="mute_2"]')
+    expect(mute).to_contain_text("!")
+    left = page.get_by_test_id("left-on-control")
+    _choose(left, "child:mix:zone:not_connected_02", "Lobby")
+    left.get_by_role("button", name="Connect", exact=True).click()
+    expect(left).to_have_count(0)
+    expect(mute).not_to_contain_text("!")
+    _panel(page, bar.base_url, "?page=two").get_by_text("Mute").click()
+    _expect_state(page, bar.base_url, "device.mix.zone.01.muted", True)
+
+
+def _edit(page: Page) -> Locator:
+    page.get_by_role("button", name="More for Bar controls").click()
+    page.get_by_role("button", name="Edit", exact=True).click()
+    bar = page.get_by_role("region", name="Editing a collection")
+    expect(bar).to_contain_text("Editing the collection Bar controls")
+    return bar
+
+
+def _relabel(page: Page, element: str, was: str, label: str) -> None:
+    page.locator(f'[data-canvas-element="{element}"]').click()
+    page.locator(f'input[value="{was}"]').fill(label)
+    page.keyboard.press("Tab")
+
+
+def test_editing_one_changes_what_is_added_next_and_nothing_added_before(bar, page: Page) -> None:
+    """While it is open nothing in it starts by itself, and once it is saved or
+    cancelled the project is as it was."""
+    _builder(page, bar.base_url, "mute")
+    _save_both(page, "Bar controls")
+    pages, scripts = json.loads(bar.project_path.read_text())["ui"]["pages"], _scripts(bar.project_path)
+
+    open_ = _edit(page)
+    panel = _panel(page, bar.base_url)
+    panel.get_by_text("Start show").click()
+    _expect_state(page, bar.base_url, "var.shows", 1)
+    assert _state(page, bar.base_url)["var.shows_2"] == 0
+    page.bring_to_front()
+    _relabel(page, "mute_2", "Mute", "Quiet")
+    open_.get_by_role("button", name="Cancel").click()
+    asked = page.get_by_role("alertdialog")
+    expect(asked).to_contain_text("Drop your changes to Bar controls?")
+    asked.get_by_role("button", name="Keep editing").click()
+    open_.get_by_role("button", name="Save collection").click()
+    expect(open_).to_have_count(0)
+    assert (json.loads(bar.project_path.read_text())["ui"]["pages"], _scripts(bar.project_path)) == (pages, scripts)
+    assert "var.shows_2" not in _state(page, bar.base_url)
+
+    page.get_by_text("Second", exact=True).first.click()
+    window = _add(page.get_by_test_id("collection-card"))
+    _choose(window, "child:mix:zone:02", "Patio")
+    _confirm(window)
+    expect(panel.get_by_text("Mute")).to_be_visible()
+    _panel(page, bar.base_url, "?page=two").get_by_text("Quiet").click()
+    _expect_state(page, bar.base_url, "device.mix.zone.03.muted", True)
+
+    page.bring_to_front()
+    _edit(page).get_by_role("button", name="Cancel").click()
+    expect(open_).to_have_count(0)
+    assert _scripts(bar.project_path) == sorted([*scripts, "notes_2.py"])
 
 
 def test_the_picture_of_one_from_a_file_asks_for_no_address_in_it(bar, page: Page, tmp_path: Path) -> None:
