@@ -104,6 +104,8 @@ class SettingInfo(_Strict):
 class CommandInfo(_Strict):
     label: str = ""
     settings: dict[str, SettingInfo] = Field(default_factory=dict)
+    #: What it changes, as its driver declares: each reading, with the value or ``{setting}`` it is set to.
+    sets: dict[str, str | bool | int | float | None] = Field(default_factory=dict)
 
 
 class DeviceRole(_Strict):

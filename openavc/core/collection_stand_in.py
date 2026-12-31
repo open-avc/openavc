@@ -30,8 +30,8 @@ class StandIn:
 
     @property
     def half(self) -> set[str]:
-        """The keys of the commands picked and not set, with something they need not answered."""
-        return self._does.half
+        """The keys of what is picked and not set, with something it needs not answered."""
+        return self._does.half | self._reports.half
 
     @property
     def types(self) -> dict[str, str]:
@@ -44,6 +44,10 @@ class StandIn:
 
     def reading(self, reading: str) -> str:
         return self._reports.reading(reading)
+
+    def written(self, reading: str) -> str:
+        """The same with the child entity in it that was picked for it alone."""
+        return self._reports.written(reading)
 
     def shown(self, shown: Shown) -> Any:
         return self._reports.shown(shown)

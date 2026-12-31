@@ -7,6 +7,8 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
+from openavc.drivers.usable_number import usable_number
+
 
 class Option(NamedTuple):
     """One thing a choice can be, and what to know before choosing it."""
@@ -14,6 +16,23 @@ class Option(NamedTuple):
     id: str
     name: str
     note: str = ""
+
+
+class Typed(NamedTuple):
+    """A value a person writes in, where there is nothing to pick from: a
+    number and how far it goes, or any text."""
+
+    is_number: bool = False
+    low: float | None = None
+    high: float | None = None
+
+    def read(self, text: str) -> float | str | None:
+        """The value some text is, None for one it cannot be."""
+        if not self.is_number:
+            return text or None
+        value = usable_number(text)
+        is_in = value is not None and (self.low is None or value >= self.low) and (self.high is None or value <= self.high)
+        return value if is_in else None
 
 
 @dataclass
@@ -27,6 +46,7 @@ class Choice:
     called: str
     name: str
     options: list[Option]
+    #: The answer so far. With ``ask`` it is the likeliest, for a person to look at.
     chosen: str = ""
     ask: bool = False
     note: str = ""
@@ -38,6 +58,15 @@ class Choice:
     settled: bool = False
     #: The controls, macros and scripts it is for.
     used_by: list[str] = field(default_factory=list)
+    #: Written in, and not picked from ``options``.
+    typed: Typed | None = None
+
+    def can_be(self, answer: str) -> bool:
+        """Whether an answer is one it can have. The one worked out is, also
+        where there is no list to pick from yet."""
+        if answer in {"", self.chosen, *(option.id for option in self.options)}:
+            return True
+        return self.typed is not None and self.typed.read(answer) is not None
 
 
 def key_of(kind: str, role: str, rest: str = "") -> str:

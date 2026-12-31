@@ -151,6 +151,8 @@ class References:
         if len(rest) < 2 or child_type not in self.shape(device).child_types:
             return self.visit(Ref(READING, ".".join(rest), use, device), where).split(".")
         new = self.visit(Ref(READING, ".".join([child_type, "*", *rest[2:]]), use, device), where).split(".")
+        if new[1:2] != ["*"]:
+            return new  # the device's own, or of one child entity whichever this was
         if is_glob(rest[1]):
             return [new[0], rest[1], *new[2:]]
         if (device, child_type, rest[1]) in self._picks:

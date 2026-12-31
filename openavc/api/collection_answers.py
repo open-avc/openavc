@@ -93,6 +93,7 @@ def choice_answer(choice: Choice) -> dict[str, Any]:
     return {
         "key": choice.key, "kind": kind, "name": choice.name, "chosen": choice.chosen, "ask": choice.ask, "settled": choice.settled,
         "note": choice.note, "used_by": choice.used_by, "options": [option._asdict() for option in choice.options],
+        "typed": choice.typed._asdict() if choice.typed else None,
     }
 
 

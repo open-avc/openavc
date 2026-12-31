@@ -1,8 +1,9 @@
 """Which of a project's devices each one a collection uses becomes, none twice.
 
 The devices on the same driver come first. One on another driver can be chosen
-for any of them, with how much of what the collection does it has under the
-same name, and is chosen by itself only when that is all of it, to be looked at.
+for any of them, those that have the most of what the collection does under the
+same name first, and is chosen by itself only when that is all of it, to be
+looked at.
 """
 
 from __future__ import annotations
@@ -107,11 +108,7 @@ class Devices:
 
     def _note(self, fit: _Fit) -> str:
         make = self.room.there(fit.device.id).driver_name
-        if fit.is_whole or not fit.of:
-            return make
-        if fit.has == 0:
-            return f"{make}. Nothing matches by name. You choose what to use."
-        return f"{make}. {fit.has} of {fit.of} match by name. You choose the rest."
+        return make if fit.is_same or not fit.of else f"{make}, a different make of device"
 
 
 def _likeliest_first(fit: _Fit) -> tuple[bool, bool, float]:

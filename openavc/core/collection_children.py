@@ -1,12 +1,13 @@
-"""Which zone or channel of the project's device each one a collection uses becomes.
+"""Which child entity of the project's device each one a collection uses becomes.
 
 One a collection uses is one question however many places use it, and there is
 no question when the device has only one, or when every one of several is there
-and free. Added again, it starts at the next one nothing uses. Those it only
-picks from stay as they are, and so do the ones beside them, which are asked: a
-second matrix lists the same outputs. A device whose
-zones are not known yet keeps the ones it was saved with, said to be unsure:
-one that may not exist is never offered.
+and free. Added again, it starts at the next one nothing uses. Every one the
+device has is always there to pick. Those it only picks from stay as they are,
+and so do the ones beside them, which are asked: a second matrix lists the same
+outputs. A device that has not said yet which it has keeps the ones it was
+saved with, said to be unsure: one that may not exist is never offered. On
+another make of device it is ``core/collection_children_there``.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping
 from typing import Any, NamedTuple
 
-from openavc.core.collection_alike import said
+from openavc.core.collection_choice import Option
 from openavc.core.collection_file import Children
 from openavc.core.collection_names import Shape
 from openavc.core.collection_room import Room
@@ -78,36 +79,46 @@ def _declared(room: Room, device: str, definition: Mapping[str, Any]) -> Collect
     return declared_child_ids(definition, config) or ()
 
 
-def settle(room: Room, device: str, child_type: str, uses: Children) -> dict[str, Settled]:
-    """What each one in ``uses`` becomes on ``device``."""
+class Found(NamedTuple):
+    """What one used can become, every one the device has, and what it does."""
+
+    options: list[Option]
+    settled: Settled
+
+
+def on_the_same(room: Room, device: str, child_type: str, uses: Children) -> dict[str, Found]:
+    """What each one in ``uses`` becomes on a device of the same make: those
+    nothing uses yet come first."""
     used, has = {closed_name(name): name for name in sorted(uses.used)}, children_of(room, device, child_type)
+    busy = busy_in(room, device, child_type, uses)
+    options = [Option(id_, child_words(child_type, id_, has[id_]), USED if id_ in busy else "") for id_ in free_first(has, busy)]
     if not has:
-        note = _why_kept(room, device, child_type)
-        return {name: Settled(id_, note=note, unsure=True) for id_, name in used.items()}
-    if uses.fixed:
-        return {name: _fixed(id_, id_ in has, uses.fixed) for id_, name in used.items()}
+        settled = kept_in(room, device, child_type, used)
+    elif uses.fixed:
+        settled = {name: _fixed(id_, id_ in has, uses.fixed) for id_, name in used.items()}
+    else:
+        settled = dict(zip(used.values(), _settled(list(used), list(has), busy, bool(uses.picked))))
+    return {name: Found(options, one) for name, one in settled.items()}
+
+
+#: Said beside one that something in the project works already.
+USED = "Used in this project already"
+
+
+def busy_in(room: Room, device: str, child_type: str, uses: Children) -> set[str]:
+    """Those that something in the project uses, and not the ones that are only picked from."""
     busy = {use.name for use in room.child_uses if (use.device, use.child_type) == (device, child_type)}
-    busy -= {closed_name(name) for name in uses.picked}
-    return dict(zip(used.values(), _settled(list(used), list(has), busy, bool(uses.picked))))
+    return busy - {closed_name(name) for name in uses.picked}
 
 
-def settle_by_name(room: Room, device: str, child_type: str, uses: Children) -> dict[str, Settled]:
-    """The same on another make of device, where a number says nothing: the one
-    of the same name, or the only one there for the only one used, else asked."""
-    used, has = {closed_name(name): name for name in sorted(uses.used)}, children_of(room, device, child_type)
-    if not has:
-        note = _why_kept(room, device, child_type)
-        return {name: Settled(id_, note=note, unsure=True) for id_, name in used.items()}
-    found = {name: _by_name(uses.used[name], has) for name in used.values()}
-    if len(used) == len(has) == 1:
-        found = dict.fromkeys(used.values(), next(iter(has)))
-    return {name: Settled(id_, ask=not id_, note=uses.fixed) for name, id_ in found.items()}
+def free_first(has: Iterable[str], busy: set[str]) -> list[str]:
+    return sorted(has, key=lambda id_: id_ in busy)
 
 
-def _by_name(label: str, has: Mapping[str, str]) -> str:
-    """The only one called the same, empty for none or several."""
-    found = [id_ for id_, called in has.items() if label and called and said(called) == said(label)]
-    return found[0] if len(found) == 1 else ""
+def kept_in(room: Room, device: str, child_type: str, used: Mapping[str, str]) -> dict[str, Settled]:
+    """Those of a device that has not said which it has."""
+    note = _why_kept(room, device, child_type)
+    return {name: Settled(id_, note=note, unsure=True) for id_, name in used.items()}
 
 
 def _why_kept(room: Room, device: str, child_type: str) -> str:
@@ -125,8 +136,9 @@ def _fixed(id_: str, is_there: bool, why: str) -> Settled:
 def _settled(used: list[str], has: list[str], busy: set[str], picks: bool) -> list[Settled]:
     if len(used) == len(has) == 1:
         return [Settled(has[0])]
-    in_use, here = busy.intersection(used), set(used) <= set(has)
-    if here and (picks or not in_use):
+    in_use = busy.intersection(used)
+    stay = picks or not in_use
+    if stay and set(used) <= set(has):
         return [Settled(name, ask=len(used) == 1 or name in in_use) for name in used]
     return [Settled(id_, ask=True) for id_ in _next_free(used, has, busy)]
 

@@ -48,7 +48,7 @@ def _ways(doing: Doing, command: Command) -> list[Offer]:
             names[tuple(fixed)] = carried(doing, command, fixed, goes_along)
         way = Offer(command, fixed, names[tuple(fixed)])
         found.setdefault(way.id, way)
-    return [way for way in found.values() if _can_be_done(doing, way)]
+    return list(found.values())
 
 
 def _values(command: Command, base: Offer) -> list[dict[str, Listed]]:
@@ -69,20 +69,13 @@ def _every_way(needed: list[Setting]) -> list[dict[str, Listed]]:
     return [dict(zip((one.id for one in needed), values)) for values in product(*(one.values for one in needed))]
 
 
-def _can_be_done(doing: Doing, way: Offer) -> bool:
-    """Whether something the collection sends can go to each setting the
-    command needs, or a value it lists can be picked for it."""
-    left = [setting for id_, setting in doing.command.settings.items() if id_ not in way.names]
-    return all(one.is_listed or any(can_take(one, setting, doing) for setting in left) for one in way.missing)
-
-
 # --- What it would not do ---
 
 
 def in_full(doing: Doing, way: Offer) -> str:
     """A way to do it in words, with what a person has to know before picking
     it: what is not sent, what is given nothing, and a number it does not take."""
-    told = "; ".join([*_not_sent(doing, way), *_given_nothing(doing, way), *_too_far(doing, way)])
+    told = "; ".join([*_not_sent(doing, way), *_asked_for(doing, way), *_given_nothing(doing, way), *_too_far(doing, way)])
     return way.called(doing) + (f" ({told})" if told else "")
 
 
@@ -91,6 +84,14 @@ def _not_sent(doing: Doing, way: Offer) -> Iterator[str]:
     nowhere = [one.called for one in lost if not any(can_take(there, one, doing) for there in way.empty)]
     if nowhere:
         yield f"{_and(nowhere)} {'is' if len(nowhere) == 1 else 'are'} not sent"
+
+
+def _asked_for(doing: Doing, way: Offer) -> Iterator[str]:
+    """What it needs that nothing the collection sends can be."""
+    lost = way.without(doing)
+    needs = [one.called for one in way.missing if not any(can_take(one, setting, doing) for setting in lost)]
+    if needs:
+        yield f"asks for {_and(needs)}"
 
 
 def _given_nothing(doing: Doing, way: Offer) -> Iterator[str]:
@@ -115,9 +116,19 @@ def _has_its_own(way: Offer, setting: Setting) -> bool:
     return isinstance(definition, dict) and definition.get("default") not in (None, "")
 
 
+def sends_a_code(doing: Doing, way: Offer) -> bool:
+    """Whether a number goes along that says something on the other make
+    alone: one of a list, or one the setting there does not go to."""
+    return any(one.is_listed for one, _value in _goes_along(doing, way)) or any(_too_far(doing, way))
+
+
+def _goes_along(doing: Doing, way: Offer) -> list[tuple[Setting, Listed]]:
+    return [one for one in doing.written if one[0].id in way.names]
+
+
 def _too_far(doing: Doing, way: Offer) -> Iterator[str]:
     """How far each setting goes that would be given a number outside it."""
-    for setting, value in [one for one in doing.written if one[0].id in way.names]:
+    for setting, value in _goes_along(doing, way):
         scale = scale_of(way.command.settings[way.names[setting.id]])
         if scale and not scale.has(value.text):
             yield f"takes {scale}"

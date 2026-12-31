@@ -24,15 +24,17 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from openavc.core.collection_between import Between
-from openavc.core.collection_children import child_words, children_of, settle, settle_by_name
+from openavc.core.collection_children import child_words, children_of, on_the_same
+from openavc.core.collection_children_there import ChildrenThere, type_by_name
 from openavc.core.collection_choice import Choice, Option, child_key, device_key, outside_key, role_of, without_role
 from openavc.core.collection_devices import Devices
 from openavc.core.collection_file import Collection, DeviceRole, OutsideRole
 from openavc.core.collection_needs import Needs
-from openavc.core.collection_names import CONTROL, GROUP, PAGE, Ref, as_written, in_words
+from openavc.core.collection_names import CHILD, CONTROL, GROUP, PAGE, Ref, as_written, in_words
 from openavc.core.collection_room import Room
 from openavc.core.collection_stand_in import StandIn
 from openavc.core.collection_told import Said, Shown, Told
+from openavc.core.collection_types import Types
 from openavc.core.collection_wants import Want
 from openavc.core.project_loader import MadeFor
 from openavc.core.not_connected import closed_name
@@ -53,7 +55,7 @@ class Match:
 
     def reading(self, ref: Ref) -> str:
         stand_in = self.stand_ins.get(ref.device)
-        return stand_in.reading(ref.name) if stand_in else ref.name
+        return stand_in.written(ref.name) if stand_in else ref.name
 
     def shown(self, shown: Shown) -> Any:
         stand_in = self.stand_ins.get(shown.device)
@@ -87,6 +89,12 @@ class Match:
         choice = self.choices.get(key)
         return choice.chosen if choice else ""
 
+    def written(self, key: str) -> str:
+        """What to write for one: a child entity of another make by its id alone."""
+        stand_in, chosen = self.stand_ins.get(role_of(key)), self.chosen(key)
+        is_typed = stand_in is not None and not stand_in.is_same_driver and key.startswith(f"{CHILD}:")
+        return chosen.partition(":")[2] if is_typed else chosen
+
     @property
     def questions(self) -> list[Choice]:
         return [choice for choice in self.choices.values() if choice.ask]
@@ -102,18 +110,18 @@ class Match:
 
 def match(
     collection: Collection, room: Room, needs: Needs, *, under: str = "", answers: Mapping[str, str] | None = None,
-    types: Mapping[str, Mapping[str, str]] | None = None,
+    types: Mapping[str, Mapping[str, str]] | None = None, suggests: bool = True,
 ) -> Match:
     """``needs`` is what the collection asks of each device and names outside
     itself, ``under`` the device it was dropped under, ``answers`` what the
-    programmer has chosen, by a choice's key, and ``types`` what is known
-    already to stand for the types of child entity of each device."""
-    matcher = _Matcher(room, answers or {}, types or {})
+    programmer has chosen, by a choice's key, in the order they did, and
+    ``types`` what is known already to stand for the types of child entity of
+    each device. Without ``suggests`` nothing on another make is chosen that
+    they did not."""
+    matcher = _Matcher(room, answers or {}, types or {}, suggests)
     Devices(room, collection.devices, needs, under).settle(matcher.add, matcher.answers)
     for role_id, role in collection.devices.items():
-        want = needs.by.get(role_id) or Want()
-        matcher.stand_in(role_id, role, want)
-        matcher.children(role_id, role, want)
+        matcher.on_device(role_id, role, needs.by.get(role_id) or Want())
     for role_id, group in collection.groups.items():
         matcher.named(outside_key(GROUP, role_id), group.name, "device group", [(g.id, g.name) for g in room.project.device_groups])
     for ref in needs.outside:
@@ -132,42 +140,58 @@ class _Matcher:
     room: Room
     answers: Mapping[str, str]
     types: Mapping[str, Mapping[str, str]]
+    suggests: bool = True
     match: Match = field(default_factory=Match)
 
     def add(self, choice: Choice) -> Choice:
         """A choice, with the programmer's answer in place of the one worked out,
         which may be the same one: a child entity kept as it was saved is no option yet."""
         answer = self.answers.get(choice.key)
-        if answer in {"", choice.chosen, *(option.id for option in choice.options)}:
+        if answer is not None and choice.can_be(answer):
             choice.chosen, choice.ask = answer, False
-        elif answer is not None:
-            choice.chosen, choice.ask = "", True  # it has gone since it was chosen
+        elif answer is not None:  # it has gone since it was chosen
+            choice.chosen, choice.ask = choice.chosen if self.suggests else "", True
         self.match.choices[choice.key] = choice
         return choice
 
-    def stand_in(self, role_id: str, role: DeviceRole, want: Want) -> None:
-        """What a device on another driver has for each thing used, or one on
-        the same driver for the commands it does not have."""
-        device = self.room.devices.get(self.match.chosen(device_key(role_id)))
-        if device is None or not self.room.info(device.id):
-            return
-        there, is_same = self.room.there(device.id), device.driver == role.driver
-        if not is_same or not there.defined.keys() >= want.commands:
-            between = Between(role_id, role, there, is_same, self.add, self.types.get(role_id) or {})
+    def on_device(self, role_id: str, role: DeviceRole, want: Want) -> None:
+        """Everything that is used on one device."""
+        between = self.between(role_id, role, want)
+        self.children(role_id, role, want, between)
+        if between:
             self.match.stand_ins[role_id] = StandIn(between, want)
 
-    def children(self, role_id: str, role: DeviceRole, want: Want) -> None:
+    def between(self, role_id: str, role: DeviceRole, want: Want) -> Between | None:
+        """What a device is in the place of one it is not the same as: on
+        another driver, or on the same one without a command that is used."""
+        device = self.room.devices.get(self.match.chosen(device_key(role_id)))
+        if device is None or not self.room.info(device.id):
+            return None
+        there, is_same = self.room.there(device.id), device.driver == role.driver
+        if is_same and there.defined.keys() >= want.commands:
+            return None
+        between = Between(
+            role_id, role, there, is_same, self.add, lambda type_: children_of(self.room, device.id, type_), self.suggests,
+            dict(self.types.get(role_id) or {}),
+        )
+        if not is_same:
+            answers = {key: answer for key, answer in self.answers.items() if role_of(key) == role_id}
+            Types(between, want, answers, lambda type_: type_by_name(between.children, there.child_types, role.children.get(type_))).settle()
+        return between
+
+    def children(self, role_id: str, role: DeviceRole, want: Want, between: Between | None) -> None:
+        """Which child entity each one used becomes. It is asked first, since
+        its type says which commands there are likely."""
         device = self.match.chosen(device_key(role_id))
-        stand_in = self.match.stand_ins.get(role_id)
-        by_name = stand_in is not None and not stand_in.is_same_driver
+        is_other = between is not None and not between.is_same_driver
         for child_type, uses in role.children.items() if device else ():
-            there = self.match.child_type(role_id, child_type)
-            held = children_of(self.room, device, there) if there else {}
-            options = [Option(id_, child_words(there, id_, name)) for id_, name in held.items()]
-            settled = (settle_by_name if by_name else settle)(self.room, device, there, uses) if there else {}
-            for name, one in settled.items():
+            if is_other:
+                found = ChildrenThere(self.room, device, between.types.get(child_type, ""), self.suggests).found(uses)
+            else:
+                found = on_the_same(self.room, device, child_type, uses)
+            for name, one in found.items():
                 called = uses.used[name]
-                choice = Choice(child_key(role_id, child_type, name), called, child_words(child_type, name, called), options, *one)
+                choice = Choice(child_key(role_id, child_type, name), called, child_words(child_type, name, called), one.options, *one.settled)
                 choice.used_by = want.children.get((child_type, name), [])
                 self.add(choice)
 

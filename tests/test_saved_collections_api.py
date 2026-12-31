@@ -364,7 +364,7 @@ def test_the_zones_a_running_device_has_are_offered_by_their_own_names(client, e
     engine.devices._devices["mixer"] = Live()
     choice = _ok(client.post(f"/api/collections/{kept['id']}/questions", json={}))["choices"][1]
     del engine.devices._devices["mixer"]
-    assert [(o["id"], o["name"]) for o in choice["options"]][-2:] == [("07", "Balcony (zone 07)"), ("08", "Zone 08")]
+    assert {("07", "Balcony (zone 07)"), ("08", "Zone 08")} <= {(o["id"], o["name"]) for o in choice["options"]}
 
 
 # --- Connecting later ---

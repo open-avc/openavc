@@ -14,8 +14,8 @@ and the labels do not each say something else (``mute``, one called Audio Mute
 and one Picture Mute). Where only one label says more, it is the same and worth
 a look (:meth:`Named.is_surely`). The values a driver lists are stricter
 (:func:`is_same_value`): the label decides, since ``1`` is HDMI 1 on one device
-and VGA on another. Names that are only close are never taken for one another
-(:func:`closest_first` lists those first, for a person to pick from).
+and VGA on another. Names that are only close are never taken for one another here:
+what is likely the same is ``core/collection_likely``'s to say.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ _WORD = re.compile(f"{_SIGN}|{_LETTERS}|{_DIGITS}|{_SYMBOL}")
 _STEP = re.compile(r"(?<=[a-z])(?=[A-Z][a-z])|(?<=[a-z]{2})(?=[A-Z])")
 _ORDERED = frozenset({"to", "from", "over", "under", "in", "into", "on", "onto", "before", "after", "with", "by", "and"})
 #: What a label says of any command, and so of none.
-_ANY_COMMAND = frozenset({"set", "select", "choose", "send"})
+ANY_COMMAND = frozenset({"set", "select", "choose", "send"})
 
 Said = tuple[str, ...]
 
@@ -80,7 +80,7 @@ class Named(NamedTuple):
 
     def _more(self) -> frozenset[str]:
         """What the label says that the id does not."""
-        return frozenset(said(self.label)) - set(said(self.id)) - _ANY_COMMAND
+        return frozenset(said(self.label)) - set(said(self.id)) - ANY_COMMAND
 
     def _counts(self) -> Said:
         """The numbers and signs in the label, or in the id where it has none."""
@@ -90,8 +90,12 @@ class Named(NamedTuple):
 def is_same_value(one: Named, other: Named) -> bool:
     """The same for two values a driver lists: what a person reads for each,
     the value itself where it has no label, is the very same."""
-    mine, its = ([_one(word) for word in _words_in(two.label or two.id)] for two in (one, other))
-    return mine == its != []
+    return _in_a_row(one.label or one.id) == _in_a_row(other.label or other.id) != ()
+
+
+@lru_cache(maxsize=16384)
+def _in_a_row(name: str) -> Said:
+    return tuple(_one(word) for word in _words_in(name))
 
 
 def _is_one(mine: str, its: str) -> bool:
@@ -110,11 +114,12 @@ def closest_first(names: Iterable[str], others: Mapping[str, str], less: Contain
     each other in the order a person counts (Cue 2 before Cue 10)."""
     wanted = _words(names)
     close = {id_: _shared(wanted, _words((id_, called))) - (id_ in less) / 2 for id_, called in others.items()}
-    return sorted(others, key=lambda id_: (-close[id_], _in_order(others[id_])))
+    return sorted(others, key=lambda id_: (-close[id_], in_order(others[id_])))
 
 
 @lru_cache(maxsize=16384)
-def _in_order(name: str) -> tuple[tuple[int, int, str], ...]:
+def in_order(name: str) -> tuple[tuple[int, int, str], ...]:
+    """What to sort a name by, as a person counts."""
     pieces = re.split(r"(\d+)", name.casefold())
     return tuple((0, int(piece), "") if piece.isdecimal() else (1, 0, piece) for piece in pieces if piece)
 

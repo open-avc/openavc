@@ -50,8 +50,9 @@ class Doing:
     @property
     def family(self) -> tuple[Any, ...]:
         """The same for one that only has another number in it: what is used
-        for the one is likely used for the other."""
-        words = [(setting.id, value.text) for setting, value in self.written if not value.is_plain_number]
+        for the one is likely used for the other. A number that stands for one
+        of a list is no such number."""
+        words = [(setting.id, value.text) for setting, value in self.written if setting.is_listed or not value.is_plain_number]
         return (self.use.command, *words, *(name for name, _value in self.use.written), self.use.running, self.use.children)
 
 

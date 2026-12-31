@@ -8,7 +8,7 @@ driver declares it; what a collection keeps of the driver it was saved with
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any, NamedTuple
@@ -169,6 +169,10 @@ class Command:
     settings: Mapping[str, Setting] = field(default_factory=dict)
     #: Its settings as the driver declares them, empty for a saved one.
     defined: Mapping[str, Any] = field(default_factory=dict)
+    #: Whether its driver has a person asked before they send it by hand, or says it restarts the device.
+    asks_first: bool = False
+    #: What it changes, as declared: each reading, with the value or ``{setting}`` it is set to.
+    sets: Mapping[str, Any] = field(default_factory=dict)
 
     @classmethod
     def saved(cls, id_: str, info: CommandInfo, children: Mapping[str, str], given: Iterable[str]) -> Command:
@@ -176,7 +180,7 @@ class Command:
         empty = SettingInfo()
         return cls(id_, info.label, {
             name: Setting.saved(name, info.settings.get(name, empty), children.get(name, "")) for name in given
-        })
+        }, sets=info.sets)
 
     @property
     def named(self) -> Named:
@@ -215,12 +219,28 @@ class There:
             held = _held(self.defined.get(id_))
             children, params = self.shape.child_params.get(id_, {}), _held(held.get("params"))
             settings = {name: Setting.declared(name, one, children.get(name, "")) for name, one in params.items()}
-            self._commands[id_] = Command(id_, _own(held.get("label"), ""), settings, params)
+            self._commands[id_] = Command(
+                id_, _own(held.get("label"), ""), settings, params, bool(held.get("confirm") or held.get("restarts_device_for")),
+                dict(self._sets(held, settings.values())),
+            )
         return self._commands[id_]
+
+    def _sets(self, held: Mapping[str, Any], settings: Iterable[Setting]) -> Iterator[tuple[str, Any]]:
+        """What a command changes: of the only child entity it is given, or of the device."""
+        types = [one.child_type for one in settings if one.child_type]
+        for name, value in _held(held.get("sets")).items():
+            of_child = f"{types[0]}.*.{name}" if len(types) == 1 else ""
+            yield of_child if of_child in self.readings else str(name), value
 
     @cached_property
     def commands(self) -> list[Command]:
         return [self.command(id_) for id_ in self.defined]
+
+    @property
+    def put_forward(self) -> list[str]:
+        """The commands its driver puts forward on the device's own page."""
+        held = self._info.get("quick_actions")
+        return [id_ for id_ in held if isinstance(id_, str)] if isinstance(held, list) else []
 
     @cached_property
     def _called(self) -> _Index:

@@ -22,6 +22,7 @@ from tests.collection_makes import (
 DO = "do:lights:"
 ON, OFF = f"{DO}set_blackout?state=1", f"{DO}set_blackout?state=0"
 AREA = f"{DO}set_area_level?level=%24&area="
+CHILD = "child:lights:area:02"
 
 
 def saved_from(room, installed=INSTALLED):
@@ -47,11 +48,11 @@ def device_choice(piece, room, installed=INSTALLED, **answers):
     return match(piece, in_room(room, installed), needs_of(piece), answers=answers).choices[LIGHTS]
 
 
-def test_every_device_is_there_to_pick_with_its_make_and_how_much_of_it_matches():
+def test_every_device_is_there_to_pick_with_its_make():
     piece = piece_of(go(tell("power_on"), tell("set_blackout", state="1")))
     room = rival_room(device("hall", "rival_lights", "Hall"), device("own", "acme_dimmer", "Own"))
     choice = device_choice(piece, room)
-    assert [(o.id, o.note) for o in choice.options] == [("own", "Acme Dimmer"), ("hall", "Rival Lights. 1 of 2 match by name. You choose the rest.")]
+    assert [(o.id, o.note) for o in choice.options] == [("own", "Acme Dimmer"), ("hall", "Rival Lights, a different make of device")]
     assert (choice.chosen, choice.ask) == ("own", False)
 
 
@@ -162,6 +163,8 @@ def test_the_other_values_of_what_was_picked_come_first_for_the_next():
     done = asked(piece, rival_room(), {f"{DO}recall_scene?scene=1": "activate_preset?preset=10"})
     choice = done.choices[f"{DO}recall_scene?scene=2"]
     assert (choice.chosen, [o.name for o in choice.options][:2]) == ("", ["Activate Preset: Bright", "Activate Preset: Movie"])
+    third = asked(piece_of(go(tell("select_source", source="2"), tell("fade", seconds=1))), rival_room()).choices[f"{DO}fade?seconds=1"]
+    assert third.options[0].name == "Fade"
 
 
 def test_of_eight_numbers_the_first_is_asked_and_the_rest_take_its_answer():
@@ -177,9 +180,10 @@ def test_of_eight_numbers_the_first_is_asked_and_the_rest_take_its_answer():
     assert [does(room, f"look_{n}")[0] for n in (1, 8)] == [("go_to", {"step": 1}), ("go_to", {"step": 8})]
 
 
-def test_no_way_that_could_not_work_is_offered():
+def test_everything_the_device_can_do_is_there_to_pick_with_what_it_asks_for():
     choice = asked(piece_of(go(tell("set_blackout", state="1"))), rival_room()).choices[ON]
-    assert {o.id.partition("?")[0] for o in choice.options} == {"blackout_on", "blackout_off", "power_on", "fade", "activate_preset", "select_source", "send_raw"}
+    assert {o.id.partition("?")[0] for o in choice.options} == RIVAL["commands"].keys()
+    assert {"Set Zone Level (asks for Zone and Value)", "Look Recall (asks for Number)"} <= {o.name for o in choice.options}
 
 
 def test_the_answer_is_used_everywhere():
@@ -205,32 +209,32 @@ def test_left_without_an_answer_it_sends_nothing_and_is_kept_as_it_was_saved():
 # --- Child entities ---
 
 
-def test_a_child_entity_of_another_type_follows_the_command_and_is_asked():
+def test_a_child_entity_can_be_one_of_another_type_and_the_next_free_one_is_suggested():
     piece, room = piece_of(level_slider()), rival_room()
     given = {AREA: "set_zone_level"}
     choice, = asked(piece, room, given).questions
-    assert (choice.key, choice.chosen, choice.options[0].name) == ("child:lights:area:02", "", "Zone 01")
-    put_in(piece, room, {**given, choice.key: "03"})
+    assert (choice.key, choice.chosen, choice.options[0].name) == ("child:lights:area:02", "zone:01", "Zone 01")
+    put_in(piece, room, {**given, choice.key: "zone:03"})
     assert does(room, "level", "change") == [("set_zone_level", {"zone": 3, "value": "$value"})]
     assert element(room, "level").bindings["show"]["value"]["key"] == "device.hall.zone.03.level"
 
 
-def test_until_something_stands_for_it_no_child_entity_is_asked_and_it_keeps_its_id():
+def test_left_for_later_with_everything_about_it_a_child_entity_keeps_its_id():
     piece, room = piece_of(level_slider()), rival_room()
-    assert not [key for key in asked(piece, room).choices if key.startswith("child:")]
-    done = put_in(piece, room, {AREA: "", "reading:lights:area.*.level": ""})
-    assert does(room, "level", "change") == [("not_connected_set_area_level", {"area": 2, "level": "$value"})] and done.waiting == []
+    done = put_in(piece, room, {CHILD: "", AREA: "", "reading:lights:area.*.level": ""})
+    assert does(room, "level", "change") == [("not_connected_set_area_level", {"area": 2, "level": "$value"})]
+    assert [one.key for one in done.waiting] == [CHILD]
     assert element(room, "level").bindings["show"]["value"]["key"] == "device.hall.not_connected_area.02.level"
 
 
-@pytest.mark.parametrize("name, count, chosen", [("Stage", 4, "04"), ("Balcony", 4, ""), ("Balcony", 1, "01")])
+@pytest.mark.parametrize("name, count, chosen", [("Stage", 4, "zone:04"), ("Balcony", 4, "zone:01"), ("Balcony", 1, "zone:01")])
 def test_a_child_entity_is_known_by_its_name_or_as_the_only_one(name, count, chosen):
     acme = {**device("lights", "acme_dimmer", "Lights", count=4), "child_entities": {"area": {"02": {"label": name}}}}
     piece = saved_from(project(page("main", level_slider()), devices=(acme,)))
     names = {"zone": {"04": {"label": "Stage"}}} if count > 1 else {}
     room = rival_room({**device("hall", "rival_lights", "Hall", count=count), "child_entities": names})
-    choice = asked(piece, room, {AREA: "set_zone_level"}).choices["child:lights:area:02"]
-    assert (choice.chosen, choice.ask) == (chosen, chosen == "")
+    choice = asked(piece, room, {AREA: "set_zone_level"}).choices[CHILD]
+    assert (choice.chosen, choice.ask) == (chosen, (name, count) == ("Balcony", 4))
 
 
 # --- What a status is compared with ---
@@ -339,7 +343,7 @@ def test_the_same_driver_without_one_of_the_commands_asks_only_about_that():
     room = project(devices=(device("other", "acme_dimmer", "Other", count=4),))
     piece = piece_of(go(tell("select_source", source="1"), tell("fade", seconds=1)), level_slider())
     done = asked(piece, room, {LIGHTS: "other"}, Installed(lambda one: less))
-    assert [one.name for one in done.questions] == ["Fade: 1", "Area 02"]
+    assert [one.name for one in done.questions] == ["Area 02", "Fade: 1"]
 
 
 def later(piece):
@@ -357,7 +361,7 @@ OPEN = "device:not_connected_lights"
 def test_connected_later_it_is_the_same_as_connected_on_adding():
     piece = piece_of(go(tell("select_source", source="1"), look={"key": "device.lights.power", "condition": {"equals": "on"}}),
                      go(tell("set_blackout", state="1"), id_="dark"), level_slider())
-    answers = {ON: "blackout_on", AREA: "set_zone_level", "child:lights:area:02": "03"}
+    answers = {ON: "blackout_on", AREA: "set_zone_level", CHILD: "zone:03"}
     at_once = rival_room()
     at_once_record = recorded(piece, at_once, answers)
     room, record = later(piece)
@@ -431,7 +435,7 @@ def test_what_was_left_for_later_is_asked_again_and_is_then_as_if_it_was_answere
     hours = control("hours", "label", bindings=shows("device.lights.lamp_hours"))
     piece = piece_of(go(tell("fade", seconds=2), tell("power_on"), look=look), hours, level_slider())
     answers = {
-        f"{DO}fade?seconds=2": "blackout_on", AREA: "set_zone_level", "child:lights:area:02": "03",
+        f"{DO}fade?seconds=2": "blackout_on", AREA: "set_zone_level", CHILD: "zone:03",
         "value:lights:blackout=true": "dark", "reading:lights:lamp_hours": "lamp_time",
     }
     at_once, room = rival_room(), rival_room()
@@ -439,8 +443,8 @@ def test_what_was_left_for_later_is_asked_again_and_is_then_as_if_it_was_answere
     record = recorded(piece, room, dict.fromkeys(answers, "") | {"reading:lights:area.*.level": ""})
     assert equals(room) == ("device.hall.blackout", "not_connected_true")
     given = {key.replace(":lights:", ":hall:"): value for key, value in answers.items()}
-    # A child entity is asked once something stands for its type.
-    assert left(record, room).keys() | {"child:hall:area:02"} == {*given, "reading:hall:area.*.level"}
+    # What it reports has the very same name, and so is known.
+    assert left(record, room).keys() == given.keys()
     connect(in_room(room), record, given)
     assert left(record, room) == {} and problems_in(in_room(room), record) == problems_in(in_room(at_once), whole)
     assert room.ui.model_dump() == at_once.ui.model_dump() and record.made_for == whole.made_for
@@ -469,9 +473,9 @@ def test_an_answer_taken_back_is_asked_again():
     piece, room = piece_of(dropdown("1", "0", send_="set_blackout", name="state")), rival_room()
     record = recorded(piece, room, {ON: "blackout_on", OFF: ""})
     on, off = (key.replace(":lights:", ":hall:") for key in (ON, OFF))
-    assert left(record, room) == {off: ""}
+    assert left(record, room).keys() == {off}
     connect(in_room(room), record, {on: ""})
-    assert left(record, room) == {on: "", off: ""}
+    assert left(record, room).keys() == {on, off} and [name for name, _params in does(room, "pick", "change")] == ["not_connected_set_blackout"]
 
 
 def test_a_device_with_a_colon_in_its_id_is_asked_about_and_finished_like_any_other():
@@ -500,11 +504,11 @@ def test_half_an_answer_sets_nothing_and_the_rest_is_asked_later():
 
 def test_a_child_entity_left_open_waits_under_the_command_that_is_set():
     piece, room = piece_of(level_slider()), rival_room()
-    record = recorded(piece, room, {AREA: "set_zone_level", "child:lights:area:02": ""})
+    record = recorded(piece, room, {AREA: "set_zone_level", CHILD: ""})
     assert does(room, "level", "change") == [("set_zone_level", {"zone": "not_connected_02", "value": "$value"})]
     choice, = waiting(in_room(room), record)
     assert (choice.key, choice.name) == ("child:hall:area:02", "Area 02")
-    connect(in_room(room), record, {choice.key: "04"})
+    connect(in_room(room), record, {choice.key: "zone:04"})
     assert does(room, "level", "change") == [("set_zone_level", {"zone": 4, "value": "$value"})]
     assert waiting(in_room(room), record) == []
 

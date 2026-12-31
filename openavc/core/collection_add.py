@@ -239,7 +239,7 @@ class _Adder:
             return ref.name
         if ref.kind == DEVICE:
             self._on.add(ref.name)
-        return self.match.chosen(key(ref)) or self._unconnected(ref)
+        return self.match.written(key(ref)) or self._unconnected(ref)
 
     def tell(self, told: Told, where: str) -> Said | None:
         said = self.match.tell(told)

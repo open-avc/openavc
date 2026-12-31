@@ -81,7 +81,8 @@ def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> 
 
 
 def _matched(still: _Open, answers: Mapping[str, str]) -> Match:
-    chosen = still.match(answers)
+    """With nothing in it that is only likely: that is for a person to say."""
+    chosen = still.match(answers, suggests=False)
     if any(answer and chosen.chosen(key) != answer for key, answer in answers.items()):
         raise ChoiceGone("Something you chose is no longer in this project. Choose again.")
     return chosen
@@ -233,14 +234,17 @@ class _Open:
 
     # --- Asking it ---
 
-    def match(self, answers: Mapping[str, str]) -> Match:
+    def match(self, answers: Mapping[str, str], suggests: bool = True) -> Match:
         groups = {_name(key): GroupRole.model_validate(_role(about)) for key, about in self._waits(GROUP)}
         outside = {Ref(kind, _name(key)): about for kind in (PAGE, CONTROL) for key, about in self._waits(kind)}
         wants = Collection(name=self.record.name, devices=self.roles, groups=groups, outside={
             outside_key(ref.kind, ref.name): OutsideRole.model_validate(_role(about)) for ref, about in outside.items()
         })
         needs, types = Needs(self.wants, list(outside)), {id_: one.made.types for id_, one in self.others.items()}
-        return match(wants, self._without_its_own, needs, answers={**self._known_already, **answers, **self._settled}, types=types)
+        return match(
+            wants, self._without_its_own, needs, answers={**self._known_already, **answers, **self._settled}, types=types,
+            suggests=suggests,
+        )
 
     @property
     def _settled(self) -> dict[str, str]:
@@ -364,7 +368,7 @@ class _Writer:
             return ref.name
         if key(mine) in self.new:
             self._on |= {ref.name} if ref.kind == DEVICE else set()
-            return self.new[key(mine)]
+            return self.match.written(key(mine))
         left_open = ref.kind == CHILD and self._is_connected(ref.device) and key(mine) in self.match.choices
         return open_name(ref.name) if left_open else ref.name
 

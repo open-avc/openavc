@@ -22,7 +22,7 @@ What stays behind: plugin and custom HTML controls, private values
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
@@ -283,7 +283,9 @@ class _Follower:
             role.child_params[told.command] = dict(takes)
         if told.command in there.defined:
             command = there.command(told.command)
-            info = role.command_info.setdefault(told.command, CommandInfo(label=command.label))
+            info = role.command_info.setdefault(told.command, CommandInfo(label=command.label, sets=_flat(command.sets)))
+            for reading in info.sets.keys() & there.readings.keys():
+                role.reading_info.setdefault(reading, _info(there.readings[reading]))
             for name in told.params.keys() & command.settings.keys():
                 held = info.settings.setdefault(name, _info(command.settings[name]))
                 _keep_labels(held, command.settings[name], (told.params[name], *told.rows.get(name, ())))
@@ -536,6 +538,10 @@ def _keep_labels(info: SettingInfo, one: Setting, values: Iterable[Any]) -> None
     texts = {as_text(value) for value in values if is_written(value)}
     if one.type != "boolean":
         info.values |= {held.text: held.label for held in one.values if held.text in texts}
+
+
+def _flat(sets: Mapping[str, Any]) -> dict[str, Any]:
+    return {name: value for name, value in sets.items() if value is None or isinstance(value, (str, bool, int, float))}
 
 
 def _add(names: list[str], name: str) -> None:
