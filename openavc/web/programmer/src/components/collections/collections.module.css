@@ -396,6 +396,26 @@
   gap: var(--space-sm);
 }
 
+/* Over the canvas while the page on it is a collection being edited. */
+.editBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: 1px solid var(--border-color);
+  border-left: 3px solid var(--accent);
+  background: var(--bg-elevated);
+}
+
+.editing {
+  flex: 1;
+  min-width: 0;
+}
+
+.beingEdited {
+  margin: 0 var(--space-sm) var(--space-sm);
+}
+
 .check {
   display: flex;
   align-items: flex-start;
@@ -419,6 +439,8 @@
 }
 
 .link {
+  align-self: flex-start;
+  text-align: left;
   padding: 0;
   border: none;
   background: none;

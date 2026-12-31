@@ -7,6 +7,7 @@ import { useUIBuilderStore } from "../store/uiBuilderStore";
 import { addCollection } from "../store/collectionChanges";
 import { usePluginStore } from "../store/pluginStore";
 import { useAddedKept } from "../components/collections/AddedCollections";
+import { EditBar } from "../components/collections/EditBar";
 import { CanvasToolbar } from "../components/ui-builder/CanvasToolbar";
 import { useEditRun } from "./ui-builder/useEditRun";
 import { useBuilderShortcuts } from "./ui-builder/builderShortcuts";
@@ -124,6 +125,7 @@ export function UIBuilderView() {
             edits={edits}
           />
         }
+        over={<EditBar page={currentPage?.id} />}
         canvas={<BuilderCanvas page={currentPage} masters={project.ui?.master_elements} themeDefaults={theme.ownDefaults} />}
         right={
           <BuilderProperties

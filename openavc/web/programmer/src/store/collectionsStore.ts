@@ -14,6 +14,7 @@ import type {
   CollectionContents,
   CollectionList,
   CollectionSummary,
+  LeftOut,
   PickedParts,
 } from "../api/collectionsClient";
 import { parseApiError } from "../api/errors";
@@ -44,10 +45,21 @@ export interface PendingAdd {
   /** The person asked to choose what it connects to, so that everything there
    *  is to choose is shown before it is added. */
   choosing: boolean;
+  /** Opened to be changed once its scripts are read, and not added. */
+  editing?: boolean;
   /** Everything there is to choose; null while its scripts are to be read. */
   questions: CollectionChoice[] | null;
   /** Why the last try did not work. */
   failure: string | null;
+}
+
+/** Asked before one that is open is closed: to drop its changes, or to save it
+ *  without what a collection cannot hold. */
+export interface Closing {
+  id: string;
+  name: string;
+  /** Null while it is its changes that would go. */
+  without: LeftOut[] | null;
 }
 
 interface CollectionsStore extends CollectionList {
@@ -64,6 +76,8 @@ interface CollectionsStore extends CollectionList {
   adding: PendingAdd | null;
   /** One that was added, open to be connected. */
   connecting: AddedCollection | null;
+  /** One that is open to be changed, about to be closed. */
+  closing: Closing | null;
   /** What has been picked so far, by the window it was picked in. */
   drafts: Record<string, Draft>;
   /** What the server is doing to the project; nothing can be edited meanwhile. */
@@ -103,6 +117,7 @@ export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
   saving: null,
   adding: null,
   connecting: null,
+  closing: null,
   drafts: readAnswers(),
   busy: null,
 

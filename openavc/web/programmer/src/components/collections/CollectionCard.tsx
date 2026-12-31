@@ -1,16 +1,18 @@
 /**
  * One collection on the Collections tab: its picture, what it is, Add, and a
- * menu to rename, describe, download or delete it. Its face drags onto the
+ * menu to edit, rename, describe, download or delete it. Its face drags onto the
  * page (views/ui-builder/usePaletteDrop.ts); it is for the pointer alone, Add
  * being what the keyboard reaches.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { Cable, Download, FileCode, MoreHorizontal, Pencil, Plus, Trash2, Zap } from "lucide-react";
+import { Cable, Download, FileCode, MoreHorizontal, Pencil, Plus, Tag, Trash2, Zap } from "lucide-react";
 import * as api from "../../api/collectionsClient";
 import type { CollectionSummary } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
+import { editCollection, editOf, showEdit } from "../../store/collectionEdits";
 import { useCollectionsStore } from "../../store/collectionsStore";
+import { useProjectStore } from "../../store/projectStore";
 import { showError } from "../../store/toastStore";
 import { AnchoredMenu } from "../shared/AnchoredMenu";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
@@ -59,7 +61,18 @@ export function CollectionCard({ collection, refusal, onAdd, onChoose }: Collect
         </button>
         <CardMenu collection={collection} onChoose={refusal || !drivers ? undefined : onChoose} />
       </div>
+      <BeingEdited id={collection.id} />
     </div>
+  );
+}
+
+/** Says that it is open to be changed, and goes to it. */
+function BeingEdited({ id }: { id: string }) {
+  const project = useProjectStore((s) => s.project);
+  const edit = editOf(project, id);
+  if (!edit) return null;
+  return (
+    <button className={`${styles.link} ${styles.beingEdited}`} onClick={() => showEdit(edit)}>Being edited. Show it</button>
   );
 }
 
@@ -139,7 +152,8 @@ function CardMenu({ collection, onChoose }: { collection: CollectionSummary; onC
           {onChoose && (
             <button className={styles.menuRow} onClick={() => { close(); onChoose(); }}><Cable size={14} /> Choose devices, then add</button>
           )}
-          <button className={styles.menuRow} onClick={() => setOpen("describe")}><Pencil size={14} /> Rename or describe</button>
+          <button className={styles.menuRow} onClick={() => { close(); void editCollection(collection); }}><Pencil size={14} /> Edit</button>
+          <button className={styles.menuRow} onClick={() => setOpen("describe")}><Tag size={14} /> Rename or describe</button>
           <button className={styles.menuRow} onClick={download}><Download size={14} /> Download</button>
           <button className={`${styles.menuRow} ${styles.danger}`} onClick={() => setOpen("delete")}><Trash2 size={14} /> Delete</button>
         </AnchoredMenu>

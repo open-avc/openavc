@@ -9,6 +9,7 @@ import type { CollectionChoice } from "../../api/collectionsClient";
 import { parseApiError } from "../../api/errors";
 import { answeredOver } from "../../store/collectionAnswers";
 import { tryToAdd } from "../../store/collectionChanges";
+import { editCollection } from "../../store/collectionEdits";
 import { addingWindow, useCollectionsStore, type PendingAdd } from "../../store/collectionsStore";
 import { InlineError } from "../shared/InlineError";
 import { isBehind, Questions, QuestionsWindow } from "./QuestionsWindow";
@@ -40,10 +41,11 @@ function ToAnswer({ pending, questions: start, onClose }: AddCollectionDialogPro
 }
 
 function ToRead({ pending, onClose }: AddCollectionDialogProps) {
-  const { collection, failure } = pending;
+  const { collection, failure, editing } = pending;
   const isShown = useCollectionsStore((s) => !!s.contents[collection.version]);
+  const go = () => void (editing ? editCollection(collection, true) : tryToAdd(pending, {}));
   return (
-    <QuestionsWindow title={`Add ${collection.name}`} action="Continue" onAction={() => void tryToAdd(pending, {})}
+    <QuestionsWindow title={`${editing ? "Edit" : "Add"} ${collection.name}`} action="Continue" onAction={go}
       disabled={!isShown} onClose={onClose}>
       <Scripts pending={pending} />
       <InlineError message={failure} />
@@ -67,7 +69,8 @@ function Scripts({ pending }: { pending: PendingAdd }) {
   return (
     <>
       <div>
-        This collection came from a file and has a script in it. A script runs as soon as it is added, so read it first.
+        This collection came from a file and has a script in it. A script runs as soon as it is
+        {pending.editing ? " opened" : " added"}, so read it first.
       </div>
       <InlineError message={failure} />
       <div className={styles.scroll}>

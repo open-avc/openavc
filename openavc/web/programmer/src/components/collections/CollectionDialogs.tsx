@@ -1,13 +1,15 @@
 /**
  * The windows of collections, drawn once for the whole app: Save as
  * collection, which the UI Builder, a macro and a script each open, the
- * questions an add asks and those left for later, and the wait while the server changes the project.
+ * questions an add asks and those left for later, what is asked before one
+ * that was edited is closed, and the wait while the server changes the project.
  */
 import { useEffect, useState } from "react";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { Modal } from "../shared/Modal";
 import { AddCollectionDialog } from "./AddCollectionDialog";
 import { ConnectCollectionDialog } from "./ConnectCollectionDialog";
+import { CloseEditDialog } from "./EditBar";
 import { SaveCollectionDialog } from "./SaveCollectionDialog";
 
 export function CollectionDialogs() {
@@ -21,6 +23,7 @@ export function CollectionDialogs() {
       {saving && <SaveCollectionDialog saving={saving} onClose={stopSaving} />}
       {adding && <AddCollectionDialog pending={adding} onClose={stopAdding} />}
       {connecting && <ConnectCollectionDialog one={connecting} onClose={stopConnecting} />}
+      <CloseEditDialog />
       {busy && <Busy doing={busy} />}
     </>
   );

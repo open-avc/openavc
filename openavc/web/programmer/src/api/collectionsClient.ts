@@ -225,6 +225,18 @@ export interface TakeOut {
   changed: number;
 }
 
+/** One that is open to be changed, with the page it is on. */
+export interface OpenedCollection extends ProjectChanged {
+  id: string;
+  page: string;
+}
+
+/** Something on the page of one that is open that a collection cannot hold. */
+export interface LeftOut {
+  where: string;
+  why: string;
+}
+
 const json = (method: string, body: unknown, etag?: string | null): RequestInit => ({
   method,
   headers: { "Content-Type": "application/json", ...(etag ? { "If-Match": etag } : {}) },
@@ -291,6 +303,20 @@ export const planTakeOut = (id: string, changed: boolean) => request<TakeOut>(ou
 
 export const takeOutAddedCollection = (id: string, changed: boolean, etag: string | null) =>
   request<TakeOut & ProjectChanged>(out(id, changed), json("POST", {}, etag));
+
+/** Put one in the project to change it, on a page of its own. */
+export const openCollection = (id: string, open: { id: string; version: string }, etag: string | null) =>
+  request<OpenedCollection>(`${kept(id)}/open`, json("POST", open, etag));
+
+/** Keep one that is open as its page is now, and take it out of the project:
+ *  `anyway` also when that leaves something out. */
+export const keepChangedCollection = (id: string, anyway: boolean, etag: string | null) =>
+  request<TakeOut & ProjectChanged>(`${added(id)}/keep${anyway ? "?anyway=true" : ""}`, json("POST", {}, etag));
+
+/** What keeping one was refused over, or null when it failed for another reason. */
+export function staysBehind(e: unknown): LeftOut[] | null {
+  return apiErrorCode(e) === "stays_behind" && e instanceof ApiError ? JSON.parse(e.body).left_out : null;
+}
 
 /** Everything there is to choose, which an add was refused with while one of
  *  them has no answer, or null when it failed for another reason. */

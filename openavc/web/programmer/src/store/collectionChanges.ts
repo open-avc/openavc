@@ -145,13 +145,18 @@ function sayWhatCame(added: CollectionAdded) {
   useToastStore.getState().addToast(`${added.name} was added to ${elsewhere.called}.`, "success", 8000, show);
 }
 
-/** Say how much is left to do: `said` puts it in a sentence. Answers whether
- *  there is any. */
+/** The message about each add that says how much is left to do in it. */
+const leftSaid = new Map<string, string>();
+
+/** Say how much is left to do, in place of what was said of it before: `said`
+ *  puts it in a sentence. Answers whether there is any. */
 function sayWhatIsLeft(added: AddedParts, said: (left: string) => string): boolean {
+  const { addToast, removeToast } = useToastStore.getState();
+  removeToast(leftSaid.get(added.id) ?? "");
   const left = howMuch(added);
   if (left === 0) return false;
   const show = { label: "Show", run: () => showWhatIsLeft(added) };
-  useToastStore.getState().addToast(said(`${things(left)} ${left === 1 ? "is" : "are"} left to do`), "warning", 12000, show);
+  leftSaid.set(added.id, addToast(said(`${things(left)} ${left === 1 ? "is" : "are"} left to do`), "warning", 12000, show));
   return true;
 }
 
@@ -299,14 +304,14 @@ async function takeOut(id: string, name: string, changed = false): Promise<TakeO
   return out;
 }
 
-function repairWhatIsSelected() {
+export function repairWhatIsSelected() {
   const pages = project()?.ui.pages ?? [];
   const { selectedPageId, selectedElementIds, selectedMasterElementId } = builder();
   const masters = project()?.ui.master_elements ?? [];
   useUIBuilderStore.setState(repairSelection({}, { selectedPageId, selectedElementIds, selectedMasterElementId }, { pages, masters }));
 }
 
-function sayWhatStayed(name: string, stays: TakeOut["stays"]) {
+export function sayWhatStayed(name: string, stays: TakeOut["stays"]) {
   if (stays.length === 0) return;
   const each = stays.map((part) => `${part.name}: ${part.why}`).join("\n");
   showInfo(`Part of ${name} stays in the project.\n${each}`, 12000);

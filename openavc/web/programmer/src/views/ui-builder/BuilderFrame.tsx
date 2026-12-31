@@ -17,7 +17,7 @@
  * panel coming back after Ctrl+E or preview was listed after the canvas, and
  * each handle then resized the wrong two columns.
  */
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 
 export interface FrameParts {
@@ -43,11 +43,16 @@ export interface BuilderFrameProps {
   parts: FrameParts;
   toolbar: ReactNode;
   left: ReactNode;
+  /** What stands over the canvas, when anything does. */
+  over?: ReactNode;
   canvas: ReactNode;
   right: ReactNode;
 }
 
-export function BuilderFrame({ parts, toolbar, left, canvas, right }: BuilderFrameProps) {
+const MIDDLE_STYLE: CSSProperties = { display: "flex", flexDirection: "column", height: "100%" };
+const CANVAS_STYLE: CSSProperties = { flex: 1, minHeight: 0 };
+
+export function BuilderFrame({ parts, toolbar, left, over, canvas, right }: BuilderFrameProps) {
   return (
     <div
       style={{
@@ -67,7 +72,12 @@ export function BuilderFrame({ parts, toolbar, left, canvas, right }: BuilderFra
             <PanelResizeHandle style={HANDLE_STYLE} />
           </>
         )}
-        <Panel id="builder-canvas" order={2} defaultSize={parts.canvasSize}>{canvas}</Panel>
+        <Panel id="builder-canvas" order={2} defaultSize={parts.canvasSize}>
+          <div style={MIDDLE_STYLE}>
+            {over}
+            <div style={CANVAS_STYLE}>{canvas}</div>
+          </div>
+        </Panel>
         {parts.right && (
           <>
             <PanelResizeHandle style={HANDLE_STYLE} />

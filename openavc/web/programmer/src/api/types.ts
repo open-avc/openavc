@@ -654,7 +654,14 @@ export interface ProjectConfig {
   isc: ISCConfig;
   /** Each collection added and not taken out, kept by the server: what it
    *  brought, and what of it is still not connected. Absent before the first. */
-  added_collections?: { id: string; name: string; parts: Record<string, Record<string, string>>; waiting: Record<string, unknown> }[];
+  added_collections?: {
+    id: string;
+    name: string;
+    parts: Record<string, Record<string, string>>;
+    waiting: Record<string, unknown>;
+    /** Set on one that is open to be changed: the collection it is, and the page it is on. */
+    editing?: { id: string; page: string } | null;
+  }[];
 }
 
 // --- Driver Definition types ---

@@ -10,7 +10,7 @@
  */
 import * as api from "../api/collectionsClient";
 import type {
-  AddedParts, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionConnected, CollectionSummary, PartKind,
+  AddedParts, CollectionAdd, CollectionAdded, CollectionAnswers, CollectionConnected, CollectionSummary, OpenedCollection, PartKind,
   ProjectChanged, TakeOut,
 } from "../api/collectionsClient";
 import { ApiError, apiErrorCode, noAnswerCame, parseApiError } from "../api/errors";
@@ -155,14 +155,34 @@ function isConnected(id: string, answers: CollectionAnswers): boolean {
   return !!waiting && !Object.entries(answers).some(([key, chosen]) => chosen && key in waiting);
 }
 
+export const sendTakeOut = (id: string, name: string, changed: boolean) =>
+  out(id, `Taking out ${name}`, (etag) => api.takeOutAddedCollection(id, changed, etag));
+
+/** Keep one that is open as it is on its page, which takes it out too. */
+export const sendKeep = (id: string, name: string, anyway: boolean) =>
+  out(id, `Saving ${name}`, (etag) => api.keepChangedCollection(id, anyway, etag));
+
+/** Put one in the project to be changed. One that is open is open, whoever opened it. */
+export function sendOpen({ id, name, version }: CollectionSummary, as: string): Promise<OpenedCollection> {
+  const open = () => project()?.added_collections?.find((one) => one.editing?.id === id);
+  return change({
+    doing: `Opening ${name}`,
+    ask: (etag) => api.openCollection(id, { id: as, version }, etag),
+    made: () => !!open(),
+    asMade: () => ({ id: open()!.id, page: open()!.editing!.page, not_running: [], revision: "" }),
+  });
+}
+
 /** One that is no longer in the project is out, whoever took it out. */
-export function sendTakeOut(id: string, name: string, changed: boolean): Promise<TakeOut & ProjectChanged> {
+function out(
+  id: string, doing: string, ask: (etag: string | null) => Promise<TakeOut & ProjectChanged>,
+): Promise<TakeOut & ProjectChanged> {
   let came: InProject | undefined;
   return change({
-    doing: `Taking out ${name}`,
+    doing,
     ask: (etag) => {
       came ??= inProject(id);
-      return api.takeOutAddedCollection(id, changed, etag);
+      return ask(etag);
     },
     made: (refusal) => !inProject(id) && (!!came || isNotThere(refusal)),
     asMade: () => ({ goes: [], stays: stillHere(came), changed: 0, not_running: [], revision: "" }),

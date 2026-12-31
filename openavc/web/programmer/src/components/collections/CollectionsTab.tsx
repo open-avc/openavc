@@ -10,7 +10,9 @@ import type { CollectionSave, CollectionSummary, UnusableCollection } from "../.
 import type { UIPage } from "../../api/types";
 import { apiErrorCode, parseApiError } from "../../api/errors";
 import { addCollection } from "../../store/collectionChanges";
+import { editOnPage, saveEdit } from "../../store/collectionEdits";
 import { useCollectionsStore } from "../../store/collectionsStore";
+import { useProjectStore } from "../../store/projectStore";
 import { showError, showSuccess } from "../../store/toastStore";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
@@ -86,7 +88,12 @@ function refusalOn(page: UIPage | null): string | undefined {
 /** Saves what is selected, or the page while nothing is. */
 function SaveButton({ page }: { page: UIPage | null }) {
   const selected = useUIBuilderStore((s) => s.selectedElementIds);
+  const project = useProjectStore((s) => s.project);
   const some = selected.length > 0;
+  const edit = some ? undefined : editOnPage(project, page?.id);
+  if (edit) {
+    return <button className={styles.button} onClick={() => void saveEdit(edit)}><Save size={14} /> Save {edit.name}</button>;
+  }
   const refusal = page && !some && isCustomPage(page) ? OWN_PAGE : undefined;
   return (
     <button
