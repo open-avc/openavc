@@ -125,10 +125,9 @@ class Devices:
     def _likeliest(self, free: list[DeviceConfig], found: DeviceConfig | None) -> DeviceConfig:
         """The one a person came from, or the one of its name (``found``)
         unless something works that already, or the first of them."""
-        first = next((device for device in free if device.id == self.first), None)
-        if first is None and found is not None and found.id not in self.room.worked:
-            return found
-        return first or free[0]
+        came_from = [device for device in free if device.id == self.first]
+        by_name = [device for device in free if device is found and device.id not in self.room.worked]
+        return [*came_from, *by_name, *free][0]
 
     def _is_sure(self, role: DeviceRole, free: list[DeviceConfig], found: DeviceConfig | None) -> bool:
         """Whether nobody has to be asked which of ``free`` it is: there is one
