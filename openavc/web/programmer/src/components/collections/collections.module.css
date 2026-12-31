@@ -453,3 +453,28 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* --- In a driver --- */
+
+.misfits {
+  margin: 0 var(--space-sm) var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--border-radius);
+  background: var(--color-warning-bg);
+  color: var(--text-primary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.misfits summary {
+  cursor: pointer;
+}
+
+.inDriver {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+}

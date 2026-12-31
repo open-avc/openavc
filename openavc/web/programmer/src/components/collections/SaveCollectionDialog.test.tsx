@@ -38,7 +38,7 @@ beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();
   saveNow.mockReset().mockResolvedValue(true);
   api.saveCollection.mockResolvedValue(summary());
-  api.listCollections.mockResolvedValue({ collections: [], unusable: [] });
+  api.listCollections.mockResolvedValue({ collections: [], unusable: [], drivers: [] });
   useToastStore.setState({ toasts: [] });
 });
 

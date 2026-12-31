@@ -4,6 +4,7 @@ import { Save, Play, FileCode, ChevronDown, RefreshCw } from "lucide-react";
 import { ViewContainer } from "../components/layout/ViewContainer";
 import { EditBar } from "../components/collections/EditBar";
 import { SaveScriptAsCollection } from "../components/collections/SaveScriptAsCollection";
+import { useDriverExport } from "../components/collections/useDriverExport";
 import { ScriptFileTree } from "../components/scripts/ScriptFileTree";
 import { ScriptEditor, type RuntimeError } from "../components/scripts/ScriptEditor";
 import { ScriptConsole } from "../components/scripts/ScriptConsole";
@@ -22,6 +23,7 @@ import { CustomUiEditor } from "../components/scripts/CustomUiEditor";
 import { announceKept, announceReloaded, refusedMessage } from "../components/scripts/driverProblems";
 import { driverLogSource } from "../components/scripts/driverLogSource";
 import { isEditableUiPath, starterUiContent } from "../components/scripts/customUiFiles";
+import { tellArrived } from "../store/arrivedCollections";
 import { useProjectStore } from "../store/projectStore";
 import { useNavigationStore } from "../store/navigationStore";
 import { useLogStore } from "../store/logStore";
@@ -544,6 +546,7 @@ export function ScriptView() {
         const activated = result.activated_devices ?? [];
         const extra = activated.length > 0 ? `, connected ${activated.length} waiting device(s)` : "";
         announceImport(result.driver_id, extra, result.notices ?? []);
+        tellArrived(result.driver_id, result.collections);
         // A YAML driver (e.g. an .avcdriver inside a bundle) lives in the
         // Driver Builder, not this tree — only open it here when it actually
         // shows up as a Python driver.
@@ -641,13 +644,9 @@ export function ScriptView() {
     [selectedId, selectedType, loadUiFiles],
   );
 
-  const handleExportDriver = useCallback(async (id: string) => {
-    try {
-      await api.downloadDriverBundle(id);
-    } catch (e) {
-      showError(`Export failed: ${parseApiError(e)}`);
-    }
-  }, []);
+  const exporting = useDriverExport();
+  const handleExportDriver = (id: string) =>
+    void exporting.start({ id, save: (withCollections) => api.downloadDriverBundle(id, withCollections) });
 
   // --- Delete handlers ---
 
@@ -1006,6 +1005,7 @@ export function ScriptView() {
       </PanelGroup>
 
       {driverDelete.dialog}
+      {exporting.asking}
 
       {pendingConfirm && (
         <ConfirmDialog

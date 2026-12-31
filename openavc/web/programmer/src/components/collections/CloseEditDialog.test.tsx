@@ -5,7 +5,7 @@ import { projectOf } from "../../test/collectionFixtures";
 
 // What is asked before a collection that is open is closed.
 
-const { edits } = vi.hoisted(() => ({ edits: { cancelEdit: vi.fn(), saveEdit: vi.fn() } }));
+const { edits } = vi.hoisted(() => ({ edits: { cancelEdit: vi.fn(), saveEdit: vi.fn(), saveEditAsMine: vi.fn() } }));
 vi.mock("../../store/collectionEdits", async (orig) => ({ ...(await orig<object>()), ...edits }));
 
 import { useCollectionsStore, type Closing } from "../../store/collectionsStore";
@@ -50,6 +50,23 @@ describe("before the changes to one are dropped", () => {
   it("says what stays in the project, and what uses it", () => {
     ask({ stays: [STAYS] });
     expect(screen.getByRole("listitem")).toHaveTextContent("Zone audioGo uses it.");
+  });
+});
+
+describe("one that is in a driver and does something the driver does not", () => {
+  const refused = { why: "It cannot be in Acme Mixer.", places: [{ name: "Mute", note: "It uses Screen." }] };
+
+  it("says what, and is saved as one of your own when that is chosen", () => {
+    ask({ refused });
+    expect(screen.getByRole("alert")).toHaveTextContent("It cannot be in Acme Mixer.Mute: It uses Screen.");
+    press("Save to my collections");
+    expect(edits.saveEditAsMine).toHaveBeenCalledExactlyOnceWith({ ...DROP, refused });
+  });
+
+  it("says what else there is to know with that still chosen", () => {
+    ask({ look: LOOK, asMine: true });
+    press("Save collection");
+    expect(edits.saveEdit).toHaveBeenCalledExactlyOnceWith(expect.anything(), { look: LOOK, also: [], clash: "", as_mine: true });
   });
 });
 

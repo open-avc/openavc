@@ -21,7 +21,7 @@ const MIXER = {
 
 export function summary(over: Partial<CollectionSummary> = {}): CollectionSummary {
   return {
-    id: "c1", name: "Zone audio", description: "", version: "v1", changed: "2026-01-01T00:00:00Z", unread: false,
+    id: "c1", name: "Zone audio", description: "", version: "v1", changed: "2026-01-01T00:00:00Z", unread: false, misfits: [],
     counts: { ...NONE, control: 2, macro: 1 }, devices: [MIXER],
     spans: { landscape: { x: 0, y: 0, w: 40, h: 50 }, portrait: { x: 0, y: 0, w: 60, h: 30 } },
     ...over,

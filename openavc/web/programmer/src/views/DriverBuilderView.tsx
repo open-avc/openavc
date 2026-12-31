@@ -7,6 +7,7 @@ import { DriverList } from "../components/driver-builder/DriverList";
 import { DriverEditor } from "../components/driver-builder/DriverEditor";
 import { CommunityBrowser } from "../components/driver-builder/CommunityBrowser";
 import { InstalledDriversView } from "../components/driver-builder/InstalledDriversView";
+import { useDriverExport } from "../components/collections/useDriverExport";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { ChangedElsewhereDialog } from "../components/shared/ChangedElsewhereDialog";
 import { devicesOnDriver } from "../components/shared/driverInUse";
@@ -44,6 +45,7 @@ export function DriverPanel() {
     updateDraft,
     save,
     importDriver,
+    importZip,
     exportDriver,
     duplicateDriver,
   } = useDriverBuilderStore();
@@ -51,6 +53,7 @@ export function DriverPanel() {
   const builderDelete = useBuilderDelete();
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [pendingImport, setPendingImport] = useState<DriverDefinition | null>(null);
+  const [pendingZip, setPendingZip] = useState<File | null>(null);
   const devices = useProjectStore((state) => state.project?.devices);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -89,6 +92,12 @@ export function DriverPanel() {
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      if (file.name.toLowerCase().endsWith(".zip")) {
+        setPendingZip(file);
+        setShowImportDialog(false);
+        e.target.value = "";
+        return;
+      }
       try {
         const text = await file.text();
         const definition = await parseDriverDefinition(text);
@@ -104,9 +113,8 @@ export function DriverPanel() {
     [handleDefinition]
   );
 
-  const handleExport = (id: string) => {
-    exportDriver(id);
-  };
+  const exporting = useDriverExport();
+  const handleExport = (id: string) => void exporting.start({ id, save: (withCollections) => exportDriver(id, withCollections) });
 
   const isNew = selectedId === null && dirty;
   const showEditor = selectedId !== null || isNew;
@@ -247,7 +255,7 @@ export function DriverPanel() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".avcdriver,.json,.yaml,.yml"
+        accept=".avcdriver,.json,.yaml,.yml,.zip"
         style={{ display: "none" }}
         onChange={handleImportFile}
       />
@@ -295,7 +303,18 @@ export function DriverPanel() {
         />
       )}
 
+      {pendingZip && (
+        <ConfirmDialog
+          title={`Import ${pendingZip.name}?`}
+          message="The driver in it is installed with everything in the file. If you have that driver already, it is replaced and the devices using it reconnect. Collections you changed in it stay as they are."
+          confirmLabel="Import"
+          onConfirm={() => { setPendingZip(null); void importZip(pendingZip); }}
+          onCancel={() => setPendingZip(null)}
+        />
+      )}
+
       {builderDelete.dialogs}
+      {exporting.asking}
 
       <BuilderChangedElsewhere />
     </div>
@@ -406,8 +425,8 @@ commands:
             marginBottom: "var(--space-lg)",
           }}
         >
-          Import a driver from an .avcdriver file or paste the definition
-          directly. Legacy .json files are also accepted.
+          Import a driver from an .avcdriver file or a driver ZIP, or paste the
+          definition directly. Legacy .json files are also accepted.
         </p>
 
         {error && (
@@ -442,7 +461,7 @@ commands:
             marginBottom: "var(--space-lg)",
           }}
         >
-          Choose a .avcdriver file...
+          Choose a .avcdriver or .zip file...
         </button>
 
         <div
@@ -542,7 +561,7 @@ function EmptyState() {
           }}
         >
           Select a driver from the list to edit it, or use "Create New Driver"
-          to build one from scratch. You can also import an .avcdriver file
+          to build one from scratch. You can also import a driver file or ZIP
           shared by someone else, or use the "Browse Community" tab to find
           and install drivers from the community repository.
         </div>

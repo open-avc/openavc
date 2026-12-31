@@ -16,12 +16,12 @@ const whole = (version: string) => ({ ...summary({ version }), pages: [], images
 
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();
-  useCollectionsStore.setState({ collections: [], unusable: [], loaded: false, error: null, contents: {}, added: [], saving: null });
+  useCollectionsStore.setState({ collections: [], unusable: [], drivers: [], loaded: false, error: null, contents: {}, added: [], saving: null });
 });
 
 describe("the collections kept here", () => {
   it("keeps the last list and says why when it cannot be read again", async () => {
-    api.listCollections.mockResolvedValueOnce({ collections: [summary()], unusable: [{ id: "x", name: "Bar", why: "It is damaged." }] });
+    api.listCollections.mockResolvedValueOnce({ collections: [summary()], unusable: [{ id: "x", name: "Bar", why: "It is damaged." }], drivers: [] });
     await store().load();
     expect(store()).toMatchObject({ loaded: true, error: null, unusable: [{ id: "x", name: "Bar", why: "It is damaged." }] });
     api.listCollections.mockRejectedValueOnce(refused(500, { detail: "The folder cannot be read." }));
@@ -34,7 +34,7 @@ describe("the collections kept here", () => {
     expect(await store().loadContents(summary())).toEqual(whole("v1"));
     expect(await store().loadContents(summary())).toEqual(whole("v1"));
     expect(api.getCollection).toHaveBeenCalledExactlyOnceWith("c1");
-    api.listCollections.mockResolvedValue({ collections: [summary({ version: "v2" })], unusable: [] });
+    api.listCollections.mockResolvedValue({ collections: [summary({ version: "v2" })], unusable: [], drivers: [] });
     await store().load();
     expect(store().contents).toEqual({});
   });

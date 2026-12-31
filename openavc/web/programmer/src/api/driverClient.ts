@@ -6,6 +6,8 @@ import type {
   PythonDriverInfo,
 } from "./types";
 import { BASE, request } from "./base";
+import type { ArrivedCollections } from "./collectionsClient";
+import { downloadFromApi } from "./downloadFile";
 
 // --- Drivers ---
 
@@ -46,10 +48,12 @@ export async function getDriverDefinition(
   return request(`/driver-definitions/${id}`);
 }
 
+/** Create a driver. One made from another, `copyOf`, starts with its collections. */
 export async function createDriverDefinition(
-  definition: DriverDefinition
+  definition: DriverDefinition,
+  copyOf = "",
 ): Promise<DefinitionSaved> {
-  return request("/driver-definitions", {
+  return request(`/driver-definitions${copyOf ? `?copy_of=${encodeURIComponent(copyOf)}` : ""}`, {
     method: "POST",
     body: JSON.stringify(definition),
   });
@@ -377,8 +381,8 @@ export async function installCommunityDriver(
   driverId: string,
   fileUrl: string,
   minPlatformVersion?: string
-): Promise<void> {
-  await request("/drivers/install", {
+): Promise<{ collections?: ArrivedCollections }> {
+  return request("/drivers/install", {
     method: "POST",
     body: JSON.stringify({
       driver_id: driverId,
@@ -403,6 +407,8 @@ export interface DriverUploadResult {
   /** What is wrong in the driver file, which loaded anyway (the same as its
    *  Installed entry's load_notices). */
   notices?: string[];
+  /** What became of the collections it came with; a bundle's only. */
+  collections?: ArrivedCollections;
 }
 
 async function _parseUploadError(res: Response): Promise<string> {
@@ -428,7 +434,7 @@ export async function uploadDriver(file: File): Promise<DriverUploadResult> {
   return res.json();
 }
 
-/** Upload a driver as a .zip bundle (main + optional _discovery / _sim companions). */
+/** Upload a driver as a .zip bundle (main + optional _discovery / _sim companions and its collections). */
 export async function importDriverBundle(file: File): Promise<DriverUploadResult> {
   const formData = new FormData();
   formData.append("file", file);
@@ -440,20 +446,9 @@ export async function importDriverBundle(file: File): Promise<DriverUploadResult
   return res.json();
 }
 
-/** Download a Python driver + its companions as a .zip and save it via the browser. */
-export async function downloadDriverBundle(driverId: string): Promise<void> {
-  const res = await fetch(`${BASE}/python-drivers/${driverId}/bundle`);
-  if (!res.ok) throw new Error(await _parseUploadError(res));
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${driverId}.zip`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
+/** Save an installed driver with its companions as a .zip, with its collections or without. */
+export const downloadDriverBundle = (driverId: string, collections = true) =>
+  downloadFromApi(`/drivers/${encodeURIComponent(driverId)}/bundle?collections=${collections}`, `${driverId}.zip`);
 
 export async function uninstallDriver(
   driverId: string
@@ -469,6 +464,8 @@ export interface CommunityDriverUpdateResult {
   devices_reconnected?: string[];
   /** Devices on this driver that did not come back. The update itself landed. */
   devices_not_reconnected?: string[];
+  /** What became of the collections it came with. */
+  collections?: ArrivedCollections;
 }
 
 export async function updateCommunityDriver(

@@ -48,12 +48,13 @@ export function driversOf(devices: CollectionHolds["devices"]): string {
   return [...new Set(devices.map((d) => d.driver_name || d.driver))].join(", ");
 }
 
-/** Whether what was typed finds it: by its name, what it says of itself, and
- *  the devices it uses. */
+/** Whether what was typed finds it: by its name, what it says of itself, the
+ *  devices it uses and the driver it is in. */
 export function foundBy(
   collection: { name: string; description: string } & Pick<CollectionHolds, "devices">,
   query: string,
+  driver = "",
 ): boolean {
   const devices = collection.devices.flatMap((d) => [d.name, d.driver_name, d.driver]);
-  return matchesSearch([collection.name, collection.description, ...devices], query);
+  return matchesSearch([collection.name, collection.description, driver, ...devices], query);
 }

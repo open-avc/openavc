@@ -12,6 +12,7 @@ vi.mock("../../store/connectionStore", () => ({
     selector({ liveState }),
 }));
 
+vi.mock("../collections/DriverCollectionsSection", () => ({ DriverCollectionsSection: () => null }));
 vi.mock("../../store/projectStore", () => ({
   useProjectStore: (selector: (s: { project: { devices: unknown[] } }) => unknown) =>
     selector({ project: { devices: [] } }),

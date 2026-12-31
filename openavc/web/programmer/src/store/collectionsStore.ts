@@ -68,6 +68,8 @@ export interface Closing {
   stays: Stays[];
   /** Why it cannot go back in the driver it is in, as it now is. */
   refused?: { why: string; places: Misfit[] };
+  /** It is to be saved as one of your own, and not where it is. */
+  asMine?: boolean;
 }
 
 interface CollectionsStore extends CollectionList {

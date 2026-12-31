@@ -48,7 +48,7 @@ function Tab({ page }: { page: UIPage | null }) {
 }
 
 async function show({ kept = [summary()], unusable = [] as UnusableCollection[], here = [] as ReturnType<typeof added>[], page = HOME as UIPage | null } = {}) {
-  api.listCollections.mockResolvedValue({ collections: kept, unusable });
+  api.listCollections.mockResolvedValue({ collections: kept, unusable, drivers: [] });
   api.listAddedCollections.mockResolvedValue(listed(here));
   if (here.length > 0) useProjectStore.setState({ project: projectOf({ home: ["go"] }, HAS_ADDED) });
   await act(async () => { render(<Tab page={page} />); });
@@ -57,7 +57,7 @@ async function show({ kept = [summary()], unusable = [] as UnusableCollection[],
 beforeEach(() => {
   for (const fn of [...Object.values(api), ...Object.values(changes), ...Object.values(edits), ...Object.values(saving)]) fn.mockReset();
   api.getCollection.mockResolvedValue({ ...summary(), pages: [], images: {}, scripts: {}, runs: {} });
-  useCollectionsStore.setState({ collections: [], unusable: [], loaded: false, error: null, contents: {}, added: [], addedOpen: false, adding: null, connecting: null, drafts: {}, saving: null, busy: null });
+  useCollectionsStore.setState({ collections: [], unusable: [], drivers: [], loaded: false, error: null, contents: {}, added: [], addedOpen: false, adding: null, connecting: null, drafts: {}, saving: null, busy: null });
   useUIBuilderStore.setState({ selectedElementIds: [], undoStack: [] });
   useProjectStore.setState({ project: projectOf({ home: ["go"] }), revision: "r1" });
   useToastStore.setState({ toasts: [] });
@@ -357,7 +357,7 @@ describe("what is left to do", () => {
   const left = () => within(screen.getByTestId("left-to-do"));
   const connecting = () => within(screen.getByRole("dialog", { name: "Connect Zone audio" }));
   async function showWithWindows(here: ReturnType<typeof added>[]) {
-    api.listCollections.mockResolvedValue({ collections: [summary()], unusable: [] });
+    api.listCollections.mockResolvedValue({ collections: [summary()], unusable: [], drivers: [] });
     api.listAddedCollections.mockResolvedValue(listed(here));
     useCollectionsStore.setState({ addedOpen: true });
     useProjectStore.setState({ project: projectOf({ home: ["go"] }, HAS_ADDED) });

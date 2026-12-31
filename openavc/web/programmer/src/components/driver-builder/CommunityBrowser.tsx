@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Search, CheckCircle, Download, RefreshCw, AlertTriangle, Shield, X, PlayCircle, ArrowUpCircle, Loader2 } from "lucide-react";
 import { useDriverBuilderStore } from "../../store/driverBuilderStore";
 import { useConnectionStore } from "../../store/connectionStore";
+import { HasCollections } from "../collections/HasCollections";
 import { Modal } from "../shared/Modal";
 import { hasUpdate } from "../../api/types";
 import { DRIVER_CATEGORY_IDS, type CommunityDriver, type ConfidenceLevel } from "../../api/types";
@@ -777,6 +778,8 @@ function DriverCard({
         {driver.description}
       </div>
 
+      <HasCollections names={driver.collections} />
+
       {compatibleModelCount > 0 && (
         <div style={{ fontSize: "11px", color: "#888" }}>
           Compatible with {compatibleModelCount}{" "}
@@ -1150,6 +1153,8 @@ function CommunityDriverDetail({
             </div>
           </div>
         )}
+
+        {driver.collections && <div style={{ marginTop: "var(--space-md)" }}><HasCollections names={driver.collections} /></div>}
 
         {/* Compatible models */}
         {driver.compatible_models && driver.compatible_models.length > 0 && (

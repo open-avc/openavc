@@ -16,7 +16,7 @@ const { api, getProject, saveProject } = vi.hoisted(() => ({
 vi.mock("../api/collectionsClient", async (orig) => ({ ...(await orig<object>()), ...api }));
 vi.mock("../api/restClient", () => ({ getProject, saveProject, ConflictError: class ConflictError extends Error {} }));
 
-import { cancelEdit, closedWithPage, editCollection, saveEdit } from "./collectionEdits";
+import { cancelEdit, closedWithPage, editCollection, saveEdit, saveEditAsMine } from "./collectionEdits";
 import { editOf, editWith, openEdits, partsOf } from "./openEdits";
 import { useCollectionsStore } from "./collectionsStore";
 import { useNavigationStore } from "./navigationStore";
@@ -68,7 +68,7 @@ beforeEach(() => {
   api.keepChangedCollection.mockImplementation(becomes(CLOSED, ANSWER));
   api.takeOutAddedCollection.mockImplementation(becomes(CLOSED, ANSWER));
   api.planTakeOut.mockResolvedValue(ANSWER);
-  api.listCollections.mockResolvedValue({ collections: [summary({ version: "v2" })], unusable: [] });
+  api.listCollections.mockResolvedValue({ collections: [summary({ version: "v2" })], unusable: [], drivers: [] });
   useUIBuilderStore.setState({ undoStack: [], redoStack: [], stepping: false, selectedPageId: "home", selectedElementIds: [], previewMode: false });
   useCollectionsStore.setState({ open: [], adding: null, busy: null, closing: null, collections: [summary()], unusable: [] });
   useToastStore.setState({ toasts: [] });
@@ -301,5 +301,25 @@ describe("closing one", () => {
     await cancelEdit(EDIT);
     expect(said()).toEqual(["The disk is full."]);
     expect(editOf(useProjectStore.getState().project, "c1")).toBeDefined();
+  });
+});
+
+describe("saving one that is in a driver", () => {
+  it("says what it does that the driver does not, and is saved as one of your own once that is chosen", async () => {
+    startsWith(OPEN);
+    const places = [{ name: "Mute", note: "It uses Screen." }];
+    api.keepChangedCollection.mockRejectedValueOnce(refused(422, { code: "not_for_driver", detail: "It cannot be in Acme Mixer.", others: places }));
+    await saveEdit(EDIT);
+    expect(collections().closing).toMatchObject({ ...EDIT, look: null, refused: { why: "It cannot be in Acme Mixer.", places } });
+    expect(said()).toEqual([]);
+
+    // What there is to know is of saving it there, so that it stays chosen.
+    api.keepChangedCollection.mockRejectedValueOnce(asked(LOOK));
+    await saveEditAsMine(EDIT);
+    expect(collections().closing).toMatchObject({ asMine: true });
+    api.keepChangedCollection.mockImplementation(becomes(CLOSED, { ...ANSWER, collection: summary({ id: "new" }) }));
+    await saveEdit(EDIT, { look: collections().closing!.look!, also: [], clash: "", as_mine: true });
+    expect(api.keepChangedCollection.mock.lastCall?.[1]).toMatchObject({ as_mine: true });
+    expect(said()).toEqual(["Saved as a new collection, Zone audio."]);
   });
 });

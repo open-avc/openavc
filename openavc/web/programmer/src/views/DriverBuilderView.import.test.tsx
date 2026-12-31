@@ -171,7 +171,7 @@ describe("Importing an edited driver", () => {
     useDriverBuilderStore.setState({ definitions: [kept] });
     await useDriverBuilderStore.getState().duplicateDriver("acme-amp");
     expect(api.createDriverDefinition).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "acme_amp_copy", name: "Acme amplifier (Copy)" }));
+      expect.objectContaining({ id: "acme_amp_copy", name: "Acme amplifier (Copy)" }), "acme-amp");
   });
 
   it("still imports a new ID directly", async () => {

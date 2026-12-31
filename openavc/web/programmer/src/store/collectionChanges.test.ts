@@ -132,7 +132,7 @@ beforeEach(() => {
     error: null, conflictDetected: false, undoStack: [], redoStack: [],
   } as never);
   useUIBuilderStore.setState({ undoStack: [], redoStack: [], stepping: false, selectedPageId: "home", selectedElementIds: [] });
-  useCollectionsStore.setState({ adding: null, busy: null, collections: [], unusable: [], contents: {}, drafts: {} });
+  useCollectionsStore.setState({ adding: null, busy: null, collections: [], unusable: [], drivers: [], contents: {}, drafts: {} });
   useToastStore.setState({ toasts: [] });
   toasts.clear();
   useShownBindings.setState({ of: null });
@@ -303,7 +303,7 @@ describe("adding", () => {
 
   it("takes up the collection as it is now when it was replaced since, its scripts to be read again", async () => {
     const now = summary({ version: "v2", unread: true });
-    api.listCollections.mockResolvedValue({ collections: [now], unusable: [] });
+    api.listCollections.mockResolvedValue({ collections: [now], unusable: [], drivers: [] });
     api.addCollectionToProject.mockRejectedValueOnce(CHANGED);
     const pending = { collection: summary(), spot: HOME, answers: {}, choosing: false, questions: [choice()], failure: null };
     useCollectionsStore.setState({ adding: pending });
@@ -487,7 +487,7 @@ describe("undo and redo", () => {
 
   it("adds the collection as it is now when it was described or replaced since", async () => {
     await press("undo");
-    api.listCollections.mockResolvedValue({ collections: [summary({ version: "v2", description: "For bars" })], unusable: [] });
+    api.listCollections.mockResolvedValue({ collections: [summary({ version: "v2", description: "For bars" })], unusable: [], drivers: [] });
     api.addCollectionToProject.mockRejectedValueOnce(CHANGED);
     await press("redo");
     expect(sent(2)[1]).toMatchObject({ version: "v2", page: "home", answers: ON });

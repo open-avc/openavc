@@ -2,8 +2,10 @@ import { create } from "zustand";
 import type { DriverDefinition, DriverInfo, CommunityDriver, InstalledDriver } from "../api/types";
 import * as api from "../api/restClient";
 import { apiErrorList, changedElsewhereRevision, parseApiError } from "../api/errors";
+import { tellArrived } from "./arrivedCollections";
 import { showError } from "./toastStore";
 import { inUseDevices, type DeviceOnDriver } from "../components/shared/driverInUse";
+import { announceImport } from "../components/driver-builder/installedDriverList";
 import type { SaveRefusal } from "../components/driver-builder/saveRefusal";
 import { withoutBlankFingerprintRows } from "../components/driver-builder/discoveryFingerprintForms";
 import {
@@ -130,7 +132,10 @@ interface DriverBuilderState {
    *  refused it as in use (the Builder shows them in the in-use box), else null. */
   deleteDriver: (id: string) => Promise<DeviceOnDriver[] | null>;
   importDriver: (definition: DriverDefinition, updateExisting?: boolean) => Promise<void>;
-  exportDriver: (id: string) => void;
+  /** Install the driver in a ZIP, with the files and collections in it. */
+  importZip: (file: File) => Promise<void>;
+  /** Save a driver as a file: its definition alone, or a ZIP with its collections. */
+  exportDriver: (id: string, zip?: boolean) => Promise<void>;
   duplicateDriver: (id: string) => Promise<void>;
 
   // Driver actions
@@ -433,7 +438,21 @@ export const useDriverBuilderStore = create<DriverBuilderState>((set, get) => {
       }
     },
 
-    exportDriver: (id) => {
+    importZip: async (file) => {
+      if (!confirmDiscardDraft(get().dirty)) return;
+      try {
+        const { driver_id: id, collections, notices } = await api.importDriverBundle(file);
+        await get().refreshDriverLists();
+        applySelection(get().definitions.some((d) => d.id === id) ? id : null);
+        const name = get().registeredDrivers.find((d) => d.id === id)?.name ?? id;
+        announceImport(name, "", notices ?? []);
+        tellArrived(name, collections);
+      } catch (e) {
+        showError(`${file.name} was not imported: ${parseApiError(e)}`);
+      }
+    },
+
+    exportDriver: async (id, zip = false) => {
       const { definitions } = get();
       const def = definitions.find((d) => d.id === id);
       if (!def) return;
@@ -446,6 +465,10 @@ export const useDriverBuilderStore = create<DriverBuilderState>((set, get) => {
             `The exported file will contain ${secrets.length > 1 ? "them" : "it"} in plain text.\n\nExport anyway?`,
         );
         if (!ok) return;
+      }
+      if (zip) {
+        await api.downloadDriverBundle(id);
+        return;
       }
       // Export as YAML to match community driver format
       const content = serializeDriverDefinition(def);
@@ -477,7 +500,7 @@ export const useDriverBuilderStore = create<DriverBuilderState>((set, get) => {
 
       set({ saving: true, error: null });
       try {
-        await api.createDriverDefinition(copy);
+        await api.createDriverDefinition(copy, id);
         await get().loadDefinitions();
         applySelection(newId);
         set({ saving: false });
@@ -536,7 +559,8 @@ export const useDriverBuilderStore = create<DriverBuilderState>((set, get) => {
     },
 
     installDriver: async (driverId, fileUrl, minPlatformVersion) => {
-      await api.installCommunityDriver(driverId, fileUrl, minPlatformVersion);
+      const { collections } = await api.installCommunityDriver(driverId, fileUrl, minPlatformVersion);
+      tellArrived(get().communityDrivers.find((d) => d.id === driverId)?.name ?? driverId, collections);
       // Refresh all lists. The loaders are latest-wins guarded, so an
       // overlapping action's refreshes can't clobber these with a stale read.
       await Promise.all([
@@ -588,6 +612,7 @@ export const useDriverBuilderStore = create<DriverBuilderState>((set, get) => {
       // The update itself landed; these are devices that did not come back on
       // the new code. Not an update error, so it is reported here rather than
       // in the screen's error slot, the same from every screen.
+      tellArrived(name, result.collections);
       const stillDown = result.devices_not_reconnected ?? [];
       if (stillDown.length > 0) {
         showError(

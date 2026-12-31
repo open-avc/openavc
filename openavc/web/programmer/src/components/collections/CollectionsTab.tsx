@@ -1,12 +1,12 @@
 /**
- * The Collections tab of the UI Builder's left panel: the collections kept on
- * this system to add to the page or the project, and last what has been added,
- * with what is left to do in it.
+ * The Collections tab of the UI Builder's left panel: your own collections and
+ * those that came with the drivers of this project's devices, to add to the
+ * page or the project, and last what has been added, with what is left to do in it.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FolderOpen, Save } from "lucide-react";
 import * as api from "../../api/collectionsClient";
-import type { CollectionSave, CollectionSummary, UnusableCollection } from "../../api/collectionsClient";
+import type { CollectionSave, CollectionSummary, DriverCollections } from "../../api/collectionsClient";
 import type { UIPage } from "../../api/types";
 import { apiErrorCode, parseApiError } from "../../api/errors";
 import { addCollection } from "../../store/collectionChanges";
@@ -16,12 +16,13 @@ import { useCollectionsStore } from "../../store/collectionsStore";
 import { useProjectStore } from "../../store/projectStore";
 import { showError, showSuccess } from "../../store/toastStore";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
-import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { InlineError } from "../shared/InlineError";
 import { isCustomPage } from "../ui-builder/customPage";
 import { AddedList } from "./AddedCollections";
 import { CollectionCard } from "./CollectionCard";
+import { NameTaken } from "./NameTaken";
 import { saveControls, savePage } from "./startSaving";
+import { Unusable } from "./Unusable";
 import { foundBy } from "./words";
 import styles from "./collections.module.css";
 
@@ -30,9 +31,6 @@ const NO_PAGE = "Add a page first.";
 const CUSTOM_PAGE = "This page shows a page you wrote, so controls placed here are not drawn. Open another page to add this.";
 
 export function CollectionsTab({ page }: { page: UIPage | null }) {
-  const collections = useCollectionsStore((s) => s.collections);
-  const unusable = useCollectionsStore((s) => s.unusable);
-  const loaded = useCollectionsStore((s) => s.loaded);
   const error = useCollectionsStore((s) => s.error);
   const added = useCollectionsStore((s) => s.added);
   useEffect(() => { void useCollectionsStore.getState().load(); }, []);
@@ -44,40 +42,82 @@ export function CollectionsTab({ page }: { page: UIPage | null }) {
         <OpenFileButton />
       </div>
       <InlineError message={error} />
-      {loaded && collections.length === 0 && <Empty />}
-      {collections.length > 0 && <Kept collections={collections} page={page} />}
-      {unusable.map((file) => <Unusable key={file.id} {...file} />)}
+      <Kept page={page} />
       <AddedList added={added} />
     </div>
   );
 }
 
-/** The collections here, with a search over them. */
-function Kept({ collections, page }: { collections: CollectionSummary[]; page: UIPage | null }) {
+/** Your own, then those in the drivers here, with a search over them all. */
+function Kept({ page }: { page: UIPage | null }) {
   const [search, setSearch] = useState("");
-  const found = collections.filter((collection) => foundBy(collection, search));
-  const refusal = refusalOn(page);
-  const spot = { page: page?.id ?? "", container: "" };
+  const own = useCollectionsStore((s) => s.collections);
+  const unusable = useCollectionsStore((s) => s.unusable);
+  const loaded = useCollectionsStore((s) => s.loaded);
+  const drivers = useDriversHere();
+  const found = (some: CollectionSummary[], driver = "") => some.filter((one) => foundBy(one, search, driver));
+  const mine = found(own);
+  const theirs = drivers.map((home) => ({ home, collections: found(home.collections, home.name) }));
+  const count = [mine, ...theirs.map(({ collections }) => collections)].flat().length;
+  const isAny = own.length > 0 || drivers.length > 0;
   return (
     <>
-      <input
-        className={styles.input}
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search collections..."
-      />
-      {found.length > 0 && <div className={styles.muted}>Drag one onto the page, or choose Add.</div>}
-      {found.length === 0 && <div className={styles.muted}>No collections match &ldquo;{search}&rdquo;.</div>}
-      {found.map((collection) => (
-        <CollectionCard
-          key={collection.id}
-          collection={collection}
-          refusal={collection.counts.control > 0 ? refusal : undefined}
-          onAdd={() => void addCollection(collection, spot)}
-          onChoose={() => void addCollection(collection, spot, true)}
-        />
+      {isAny && <input className={styles.input} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search collections..." />}
+      {count > 0 && <div className={styles.muted}>Drag one onto the page, or choose Add.</div>}
+      {isAny && search && count === 0 && <div className={styles.muted}>No collections match &ldquo;{search}&rdquo;.</div>}
+      {drivers.length > 0 && (mine.length > 0 || !search) && <h4 className={styles.heading}>My collections</h4>}
+      {loaded && own.length === 0 && !search && (drivers.length > 0 ? <NoneOfYourOwn /> : <Empty />)}
+      <Cards collections={mine} page={page} />
+      {unusable.map((file) => <Unusable key={file.id} {...file} />)}
+      {theirs.filter(({ home, collections }) => collections.length > 0 || (!search && home.unusable.length > 0)).map(({ home, collections }) => (
+        <section key={home.driver} className={styles.stack} aria-label={home.name}>
+          <DriverHeading home={home} />
+          <Cards collections={collections} home={home} page={page} />
+          {home.unusable.map((file) => <Unusable key={file.id} {...file} canDelete={home.can_change} />)}
+        </section>
       ))}
     </>
+  );
+}
+
+function Cards({ collections, home, page }: { collections: CollectionSummary[]; home?: DriverCollections; page: UIPage | null }) {
+  const refusal = refusalOn(page);
+  const spot = { page: page?.id ?? "", container: "" };
+  return collections.map((collection) => (
+    <CollectionCard
+      key={collection.id}
+      collection={collection}
+      home={home}
+      refusal={collection.counts.control > 0 ? refusal : undefined}
+      onAdd={() => void addCollection(collection, spot)}
+      onChoose={() => void addCollection(collection, spot, true)}
+    />
+  ));
+}
+
+/** The drivers with collections that a device in this project uses. */
+function useDriversHere(): DriverCollections[] {
+  const drivers = useCollectionsStore((s) => s.drivers);
+  const devices = useProjectStore((s) => s.project?.devices);
+  return useMemo(() => {
+    const used = new Set(devices?.map((device) => device.driver));
+    return drivers.filter((one) => used.has(one.driver) && one.collections.length + one.unusable.length > 0);
+  }, [drivers, devices]);
+}
+
+/** How many devices a heading names. */
+const NAMED = 3;
+
+/** The driver, and the devices here that its collections are for. */
+function DriverHeading({ home }: { home: DriverCollections }) {
+  const devices = useProjectStore((s) => s.project?.devices);
+  const names = devices?.filter((device) => device.driver === home.driver).map((device) => device.name) ?? [];
+  const more = names.length - NAMED;
+  return (
+    <div>
+      <h4 className={styles.heading}>{home.name}</h4>
+      <div className={styles.muted}>For {names.slice(0, more > 1 ? NAMED : undefined).join(", ")}{more > 1 && ` and ${more} more`}</div>
+    </div>
   );
 }
 
@@ -114,6 +154,10 @@ function SaveNew({ page, selected }: { page: UIPage | null; selected: string[] }
     </button>
   );
 }
+
+const NONE_YET = "None yet. Select controls on the page, then choose Save selection above.";
+
+const NoneOfYourOwn = () => <div className={styles.muted}>{NONE_YET}</div>;
 
 function Empty() {
   return (
@@ -162,45 +206,7 @@ function OpenFileButton() {
           if (file) void open(file);
         }}
       />
-      {taken && (
-        <ConfirmDialog
-          title="You already have a collection with this name"
-          message={`Replace it with the one in ${taken.name}, or keep both?`}
-          confirmLabel="Replace it"
-          extraActionLabel="Keep both"
-          onExtraAction={() => void open(taken, "keep_both")}
-          onConfirm={() => void open(taken, "replace")}
-          onCancel={() => setTaken(null)}
-        />
-      )}
+      {taken && <NameTaken what={`the one in ${taken.name}`} onAnswer={(clash) => void open(taken, clash)} onCancel={() => setTaken(null)} />}
     </>
-  );
-}
-
-function Unusable({ id, name, why }: UnusableCollection) {
-  const [asking, setAsking] = useState(false);
-  const what = name || "A collection file";
-  const remove = () => {
-    setAsking(false);
-    api.deleteCollection(id)
-      .then(() => useCollectionsStore.getState().load())
-      .catch((e) => showError(`${what} could not be deleted: ${parseApiError(e)}`));
-  };
-  return (
-    <div className={styles.notice}>
-      <div className={styles.name}>{what} cannot be used</div>
-      <div className={styles.muted}>{why}</div>
-      <div><button className={styles.button} onClick={() => setAsking(true)}>Delete</button></div>
-      {asking && (
-        <ConfirmDialog
-          title={`Delete ${name || "this collection file"}?`}
-          message={`${why} Deleted, it is gone from this system for good. Projects it was added to keep everything it brought.`}
-          confirmLabel="Delete"
-          destructive
-          onConfirm={remove}
-          onCancel={() => setAsking(false)}
-        />
-      )}
-    </div>
   );
 }

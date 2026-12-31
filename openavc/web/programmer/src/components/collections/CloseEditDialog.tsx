@@ -1,15 +1,17 @@
 /**
  * What is asked before a collection that is open to be changed is closed: to
- * drop its changes, or, before it is saved, what there is to know first.
+ * drop its changes, or, before it is saved, what there is to know first, and
+ * where else it can go when the driver it is in could not do what it does.
  */
 import type { CollectionSave, LeftOut, LookFirst, Stays } from "../../api/collectionsClient";
-import { cancelEdit, saveEdit } from "../../store/collectionEdits";
+import { cancelEdit, saveEdit, saveEditAsMine } from "../../store/collectionEdits";
 import { isPageGone, openEdits } from "../../store/openEdits";
 import { useCollectionsStore, type Closing } from "../../store/collectionsStore";
 import { useProjectStore } from "../../store/projectStore";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { Modal } from "../shared/Modal";
 import { Staying } from "./AddedCollections";
+import { NotForDriver } from "./AddToDriverDialog";
 import { Offers } from "./SaveContents";
 import styles from "./collections.module.css";
 
@@ -18,7 +20,25 @@ const stay = () => useCollectionsStore.setState({ closing: null });
 export function CloseEditDialog() {
   const closing = useCollectionsStore((s) => s.closing);
   if (!closing) return null;
+  if (closing.refused) return <NotInItsDriver closing={closing} refused={closing.refused} />;
   return closing.look ? <BeforeSaving closing={closing} look={closing.look} /> : <BeforeDropping closing={closing} />;
+}
+
+/** One that is in a driver, changed to do something the driver does not. */
+function NotInItsDriver({ closing, refused }: { closing: Closing; refused: NonNullable<Closing["refused"]> }) {
+  return (
+    <ConfirmDialog
+      title={`${closing.name} cannot go back in its driver like this`}
+      message={(
+        <div className={styles.stack}>
+          <NotForDriver {...refused} />
+          <div>Change that and save again, or save this one to your own collections. The one in the driver then stays as it was.</div>
+        </div>
+      )}
+      cancelLabel="Keep editing" confirmLabel="Save to my collections"
+      onCancel={stay} onConfirm={() => void saveEditAsMine(closing)}
+    />
+  );
 }
 
 const PAGE_GONE = "The page its controls were on was deleted, so it can only be closed.";
@@ -42,8 +62,8 @@ function BeforeDropping({ closing }: { closing: Closing }) {
 }
 
 function BeforeSaving({ closing, look }: { closing: Closing; look: LookFirst }) {
-  const { name, also } = closing;
-  const save = (clash: CollectionSave["clash"]) => void saveEdit(closing, { look, also, clash });
+  const { name, also, asMine } = closing;
+  const save = (clash: CollectionSave["clash"]) => void saveEdit(closing, { look, also, clash, as_mine: asMine });
   return (
     <Modal onClose={stay} label={`Save ${name}`} initialFocus="button[data-cancel]"
       panelStyle={{ width: "min(520px, 92vw)", padding: "var(--space-xl)" }}>

@@ -1,24 +1,20 @@
 /**
- * One collection on the Collections tab: its picture, what it is, Add, and a
- * menu to edit, rename, describe, download or delete it. Its face drags onto the
- * page (views/ui-builder/usePaletteDrop.ts); it is for the pointer alone, Add
+ * One collection on the Collections tab: its picture, what it is, Add, and its
+ * menu (CollectionMenu.tsx). Its face drags onto the page
+ * (views/ui-builder/usePaletteDrop.ts); it is for the pointer alone, Add
  * being what the keyboard reaches.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { Cable, Download, FileCode, MoreHorizontal, Pencil, Plus, Tag, Trash2, Zap } from "lucide-react";
-import * as api from "../../api/collectionsClient";
-import type { CollectionSummary } from "../../api/collectionsClient";
-import { parseApiError } from "../../api/errors";
-import { editCollection, showEdit } from "../../store/collectionEdits";
+import { FileCode, Plus, Zap } from "lucide-react";
+import type { CollectionSummary, DriverCollections } from "../../api/collectionsClient";
+import { showEdit } from "../../store/collectionEdits";
 import { editOf } from "../../store/openEdits";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { useProjectStore } from "../../store/projectStore";
-import { showError } from "../../store/toastStore";
-import { AnchoredMenu } from "../shared/AnchoredMenu";
-import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { CollectionMenu } from "./CollectionMenu";
 import { CollectionPicture } from "./CollectionPicture";
-import { DescribeDialog } from "./DescribeDialog";
+import { Misfits } from "./Misfits";
 import { driversOf, holdsWords } from "./words";
 import styles from "./collections.module.css";
 
@@ -26,6 +22,8 @@ const PICTURE_HEIGHT = 110;
 
 export interface CollectionCardProps {
   collection: CollectionSummary;
+  /** The driver it is in; unset for one of your own. */
+  home?: DriverCollections;
   /** Why its controls cannot go on the page on screen; unset when they can. */
   refusal?: string;
   onAdd: () => void;
@@ -33,7 +31,7 @@ export interface CollectionCardProps {
   onChoose: () => void;
 }
 
-export function CollectionCard({ collection, refusal, onAdd, onChoose }: CollectionCardProps) {
+export function CollectionCard({ collection, home, refusal, onAdd, onChoose }: CollectionCardProps) {
   const drag = useDraggable({
     id: `collection-${collection.id}`,
     data: { source: "collection", collection },
@@ -53,14 +51,15 @@ export function CollectionCard({ collection, refusal, onAdd, onChoose }: Collect
         <Face collection={collection} />
         <div className={styles.name}>{collection.name}</div>
         <div className={styles.muted}>{holdsWords(collection.counts)}</div>
-        {drivers && <div className={styles.muted}>Made with {drivers}</div>}
+        {drivers && !home && <div className={styles.muted}>Made with {drivers}</div>}
         {collection.description && <div className={styles.muted}>{collection.description}</div>}
       </div>
+      <Misfits collection={collection} />
       <div className={styles.foot}>
         <button className={styles.primary} onClick={onAdd} onKeyDown={notWhileHeld} disabled={!!refusal} title={refusal}>
           <Plus size={14} /> Add
         </button>
-        <CardMenu collection={collection} onChoose={refusal || !drivers ? undefined : onChoose} />
+        <CollectionMenu collection={collection} home={home} onChoose={refusal || !drivers ? undefined : onChoose} />
       </div>
       <BeingEdited id={collection.id} />
     </div>
@@ -117,62 +116,4 @@ function useSeen() {
     return () => observer.disconnect();
   }, []);
   return { ref, seen };
-}
-
-const OPEN_NOW = "You are editing it in this project. Saving that later makes a new collection. ";
-
-function CardMenu({ collection, onChoose }: { collection: CollectionSummary; onChoose?: () => void }) {
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState<"menu" | "describe" | "delete" | null>(null);
-  const close = () => setOpen(null);
-  const { id, name } = collection;
-  const isOpen = useProjectStore((s) => !!editOf(s.project, id));
-
-  const download = () => {
-    close();
-    api.downloadCollection(id, name).catch((e) => showError(`${name} could not be downloaded: ${parseApiError(e)}`));
-  };
-  const remove = () => {
-    close();
-    api.deleteCollection(id)
-      .then(() => useCollectionsStore.getState().load())
-      .catch((e) => showError(`${name} could not be deleted: ${parseApiError(e)}`));
-  };
-
-  return (
-    <>
-      <button
-        ref={trigger}
-        className={styles.icon}
-        onClick={() => setOpen(open === "menu" ? null : "menu")}
-        aria-label={`More for ${name}`}
-        aria-haspopup="menu"
-        aria-expanded={open === "menu"}
-      >
-        <MoreHorizontal size={16} />
-      </button>
-      {open === "menu" && (
-        <AnchoredMenu anchorRef={trigger} onClose={close}>
-          {onChoose && (
-            <button className={styles.menuRow} onClick={() => { close(); onChoose(); }}><Cable size={14} /> Choose devices, then add</button>
-          )}
-          <button className={styles.menuRow} onClick={() => { close(); void editCollection(collection); }}><Pencil size={14} /> Edit</button>
-          <button className={styles.menuRow} onClick={() => setOpen("describe")}><Tag size={14} /> Rename or describe</button>
-          <button className={styles.menuRow} onClick={download}><Download size={14} /> Download</button>
-          <button className={`${styles.menuRow} ${styles.danger}`} onClick={() => setOpen("delete")}><Trash2 size={14} /> Delete</button>
-        </AnchoredMenu>
-      )}
-      {open === "describe" && <DescribeDialog collection={collection} onClose={close} />}
-      {open === "delete" && (
-        <ConfirmDialog
-          title={`Delete ${name}?`}
-          message={`${isOpen ? OPEN_NOW : ""}It is removed from this system. Projects it was added to keep everything it brought.`}
-          confirmLabel="Delete"
-          destructive
-          onConfirm={remove}
-          onCancel={close}
-        />
-      )}
-    </>
-  );
 }

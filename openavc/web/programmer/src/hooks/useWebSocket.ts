@@ -5,6 +5,7 @@ import { useConnectionStore } from "../store/connectionStore";
 import { useLogStore } from "../store/logStore";
 import type { GroupCommandResult, LogEntry, PlacedResult, StepPathSegment } from "../store/logStore";
 import { useProjectStore } from "../store/projectStore";
+import { useCollectionsStore } from "../store/collectionsStore";
 import { dropStaleHistory } from "../store/staleHistory";
 import { useUiFilesStore } from "../store/uiFilesStore";
 import { useThemeFilesStore } from "../store/themeFilesStore";

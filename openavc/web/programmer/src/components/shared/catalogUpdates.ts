@@ -92,6 +92,24 @@ export function driverUpdates(
   return updates;
 }
 
+/** Where the library has a driver's collections: beside the driver's own file. */
+const collectionsFile = (driverFile: string) => driverFile.replace(/\.[^./]+$/, "_collections.json");
+
+/** The address of an installed driver in the library when that has collections
+ * for it which this system has not had: new or changed ones, whose driver is
+ * the version that is here. An update of the driver brings them with it, so
+ * there is nothing to get while it has one. Null when there is nothing. */
+export function collectionsToGet(
+  installed: InstalledDriver | undefined,
+  entry: CommunityDriver | undefined,
+  runningVersion: string,
+): string | null {
+  if (!installed || !entry || blockedByPlatform(runningVersion, entry.min_platform_version)) return null;
+  const hash = entry.files?.[collectionsFile(entry.file)];
+  if (!hash || hash === installed.collections_hash || (installed.version ?? "") !== entry.version) return null;
+  return `${DRIVER_CATALOG_BASE_URL}${entry.file}`;
+}
+
 /** A plugin's update as the server's update rule answers it. */
 export function pluginUpdate(update: PluginUpdate): CatalogUpdate {
   return {

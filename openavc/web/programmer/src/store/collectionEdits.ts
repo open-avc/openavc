@@ -126,7 +126,7 @@ export const askToDrop = ({ id, name }: Named, stays: Closing["stays"] = []) =>
   useCollectionsStore.setState({ closing: { id, name, look: null, also: [], stays } });
 
 /** What a person answered to what there was to know before one is saved. */
-interface Looked extends Pick<KeepHow, "also" | "clash"> {
+interface Looked extends Pick<KeepHow, "also" | "clash" | "as_mine"> {
   look: LookFirst;
 }
 
@@ -136,19 +136,24 @@ const NOT_LOOKED: Looked = { look: { news: [], left_out: [], offers: [], stays: 
  *  again when it is something else once an offer was taken. */
 export const saveEdit = (one: Named, looked = NOT_LOOKED) => once(() => save(one, looked));
 
-async function save({ id, name }: Named, { look, also, clash }: Looked) {
+/** Save one that is in a driver as one of your own instead, since it does something the driver does not. */
+export const saveEditAsMine = (one: Named) => saveEdit(one, { ...NOT_LOOKED, as_mine: true });
+
+async function save({ id, name }: Named, { look, also, clash, as_mine }: Looked) {
   useCollectionsStore.setState({ closing: null });
   const open = project();
   try {
-    const { collection } = await sendKeep(id, name, { seen: seenIn(look), also, clash });
+    const { collection } = await sendKeep(id, name, { seen: seenIn(look), also, clash, as_mine });
     closed(id, open);
     showSuccess(savedWords(name, collection, openEdits(open, []).find((one) => one.id === id)), 6000);
     void useCollectionsStore.getState().load();
   } catch (e) {
+    const refused = api.notForDriver(e);
+    if (refused) return useCollectionsStore.setState({ closing: { id, name, also, stays: [], look: null, refused } });
     const now = api.lookFirst(e);
     if (!now) return showError(why(e, `${name} is not saved`));
     const taken = look.offers.filter((offer) => also.some(([kind, of]) => kind === offer.kind && of === offer.id));
-    useCollectionsStore.setState({ closing: { id, name, also, stays: [], look: { ...now, offers: [...taken, ...now.offers] } } });
+    useCollectionsStore.setState({ closing: { id, name, also, stays: [], asMine: as_mine, look: { ...now, offers: [...taken, ...now.offers] } } });
   }
 }
 

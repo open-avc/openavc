@@ -1,0 +1,110 @@
+/**
+ * The menu of one collection: to edit, rename, describe, download, copy or
+ * remove it. One that is in a driver is copied to your own, one of your own
+ * into a driver.
+ */
+import { useRef, useState } from "react";
+import { Cable, Cpu, Download, MoreHorizontal, Pencil, Save, Tag, Trash2 } from "lucide-react";
+import * as api from "../../api/collectionsClient";
+import type { CollectionSave, CollectionSummary, DriverCollections } from "../../api/collectionsClient";
+import { parseApiError } from "../../api/errors";
+import { editCollection } from "../../store/collectionEdits";
+import { saveAsMine } from "../../store/driverCollections";
+import { editOf } from "../../store/openEdits";
+import { useCollectionsStore } from "../../store/collectionsStore";
+import { useProjectStore } from "../../store/projectStore";
+import { showError } from "../../store/toastStore";
+import { AnchoredMenu } from "../shared/AnchoredMenu";
+import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { AddToDriverDialog } from "./AddToDriverDialog";
+import { DescribeDialog } from "./DescribeDialog";
+import { NameTaken } from "./NameTaken";
+import styles from "./collections.module.css";
+
+export interface CollectionMenuProps {
+  collection: CollectionSummary;
+  /** The driver it is in; unset for one of your own. */
+  home?: DriverCollections;
+  /** Add it, choosing first what it connects to; unset where it cannot be added. */
+  onChoose?: () => void;
+}
+
+type Open = "menu" | "describe" | "delete" | "driver" | "taken" | null;
+
+export function CollectionMenu({ collection, home, onChoose }: CollectionMenuProps) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState<Open>(null);
+  const close = () => setOpen(null);
+  const { id, name } = collection;
+  const canChange = home?.can_change ?? true;
+
+  const download = () => {
+    close();
+    api.downloadCollection(id, name).catch((e) => showError(`${name} could not be downloaded: ${parseApiError(e)}`));
+  };
+  const saveMine = async (clash: CollectionSave["clash"] = "") => {
+    close();
+    const done = await saveAsMine(collection, clash);
+    if (done.is === "taken") setOpen("taken");
+    if (done.is === "refused") showError(`${name} was not saved: ${done.why}`);
+  };
+
+  return (
+    <>
+      <button
+        ref={trigger}
+        className={styles.icon}
+        onClick={() => setOpen(open === "menu" ? null : "menu")}
+        aria-label={`More for ${name}`}
+        aria-haspopup="menu"
+        aria-expanded={open === "menu"}
+      >
+        <MoreHorizontal size={16} />
+      </button>
+      {open === "menu" && (
+        <AnchoredMenu anchorRef={trigger} onClose={close}>
+          {onChoose && <Row icon={Cable} says="Choose devices, then add" onClick={() => { close(); onChoose(); }} />}
+          {canChange && <Row icon={Pencil} says="Edit" onClick={() => { close(); void editCollection(collection); }} />}
+          {canChange && <Row icon={Tag} says="Rename or describe" onClick={() => setOpen("describe")} />}
+          {home
+            ? <Row icon={Save} says="Save to my collections" onClick={() => void saveMine()} />
+            : <Row icon={Cpu} says="Add to a driver" onClick={() => setOpen("driver")} />}
+          <Row icon={Download} says="Download" onClick={download} />
+          {canChange && <Row icon={Trash2} says={home ? "Remove from the driver" : "Delete"} danger onClick={() => setOpen("delete")} />}
+        </AnchoredMenu>
+      )}
+      {open === "describe" && <DescribeDialog collection={collection} onClose={close} />}
+      {open === "driver" && <AddToDriverDialog collection={collection} onClose={close} />}
+      {open === "delete" && <Removing collection={collection} home={home} onClose={close} />}
+      {open === "taken" && <NameTaken what={name} onAnswer={(clash) => void saveMine(clash)} onCancel={close} />}
+    </>
+  );
+}
+
+function Row({ icon: Icon, says, danger = false, onClick }: { icon: typeof Tag; says: string; danger?: boolean; onClick: () => void }) {
+  return <button className={danger ? `${styles.menuRow} ${styles.danger}` : styles.menuRow} onClick={onClick}><Icon size={14} /> {says}</button>;
+}
+
+const OPEN_NOW = "You are editing it in this project. Saving that later makes a new collection. ";
+const PROJECTS_KEEP = "Projects it was added to keep everything it brought.";
+
+function Removing({ collection: { id, name }, home, onClose }: Pick<CollectionMenuProps, "collection" | "home"> & { onClose: () => void }) {
+  const isOpen = useProjectStore((s) => !!editOf(s.project, id));
+  const remove = () => {
+    onClose();
+    api.deleteCollection(id)
+      .then(() => useCollectionsStore.getState().load())
+      .catch((e) => showError(`${name} could not be ${home ? "removed" : "deleted"}: ${parseApiError(e)}`));
+  };
+  const from = home ? `the ${home.name} driver on this system` : "this system";
+  return (
+    <ConfirmDialog
+      title={home ? `Remove ${name} from ${home.name}?` : `Delete ${name}?`}
+      message={`${isOpen ? OPEN_NOW : ""}It is removed from ${from}. ${PROJECTS_KEEP}`}
+      confirmLabel={home ? "Remove" : "Delete"}
+      destructive
+      onConfirm={remove}
+      onCancel={onClose}
+    />
+  );
+}
