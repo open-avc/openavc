@@ -21,7 +21,7 @@ Before you save, the window shows:
 - **Not saved with it.** What has to stay behind and why, such as a plugin's own control, a value from a plugin or another system, or a look that comes from the project's stylesheet. Click a control's name to go to it.
 - **Check after adding it.** What a script always uses as it is written. See [Scripts](#scripts).
 - **Also saved with it.** The macros, scripts, variables and images the controls use, and what uses each one.
-- **What it asks when it is added.** What each device is called in the question. Tick a zone or channel that is the same in every space, and it is not asked about.
+- **What it asks when it is added.** What each device is called in the question. If a device has [child entities](devices-and-drivers.md#child-entities), you can tick a type of them that is the same in every space, and it is not asked about.
 
 A device's address, its settings and its login are never saved in a collection. Neither is a password or other private value that a control or macro sends: enter it again after adding. A web address is saved without any login, password or key in it. A script is saved as it is written, so take any password out of it before you save it.
 
@@ -29,31 +29,37 @@ A device's address, its settings and its login are never saved in a collection. 
 
 Drag it onto the page, or press **Add**. Dropped inside a container, it goes into that container. The controls keep their sizes and arrangement, and they are added in both Landscape and Portrait when the page has both.
 
-Each device the collection uses is matched to one in your project. If only one fits, it is used. Otherwise you are asked, once, for each device and each zone or channel:
+### What it asks
 
-![The window that asks which mixer and which zone a collection works with](images/collection-add.png)
+A collection is connected to your project as it is added, and you are asked only what cannot be known:
+
+- **Which device.** If your project has one device on the same driver, it is used. If it has several, you choose.
+- **Which child entity.** This is asked when a control uses one of a device's [child entities](devices-and-drivers.md#child-entities) and the device has more than one of that type. They are called what the device's driver calls them: an input, an output, an outlet, a camera, a zone.
+- **Which page, device group or other control,** when the collection points to one that was not saved in it.
+
+A collection that uses no device asks about none.
+
+![The window that asks which mixer and which of its zones a collection works with](images/collection-add.png)
 
 What you choose is used everywhere in the collection: its controls, its macros, its scripts and the rows of a matrix.
 
 Choose **Connect later** for anything the project does not have yet.
 
-Add the same collection again for another zone and the two are separate: each has its own controls, macros and variables, and each controls the zone you chose for it. A matrix or a dropdown that only lists zones or channels keeps the same list.
+### A different make of device
 
-**Undo** takes out everything an add brought, its scripts and images included. **Redo** puts it back on the same devices and zones. If you have changed the collection since, **Redo** adds it as it is now.
+If no device in your project is on the same driver, you can choose one on another driver that has every command and value the collection uses. Two drivers can have a command of the same name that takes different settings, so press **Validate** and try each control after adding it.
+
+### Add it more than once
+
+Add the same collection again for another device or child entity, and the two are separate. Each has its own controls, macros and variables. A matrix or a dropdown that only lists child entities keeps the same list.
+
+**Undo** takes out everything an add brought, its scripts and images included. **Redo** puts it back with the same choices. If you have changed the collection since, **Redo** adds it as it is now.
 
 ### Scripts
 
-You build controls and macros as usual, and every device and zone in them is connected for you. In a script, OpenAVC connects a name it can read there:
+Write a script the way you normally do. It is saved as it is, and the devices, child entities, macros and variables it names are changed to the ones in your project.
 
-| In the script | What happens |
-|---|---|
-| `devices.send("amp", "set_level", {"zone": 2})` | The device and the zone are asked and changed |
-| `AMP = "amp"` once at the top, then `devices.send(AMP, ...)` | The same |
-| `async def set_level(device, zone):`, with the device and zone filled in on the button | The same, and each button can use another zone |
-| `for zone in [1, 2, 3]:` | The device is changed. The zones stay 1, 2 and 3 |
-| `devices.send("amp_" + number, ...)` | Nothing is changed |
-
-The last two are listed under **Check after adding it** when you save, and again when you add the collection. Open the script in the **Code** view and change them there if the new space needs something else.
+Some things in a script stay as you wrote them, such as a list of inputs it goes through one by one, or a name it puts together as it runs. Those are listed under **Check after adding it** when you save, and again when you add the collection. If the new space needs something different, change it in the **Code** view.
 
 ### Connect something later
 
