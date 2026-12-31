@@ -356,7 +356,25 @@ def test_a_second_one_goes_beside_the_first():
     added(piece, room)
     added(piece, room)
     (x, y, w, h), second = _box(room, "go"), _box(room, "go_2")
-    assert second == (x + w, y, w, h)
+    assert second == (x + w + 2.5, y, w, h)
+
+
+def test_with_no_room_beside_the_first_it_goes_under_it_and_clear_of_it():
+    room = project(devices=(device("display", "acme_display"),))
+    piece = _one()
+    added(piece, room)
+    added(piece, room)
+    (x, y, w, h), second = _box(room, "go", "tall"), _box(room, "go_2", "tall")
+    assert second == (x, y + h + 2.5, w, h)
+
+
+@pytest.mark.parametrize("left, lands", [(25, 1), (21, 0)])
+def test_it_keeps_clear_of_what_is_there_and_of_the_edge_where_it_can(left, lands):
+    """All the page is taken but a column at the left, for a control of 20 percent."""
+    room = project(page("main", control("a")), devices=(device("display", "acme_display"),))
+    room.ui.pages[0].layouts = [_placed(room, {"a": (left, 0, 100 - left, 100)}).ui.pages[0].layouts[0]]
+    assert added(_one(), room).is_apart is False
+    assert _box(room, "go")[0] == lands
 
 
 def _placed(room, places):
@@ -439,14 +457,11 @@ def _headed(**named: str):
 
 def test_a_heading_with_the_name_of_a_zone_says_what_the_one_here_is_called():
     piece, room = saved(_headed(z02="Bar"), "title", "level").collection, _headed(z01="Lobby", z02="Hall")
-    room.ui.pages[0].elements = []
-    zone = "child:mixer:zone:02"
-    for answer, says in (("02", "Hall"), ("01", "Lobby"), ("03", "Zone 03")):
-        added(piece, room, answers={zone: answer})
-        title, level = room.ui.pages[0].elements[-2:]
+    for answer, says in (("02", "Hall"), ("01", "Lobby"), ("03", "Zone 03"), ("", "Bar")):
+        room.ui.pages[0].elements = []
+        added(piece, room, answers={"child:mixer:zone:02": answer})
+        title, level = room.ui.pages[0].elements
         assert (title.text, level.label) == (says, "Bar level")
-    added(piece, room, answers={zone: ""})
-    assert room.ui.pages[0].elements[-2].text == "Bar"
 
 
 def test_dropped_in_a_container_it_keeps_its_size_and_moves_with_it():

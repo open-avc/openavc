@@ -8,7 +8,7 @@
 import type { ReactNode } from "react";
 import type { CollectionChoice } from "../../api/collectionsClient";
 import { deviceOf, isInstead } from "../../store/collectionAnswers";
-import { ChoicePicker } from "./ChoicePicker";
+import { ChoicePicker, idIfShared } from "./ChoicePicker";
 import type { Choices } from "./useChoices";
 import styles from "./collections.module.css";
 
@@ -81,10 +81,17 @@ function WhichDevice({ device, questions }: { device: CollectionChoice; question
       <div className={styles.name}>{device.name}</div>
       <div>
         <ChoicePicker choice={device} questions={questions} />
-        <Note>{optionOf(device, questions)?.note || device.note}</Note>
+        <AboutChosen choice={device} questions={questions} />
       </div>
     </div>
   );
+}
+
+/** What tells the picked one from the others: its id where another has the same name, and what is said of it. */
+function AboutChosen({ choice, questions }: { choice: CollectionChoice; questions: Choices }) {
+  const picked = optionOf(choice, questions);
+  const id = picked && idIfShared(choice.options, picked);
+  return <Note>{[id, picked?.note || choice.note].filter(Boolean).join(" · ")}</Note>;
 }
 
 /** The option a choice is on. */
@@ -100,7 +107,7 @@ function Rows({ choices, questions }: { choices: CollectionChoice[]; questions: 
             <td><What choice={choice} /></td>
             <td>
               <ChoicePicker choice={choice} questions={questions} />
-              <Note>{optionOf(choice, questions)?.note || choice.note}</Note>
+              <AboutChosen choice={choice} questions={questions} />
             </td>
           </tr>
         ))}

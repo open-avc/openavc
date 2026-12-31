@@ -8,9 +8,10 @@ collection does not have is its own turned, each control the shape it was.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from itertools import chain
+from math import floor
 from typing import NamedTuple
 
 from openavc.core.project_loader import Layout, Placement, UIPage
@@ -20,6 +21,7 @@ from openavc.ui.page_rules import opens_over, overlay_box
 
 ORIENTATIONS = ("landscape", "portrait")
 _STEP = 2.5
+_GAP = 1.0
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,9 @@ class Box(NamedTuple):
     y: float
     w: float
     h: float
+
+    def grown(self, by: float) -> Box:
+        return Box(self.x - by, self.y - by, self.w + 2 * by, self.h + 2 * by)
 
     def meets(self, other: Box) -> bool:
         return (self.x < other.x + other.w and other.x < self.x + self.w
@@ -156,17 +161,17 @@ class _Landing:
 
     def _corner(self, boxes: list[Box], whole: Box, inside: Box, taken: list[Box]) -> tuple[float, float] | None:
         """Where the top left of the whole goes: where it was dropped, where it
-        was saved, or the first open place, looked for beside that first and
-        never off the edge. None where there is none. Where it was saved, what
-        is there already may be in between: it covers nothing there."""
+        was saved, or the first open place, looked for beside that first, then
+        under it, and never off the edge. It keeps clear of what is there where
+        that can be. None where there is none. Where it was saved, what is
+        there already may be in between: it covers nothing there."""
         x, y = self._first(whole, inside)
         if self._is_where_it_was_dropped():
             return x, y
         if not any(_meets_any(box._replace(x=box.x + x - whole.x, y=box.y + y - whole.y), taken) for box in boxes):
             return x, y
-        beside = ((left, y) for left in _steps(x, inside.x + inside.w - whole.w))
-        places = chain(beside, _corners(whole, inside))
-        return next((at for at in places if not _meets_any(whole._replace(x=at[0], y=at[1]), taken)), None)
+        at = whole._replace(x=x, y=y)
+        return next(chain(_open_places(at, inside, taken, _GAP), _open_places(at, inside, taken, 0)), None)
 
     def _first(self, whole: Box, inside: Box) -> tuple[float, float]:
         """The place it is for, before anything there is looked at."""
@@ -218,12 +223,19 @@ def _to_fit(boxes: dict[str, Box], inside: Box) -> dict[str, Box]:
 
 
 def _steps(start: float, end: float) -> Iterable[float]:
-    return (start + i * _STEP for i in range(int((end - start) / _STEP) + 1))
+    return (start + i * _STEP for i in range(floor((end - start) / _STEP) + 1))
 
 
-def _corners(whole: Box, inside: Box) -> Iterable[tuple[float, float]]:
-    down, across = (list(_steps(at, at + room)) for at, room in ((inside.y, inside.h - whole.h), (inside.x, inside.w - whole.w)))
-    return ((x, y) for y in down for x in across)
+def _open_places(whole: Box, inside: Box, taken: list[Box], gap: float) -> Iterator[tuple[float, float]]:
+    """Each place it covers nothing, with that gap round it: beside where it is, under it, then from the top left."""
+    room = inside.grown(-gap)
+    right, bottom = room.x + room.w - whole.w, room.y + room.h - whole.h
+    places = chain(
+        ((x, whole.y) for x in _steps(whole.x, right)),
+        ((whole.x, y) for y in _steps(whole.y, bottom)),
+        ((x, y) for y in _steps(room.y, bottom) for x in _steps(room.x, right)),
+    )
+    return (at for at in places if not _meets_any(whole._replace(x=at[0], y=at[1]).grown(gap), taken))
 
 
 def _meets_any(box: Box, taken: list[Box]) -> bool:

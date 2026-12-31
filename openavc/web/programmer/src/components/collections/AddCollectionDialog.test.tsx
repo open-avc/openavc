@@ -145,6 +145,12 @@ describe("the questions", () => {
     expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { [mute]: "mute_off" }, undefined);
   });
 
+  it("say which of two devices with one name is picked", async () => {
+    const twins = [{ id: "amp_1", name: "Acme Amp", note: "Acme" }, { id: "amp_2", name: "Acme Amp", note: "Acme" }];
+    await show({ questions: [choice({ chosen: "amp_2", options: twins })] });
+    expect(screen.getByText("amp_2 · Acme")).toBeTruthy();
+  });
+
   it("forget the zone picked on a device when another device is picked", async () => {
     api.collectionQuestions.mockResolvedValue([choice({ ask: false }), ZONE]);
     await show({ questions: [choice({ chosen: "east" }), ZONE] });

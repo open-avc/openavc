@@ -86,13 +86,17 @@ function rangeOf({ low, high }: TypedValue): string {
 
 /** Its options by name, with the id beside two that share one. */
 function optionsOf({ options }: CollectionChoice) {
-  const names = options.map((option) => option.name);
-  return options.map(({ id, name, note }) => ({
-    value: id,
-    label: name || id,
-    meta: names.filter((other) => other === name).length > 1 ? id : undefined,
-    note: note || undefined,
+  return options.map((option) => ({
+    value: option.id,
+    label: option.name || option.id,
+    meta: idIfShared(options, option),
+    note: option.note || undefined,
   }));
+}
+
+/** The id of an option whose name another one has too. */
+export function idIfShared(options: CollectionChoice["options"], { id, name }: { id: string; name: string }): string | undefined {
+  return options.some((other) => other.id !== id && other.name === name) ? id : undefined;
 }
 
 /** What to do when the project has nothing a choice could be. */
