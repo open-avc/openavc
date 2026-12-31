@@ -7,6 +7,7 @@ test's own, the Python one's change its state.
 
 from __future__ import annotations
 
+import re
 import socket
 import threading
 from collections.abc import Iterator
@@ -134,7 +135,7 @@ def test_one_put_in_a_driver_goes_with_it_to_another_system_and_works(
     _installed_drivers(page, "Acme Display")
     page.get_by_role("button", name="Export", exact=True).click()
     asked = page.get_by_role("alertdialog")
-    expect(asked).to_contain_text("It has Screen power.")
+    expect(asked).to_contain_text("Its collections: Screen power.")
     with page.expect_download() as download:
         asked.get_by_role("button", name="With its collections").click()
     file = tmp_path / download.value.suggested_filename
@@ -147,7 +148,7 @@ def test_one_put_in_a_driver_goes_with_it_to_another_system_and_works(
     page.add_locator_handler(page.get_by_text("Missing drivers", exact=True), lambda: page.get_by_role("button", name="Skip").click())
     _builder(page, there.base_url, "welcome")
     _import(page, main, file)
-    page.get_by_text('Imported driver "').wait_for()
+    page.get_by_text(re.compile(r'Imported driver ".+" with the collection Screen power')).wait_for()
 
     _collections_tab(page, "welcome")
     page.get_by_role("region", name="Acme Display").get_by_role("button", name="Add", exact=True).click()
@@ -167,25 +168,30 @@ def test_one_put_in_a_driver_goes_with_it_to_another_system_and_works(
 
 def test_the_device_and_the_driver_say_what_the_driver_has(server_factory, page: Page) -> None:
     here = server_factory(
-        project_overrides=_room(_device("tv", "acme_display", "Bar TV"), with_control=True), drivers={"acme_display.py": DISPLAY}, env=SIGNED_IN,
+        project_overrides=_room(_device("aux", "acme_display", "Aux TV"), _device("tv", "acme_display", "Bar TV"), with_control=True),
+        drivers={"acme_display.py": DISPLAY}, env=SIGNED_IN,
     )
     picked = {"page": "home", "controls": ["on"]}
     [mine] = [page.request.post(f"{here.base_url}/api/collections", headers=AUTH, data={"picked": picked, "name": "Screen power"}).json()]
     _builder(page, here.base_url, "on")
 
     _installed_drivers(page, "Acme Display")
-    page.get_by_role("button", name="Add a collection").click()
+    page.get_by_role("button", name="Add a collection to this driver").click()
     window = page.get_by_role("dialog", name="Add a collection to Acme Display")
     expect(window.get_by_role("combobox")).to_have_value(mine["id"])
     window.get_by_role("button", name="Add", exact=True).click()
     window.wait_for(state="detached")
     expect(page.get_by_role("button", name="More for Screen power")).to_be_visible()
 
-    # The device's page leads to them, until that is put away.
+    # The device's page leads to them, that device picked, until it is put away.
     page.get_by_text("Devices", exact=True).last.click()
     page.get_by_text("Bar TV").first.click()
     page.get_by_role("button", name="Show in the UI Builder").click()
     expect(page.get_by_role("region", name="Acme Display")).to_contain_text("Screen power")
+    page.get_by_role("region", name="Acme Display").get_by_role("button", name="Add", exact=True).click()
+    window = page.get_by_role("dialog", name="Add Screen power")
+    expect(window).to_contain_text("Bar TV")
+    window.get_by_role("button", name="Cancel").click()
     page.locator('nav button[aria-label="Devices"]').click()
     page.get_by_text("Bar TV").first.click()
     page.get_by_role("button", name="Do not show this again").click()

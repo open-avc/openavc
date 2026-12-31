@@ -39,7 +39,8 @@ def test_a_command_the_driver_does_not_have_is_said_of_each_control_and_macro():
                           macros=[{"id": "start", "name": "Start", "steps": [send("display", "power_on")]}])
     said = _said(collection, _without(DISPLAY, "commands", "power_on"))
     assert [name for name, _note in said] == ["On", "Start (step 1)"]
-    assert all("The Driver" in note for _name, note in said)
+    # What could be chosen instead is for whoever changes the collection, and no use in the refusal.
+    assert {note for _name, note in said} == {"The Driver has no Power On."}
 
 
 def test_a_value_the_driver_never_takes_is_said():
