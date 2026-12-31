@@ -39,6 +39,9 @@ the save doors, the loader and the catalog already call:
                  driver, each finding opening with its file's name) and for
                  a simulator named on its own; an unknown key there is a
                  warning, not an error (the module says why)
+    _collections.json   core/driver_collections_check.collection_errors, for the
+                 collections beside a driver of either kind, checked with the
+                 driver, each finding opening with their file's name
 
 Posture is the authoring one: unknown keys are errors here, as they are at
 save and at catalog publish, not the warnings the runtime loader settles for.
@@ -64,7 +67,7 @@ from pathlib import Path
 
 import yaml
 
-from openavc.drivers.driver_file_kind import is_driver_file
+from openavc.drivers.driver_file_kind import collections_file, is_driver_file
 from openavc.drivers.driver_warnings import (
     credential_name_warnings, high_byte_warnings, undeclared_color_warnings,
 )
@@ -78,6 +81,7 @@ from openavc.drivers.python_info import (
     python_driver_reference_skips,
 )
 from openavc.drivers.simulator_info import check_simulator_file, companion_simulator
+from openavc.drivers.spec import without_null_sections
 
 @dataclass
 class FileCheckResult:
@@ -162,6 +166,10 @@ def _check_yaml_driver(path: Path) -> FileCheckResult:
 
     result.errors.extend(validate_driver_definition(driver_def, strict=True))
     result.warnings.extend(validate_driver_warnings(driver_def))
+    if result.ok:
+        from openavc.drivers.yaml_driver_info import driver_info_for
+
+        _add_collection_findings(result, driver_info_for(without_null_sections(driver_def)))
     return result
 
 
@@ -188,6 +196,27 @@ def _add_simulator_findings(result: FileCheckResult, sim_path: Path, prefix: str
     result.notes.extend(f"{prefix}not checked: {skip}" for skip in verdict.skipped)
 
 
+def _add_collection_findings(result: FileCheckResult, info: dict) -> None:
+    """What the collections beside a driver do that the driver does not."""
+    name = collections_file(result.path.name)
+    if not result.path.with_name(name).is_file():
+        return
+    # Here for the reason above: only a driver with collections needs them read.
+    from openavc.core.driver_collections_check import collection_errors
+
+    is_whole = not any(holds_unread(info.get(section)) for section in _WHAT_A_DRIVER_HAS)
+    found = collection_errors(result.path, info, is_whole=is_whole)
+    result.errors.extend(f"{name}: {message}" for message in found)
+    if not is_whole:
+        result.notes.append(
+            f"not checked: that the driver has what {name} uses, since some of its "
+            "commands or statuses could not be read from the source"
+        )
+
+
+_WHAT_A_DRIVER_HAS = ("commands", "state_variables", "child_entity_types")
+
+
 def _check_python_driver(path: Path) -> FileCheckResult:
     result = FileCheckResult(path, "python")
     try:
@@ -207,6 +236,9 @@ def _check_python_driver(path: Path) -> FileCheckResult:
     result.warnings.extend(credential_name_warnings(info, _seen_whole))
     result.warnings.extend(undeclared_color_warnings(info, _seen_whole))
     result.warnings.extend(message for _, message in high_byte_warnings(info, python=True))
+
+    if result.ok:
+        _add_collection_findings(result, info)
 
     for skip in python_driver_reference_skips(info):
         result.notes.append(f"not checked: {skip}")

@@ -18,6 +18,7 @@ from openavc.api.routes import drivers as doors
 from openavc.audit.driver_choice import driver_files
 from openavc.core import project_drivers, whole_project
 from openavc.core.collection_file import open_file, write_file
+from openavc.drivers.check import check_driver_file
 from openavc.drivers.driver_loader import load_driver_files, load_python_drivers
 from openavc.drivers.python_modules import forget_module
 from openavc.drivers.registry import unregister_driver
@@ -440,3 +441,46 @@ def test_one_with_a_script_is_read_before_it_is_added_and_only_once(client, engi
     assert held["unread"] is True
     ok(add(client, held))
     assert listed(client)[ID]["collections"][0]["unread"] is False
+
+
+# --- The check of a driver file, for its author ---
+
+
+def checked(driver) -> list[str]:
+    return [error.partition("_collections.json: ")[2] for error in check_driver_file(driver).errors]
+
+
+def test_the_check_of_a_driver_file_takes_its_collections(driver, file):
+    assert check_driver_file(driver).ok and checked(driver) == []
+
+
+def test_the_check_says_what_the_driver_does_not_have(driver, file, kind):
+    driver.write_bytes(source(kind).replace(b"power:", b"lit:").replace(b'"power":', b'"lit":'))
+    assert checked(driver) == ["Lamp: Lamp: Acme Panel has no Power to show."]
+
+
+def test_the_check_says_what_uses_another_device(driver, file):
+    [collection] = open_file(file).collections
+    [role] = collection.devices.values()
+    other = {**collection.devices, "lamp": role.model_copy(update={"driver": "rival_lamp", "name": "Lamp"})}
+    driver.with_name(f"{ID}_collections.json").write_bytes(write_file([collection.model_copy(update={"devices": other})]))
+    said = checked(driver)
+    assert said[0] == "Lamp: What a driver has can use only that driver's own device, and this collection uses others too."
+    assert len(said) == 2
+
+
+@pytest.mark.parametrize(("held", "said"), [
+    (b"{", "This is not a collections file, or it is damaged."),
+    (write_file([]), "There is no collection in it. Remove the file."),
+])
+def test_the_check_says_why_the_file_cannot_be_used(driver, held, said):
+    driver.with_name(f"{ID}_collections.json").write_bytes(held)
+    assert checked(driver) == [said]
+
+
+@pytest.mark.parametrize("kind", [".py"], indirect=True)
+def test_what_cannot_be_read_from_a_python_driver_is_named_and_not_refused(driver, file, kind):
+    driver.write_bytes(source(kind).replace(b'"power": {"type": "string", "label": "Power"}', b"**MORE"))
+    result = check_driver_file(driver)
+    assert result.errors == []
+    assert "not checked: that the driver has what acme_panel_collections.json uses" in " ".join(result.notes)

@@ -20,10 +20,12 @@ reload.
 
 **A Python driver is a file set, not a file.** The main ``<id>.py`` travels
 with its conventional siblings — ``<id>_discovery.py`` (discovery probe) and
-``<id>_sim.py`` (simulator). Install fetches the trio as one unit, so export
-and delete treat it as one unit too. The sibling lookup lives in
-``drivers.driver_loader.driver_companions``, which the uninstall and project
-exports ask too.
+``<id>_sim.py`` (simulator), and with its collections. Install fetches them
+as one unit, so export and delete treat them as one unit too. The sibling
+lookup lives in ``drivers.driver_loader.driver_companions``, which the
+uninstall and project exports ask too, the ZIP itself is
+``drivers.driver_bundle``'s, and where the collections are is
+``drivers.collections_beside``'s.
 
 Note the auth posture, which is deliberately *stricter* than its neighbours:
 every write here carries `require_claimed_auth` on top of the router's
