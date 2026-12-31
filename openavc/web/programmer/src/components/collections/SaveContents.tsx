@@ -1,9 +1,9 @@
 /**
- * What saving a collection takes along, in the Save window: what else could
- * come, what stays behind, and, opened by whoever wants it, everything
- * included and what each device is asked for as.
+ * What is saved in a collection beside what was picked, in the Save window:
+ * what else could be, what cannot, what to check in a script once it is added,
+ * and, opened by whoever wants them, the rest of it and what adding it asks.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { CollectionPreview, CollectionSave, PickedParts, UsedChildren, UsedDevice } from "../../api/collectionsClient";
 import { KIND_TITLES } from "./words";
@@ -22,24 +22,31 @@ export interface SaveContentsProps {
 }
 
 export function SaveContents(props: SaveContentsProps) {
-  const { preview, also } = props;
-  const [open, setOpen] = useState(false);
-  const Arrow = open ? ChevronDown : ChevronRight;
-  const more = preview.contents.length + preview.devices.length > 0;
+  const { contents, devices, left_out: leftOut, to_check: toCheck } = props.preview;
   return (
     <div className={styles.scroll}>
       <Offers {...props} />
-      {preview.left_out.length > 0 && <LeftOut {...props} />}
-      {more && (
-        <div className={styles.stack}>
-          <button type="button" className={`${styles.link} ${styles.fold}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-            <Arrow size={14} style={{ flexShrink: 0 }} /> What comes along
-          </button>
-          {open && <Included contents={preview.contents} />}
-          {open && preview.devices.map((device) => <DeviceWording key={device.id} device={device} {...props} />)}
-        </div>
+      {leftOut.length > 0 && <LeftOut {...props} />}
+      {toCheck.length > 0 && <ToCheck lines={toCheck} />}
+      {contents.length > 0 && <Fold title="Also saved with it"><Included contents={contents} /></Fold>}
+      {devices.length > 0 && (
+        <Fold title="What it asks when it is added">
+          {devices.map((device) => <DeviceWording key={device.id} device={device} {...props} />)}
+        </Fold>
       )}
-      {also.length === 0 && !more && <div className={styles.muted}>Nothing else is needed.</div>}
+    </div>
+  );
+}
+
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const Arrow = open ? ChevronDown : ChevronRight;
+  return (
+    <div className={styles.stack}>
+      <button type="button" className={`${styles.link} ${styles.fold}`} onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Arrow size={14} style={{ flexShrink: 0 }} /> {title}
+      </button>
+      {open && children}
     </div>
   );
 }
@@ -67,7 +74,7 @@ function Offers({ preview, also, onAlso }: SaveContentsProps) {
       : [...also, [offer.kind, offer.id]]);
   return (
     <div className={styles.stack}>
-      <div className={styles.heading}>Bring these too?</div>
+      <div className={styles.heading}>Save these too?</div>
       {offers.map((offer) => (
         <label key={keyOf(offer)} className={styles.check}>
           <input type="checkbox" checked={ticked.has(keyOf(offer))} onChange={() => tick(offer)} />
@@ -89,6 +96,17 @@ function LeftOut({ preview, onShowControl }: SaveContentsProps) {
             : {why}
           </li>
         ))}
+      </ul>
+    </div>
+  );
+}
+
+function ToCheck({ lines }: { lines: CollectionPreview["to_check"] }) {
+  return (
+    <div className={styles.stack}>
+      <div className={styles.heading}>Check after adding it</div>
+      <ul className={styles.lines}>
+        {lines.map(({ name, note }, i) => <li key={i}>{name}: {note}</li>)}
       </ul>
     </div>
   );

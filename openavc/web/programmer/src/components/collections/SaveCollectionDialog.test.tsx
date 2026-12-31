@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { CollectionPreview, PickedParts } from "../../api/collectionsClient";
 import { preview, refused, summary } from "../../test/collectionFixtures";
 
-// The Save window: a name is all it needs, what comes along is worked out by
+// The Save window: a name is all it needs, what is saved with it is worked out by
 // the server from the project as saved, and a name that is taken is asked
 // about before anything is replaced.
 
@@ -93,7 +93,7 @@ describe("the name", () => {
   });
 });
 
-describe("what comes along", () => {
+describe("what is saved with it", () => {
   it("is read from the project as saved, with this tab's edits saved first", async () => {
     saveNow.mockResolvedValue(false);
     await show();
@@ -128,8 +128,9 @@ describe("what comes along", () => {
 
   it("lists everything, and what each device is asked for as, for whoever opens it", async () => {
     await show({ contents: [{ kind: "macro", id: "start", name: "Start", used_by: ["Go"] }] }, "Go");
-    await press("What comes along");
+    await press("Also saved with it");
     expect(screen.getByRole("listitem")).toHaveTextContent("Start Used by Go");
+    await press("What it asks when it is added");
     fireEvent.change(screen.getByLabelText(/What to call the Acme Mixer/), { target: { value: "Bar mixer" } });
     fireEvent.click(screen.getByLabelText("Always use Bar (zone 02), without asking"));
     await press("Save");
@@ -139,11 +140,16 @@ describe("what comes along", () => {
   it("says why a zone that always stays the same does", async () => {
     const zone = { type: "zone", names: ["Bar (zone 02)"], fixed: "night.py is written for these." };
     await show({ devices: [{ ...summary().devices[0], children: [zone] }] }, "Go");
-    await press("What comes along");
+    await press("What it asks when it is added");
     const always = screen.getByRole("checkbox", { name: /Always use Bar/ });
     expect(always).toBeChecked();
     expect(always).toBeDisabled();
     expect(always).toHaveAccessibleName(/night\.py is written for these\./);
+  });
+
+  it("says what a script keeps as written, without anything being opened", async () => {
+    await show({ to_check: [{ name: "night.py", note: "Each zone it uses on Mixer stays as written." }] }, "Go");
+    expect(screen.getByRole("listitem")).toHaveTextContent("night.py: Each zone it uses on Mixer stays as written.");
   });
 
   it("has a picture only when there is something to see", async () => {

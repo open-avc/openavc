@@ -39,7 +39,7 @@ from openavc.core.collection_refs import (
     SEND, VARIABLE, WRITE, Ref, closed_name, in_words,
 )
 from openavc.core.collection_room import Room
-from openavc.core.collection_script import ScriptNames
+from openavc.core.collection_script import Check, ScriptNames, to_check
 from openavc.core.collection_script_part import part_of
 from openavc.core.collection_starts import Here, Logic, Start, logic_in, what_starts
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS, STEP_FIELDS
@@ -85,6 +85,8 @@ class Saved:
     collection: Collection
     left_out: list[LeftOut]
     offers: list[Offer]
+    #: What its scripts keep as written in every project.
+    to_check: list[Check]
     #: What each thing that came along is used by, by (kind, id).
     used_by: dict[tuple[str, str], list[str]]
 
@@ -113,6 +115,7 @@ class _Follower:
     groups: dict[str, GroupRole] = field(default_factory=dict)
     used_by: dict[tuple[str, str], list[str]] = field(default_factory=dict)
     left_out: list[LeftOut] = field(default_factory=list)
+    to_check: list[Check] = field(default_factory=list)
     offers: dict[tuple[str, str], Offer] = field(default_factory=dict)
     here: Here = field(default_factory=Here)
     _drawing: bool = False
@@ -453,7 +456,7 @@ class _Follower:
             raise ValueError(problem)
         write_file([collection])  # says when it is too large
         offers = [o for (kind, id_), o in self.offers.items() if kind != PAGE or id_ not in self.pages]
-        return Saved(collection, list(dict.fromkeys(self.left_out)), offers, self.used_by)
+        return Saved(collection, list(dict.fromkeys(self.left_out)), offers, self.to_check, self.used_by)
 
     def _outside(self) -> dict[str, OutsideRole]:
         """What it names on the panel and leaves behind, as a person knows it."""
@@ -469,20 +472,19 @@ class _Follower:
         parts = {}
         for script, functions in self.functions.items():
             source = part_of(self.room.source(script), functions)
-            self._say_unclear(f"{script}.py", self._names(script, source))
+            names = self._names(script, source)
+            self._keep_pinned(f"{script}.py", names)
+            self.to_check += to_check(names, f"{script}.py", lambda device: self.devices[device].name if device in self.devices else device)
             parts[script] = CollectionScript(source=source, description=descriptions.get(script, ""))
         return parts
 
-    def _say_unclear(self, file: str, names: ScriptNames) -> None:
-        """The zones a script works out stay the ones it was written for, and
-        a line that builds a name is pointed at."""
+    def _keep_pinned(self, file: str, names: ScriptNames) -> None:
+        """The zones a script works out stay the ones it was written for,
+        wherever else they are used."""
         for device, child_type in names.pinned:
             role = self.devices.get(device)
             if role is not None and child_type in role.children:
                 role.children[child_type].fixed = f"{file} is written for these."
-        if names.unclear:
-            lines = ", ".join(map(str, names.unclear))
-            self.left_out.append(LeftOut(file, f"It works out a name as it runs (line {lines}). Check it after adding."))
 
 
 def _function(id_: str) -> tuple[str, list[str]]:

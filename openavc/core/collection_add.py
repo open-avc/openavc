@@ -30,7 +30,7 @@ from openavc.core.collection_refs import (
     Ref, References, Shape, actions_in, open_name,
 )
 from openavc.core.collection_room import Room
-from openavc.core.collection_script import ScriptNames, call_roles, words_in
+from openavc.core.collection_script import Check, ScriptNames, call_roles, to_check, words_in
 from openavc.core.collection_script_part import functions_in
 from openavc.core.project_loader import MacroConfig, ScriptConfig, UIPage, VariableConfig
 
@@ -52,6 +52,8 @@ class Added:
     waiting: list[Choice] = field(default_factory=list)
     #: The zones and channels kept as they were saved, for a person to check.
     unsure: list[Choice] = field(default_factory=list)
+    #: What its scripts keep as written, for the same.
+    to_check: list[Check] = field(default_factory=list)
     #: The same, by the name written in its place, with what it has to be able to do.
     wanted: dict[str, dict[str, Any]] = field(default_factory=dict)
 
@@ -292,14 +294,21 @@ class _Adder:
         references = References(self.visit, shapes(self.collection))
         for id_, script in self.collection.scripts.items():
             self._left_open = False
-            source = ScriptNames(script.source, references, self.collection.devices.__contains__, id_).rewritten()
+            names = ScriptNames(script.source, references, self.collection.devices.__contains__, id_)
+            source = names.rewritten()
             shared = set() if self._left_open else {name for name, there in held.items() if there == source}
             name = next(n for n in _numbered(id_) if n in shared or n not in held and self._is_free(n, source))
             self.new[SCRIPT, id_] = name
+            self.added.to_check += to_check(names, f"{name}.py", self._called)
             if name not in held:
                 held[name] = self.added.scripts[f"{name}.py"] = source
                 self.project.scripts.append(ScriptConfig(id=name, file=f"{name}.py", description=script.description))
         self._name_scripts()
+
+    def _called(self, role: str) -> str:
+        """The name of the project's device in the place of one the collection uses."""
+        device = self.room.devices.get(self.match.chosen(device_key(role)))
+        return device.name if device else self.collection.devices[role].name
 
     def _name_scripts(self) -> None:
         """Each call of the project's own that names no script, given the one it

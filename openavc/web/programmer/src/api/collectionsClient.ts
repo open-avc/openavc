@@ -92,11 +92,19 @@ export interface PickedParts {
   also: [string, string][];
 }
 
+/** Something to look at once a collection is added, and why. */
+export interface ToCheck {
+  name: string;
+  note: string;
+}
+
 export interface CollectionPreview extends CollectionHolds, CollectionDrawing {
   contents: { kind: PartKind; id: string; name: string; used_by: string[] }[];
   /** What stays behind; `control` names one on the page being saved, or is empty. */
   left_out: { where: string; why: string; control: string }[];
   offers: { kind: string; id: string; name: string; why: string }[];
+  /** What its scripts keep as written in every project. */
+  to_check: ToCheck[];
 }
 
 export interface CollectionSave {
@@ -161,8 +169,8 @@ export interface CollectionAdded extends ProjectChanged {
   /** What everything was connected to: the answers that add it the very same
    *  way again. Null when the server no longer knows. */
   connected: CollectionAnswers | null;
-  /** Zones and channels kept as they were saved, with what to do about each. */
-  to_check: { name: string; note: string }[];
+  /** What was kept as it was saved: zones and channels, and what a script names. */
+  to_check: ToCheck[];
 }
 
 export interface CollectionConnected extends ProjectChanged {

@@ -73,6 +73,7 @@ def preview_answer(saved: Saved, room: Room, page: str) -> dict[str, Any]:
         ],
         "left_out": [{**left._asdict(), "control": on_page.get(left.where, "")} for left in saved.left_out],
         "offers": [offer._asdict() for offer in saved.offers],
+        "to_check": [one._asdict() for one in saved.to_check],
     }
 
 
@@ -109,7 +110,7 @@ def added_answer(record: AddedCollection, waiting: list[Choice], added: Added) -
     makes the very same add again, and what to check."""
     return {
         **_came(record, waiting), "connected": added.connected,
-        "to_check": [{"name": choice.name, "note": choice.note} for choice in added.unsure],
+        "to_check": [*({"name": choice.name, "note": choice.note} for choice in added.unsure), *(one._asdict() for one in added.to_check)],
     }
 
 

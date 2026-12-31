@@ -7,7 +7,7 @@ channel in a command's parameters. A device's id kept in a list or a table is
 one too, in a script that hands ``devices`` something other than text. What
 cannot be followed is said by its line (``ScriptNames.unclear``).
 
-:func:`call_roles` reads what the arguments of a control's script call name.
+:func:`to_check` says so in words, and :func:`call_roles` reads what the arguments of a control's script call name.
 Read by its source alone, never imported.
 """
 
@@ -17,9 +17,10 @@ import ast
 import re
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NamedTuple
 
-from openavc.core.collection_refs import CHILD, COMMAND, DEVICE, LISTEN, MACRO, READ, SEND, WRITE, Ref, References
+from openavc.core.collection_refs import CHILD, COMMAND, DEVICE, LISTEN, MACRO, READ, SEND, WRITE, Ref, References, Shape
+from openavc.core.collection_script_given import given_by_a_control, set_once
 from openavc.core.collection_script_part import ScriptUnreadable, callee, functions_in, parse, text_of
 
 _KEY_IN_TEXT = re.compile(r"(?<![\w.])(?:device|var|system\.macro)\.[A-Za-z0-9_\-]+(?![\w{\-])")
@@ -27,6 +28,9 @@ _KEY_IN_TEXT = re.compile(r"(?<![\w.])(?:device|var|system\.macro)\.[A-Za-z0-9_\
 _CODE_IN_TEXT = re.compile(r"\{\{|\}\}|\{(?:[^{}]|\{[^{}]*\})*\}")
 #: A key an f-string finishes as it runs, so its name is not written anywhere.
 _KEY_BUILT = re.compile(r"(?<![\w.])(?:var|ui|system\.macro)\.\w*\{")
+
+#: The start of a key, with the rest to be put after it.
+_KEY_BEGUN = re.compile(r"(?:device|var|ui|system\.macro)\.(?:[\w\-]+\.)*$")
 
 
 # --- The words that may be a name ---
@@ -97,7 +101,8 @@ def _sent(call: ast.Call) -> _Sent | None:
     given = _argument(call, 2, "params")
     written = zip(given.keys, given.values) if isinstance(given, ast.Dict) else ()
     params = {text_of(key) or "": value for key, value in written}
-    return _Sent(_first(call), text_of(_argument(call, 1, "command")) or "", params, given is not None)
+    more = given is not None and ("" in params or not isinstance(given, ast.Dict))
+    return _Sent(_first(call), text_of(_argument(call, 1, "command")) or "", params, more)
 
 
 # --- What a call's arguments are ---
@@ -108,7 +113,8 @@ def call_roles(
 ) -> dict[str, Ref]:
     """What each argument of a control's script call names, by what the
     function does with it: hands it to ``devices``, puts it in a device's state
-    key, or gives it to a command as a zone."""
+    key, or gives it to a command as a zone. Each command the function sends to
+    a device it is given is visited, as one that device has to have."""
     function = functions_in(source).get(str(call.get("function")))
     params = call.get("params")
     if function is None or not isinstance(params, Mapping):
@@ -117,9 +123,20 @@ def call_roles(
         name: Ref(DEVICE, params[name]) for name in _device_arguments(function) & params.keys()
         if isinstance(params[name], str) and is_device(params[name])
     }
+    for command, device in _commands_given_a_device(function, params):
+        if is_device(device):
+            references.visit(Ref(COMMAND, command, device=device), "")
     for name, device, child_type in _child_arguments(function, params, references):
         roles.setdefault(name, Ref(CHILD, str(params[name]), device=device, child_type=child_type))
     return roles
+
+
+def _commands_given_a_device(function: ast.AST, params: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
+    for node in ast.walk(function):
+        for call in _calls_in(node):
+            sent = _sent(call)
+            if sent and sent.command:
+                yield sent.command, str(params.get(getattr(sent.device, "id", ""), ""))
 
 
 def _device_arguments(function: ast.AST) -> set[str]:
@@ -171,14 +188,14 @@ def _sent_arguments(
             yield value.id, device, child_type
 
 
-_BEFORE_A_CHILD = re.compile(r"^device\.([^.]+)\.([^.]+)\.$")
+_BEFORE_A_CHILD = re.compile(r"(?<![\w.])device\.([^.]+)\.([^.]+)\.$")
 
 
 def _child_slots(
     node: ast.JoinedStr, params: Mapping[str, Any], references: References,
 ) -> Iterator[tuple[str, str, str]]:
     for name, before in _slots(node):
-        found = _BEFORE_A_CHILD.match(before)
+        found = _BEFORE_A_CHILD.search(before)
         if name in params and found:
             device = _given(found[1], params)
             if found[2] in references.shape(device).child_types:
@@ -194,13 +211,24 @@ def _given(text: str, params: Mapping[str, Any]) -> str:
 
 
 @dataclass
+class _Loose:
+    """Devices a script does not write where it uses them: each such place, the
+    ids found in its lists and tables, and the zones it reaches on them."""
+
+    devices: list[ast.expr] = field(default_factory=list)
+    listed: set[str] = field(default_factory=set)
+    reached: list[Callable[[Shape], list[str]]] = field(default_factory=list)
+
+
+@dataclass
 class ScriptNames:
     """One script's names, found and rewritten through ``references``.
 
     ``is_device`` says which ids are devices, for one kept in a list. After
-    :meth:`rewritten`, ``unclear`` holds the lines that build a name as they
-    run, and ``pinned`` the zones (by device and child type) the script also
-    reaches some other way, so they have to stay the ones it was written for.
+    :meth:`rewritten`, ``unclear`` holds the lines that name something no one
+    can tell from the script, and ``pinned`` the zones (by device and child
+    type) the script also reaches some other way, so they have to stay the
+    ones it was written for.
     """
 
     source: str
@@ -215,7 +243,8 @@ class ScriptNames:
         self._roles: dict[int, Callable[[str], str]] = {}
         self._skip: set[int] = set()
         self._edits: list[tuple[int, int, str]] = []
-        self._lists_devices = False
+        self._loose = _Loose()
+        self._set_once, self._given = set_once(tree), given_by_a_control(tree)
         self._starts = _line_starts(self.source)
         self._data = self.source.encode()
         for node in ast.walk(tree):
@@ -224,6 +253,7 @@ class ScriptNames:
             self._read(node)
         for start, end, text in sorted(self._edits, reverse=True):
             self._data = self._data[:start] + text.encode() + self._data[end:]
+        self._settle_loose()
         self.unclear = sorted(set(self.unclear))
         return self._data.decode()
 
@@ -231,40 +261,95 @@ class ScriptNames:
         """What each call says its text is, before any of it is read."""
         for call in _calls_in(node):
             self._note_call(call)
-        if _renames_the_api(node):
+        if _renames_the_api(node) or _joins_a_key(node):
             self.unclear.append(node.lineno)
         elif isinstance(node, ast.JoinedStr):
             self._skip |= {id(inner) for inner in ast.walk(node) if inner is not node}
+            self._note_pieced(node)
         elif isinstance(node, ast.Expr) and text_of(node.value) is not None:
             self._skip.add(id(node.value))
 
+    def _written(self, node: ast.expr | None) -> ast.expr | None:
+        """What a name set once at the top stands for, or the node itself."""
+        return self._set_once.get(node.id, node) if isinstance(node, ast.Name) else node
+
     def _note_call(self, call: ast.Call) -> None:
-        name, first = callee(call), _first(call)
+        name, first = callee(call), self._written(_first(call))
         owner = name.partition(".")[0]
         role = _role_of(name)
         if role is None or first is None:
             return
-        if text_of(first) is not None:
+        if owner == "devices":
+            self._note_device(first)
+        elif text_of(first) is not None:
             self._roles[id(first)] = lambda text: role(self, text)
-        elif owner == "devices":
-            self._lists_devices = True
-        elif owner in ("macros", "events") and not isinstance(first, ast.JoinedStr):
+        elif isinstance(first, _WORKED_OUT.get(owner, ast.Call)):
             self.unclear.append(call.lineno)
         self._note_sent(_sent(call))
+
+    def _note_device(self, node: ast.expr) -> str:
+        """Something the script uses as a device: its id, empty for one of a
+        list, a table or an argument."""
+        written = self._written(node)
+        device = text_of(written)
+        if device is None:
+            self._loose.devices.append(node)
+            return ""
+        self._roles[id(written)] = self._device
+        return device
 
     def _note_sent(self, sent: _Sent | None) -> None:
         """The command a script sends, and the zones in its parameters: changed
         where they are written out, pinned where the script works them out."""
-        device = text_of(sent.device) if sent else None
-        if sent is None or not device or not sent.command:
+        if sent is None or not sent.command:
+            return
+        device = text_of(self._written(sent.device))
+        if not device:
+            self._loose.reached.append(lambda shape: [t for _, t, _ in self._children_sent(sent, shape)])
             return
         self.references.visit(Ref(COMMAND, sent.command, device=device), self.where)
-        for param, (child_type, use) in self.references.shape(device).takes(sent.command).items():
-            value = sent.params.get(param)
+        for value, child_type, use in self._children_sent(sent, self.references.shape(device)):
             if isinstance(value, ast.Constant):
                 self._child(value, Ref(CHILD, "", use, device, child_type))
-            elif sent.more:
+            else:
                 self.pinned.add((device, child_type))
+
+    def _children_sent(self, sent: _Sent, shape: Shape) -> Iterator[tuple[ast.expr | None, str, str]]:
+        """Each zone a command is sent, as it is given, with its type and its
+        use, those a control gives left out: its call is where they are."""
+        for param, (child_type, use) in shape.takes(sent.command).items():
+            value = sent.params.get(param)
+            is_sent = param in sent.params or sent.more
+            if is_sent and id(value) not in self._given:
+                yield value, child_type, use
+
+    def _note_pieced(self, node: ast.JoinedStr) -> None:
+        """The device and the zone an f-string puts in a key: ``device.{AMP}.power``,
+        ``device.amp.zone.{n}.level``."""
+        for before, piece, after in _pieces(node):
+            if before.endswith("device."):
+                self._note_key(self._note_device(piece), after.lstrip(".").partition(".")[0])
+            elif (found := _BEFORE_A_CHILD.search(before)) and id(piece) not in self._given:
+                self._note_key(found[1], found[2])
+
+    def _note_key(self, device: str, child_type: str) -> None:
+        """A key with a zone in it that nothing can follow."""
+        reached = lambda shape: [child_type] if child_type in shape.child_types else []  # noqa: E731
+        if device:
+            self.pinned |= {(device, one) for one in reached(self.references.shape(device))}
+        else:
+            self._loose.reached.append(reached)
+
+    def _settle_loose(self) -> None:
+        """What is known once the whole script is read: a device from a list
+        changes with the list, and its zones stay. One from nowhere is unclear."""
+        for node in self._loose.devices:
+            looked_up = isinstance(node, (ast.Name, ast.Subscript, ast.Attribute)) and bool(self._loose.listed)
+            if not looked_up and id(node) not in self._given:
+                self.unclear.append(node.lineno)
+        for device in self._loose.listed:
+            shape = self.references.shape(device)
+            self.pinned |= {(device, child_type) for reached in self._loose.reached for child_type in reached(shape)}
 
     def _child(self, node: ast.Constant, one: Ref) -> None:
         self._skip.add(id(node))
@@ -288,7 +373,8 @@ class ScriptNames:
 
     def _plain(self, text: str) -> str:
         """Text no call explains: a device's id in a list, a key, an image, or just text."""
-        if self._lists_devices and self.is_device(text):
+        if self._loose.devices and self.is_device(text):
+            self._loose.listed.add(text)
             return self.references.visit(Ref(DEVICE, text), self.where)
         return self.references.text(text, self.where)
 
@@ -336,6 +422,43 @@ class ScriptNames:
         return self.references.visit(Ref(MACRO, text), self.where)
 
 
+class Check(NamedTuple):
+    """Something a person has to look at after adding: what it is, and why."""
+
+    name: str
+    note: str
+
+
+#: The most of a line that is shown.
+_LINE_SHOWN = 80
+
+
+def to_check(names: ScriptNames, file: str, called: Callable[[str], str]) -> list[Check]:
+    """What a script keeps as it is written in every project, once it has been
+    read (:meth:`ScriptNames.rewritten`). ``called`` is a device's name."""
+    notes = [f"Each {child_type.replace('_', ' ')} it uses on {called(device)} stays as written." for device, child_type in sorted(names.pinned)]
+    if names.unclear:
+        many, line = len(names.unclear), names.source.splitlines()[names.unclear[0] - 1].strip()[:_LINE_SHOWN]
+        notes.append(
+            f"OpenAVC cannot tell what this line uses, so it stays as written: {line}" if many == 1 else
+            f"OpenAVC cannot tell what {many} of its lines use, so they stay as written. The first is: {line}"
+        )
+    return [Check(file, note) for note in notes]
+
+
+def _pieces(node: ast.JoinedStr) -> Iterator[tuple[str, ast.expr, str]]:
+    """Each piece an f-string puts in as it runs, with the text on either side."""
+    texts = ["", *(text_of(value) or "" for value in node.values), ""]
+    for place, value in enumerate(node.values, 1):
+        if isinstance(value, ast.FormattedValue):
+            yield texts[place - 1], value.value, texts[place + 1]
+
+
+def _joins_a_key(node: ast.AST) -> bool:
+    """``"device." + name``: a key put together from pieces."""
+    return isinstance(node, ast.BinOp) and bool(_KEY_BEGUN.match(text_of(node.left) or ""))
+
+
 def _renames_the_api(node: ast.AST) -> bool:
     """``import openavc`` or ``devices as d``: its calls are written another way, and are not followed."""
     if isinstance(node, ast.Import):
@@ -358,6 +481,11 @@ def _key(use: str) -> Callable[[ScriptNames, str], str]:
 def _event(use: str) -> Callable[[ScriptNames, str], str]:
     return lambda names, text: names.references.event(text, names.where, use)
 
+
+#: What each kind of call is given when nothing can follow it: a macro or an
+#: event some other way than written out, a key another call answers.
+_NOT_WRITTEN = (ast.Name, ast.Attribute, ast.Subscript, ast.BinOp, ast.IfExp, ast.Call)
+_WORKED_OUT = {"macros": _NOT_WRITTEN, "events": _NOT_WRITTEN}
 
 #: What the first argument of each scripting call names.
 _CALLS: dict[str, Callable[[ScriptNames, str], str]] = {

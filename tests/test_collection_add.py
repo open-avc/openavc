@@ -214,6 +214,39 @@ def test_the_same_script_is_used_again():
     assert element(other, "go").bindings["do"]["press"][0]["params"] == {"device_id": "screen"}
 
 
+@pytest.mark.parametrize("function, params", [
+    ('async def up(zone):\n    await devices.send("mixer", "set_level", {"zone": zone, "level": 1})\n', {"zone": 2}),
+    ('async def up(device, zone):\n    await devices.send(device, "set_level", {"zone": zone, "level": 1})\n', {"device": "mixer", "zone": 2}),
+    ('MIXER = "mixer"\n\n\nasync def up():\n    await devices.send(MIXER, "set_level", {"zone": 2, "level": 1})\n', {}),
+])
+def test_a_button_whose_script_works_a_zone_is_added_for_another_zone(function, params):
+    script = "from openavc import devices\n\n\n" + function
+    call = {"action": "script.call", "script": "room", "function": "up", "params": params}
+    room = project(page("main", control("go", bindings=press(call))), devices=(device("mixer", "acme_mixer", zones=4),),
+                   scripts=[{"id": "room", "file": "room.py"}])
+    result = saved(room, "go", held=files({"room": script}))
+    assert result.to_check == [] and result.left_out == []
+    other = project(devices=(device("dsp", "acme_mixer", zones=4),))
+    asked = matched(result.collection, other).questions
+    assert [q.key for q in asked] == ["child:mixer:zone:02"]
+    done = added(result.collection, other, answers={"child:mixer:zone:02": "04"})
+    given = element(other, "go").bindings["do"]["press"][0]["params"]
+    assert given.get("zone") == 4 if params else '{"zone": 4,' in done.scripts["room.py"]
+    assert given.get("device", "dsp") == "dsp" and '"mixer"' not in "".join(done.scripts.values())
+    assert done.to_check == []
+
+
+def test_what_a_script_keeps_as_written_is_said_by_the_name_of_the_device_it_is_on_now():
+    script = 'from openavc import devices\n\n\nasync def off():\n    for zone in [1, 2]:\n        await devices.send("mixer", "set_level", {"zone": zone})\n'
+    room = project(page("main", control("go", bindings=press({"action": "script.call", "script": "room", "function": "off"}))),
+                   devices=(device("mixer", "acme_mixer", zones=4),), scripts=[{"id": "room", "file": "room.py"}])
+    result = saved(room, "go", held=files({"room": script}))
+    assert [tuple(one) for one in result.to_check] == [("room.py", "Each zone it uses on Mixer stays as written.")]
+    other = project(devices=(device("dsp", "acme_mixer", zones=4),))
+    other.devices[0].name = "Lobby Mixer"
+    assert [tuple(one) for one in added(result.collection, other).to_check] == [("room.py", "Each zone it uses on Lobby Mixer stays as written.")]
+
+
 def test_an_event_the_project_answers_keeps_its_name():
     ready = {"action": "event.emit", "event": "custom.all_off"}
     listener = {"id": "off", "name": "Off", "steps": [], "triggers": [{"id": "t", "type": "event", "event_pattern": "custom.all_off"}]}

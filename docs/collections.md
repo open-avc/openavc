@@ -17,9 +17,11 @@ Give it a name and press **Save**. Everything the controls use is found and save
 
 Before you save, the window shows:
 
-- **Bring these too?** Things that belong with the collection but that nothing in it needs, such as the page a button goes to. Tick the ones to include.
+- **Save these too?** Things that belong with the collection but that nothing in it needs, such as the page a button goes to. Tick the ones to include.
 - **Not saved with it.** What has to stay behind and why, such as a plugin's own control, a value from a plugin or another system, or a look that comes from the project's stylesheet. Click a control's name to go to it.
-- **What comes along.** Everything included, and what uses it. Here you can also set what each device is called when the collection asks which one it is, and stop it asking about a zone or channel that is the same in every space.
+- **Check after adding it.** What a script always uses as it is written. See [Scripts](#scripts).
+- **Also saved with it.** The macros, scripts, variables and images the controls use, and what uses each one.
+- **What it asks when it is added.** What each device is called in the question. Tick a zone or channel that is the same in every space, and it is not asked about.
 
 A device's address, its settings and its login are never saved in a collection. Neither is a password or other private value that a control or macro sends: enter it again after adding. A web address is saved without any login, password or key in it. A script is saved as it is written, so take any password out of it before you save it.
 
@@ -35,11 +37,23 @@ What you choose is used everywhere in the collection: its controls, its macros, 
 
 Choose **Connect later** for anything the project does not have yet.
 
-A collection with a script in it can be added only on a system that has a Programmer password. Set one in **Settings > Access > Programmer login**.
-
 Add the same collection again for another zone and the two are separate: each has its own controls, macros and variables, and each controls the zone you chose for it. A matrix or a dropdown that only lists zones or channels keeps the same list.
 
 **Undo** takes out everything an add brought, its scripts and images included. **Redo** puts it back on the same devices and zones. If you have changed the collection since, **Redo** adds it as it is now.
+
+### Scripts
+
+You build controls and macros as usual, and every device and zone in them is connected for you. In a script, OpenAVC connects a name it can read there:
+
+| In the script | What happens |
+|---|---|
+| `devices.send("amp", "set_level", {"zone": 2})` | The device and the zone are asked and changed |
+| `AMP = "amp"` once at the top, then `devices.send(AMP, ...)` | The same |
+| `async def set_level(device, zone):`, with the device and zone filled in on the button | The same, and each button can use another zone |
+| `for zone in [1, 2, 3]:` | The device is changed. The zones stay 1, 2 and 3 |
+| `devices.send("amp_" + number, ...)` | Nothing is changed |
+
+The last two are listed under **Check after adding it** when you save, and again when you add the collection. Open the script in the **Code** view and change them there if the new space needs something else.
 
 ### Connect something later
 

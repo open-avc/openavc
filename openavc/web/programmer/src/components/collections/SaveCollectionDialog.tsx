@@ -1,5 +1,5 @@
 /**
- * Save as collection: a name, a picture, and what comes along, already worked
+ * Save as collection: a name, a picture, and what is saved with it, already worked
  * out by the server from the project as saved. Only the name has to be filled
  * in. The project is not changed.
  */
@@ -163,7 +163,7 @@ function nameFor(preview: CollectionPreview | null): string {
 
 /** Its picture, when it has something to draw, and what it holds in words. */
 function WhatIsIn({ preview, waiting }: { preview: CollectionPreview | null; waiting: boolean }) {
-  if (!preview) return waiting && <div className={styles.muted}>Finding what comes along…</div>;
+  if (!preview) return waiting && <div className={styles.muted}>Finding what it uses…</div>;
   const drivers = driversOf(preview.devices);
   return (
     <>
