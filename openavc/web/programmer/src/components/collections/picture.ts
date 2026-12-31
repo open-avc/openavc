@@ -98,7 +98,7 @@ function words({ type, text, bindings }: UIElement): string | undefined {
 }
 
 const unreported = ({ condition, text_false, format }: Reading) =>
-  condition ? text_false : (format || "{value}").replaceAll("{value}", "--");
+  condition ? text_false : (format || "{value}").split("{value}").join("--");
 
 /** How large a picture is drawn: as wide as there is room for, never over
  *  `height`, and never larger than on the screen. */
