@@ -44,6 +44,11 @@ class Files:
     in_the_way: Callable[[str], bool] = lambda name: False
 
 
+#: What a project with no files beside it has, and one with no driver installed.
+NO_FILES = Files(lambda id_: None, lambda name: None)
+NONE_INSTALLED = Installed(lambda device: {})
+
+
 class ChildUse(NamedTuple):
     """One zone or channel something in the project works, and what does: a
     macro, a script, or a control and the page it is on, each as its kind and id."""

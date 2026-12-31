@@ -3,18 +3,12 @@
 import pytest
 from pydantic import BaseModel, Field
 
-from openavc.core.collection_add import add
-from openavc.core.collection_connect import ChoiceGone, connect, questions, waiting
-from openavc.core.collection_match import match
-from openavc.core.collection_needs import needs_of
-from openavc.core.collection_place import Spot
-from openavc.core.collection_record import mark, parts_of, record_of, what_is_set
-from openavc.core.collection_names import IMAGE, SCRIPT
-from openavc.core.collection_room import Room
-from openavc.core.collection_take_out import plan, take_out
-from openavc.core.project_loader import MonitorConfig, PageGroup, ProjectConfig, ScriptConfig
+from openavc.core.collection_connect import ChoiceGone, questions, waiting
+from openavc.core.collection_record import mark, parts_of, what_is_set
+from openavc.core.collection_take_out import plan
+from openavc.core.project_loader import MonitorConfig, PageGroup, ScriptConfig
 from tests.collection_helpers import (
-    INSTALLED, control, device, element, files, page, press, project, saved, send, shows,
+    Place, control, device, element, files, page, press, project, saved, send, shows,
 )
 
 SCRIPT_TEXT = """from openavc import devices, on_event, state
@@ -25,40 +19,6 @@ async def hear(event):
     state.set("var.status", "on")
     await devices.send("display", "power_on")
 """
-
-
-class Place:
-    """A project and the files beside it, added to and taken from as the server does."""
-
-    def __init__(self, room: ProjectConfig, scripts=None, images=None):
-        self.project, self.scripts, self.images, self.code = room, dict(scripts or {}), dict(images or {}), ""
-
-    @property
-    def room(self) -> Room:
-        return Room(self.project, INSTALLED, files(self.scripts, self.images, self.code))
-
-    def add(self, piece, id_: str = "one", spot: Spot | None = None, **answers: str):
-        given = {key.replace("__", ":"): value for key, value in answers.items()}
-        added = add(self.room, piece, match(piece, self.room, needs_of(piece), answers=given), spot or Spot("main"))
-        self.scripts |= {name.removesuffix(".py"): source for name, source in added.scripts.items()}
-        self.images |= added.images
-        record = record_of(self.room, id_, piece.name, added)
-        self.project.added_collections.append(record)
-        return record
-
-    def take_out(self, record):
-        done = take_out(self.room, record)
-        for part in done.goes:
-            {SCRIPT: self.scripts, IMAGE: self.images}.get(part.kind, {}).pop(part.id, None)
-        return done
-
-    def connect(self, record, **answers: str):
-        done = connect(self.room, record, {key.replace("__", ":"): value for key, value in answers.items()})
-        self.scripts |= done.scripts
-        return done.answers
-
-    def dump(self) -> dict:
-        return self.project.model_dump(mode="json")
 
 
 def _whole():

@@ -22,6 +22,7 @@ from openavc.core.change_files import ChangeFiles
 from openavc.core.collection_add import Added, add
 from openavc.core.collection_connect import Connected, connect, questions, waiting
 from openavc.core.collection_controls import Controls
+from openavc.core.collection_edit import changed as as_changed, open_apart, waited
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import read_image
 from openavc.core.collection_library import Kept, Library
@@ -33,7 +34,7 @@ from openavc.core.collection_problems import Left, left_in
 from openavc.core.collection_record import DONE, record_of
 from openavc.core.collection_names import IMAGE, SCRIPT
 from openavc.core.collection_room import Files, Installed, Room
-from openavc.core.collection_save import Picked, Saved, save
+from openavc.core.collection_save import LeftOut, Picked, Saved, save
 from openavc.core.collection_take_out import TakeOut, plan, take_out
 from openavc.core.custom_ui import UI_DIR_NAME
 from openavc.core.custom_ui_review import control_text_reader
@@ -64,6 +65,14 @@ class NeedsAnswer(Exception):
     def __init__(self, asked: Match) -> None:
         super().__init__("Choose what this connects to.")
         self.match = asked
+
+
+class StaysBehind(Exception):
+    """Something put in a collection that it cannot hold, for a person to look at."""
+
+    def __init__(self, left_out: list[LeftOut]) -> None:
+        super().__init__("Some of this cannot be in a collection.")
+        self.left_out = left_out
 
 
 @dataclass(frozen=True)
@@ -107,8 +116,9 @@ class ProjectCollections:
 
     # --- The project as saving and adding see it ---
 
-    def room(self, project: ProjectConfig | None = None) -> Room:
-        """``project``, the running one without one, with its files and devices."""
+    def room(self, project: ProjectConfig | None = None, being_changed: AddedCollection | None = None) -> Room:
+        """``project``, the running one without one, with its files and devices,
+        and those that are not here of a collection that is ``being_changed``."""
         project = project or self._engine.project
         folder = Path(self._engine.project_path).parent
         files = {script.id: script.file for script in project.scripts}
@@ -122,6 +132,7 @@ class ProjectCollections:
                 _code_in(folder / UI_DIR_NAME),
                 lambda name: os.path.lexists(folder / asset_tree.ASSETS_DIR_NAME / name),
             ),
+            waited(being_changed) if being_changed else None,
         )
 
     def _driver_info(self, project: ProjectConfig, device: DeviceConfig) -> Mapping[str, Any]:
@@ -247,6 +258,53 @@ class ProjectCollections:
         outcome = await self._change(change, expected)
         return (done[0], outcome), outcome
 
+    # --- Changing one that is kept ---
+
+    def being_changed(self, collection: str, project: ProjectConfig | None = None) -> AddedCollection | None:
+        """The one that is open to be changed, with its page still there."""
+        project = project or self._engine.project
+        pages = {page.id for page in project.ui.pages}
+        held = _open_in(project, collection)
+        return held if held and held.editing and held.editing.page in pages else None
+
+    async def open(self, collection: Collection, id_: str, expected: str | None) -> Any:
+        """Put a collection in the project to be changed (``core/collection_edit``),
+        in the place of what is left of one whose page was deleted."""
+        came: list[Added] = []
+
+        def change(project: ProjectConfig, files: ChangeFiles) -> None:
+            left = _open_in(project, collection.id)
+            if left is not None:
+                self._out(project, files, left.id, True)
+            added, record = open_apart(self.room(project), collection, id_)
+            self._write(files, added.scripts, added.images)
+            project.added_collections.append(record)
+            came.append(added)
+
+        outcome = await self._change(change, expected)
+        if came[0].images:
+            await file_news.assets_changed(self._engine)
+        return outcome
+
+    async def keep_changed(self, id_: str, anyway: bool, expected: str | None) -> tuple[tuple[Kept, TakeOut], Any]:
+        """Keep a collection as it is on its page now, and take it out of the
+        project. :class:`StaysBehind`, with nothing done, when that leaves
+        something out, unless ``anyway``."""
+        return await self._once(("keep", id_), lambda: self._keep_changed(id_, anyway, expected))
+
+    async def _keep_changed(self, id_: str, anyway: bool, expected: str | None) -> tuple[Any, Any]:
+        self.record(id_)
+        kept: list[Kept] = []
+
+        def also(project: ProjectConfig, record: AddedCollection) -> None:
+            saved = as_changed(self.room(project, record), record)
+            if saved.left_out and not anyway:
+                raise StaysBehind(saved.left_out)
+            kept.append(self.library.put(record.editing.id if record.editing else "", saved.collection))
+
+        done, outcome = await self._taken_out(id_, True, expected, also)
+        return ((kept[0], done), outcome), outcome
+
     # --- Taking out ---
 
     def plan_out(self, id_: str, changed: bool) -> TakeOut:
@@ -258,20 +316,32 @@ class ProjectCollections:
 
     async def _take_out(self, id_: str, changed: bool, expected: str | None) -> tuple[Any, Any]:
         self.record(id_)  # one taken out already is said to be, also when that changed the project since
+        done = await self._taken_out(id_, changed, expected)
+        return done, done[1]
+
+    async def _taken_out(
+        self, id_: str, changed: bool, expected: str | None,
+        first: Callable[[ProjectConfig, AddedCollection], None] = lambda project, record: None,
+    ) -> tuple[TakeOut, Any]:
+        """Take one out, once ``first`` has had it."""
         done: list[TakeOut] = []
-        themes = all_themes(project_themes_dir(self._engine.project_path))
 
         def change(project: ProjectConfig, files: ChangeFiles) -> None:
-            names = {script.id: script.file for script in project.scripts}
-            out = take_out(self.room(project), self.record(id_, project), themes, changed)
-            still_run = {script.file for script in project.scripts}
-            self._remove(files, {names[id_] for id_ in out.ids(SCRIPT)} - still_run, out.ids(IMAGE))
-            done.append(out)
+            first(project, self.record(id_, project))
+            done.append(self._out(project, files, id_, changed))
 
         outcome = await self._change(change, expected)
         if done[0].ids(IMAGE):
             await file_news.assets_changed(self._engine)
-        return (done[0], outcome), outcome
+        return done[0], outcome
+
+    def _out(self, project: ProjectConfig, files: ChangeFiles, id_: str, changed: bool) -> TakeOut:
+        names = {script.id: script.file for script in project.scripts}
+        themes = all_themes(project_themes_dir(self._engine.project_path))
+        out = take_out(self.room(project), self.record(id_, project), themes, changed)
+        still_run = {script.file for script in project.scripts}
+        self._remove(files, {names[id_] for id_ in out.ids(SCRIPT)} - still_run, out.ids(IMAGE))
+        return out
 
     # --- The same asked again ---
 
@@ -320,6 +390,10 @@ class ProjectCollections:
             files.remove(self._folder("scripts") / name)
         for name in images:
             files.remove(self._folder(asset_tree.ASSETS_DIR_NAME) / name)
+
+
+def _open_in(project: ProjectConfig, collection: str) -> AddedCollection | None:
+    return next((held for held in project.added_collections if held.editing and held.editing.id == collection), None)
 
 
 def _code_in(ui: Path) -> Callable[[str], str]:

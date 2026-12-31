@@ -64,6 +64,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from openavc.core.collection_at_rest import MACRO, at_rest
 from openavc.core.device_sync import (
     add_devices,
     delete_device_keys,
@@ -586,8 +587,13 @@ class ProjectReconcileMixin:
             )
 
     def _load_triggers(self) -> None:
-        """The trigger definitions, which live in the project's macros."""
-        self.triggers.load_triggers([m.model_dump() for m in self.project.macros])
+        """The trigger definitions, which live in the project's macros. Those
+        of a collection that is open to be changed do not fire."""
+        held = [m.model_dump() for m in self.project.macros]
+        resting = at_rest(self.project, MACRO)
+        for trigger in (t for macro in held if macro["id"] in resting for t in macro["triggers"]):
+            trigger["enabled"] = False
+        self.triggers.load_triggers(held)
 
     async def _restart_triggers(self, *, fire_startup: bool) -> None:
         self._load_triggers()

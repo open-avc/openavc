@@ -1171,6 +1171,22 @@ class MadeFor(_ForwardCompatModel):
     answers: dict[str, str] = Field(default_factory=dict)
 
 
+class OpenCollection(_ForwardCompatModel):
+    """A collection that is open to be changed (``core/collection_edit.py``)."""
+
+    # The one kept on this system, and the page it is on here.
+    id: str
+    page: str
+    # By kind, the name each thing has here with the one it has in the collection.
+    names: dict[str, dict[str, str]] = Field(default_factory=dict)
+    # The same for what a page and a macro are called.
+    called: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
+    # What the collection says of itself and of what it uses.
+    about: dict[str, Any] = Field(default_factory=dict)
+    # What was said to stay behind when it was opened, which is nothing new.
+    left_out: list[list[str]] = Field(default_factory=list)
+
+
 class AddedCollection(_ForwardCompatModel):
     """What one add of a collection brought, so that it can be taken out again
     or connected later (``core/collection_record.py``)."""
@@ -1185,6 +1201,8 @@ class AddedCollection(_ForwardCompatModel):
     made_for: dict[str, MadeFor] = Field(default_factory=dict)
     # What a person has to look at, until they say it is done (core/collection_choice.Check).
     to_check: list[dict[str, str]] = Field(default_factory=list)
+    # Here to be changed and kept again, and not one that was added.
+    editing: OpenCollection | None = None
 
 
 class ProjectConfig(_ForwardCompatModel):

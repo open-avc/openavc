@@ -10,8 +10,12 @@ from openavc.core.collection_file import Collection
 from openavc.core.collection_needs import needs_of
 from openavc.core.collection_match import Match, match
 from openavc.core.collection_place import Spot
+from openavc.core.collection_connect import connect
+from openavc.core.collection_names import IMAGE, SCRIPT
+from openavc.core.collection_record import record_of
 from openavc.core.collection_room import Files, Installed, Room
 from openavc.core.collection_save import Picked, Saved, save
+from openavc.core.collection_take_out import take_out
 from openavc.core.project_loader import ProjectConfig
 
 ZONE = {"type": "child_id", "child_type": "zone"}
@@ -113,3 +117,37 @@ def added(piece: Collection, room: ProjectConfig, held: Files = NO_FILES, spot: 
 
 def element(room: ProjectConfig, id_: str) -> Any:
     return next(e for p in room.ui.pages for e in p.elements if e.id == id_)
+
+
+class Place:
+    """A project and the files beside it, added to and taken from as the server does."""
+
+    def __init__(self, room: ProjectConfig, scripts=None, images=None):
+        self.project, self.scripts, self.images, self.code = room, dict(scripts or {}), dict(images or {}), ""
+
+    @property
+    def room(self) -> Room:
+        return Room(self.project, INSTALLED, files(self.scripts, self.images, self.code))
+
+    def add(self, piece, id_: str = "one", spot: Spot | None = None, **answers: str):
+        given = {key.replace("__", ":"): value for key, value in answers.items()}
+        added = add(self.room, piece, match(piece, self.room, needs_of(piece), answers=given), spot or Spot("main"))
+        self.scripts |= {name.removesuffix(".py"): source for name, source in added.scripts.items()}
+        self.images |= added.images
+        record = record_of(self.room, id_, piece.name, added)
+        self.project.added_collections.append(record)
+        return record
+
+    def take_out(self, record):
+        done = take_out(self.room, record)
+        for part in done.goes:
+            {SCRIPT: self.scripts, IMAGE: self.images}.get(part.kind, {}).pop(part.id, None)
+        return done
+
+    def connect(self, record, **answers: str):
+        done = connect(self.room, record, {key.replace("__", ":"): value for key, value in answers.items()})
+        self.scripts |= done.scripts
+        return done.answers
+
+    def dump(self) -> dict:
+        return self.project.model_dump(mode="json")

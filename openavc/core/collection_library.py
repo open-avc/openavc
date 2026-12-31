@@ -131,6 +131,16 @@ class Library:
                 raise NameTaken(other.id, other.name)
             return self._write(collection.model_copy(update={"id": id_}), unread)
 
+    def put(self, id_: str, collection: Collection) -> Kept:
+        """One that was changed, in the place of the one it was, under the name
+        and description that has now. Deleted since, it is kept as a new one."""
+        with self._changing:
+            try:
+                now = self.get(id_).collection
+            except NoSuchCollection:
+                return self.keep(collection, KEEP_BOTH)
+            return self._write(collection.model_copy(update={"id": id_, "name": now.name, "description": now.description}), False)
+
     def describe(self, id_: str, name: str | None = None, description: str | None = None) -> Kept:
         """Give one another name or description."""
         with self._changing:

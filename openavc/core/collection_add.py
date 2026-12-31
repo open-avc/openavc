@@ -64,6 +64,8 @@ class Added:
     made_for: dict[str, MadeFor] = field(default_factory=dict)
     #: The same, by the name written in its place, with what it has to be able to do.
     wanted: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Each of its own names, by kind, with the one it was given.
+    names: dict[tuple[str, str], str] = field(default_factory=dict)
 
 
 class NoPage(ValueError):
@@ -91,11 +93,26 @@ def add(room: Room, collection: Collection, match: Match, spot: Spot | None = No
     return adder.added
 
 
+def add_apart(room: Room, collection: Collection, match: Match, names: Mapping[tuple[str, str], str] | None = None) -> Added:
+    """Put it in with nothing of it shared with the project, its controls on a
+    page of their own, the last of ``Added.pages``. ``names`` is the name to
+    give each thing where that is free, by its kind and the name it has."""
+    adder = _Adder(room, collection, match, names, is_shared=False)
+    adder.scripts()
+    content = walked(collection, adder.walk)
+    adder.logic(content)
+    adder.whole_pages(content["pages"])
+    if content["controls"] or not content["pages"]:
+        adder.own_page(content["controls"])
+    adder.added.names = adder.new
+    return adder.added
+
+
 def _ids(held: Iterable[Any]) -> set[str]:
     return {item.id for item in held}
 
 
-def _free(name: str, taken: Names[str], between: str = "_") -> str:
+def first_free(name: str, taken: Names[str], between: str = "_") -> str:
     """The name, or the first one numbered after it that nothing has."""
     return next(candidate for candidate in _numbered(name, between) if candidate not in taken)
 
@@ -166,10 +183,16 @@ _KINDS = (DEVICE, GROUP, MACRO, VARIABLE, PAGE, CONTROL, SCRIPT, IMAGE, EVENT, C
 
 
 class _Adder:
-    """One add. ``new`` holds each of the collection's own names that changed."""
+    """One add. ``new`` holds each of the collection's own names that changed,
+    ``names`` the name to give one where it is free. ``is_shared`` uses a
+    script the project already has again."""
 
-    def __init__(self, room: Room, collection: Collection, match: Match) -> None:
+    def __init__(
+        self, room: Room, collection: Collection, match: Match, names: Mapping[tuple[str, str], str] | None = None,
+        *, is_shared: bool = True,
+    ) -> None:
         self.room, self.project, self.collection, self.match = room, room.project, collection, match
+        self.names, self.is_shared = names or {}, is_shared
         self.added = Added()
         self.walk = References(
             self.visit, shapes(collection), self._in_call, tell=self.tell, shown=self.shown, child_form=match.child_form,
@@ -211,14 +234,23 @@ class _Adder:
 
     def _give(self, kind: str, names: Names[str], taken: set[str]) -> None:
         taken = set(taken)
-        for name in sorted(names):
-            self.new[kind, name] = _free(name, taken)
+        for name in self._in_order(kind, sorted(names)):
+            self.new[kind, name] = first_free(self._name_for(kind, name), taken)
             taken.add(self.new[kind, name])
+
+    def _name_for(self, kind: str, name: str) -> str:
+        return self.names.get((kind, name), name)
+
+    def _in_order(self, kind: str, names: Iterable[str]) -> list[str]:
+        """Those that are to have a certain name before those that take what is left."""
+        return sorted(names, key=lambda name: (kind, name) not in self.names)
 
     def _images(self) -> None:
         for name, text in self.collection.images.items():
             data = unpack(name, text)
-            free = next(n for n in _numbered_file(name) if self._no_image(n) or self.room.files.image(n) == data)
+            free = next(
+                n for n in _numbered_file(self._name_for(IMAGE, name)) if self._no_image(n) or self.room.files.image(n) == data
+            )
             self.new[IMAGE, name] = free
             if self._no_image(free):
                 self.added.images[free] = data
@@ -301,12 +333,14 @@ class _Adder:
         project's own when that is the same script. One with something in it to
         connect later is never shared, since connecting changes it."""
         held: dict[str, str | None] = {s.id: self.room.files.script(s.id) for s in self.project.scripts}
-        for id_, script in self.collection.scripts.items():
-            self._left_open, self._on, self.walk.at = False, set(), (SCRIPT, id_)
+        for id_ in self._in_order(SCRIPT, self.collection.scripts):
+            script = self.collection.scripts[id_]
+            self._left_open, self._on, self.walk.at = not self.is_shared, set(), (SCRIPT, id_)
             names = ScriptNames(script.source, self.walk, self.collection.devices.__contains__, f"{id_}.py")
             source = names.rewritten()
             shared = set() if self._left_open else {name for name, there in held.items() if there == source}
-            name = next(n for n in _numbered(id_) if n in shared or n not in held and self._is_free(n, source))
+            free = _numbered(self._name_for(SCRIPT, id_))
+            name = next(n for n in free if n in shared or n not in held and self._is_free(n, source))
             self.new[SCRIPT, id_] = name
             self.notes.add(*to_check(names, id_, self._called))
             self.notes.script(id_, self._on)
@@ -348,9 +382,10 @@ class _Adder:
         names = {macro.name for macro in self.project.macros}
         triggers = {trigger.id for macro in self.project.macros for trigger in macro.triggers}
         for macro in content["macros"]:
-            macro["id"], macro["name"] = self.new[MACRO, macro["id"]], _free(macro["name"], names, " ")
+            macro["id"], macro["name"] = self.new[MACRO, macro["id"]], first_free(macro["name"], names, " ")
             for trigger in macro["triggers"]:
-                trigger["id"] = _free(trigger["id"], triggers)
+                own = trigger["id"]
+                trigger["id"] = self.new[TRIGGER, own] = first_free(self._name_for(TRIGGER, own), triggers)
                 triggers.add(trigger["id"])
             names.add(macro["name"])
             self.project.macros.append(MacroConfig.model_validate(macro))
@@ -364,7 +399,7 @@ class _Adder:
         names = {page.name for page in self.project.ui.pages}
         for data in pages:
             page = self._page(data)
-            page.id, page.name = self.new[PAGE, page.id], _free(page.name, names, " ")
+            page.id, page.name = self.new[PAGE, page.id], first_free(page.name, names, " ")
             names.add(page.name)
             self.project.ui.pages.append(page)
             self.added.pages.append(page.id)
@@ -373,6 +408,15 @@ class _Adder:
         controls = self._page(data)
         page.elements += [element.model_copy(deep=True) for element in controls.elements]
         place(page, controls, spot)
+
+    def own_page(self, data: dict[str, Any] | None) -> None:
+        """The controls on a page of their own, or an empty one."""
+        page = self._page(data) if data else UIPage(id=OWN_PAGE, name="")
+        ui, there = self.project.ui, _Names.in_project(self.room).used[PAGE]
+        page.id = first_free(OWN_PAGE, there | _ids(ui.pages))
+        page.name = first_free(self.collection.name, {held.name for held in ui.pages}, " ")
+        ui.pages.append(page)
+        self.added.pages.append(page.id)
 
     def _page(self, data: dict[str, Any]) -> UIPage:
         """A page with its controls under their new names in it and in every arrangement."""
@@ -389,6 +433,11 @@ class _Adder:
         self.added.controls += [element.id for element in page.elements]
         return page
 
+
+#: Kinds of name nothing else refers to.
+TRIGGER = "trigger"
+#: The page a collection that is open to be changed is on.
+OWN_PAGE = "open_collection"
 
 #: The key an answer names a reference by, for what a collection does not hold.
 CHOSEN: dict[str, Callable[[Ref], str]] = {

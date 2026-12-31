@@ -26,7 +26,7 @@ from openavc.api.errors import StructuredApiError, api_error, change_failure_err
 from openavc.api.host_policy import ProgrammerRoute
 from openavc.api.models import (
     CollectionAddRequest, CollectionAnswers, CollectionChangeRequest, CollectionChecked, CollectionPreviewRequest,
-    CollectionQuestions, CollectionSaveRequest, PickedParts,
+    CollectionOpenRequest, CollectionQuestions, CollectionSaveRequest, PickedParts,
 )
 from openavc.core.collection_add import NoPage
 from openavc.core.collection_connect import ChoiceGone
@@ -37,7 +37,7 @@ from openavc.core.collection_place import Spot
 from openavc.core.collection_room import Room
 from openavc.core.collection_save import Picked
 from openavc.core.project_collections import (
-    Adding, AlreadyAdded, NeedsAnswer, NotInProject, ProjectCollections, Wording,
+    Adding, AlreadyAdded, NeedsAnswer, NotInProject, ProjectCollections, StaysBehind, Wording,
 )
 from openavc.core.project_revision import ProjectRevisionConflictError
 
@@ -67,6 +67,9 @@ _ANSWERS: dict[type[Exception], Callable[[Any], Exception]] = {
     NotInProject: lambda gone: api_error(404, str(gone)),
     NameTaken: lambda taken: StructuredApiError(409, str(taken), code="name_taken", id=taken.id),
     NeedsAnswer: _asks,
+    StaysBehind: lambda left: StructuredApiError(
+        409, str(left), code="stays_behind", left_out=[one._asdict() for one in left.left_out],
+    ),
     ChoiceGone: lambda gone: StructuredApiError(409, str(gone), code="changed"),
     NoPage: lambda gone: api_error(422, str(gone)),
     ProjectRevisionConflictError: lambda conflict: change_failure_error(conflict),
@@ -238,11 +241,11 @@ async def add_collection(
     return answer
 
 
-def _check_can_add(kept: Kept, version: str) -> None:
+def _check_can_add(kept: Kept, version: str, doing: str = "Adding") -> None:
     if version and version != kept.version:
-        raise StructuredApiError(409, "This collection has been changed since. Add it again.", code="changed")
+        raise StructuredApiError(409, "This collection has been changed since. Try again.", code="changed")
     if kept.collection.scripts:
-        refuse_code_unclaimed("Adding a collection that has a script")
+        refuse_code_unclaimed(f"{doing} a collection that has a script")
 
 
 def _added(ours: ProjectCollections, add_id: str, response: Response) -> dict[str, Any]:
@@ -264,6 +267,45 @@ def _stands(ours: ProjectCollections, add_id: str, room: Room | None = None) -> 
     return Stands(record, ours.waiting(add_id, room), ours.left(add_id, room), Controls(room, record))
 
 
+# --- Changing one ---
+
+
+@router.post("/collections/{collection_id}/open")
+async def open_collection(
+    collection_id: str, body: CollectionOpenRequest, response: Response, if_match: IfMatch = None,
+) -> dict[str, Any]:
+    """Put a collection in the project to change it, on a page of its own.
+    ``id`` is what keeping it or dropping its changes is asked with, and
+    ``page`` the page it is on; for one that is open already, where it is.
+    Nothing in it starts by itself meanwhile."""
+    ours = _ours()
+    if ours.being_changed(collection_id) is None:
+        kept = await _asked(lambda: ours.library.get(collection_id))
+        _check_can_add(kept, body.version, "Editing")
+        with _answered():
+            applied = _applied(response, await ours.open(kept.collection, body.id, _revision(if_match)))
+        if kept.unread:
+            await _asked(lambda: ours.library.read(collection_id))
+    else:
+        response.headers["ETag"] = f'"{_get_engine()._project_revision}"'
+        applied = {"revision": "", "not_running": []}
+    record = ours.being_changed(collection_id)
+    if record is None or record.editing is None:
+        raise api_error(409, "This collection was just closed again.")
+    return {"id": record.id, "name": record.name, "page": record.editing.page, **applied}
+
+
+@router.post("/project/collections/{add_id}/keep")
+async def keep_changed(add_id: str, response: Response, anyway: bool = False, if_match: IfMatch = None) -> dict[str, Any]:
+    """Keep a collection that is open as it is on its page now, and take it
+    out of the project. 409 ``stays_behind``, with nothing done, when its page
+    has something a collection cannot hold: ``anyway`` keeps it without. To
+    drop the changes, take it out with ``changed``."""
+    with _refusing_nothing(), _answered():
+        (kept, done), outcome = await _ours().keep_changed(add_id, anyway, _revision(if_match))
+    return {"collection": summary(kept), **take_out_answer(done), **_applied(response, outcome)}
+
+
 # --- What has been added to the project ---
 
 
@@ -271,10 +313,12 @@ def _stands(ours: ProjectCollections, add_id: str, room: Room | None = None) -> 
 async def list_added() -> dict[str, Any]:
     """What has been added to this project, each with what is still not
     connected and what is left to do on the devices it is on. ``can_connect``
-    says that some of it can be chosen with ``connect``."""
+    says that some of it can be chosen with ``connect``. One that is open to
+    be changed is not among them."""
     ours = _ours()
     room = ours.room()
-    return {"added": [listed_answer(room, _stands(ours, record.id, room)) for record in room.project.added_collections]}
+    added = [record for record in room.project.added_collections if record.editing is None]
+    return {"added": [listed_answer(room, _stands(ours, record.id, room)) for record in added]}
 
 
 @router.post("/project/collections/{add_id}/questions")

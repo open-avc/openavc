@@ -703,6 +703,14 @@ class CollectionAnswers(BaseModel):
     answers: dict[str, str] = {}
 
 
+class CollectionOpenRequest(BaseModel):
+    """Open a collection in the project to change it."""
+
+    #: Made by the sender, as an add's is.
+    id: str = Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")
+    version: str = ""
+
+
 class CollectionQuestions(CollectionAnswers):
     """``control`` asks only what that control of the add still needs."""
 

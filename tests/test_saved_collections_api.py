@@ -14,6 +14,7 @@ from openavc.api import rest
 from openavc.core.collection_library import Library
 from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
+from openavc.core.script_engine import ScriptEngine
 from openavc.drivers.base import BaseDriver
 from openavc.drivers.registry import register_driver
 from openavc.main import app
@@ -496,3 +497,155 @@ def test_saved_reopened_and_restarted_an_add_can_still_be_taken_out(client, fold
     rest.set_engine(again)
     assert _ok(client.post(f"/api/project/collections/{ADD}/take-out"))["stays"] == []
     again.persister.stop()
+
+
+# --- Changing one ---
+
+EDIT = "edit-0001"
+
+
+def _open(client, collection: dict, id_: str = EDIT, headers: dict | None = None):
+    return client.post(f"/api/collections/{collection['id']}/open", json={"id": id_, "version": collection["version"]}, headers=headers or {})
+
+
+def _put(client, folder: Path, change) -> dict:
+    """The project saved again, as the Programmer does, with ``change`` made to it."""
+    document = _on_disk(folder)["project"]
+    change(document)
+    _ok(client.put("/api/project", json=document))
+    return document
+
+
+def _relabel(page: str, label: str):
+    def change(document: dict) -> None:
+        next(p for p in document["ui"]["pages"] if p["id"] == page)["elements"][0]["label"] = label
+
+    return change
+
+
+def test_opened_changed_and_kept_it_is_changed_and_the_project_is_as_it_was(client, folder):
+    kept = _save(client, "go", description="Mine")
+    added = _ok(_add(client, kept))
+    before = _on_disk(folder)
+    opened = _ok(_open(client, kept))
+    assert opened["name"] == "Piece" and [one["id"] for one in _ok(client.get("/api/project/collections"))["added"]] == [ADD]
+    _put(client, folder, _relabel(opened["page"], "Start it"))
+    answer = client.post(f"/api/project/collections/{EDIT}/keep")
+    done = _ok(answer)
+    assert (done["stays"], done["collection"]["id"], done["collection"]["description"]) == ([], kept["id"], "Mine")
+    assert done["collection"]["version"] != kept["version"] and answer.headers["etag"].strip('"') == done["revision"]
+    now, contents = _on_disk(folder), _ok(client.get(f"/api/collections/{kept['id']}"))
+    assert now["files"] == before["files"] and now["project"]["added_collections"] == before["project"]["added_collections"]
+    assert now["project"]["ui"]["pages"] == before["project"]["ui"]["pages"] and now["project"]["macros"] == before["project"]["macros"]
+    element = contents["pages"][0]["elements"][0]
+    assert (element["id"], element["label"], element["bindings"]["do"]["press"][0]["macro"]) == ("go", "Start it", "start")
+    assert contents["scripts"] == {"room": SCRIPT} and added["parts"]["control"] == ["go_2"]
+
+
+def test_its_changes_dropped_nothing_is_changed(client, folder):
+    kept = _save(client, "go")
+    before = _on_disk(folder)
+    opened = _ok(_open(client, kept))
+    out = f"/api/project/collections/{EDIT}/take-out"
+    assert _ok(client.get(out))["changed"] == 0
+    _put(client, folder, _relabel(opened["page"], "Start it"))
+    assert _ok(client.get(out))["changed"] == 1
+    assert _ok(client.post(f"{out}?changed=true"))["stays"] == []
+    after = _on_disk(folder)
+    assert after["files"] == before["files"] and after["project"]["ui"] == before["project"]["ui"]
+    assert _ok(client.get("/api/collections"))["collections"] == [kept]
+
+
+def test_opened_again_it_is_where_it_was(client, folder):
+    kept = _save(client, "go")
+    first = _ok(_open(client, kept))
+    once = _on_disk(folder)
+    again = _open(client, kept, "edit-other")
+    assert {**_ok(again), "revision": ""} == {**first, "revision": ""} and _on_disk(folder) == once and again.headers["etag"]
+
+
+def test_with_its_page_deleted_it_is_opened_afresh(client, folder):
+    kept = _save(client, "go")
+    before, opened = _on_disk(folder), _ok(_open(client, kept))
+    _put(client, folder, lambda d: d["ui"].update(pages=[p for p in d["ui"]["pages"] if p["id"] != opened["page"]]))
+    again = _ok(_open(client, kept, "edit-other"))
+    now = _on_disk(folder)
+    assert again["id"] == "edit-other" and len(now["project"]["added_collections"]) == 1
+    assert len(now["project"]["macros"]) == len(before["project"]["macros"]) + 1
+
+
+def test_what_a_collection_cannot_hold_is_said_before_it_is_kept_without(client, folder):
+    kept = _save(client, "level")
+    opened = _ok(_open(client, kept))
+    own = {"id": "own", "type": "custom", "label": "Own"}
+    _put(client, folder, lambda d: next(p for p in d["ui"]["pages"] if p["id"] == opened["page"])["elements"].append(own))
+    before = _on_disk(folder)
+    refused = client.post(f"/api/project/collections/{EDIT}/keep")
+    assert (refused.status_code, refused.json()["code"], [one["where"] for one in refused.json()["left_out"]]) == (409, "stays_behind", ["Own"])
+    assert _on_disk(folder) == before and _ok(client.get("/api/collections"))["collections"] == [kept]
+    assert _ok(client.post(f"/api/project/collections/{EDIT}/keep?anyway=true"))["collection"]["counts"]["control"] == 1
+    assert _on_disk(folder)["project"]["added_collections"] == []
+
+
+def test_an_empty_one_is_not_kept_and_stays_open(client, folder):
+    kept = _save(client, "level")
+    opened = _ok(_open(client, kept))
+    _put(client, folder, lambda d: next(p for p in d["ui"]["pages"] if p["id"] == opened["page"]).update(elements=[]))
+    refused = client.post(f"/api/project/collections/{EDIT}/keep")
+    assert (refused.status_code, refused.json()["code"]) == (422, "nothing_to_save")
+    assert len(_on_disk(folder)["project"]["added_collections"]) == 1
+
+
+def test_renamed_or_deleted_while_it_was_open_nothing_is_lost(client):
+    kept = _save(client, "level")
+    _ok(_open(client, kept))
+    _ok(client.patch(f"/api/collections/{kept['id']}", json={"name": "Lobby level"}))
+    assert _ok(client.post(f"/api/project/collections/{EDIT}/keep"))["collection"]["name"] == "Lobby level"
+    now, = _ok(client.get("/api/collections"))["collections"]
+    _ok(_open(client, now))
+    _ok(client.delete(f"/api/collections/{kept['id']}"))
+    again = _ok(client.post(f"/api/project/collections/{EDIT}/keep"))["collection"]
+    assert again["name"] == "Lobby level" and again["id"] != kept["id"]
+
+
+def test_kept_again_after_a_lost_answer_it_says_what_it_did(client, engine):
+    kept, keep = _save(client, "level"), f"/api/project/collections/{EDIT}/keep"
+    _ok(_open(client, kept))
+    revision = {"If-Match": f'"{engine._project_revision}"'}
+    first = client.post(keep, headers=revision)
+    assert _ok(client.post(keep, headers=revision)) == _ok(first)
+    _ok(_open(client, _ok(first)["collection"], "edit-other"))
+    assert client.post(keep).status_code == 404
+
+
+def test_a_project_changed_underneath_leaves_it_open(client, engine, folder):
+    kept = _save(client, "level")
+    _ok(_open(client, kept))
+    revision = f'"{engine._project_revision}"'
+    _put(client, folder, lambda d: d["project"].update(description="Theirs"))
+    refused = client.post(f"/api/project/collections/{EDIT}/keep", headers={"If-Match": revision})
+    assert (refused.status_code, refused.json()["code"]) == (409, "conflict")
+    assert _ok(client.get("/api/collections"))["collections"] == [kept]
+
+
+def test_nothing_in_an_open_one_starts_by_itself(client, engine, folder):
+    follow = {"id": "follow", "type": "state_change", "state_key": "device.display.power"}
+    _put(client, folder, lambda d: d["macros"][0].update(triggers=[follow]))
+    kept = _ok(client.post("/api/collections", json={"picked": {"page": "main", "controls": ["go"], "macros": ["start"]}, "name": "Piece"}))
+    _ok(_open(client, kept))
+    fires = {t["id"]: t["enabled"] for t in _ok(client.get("/api/triggers"))["triggers"]}
+    assert fires == {"follow": True, "follow_2": False}
+    held = next(m for m in _on_disk(folder)["project"]["macros"] if m["id"] == "start_2")
+    assert held["triggers"][0]["enabled"] is True
+    scripts = ScriptEngine(engine.state, engine.events, engine.devices, folder, project_provider=lambda: engine.project)
+    scripts.install()
+    scripts.load_scripts([script.model_dump() for script in engine.project.scripts])
+    assert {id_: script.handler_count() for id_, script in scripts._scripts.items()} == {"room": 1, "room_2": 0}
+    scripts.unload_all()
+
+
+def test_opening_one_with_a_script_needs_a_programmer_password(client, isolated_auth_config):
+    kept = _save(client, "go")
+    isolated_auth_config.set("auth", "programmer_password", "")
+    refused = _open(client, kept)
+    assert refused.status_code == 403 and refused.json()["detail"].startswith("Editing a collection that has a script needs a Programmer password.")
