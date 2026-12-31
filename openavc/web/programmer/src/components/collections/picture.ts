@@ -92,10 +92,13 @@ interface Reading {
 /** What a control says with nothing reported, as the panel words a label then
  *  (web/panel/modules/label.js). Its own text stands for a label that has some. */
 function words({ type, text, bindings }: UIElement): string | undefined {
+  if (text || type !== "label") return text;
   const reading = (bindings as { show?: { value?: Reading } } | undefined)?.show?.value;
-  if (type !== "label" || text || !reading) return text;
-  return reading.condition ? reading.text_false : (reading.format || "{value}").split("{value}").join("--");
+  return reading && unreported(reading);
 }
+
+const unreported = ({ condition, text_false, format }: Reading) =>
+  condition ? text_false : (format || "{value}").replaceAll("{value}", "--");
 
 /** How large a picture is drawn: as wide as there is room for, never over
  *  `height`, and never larger than on the screen. */
