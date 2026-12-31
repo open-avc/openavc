@@ -336,7 +336,86 @@ Python drivers (`.py` files) can also be imported through the UI or installed fr
 
 #### Ready-made controls for your driver
 
-You can put [collections](collections.md) in a driver, so whoever installs it has controls or whole pages to start from. Build them on a page with a device on your driver and save them, then open the driver under **Installed** and choose **Add a collection**. They are kept in a file named for the driver's own, `acme_widget_collections.json` beside `acme_widget.avcdriver`, and exporting and importing the driver takes it along. `python -m openavc.drivers.check` on the driver file checks the collections too, and names each command or status in them that the driver does not have.
+You can put [collections](collections.md) in a driver, so whoever installs it has controls or whole pages to start from. Build them on a page with a device on your driver and save them, then open the driver under **Installed** and choose **Add a collection to this driver**. They are kept in a file named for the driver's own, `acme_widget_collections.json` beside `acme_widget.avcdriver`, and exporting and importing the driver takes it along. `python -m openavc.drivers.check` on the driver file checks the collections too, and names each command or status in them that the driver does not have.
+
+#### Ready-made controls from a terminal
+
+If you write drivers in a text editor, you can make the collections there too, for a YAML or a Python driver. Start a project for them:
+
+```bash
+python -m openavc.core.driver_collections_make start acme_sw4.avcdriver work/room.avc
+```
+
+The project has one device on your driver, with the driver's ID as its own, and an empty page. If the driver has collections, each one is open in the project, and the command prints the one that saves them again.
+
+Give each collection a page in the project's `ui.pages`. This one is for the [Acme SW4](#full-example-text-protocol-switcher) below:
+
+```json
+{
+  "id": "sources",
+  "name": "Sources and volume",
+  "elements": [
+    {
+      "id": "input_1", "type": "button", "label": "Input 1",
+      "bindings": {
+        "do": {"press": [{"action": "device.command", "device": "acme_sw4", "command": "set_input", "params": {"input": 1}}]},
+        "show": {"look": {
+          "key": "device.acme_sw4.input", "condition": {"equals": 1},
+          "style_active": {"bg_color": "var(--panel-accent)", "text_color": "var(--panel-bg)"}, "style_inactive": {}
+        }}
+      }
+    },
+    {
+      "id": "mute", "type": "button", "label": "Mute",
+      "bindings": {"do": {"press": [{
+        "action": "device.command", "device": "acme_sw4", "command": "mute_on",
+        "mode": "toggle", "toggle_key": "device.acme_sw4.mute", "toggle_value": true,
+        "off_action": {"action": "device.command", "device": "acme_sw4", "command": "mute_off"}
+      }]}}
+    },
+    {
+      "id": "volume", "type": "slider", "label": "Volume", "min": 0, "max": 100,
+      "bindings": {
+        "do": {"change": [{"action": "device.command", "device": "acme_sw4", "command": "set_volume", "params": {"level": "$value"}}]},
+        "show": {"value": {"key": "device.acme_sw4.volume"}}
+      }
+    }
+  ],
+  "layouts": [
+    {"id": "landscape", "orientation": "landscape", "primary": true, "placements": {
+      "input_1": {"x": 5, "y": 5, "w": 16, "h": 14},
+      "mute": {"x": 23, "y": 5, "w": 16, "h": 14},
+      "volume": {"x": 5, "y": 22, "w": 34, "h": 16}
+    }},
+    {"id": "portrait", "orientation": "portrait", "placements": {
+      "input_1": {"x": 5, "y": 5, "w": 40, "h": 9},
+      "mute": {"x": 50, "y": 5, "w": 40, "h": 9},
+      "volume": {"x": 5, "y": 17, "w": 85, "h": 11}
+    }}
+  ]
+}
+```
+
+Then put it in the driver, with the page's ID, a name and a description:
+
+```bash
+python -m openavc.core.driver_collections_make save acme_sw4.avcdriver work/room.avc \
+    --controls sources "Sources and volume" "An input, mute and volume."
+```
+
+- **`--controls`** saves the controls of a page, to go on any page. **`--page`** saves the page itself, with the dialogs it opens. **`--macro`** and **`--script`** save one of those. Repeat them to save several at once.
+- Saving one under a name the driver already has replaces it.
+- Whatever would not work with the driver is an error, and nothing is saved. A line that starts with `note:` is something to look at: a status the driver does not declare, a control too small to touch, controls that overlap.
+
+What to know when you write one:
+
+- **Placements** are percentages of the page, once for each way round.
+- **A button that turns something on and off** is a `toggle`, which lights up on its own. A button for one of several choices, like Input 1 here, lights up through `show.look`.
+- **Colors** are codes like `#4CAF50`, or the theme's own as `var(--panel-accent)`.
+- **For a device with [child entities](devices-and-drivers.md#child-entities)**, make the controls for one of them, the first the device has. Whoever adds the collection picks which one theirs are for.
+- **For any other control**, make one in the UI Builder and look at how it is written in the project file.
+
+Last, install the driver on a test system, add the collection to a page, and press each control with the device or its simulator connected.
 
 ### Community Driver Repository
 

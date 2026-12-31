@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+import openavc
 from openavc.core.collection_file import open_file
 from openavc.core.driver_collections_make import main
 from openavc.drivers.check import check_driver_file
@@ -191,6 +192,25 @@ def test_a_python_driver_is_read_as_it_runs_what_it_works_out_included(tmp_path,
     bench.save(*POWER)
     assert bench.collections[0].devices[ID].command_info["power_on"].label == "Power On"
     unregister_driver(ID)
+
+
+def test_the_one_the_driver_guide_shows_is_made_as_it_says(tmp_path, capsys):
+    guide = (Path(openavc.__file__).parents[1] / "docs/creating-drivers.md").read_text(encoding="utf-8")
+
+    def block(heading: str, kind: str) -> str:
+        return guide.partition(f"{heading}\n")[2].partition(f"```{kind}\n")[2].partition("```")[0]
+
+    driver, project = tmp_path / "acme_sw4.avcdriver", tmp_path / "work/room.avc"
+    driver.write_text(block("### Full Example: Text-Protocol Switcher", "yaml"), encoding="utf-8")
+    bench = Bench(tmp_path, capsys)
+    bench.driver, bench.project = driver, project
+    bench.start()
+    bench.write(json.loads(block("#### Ready-made controls from a terminal", "json")))
+    save = guide.partition("driver_collections_make save ")[2].partition("```")[0].replace("\\\n", " ")
+    assert "note" not in bench.save(*shlex.split(save)[2:])
+    made, = open_file((tmp_path / "acme_sw4_collections.json").read_bytes()).collections
+    assert (made.name, len(made.controls.elements), sorted(made.devices["acme_sw4"].readings)) == ("Sources and volume", 3, ["input", "mute", "volume"])
+    unregister_driver("acme_sw4")
 
 
 # --- What is said, and stops nothing ---
