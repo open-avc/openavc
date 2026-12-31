@@ -3,6 +3,7 @@ yet: a name nothing has, which is refused before anything is sent."""
 
 import pytest
 
+from openavc.api.error_messages import describe_command_failure
 from openavc.core.device_manager import DeviceManager
 from openavc.core.event_bus import EventBus
 from openavc.core.not_connected import closed_name, is_open, open_name
@@ -41,6 +42,9 @@ async def test_a_command_not_set_yet_is_refused_and_says_where_to_finish_it(devi
     driver = _Widget("widget", {}, manager.state, manager.events)
     await driver.connect()
     manager._devices["widget"] = driver
-    with pytest.raises(CommandParamError, match="Finish it on the Collections tab"):
+    with pytest.raises(CommandParamError) as refused:
         await manager.send_command(device, command, params)
+    said = describe_command_failure(refused.value, device, command, state=manager.state)
+    assert said.programmer == "This is not set up yet. Finish it on the Collections tab of the UI Builder."
+    assert said.panel == "This is not set up yet. Contact support."
     assert not hasattr(driver, "sent")

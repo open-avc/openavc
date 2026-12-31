@@ -10,7 +10,6 @@ keeps waiting, or stays with what it was connected to.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any, NamedTuple
 
@@ -36,12 +35,14 @@ class ChoiceGone(LookupError):
     """An answer names something the project no longer has."""
 
 
-def questions(room: Room, record: AddedCollection, answers: Mapping[str, str] | None = None) -> list[Choice]:
-    """Everything there is to choose, with what it could be and the likeliest
-    chosen, ``ask`` for each that is not connected or set yet. Answering for a
-    device adds what is used on it. What was answered is not connected until
-    :func:`connect`."""
-    return _Open(room, record).questions(answers or {})
+def questions(
+    room: Room, record: AddedCollection, answers: Mapping[str, str] | None = None, parts: Iterable[Part] | None = None,
+) -> list[Choice]:
+    """Everything there is to choose, for ``parts`` of what it brought when
+    they are given, with what it could be and the likeliest chosen, ``ask`` for
+    each that is not connected or set yet. Answering for a device adds what is
+    used on it. What was answered is not connected until :func:`connect`."""
+    return _Open(room, record, parts).questions(answers or {})
 
 
 def waiting(room: Room, record: AddedCollection) -> list[Choice]:
@@ -49,7 +50,10 @@ def waiting(room: Room, record: AddedCollection) -> list[Choice]:
     pages and controls. What is not set on a device is said with what it does
     (``core/collection_problems``)."""
     still = _Open(room, record)
-    return [choice for choice in still.questions({}) if choice.key in still.not_connected]
+    choices = [choice for choice in still.questions({}) if choice.key in still.not_connected]
+    for choice in choices:
+        choice.waits_in = still.not_connected[choice.key]
+    return choices
 
 
 class Connected(NamedTuple):
@@ -165,15 +169,18 @@ def _left_open(chosen: Match, new: Mapping[str, str]) -> dict[str, dict[str, Any
 # --- What is still open ---
 
 
-@dataclass
 class _Named:
-    """Everything open that an add names, by the key it waits under."""
+    """Everything open that some parts name, by the key it waits under, with
+    the parts that name it."""
 
-    keys: set[str] = field(default_factory=set)
+    def __init__(self, room: Room, parts: Iterable[Part]) -> None:
+        self.keys: dict[str, set[Part]] = {}
+        self.walk = room.walk(self.visit)
+        read_parts(room, parts, self.walk)
 
     def visit(self, ref: Ref, where: str) -> str:
         if is_open(ref.name) and ref.kind in CHOSEN:
-            self.keys.add(CHOSEN[ref.kind](ref))
+            self.keys.setdefault(CHOSEN[ref.kind](ref), set()).add(Part(*self.walk.at))
         return ref.name
 
 
@@ -183,11 +190,11 @@ class _Open:
     that are another make, and ``roles`` each device there is something to
     choose for, as the collection uses one."""
 
-    def __init__(self, room: Room, record: AddedCollection) -> None:
+    def __init__(self, room: Room, record: AddedCollection, parts: Iterable[Part] | None = None) -> None:
         self.room, self.record, self.others = room, record, unset_in(room, record)
-        named = _Named()
-        read_parts(room, record, room.walk(named.visit))
-        self.waits = {key: about for key, about in record.waiting.items() if key in named.keys}
+        self.parts = parts_of(record) if parts is None else list(parts)
+        self._named = _Named(room, self.parts).keys
+        self.waits = {key: about for key, about in record.waiting.items() if key in self._named}
 
     def _waits(self, wanted: str) -> list[tuple[str, dict[str, Any]]]:
         """What waits of one kind, by its key, and what is known of it."""
@@ -204,7 +211,7 @@ class _Open:
     @cached_property
     def _asked(self) -> _Asked:
         found = _Asked(self.known, self.others)
-        read_parts(self.known, self.record, self.known.walk(found.visit, found.tell, found.shown))
+        read_parts(self.known, self.parts, found.walk)
         return found
 
     @cached_property
@@ -214,10 +221,11 @@ class _Open:
         return {id_: want for id_, want in held if id_ in self.waited or id_ in self.others and want != Want()}
 
     @property
-    def not_connected(self) -> set[str]:
-        """The keys of what names something the project does not have: what
-        waits, and each child entity a command that is set has still to be given."""
-        return {*self.waits, *self._asked.children}
+    def not_connected(self) -> dict[str, set[Part]]:
+        """What names something the project does not have, by its key: what
+        waits, and each child entity a command that is set has still to be
+        given. Each with the parts that name it."""
+        return {**self._asked.children, **{key: self._named[key] for key in self.waits}}
 
     @cached_property
     def roles(self) -> dict[str, DeviceRole]:
@@ -303,9 +311,9 @@ class _Asked(Wants):
 
     def __init__(self, known: Room, others: Mapping[str, Unset]) -> None:
         super().__init__(known.shape)
-        self.others = others
-        #: The child entities of ``others`` not connected in what is set, by their choice's key.
-        self.children: set[str] = set()
+        self.others, self.walk = others, known.walk(self.visit, self.tell, self.shown)
+        #: The child entities of ``others`` not connected in what is set, by their choice's key, with where.
+        self.children: dict[str, set[Part]] = {}
 
     def visit(self, ref: Ref, where: str) -> str:
         one = self.others.get(ref.device) if ref.kind in (READING, CHILD) else None
@@ -314,8 +322,8 @@ class _Asked(Wants):
         mine = one.ref(ref)
         if mine is not None:
             super().visit(mine, where)
-            is_set = mine.kind == CHILD and not is_open(ref.child_type)
-            self.children |= {child_key(mine.device, mine.child_type, mine.name)} if is_set else set()
+            if mine.kind == CHILD and not is_open(ref.child_type):
+                self.children.setdefault(child_key(mine.device, mine.child_type, mine.name), set()).add(Part(*self.walk.at))
         return ref.name
 
     def tell(self, told: Told, where: str) -> Said:

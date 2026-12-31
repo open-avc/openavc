@@ -58,6 +58,8 @@ class Choice:
     settled: bool = False
     #: The controls, macros and scripts it is for.
     used_by: list[str] = field(default_factory=list)
+    #: The parts of the project that wait for it, by kind and id, for what is not connected.
+    waits_in: set[tuple[str, str]] = field(default_factory=set)
     #: Written in, and not picked from ``options``.
     typed: Typed | None = None
 

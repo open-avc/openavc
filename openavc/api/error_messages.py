@@ -538,9 +538,10 @@ def _worded_value_error(exc: Exception, device: str, _host: str, at_panel: bool)
     if isinstance(exc, DeviceNotFoundError):
         return f"{device or 'The requested equipment'} is unavailable. Contact support."
     # A refused value: the gate's own sentence, naming the command and the
-    # parameter (or the setting) and what it takes.
+    # parameter (or the setting) and what it takes. One that only the
+    # Programmer can put right has its own words for the room.
     if isinstance(exc, (CommandParamError, DeviceSettingValueError)):
-        return str(exc)
+        return getattr(exc, "for_the_room", str(exc)) if at_panel else str(exc)
     # A wake with no usable MAC address: the device's setup, which only
     # the Programmer can finish, so a panel says only that.
     if isinstance(exc, WakeAddressError):

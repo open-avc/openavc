@@ -166,6 +166,17 @@ def test_the_child_entity_is_asked_first_and_its_type_says_what_the_rest_are():
     assert element(room, "level").bindings["show"]["value"]["key"] == "device.hall.fan.03.level"
 
 
+def test_the_first_one_says_the_type_whichever_was_answered_first():
+    """The second was picked as a lamp, and then the first as a fan: the lamp is no answer any more."""
+    installed = makes(level_of("area"), two_types())
+    second = control("other", "slider", min=0, max=100, bindings={"do": {"change": [tell("set_area", area=3, level="$value")]}})
+    piece, room = saved_with(installed, slider(), second), rival_room()
+    other = CHILD.replace(":02", ":03")
+    choices = asked(piece, room, {other: "lamp:01", CHILD: "fan:03"}, installed).choices
+    assert (choices[CHILD].chosen, choices[f"{DO}set_area?level=%24&area="].chosen) == ("fan:03", "set_fan")
+    assert {option.id.partition(":")[0] for option in choices[other].options} == {"fan"}
+
+
 def test_the_next_one_that_nothing_uses_is_suggested_and_the_used_are_last():
     installed = makes(level_of("area"), level_of("lamp"))
     piece, room = saved_with(installed, slider()), rival_room()

@@ -21,6 +21,7 @@ from openavc.core import asset_tree, file_news
 from openavc.core.change_files import ChangeFiles
 from openavc.core.collection_add import Added, add
 from openavc.core.collection_connect import Connected, connect, questions, waiting
+from openavc.core.collection_controls import Controls
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import read_image
 from openavc.core.collection_library import Kept, Library
@@ -209,9 +210,11 @@ class ProjectCollections:
         """What an add still waits for, in ``room`` when several are asked of one."""
         return waiting(room or self.room(), self.record(id_))
 
-    def left_to_connect(self, id_: str, answers: Mapping[str, str]) -> list[Choice]:
-        """Everything there is to choose in connecting an add."""
-        return questions(self.room(), self.record(id_), answers)
+    def left_to_connect(self, id_: str, answers: Mapping[str, str], control: str = "") -> list[Choice]:
+        """Everything there is to choose in connecting an add, or in what one
+        ``control`` of it does and shows."""
+        room, record = self.room(), self.record(id_)
+        return questions(room, record, answers, Controls(room, record).behind(control) if control else None)
 
     def left(self, id_: str, room: Room | None = None) -> Left:
         """What an add brought that does not work on the devices it is on, or

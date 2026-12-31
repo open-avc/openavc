@@ -383,6 +383,9 @@ def test_what_was_not_here_is_listed_and_connected_when_it_is(client, engine, fo
     _ok(client.put("/api/project", json=document))
     asked = _ok(client.post(f"/api/project/collections/{ADD}/questions", json={}))["choices"]
     assert (asked[0]["chosen"], asked[0]["ask"]) == ("lobby", True)
+    here, = listed["waiting"][0]["controls"]
+    for control_, same in ((here, asked), ("another", [])):
+        assert _ok(client.post(f"/api/project/collections/{ADD}/questions", json={"control": control_}))["choices"] == same
     done = _ok(client.post(f"/api/project/collections/{ADD}/connect", json={"answers": {"device:not_connected_display": "lobby"}}))
     assert done["waiting"] == []
     now = _on_disk(folder)
@@ -416,7 +419,7 @@ def test_zones_kept_without_a_device_to_check_them_against_are_said_on_adding(cl
     engine.project.devices[1].config = {}
     added = _ok(_add(client, kept))
     assert added["waiting"] == []
-    kept_as_saved = {"name": "Zone 02", "note": "Kept as saved. Check it once Mixer is online.", "kind": "", "id": ""}
+    kept_as_saved = {"name": "Zone 02", "note": "Kept as saved. Check it once Mixer is online.", "kind": "", "id": "", "choose": False, "controls": []}
     assert added["to_check"] == [kept_as_saved]
     _ok(client.post(f"/api/project/collections/{ADD}/take-out"))
     assert _ok(_add(client, kept, answers=added["connected"]))["to_check"] == added["to_check"]

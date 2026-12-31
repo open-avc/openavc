@@ -16,7 +16,7 @@ from typing import Any, NamedTuple
 from openavc.core.collection_choice import Check, trace
 from openavc.core.collection_lists import Lists
 from openavc.core.collection_names import CONTROL, READING, SCRIPT, Ref
-from openavc.core.collection_record import DONE, read_parts
+from openavc.core.collection_record import DONE, parts_of, read_parts
 from openavc.core.collection_refusals import refusals
 from openavc.core.collection_room import Room
 from openavc.core.collection_scale import scale_of, scale_sent, scale_shown
@@ -29,12 +29,11 @@ from openavc.core.project_loader import AddedCollection
 
 class Left(NamedTuple):
     """What is left to do by hand or by choosing: what does not work, what a
-    person has to look at, and whether any of the first can be chosen where the
-    collection is connected."""
+    person has to look at, and which of the first are put right by choosing."""
 
     problems: list[Check]
     to_check: list[Check]
-    can_be_set: bool
+    to_choose: frozenset[Check]
 
 
 def left_in(room: Room, record: AddedCollection) -> Left:
@@ -54,21 +53,22 @@ class _Problems:
         self.found: dict[Check, None] = {}
         self.walk = self.room.walk(self._visit, self._tell, self._shown)
         self.walk.to_group = self._group
-        self._can_be_set = False
+        self._to_choose: set[Check] = set()
         self._does: set[str] = set()  # a mark of each thing that is done or looked at
         self._drawn: set[tuple[str, str]] = set()  # the controls whose list and scale are read
 
     def read(self) -> Left:
-        read_parts(self.room, self.record, self.walk)
+        read_parts(self.room, parts_of(self.record), self.walk)
         kept = [Check(**one) for one in self.record.to_check if not one.get(DONE)]
-        return Left(list(self.found), [one for one in kept if not one.about or one.about in self._does], self._can_be_set)
+        to_check = [one for one in kept if not one.about or one.about in self._does]
+        return Left(list(self.found), to_check, frozenset(self._to_choose))
 
     def _say(self, where: str, *notes: str) -> None:
         self.found |= {Check(where, note, *self.walk.at): None for note in notes if where}
 
     def _to_set(self, where: str, note: str) -> None:
-        self._can_be_set = True
         self._say(where, note)
+        self._to_choose |= {Check(where, note, *self.walk.at)} if where else set()
 
     # --- What it shows and waits for ---
 

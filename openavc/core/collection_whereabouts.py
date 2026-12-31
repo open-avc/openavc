@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from openavc.core.collection_children import child_words, children_of
-from openavc.core.collection_record import read_parts
+from openavc.core.collection_record import parts_of, read_parts
 from openavc.core.collection_names import CHILD, CONTROL, DEVICE, PAGE, Ref
 from openavc.core.collection_room import Room
 from openavc.core.not_connected import closed_name
@@ -33,7 +33,7 @@ def uses_of(room: Room, record: AddedCollection) -> list[str]:
             used.setdefault(ref.device, {})[ref.child_type, ref.name] = None
         return ref.name
 
-    read_parts(room, record, room.walk(visit))
+    read_parts(room, parts_of(record), room.walk(visit))
     return [name for device, children in used.items() if room.is_device(device) for name in _named(room, device, children)]
 
 

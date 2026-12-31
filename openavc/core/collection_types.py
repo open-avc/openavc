@@ -59,10 +59,11 @@ class Types:
         return next((found for found in self._of_answers(type_) if found in self.between.there.child_types), "")
 
     def _of_answers(self, type_: str) -> Iterator[str]:
-        """The type each answer about a child entity of one type is of, one
-        that is chosen itself first."""
+        """The type each answer about a child entity of one type is of: those
+        that are chosen themselves come before the rest, by their ids, since
+        the first is the one that can be of any type (``ChildrenThere``)."""
         given = {without_role(key): answer for key, answer in self.answers.items() if answer}
-        yield from (answer.partition(":")[0] for key, answer in given.items() if key.startswith(f"{CHILD}:{type_}:"))
+        yield from (given[key].partition(":")[0] for key in sorted(given) if key.startswith(f"{CHILD}:{type_}:"))
         uses = {f"{DOES}:{use.key}" for use in self._does(type_)}
         for key, answer in given.items():
             if key in uses:

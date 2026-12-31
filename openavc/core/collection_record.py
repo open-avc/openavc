@@ -64,10 +64,10 @@ def parts_of(record: AddedCollection) -> list[Part]:
     return [Part(kind, id_) for kind, ids in record.parts.items() for id_ in ids]
 
 
-def read_parts(room: Room, record: AddedCollection, walk: References) -> None:
-    """Give ``walk`` everything an add brought, as the project has it now."""
+def read_parts(room: Room, parts: Iterable[Part], walk: References) -> None:
+    """Give ``walk`` each of ``parts``, as the project has it now."""
     read = {PAGE: walk.page, CONTROL: walk.control, MACRO: walk.macro, VARIABLE: walk.variable}
-    for part in parts_of(record):
+    for part in parts:
         held = content(room, part) if part.kind in read else None
         if held is not None:
             read[part.kind](held)

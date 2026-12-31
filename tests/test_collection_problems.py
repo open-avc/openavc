@@ -65,9 +65,9 @@ def test_fixed_or_taken_away_it_is_not_said_any_more():
     record = recorded(piece_of(go(tell("fade", seconds=1))), room, {"do:lights:fade?seconds=1": ""})
     left = left_in(in_room(room), record)
     assert [one[:4] for one in left.problems] == [("Go", "Choose what Fade: 1 does on Hall Lights.", "control", "go")]
-    assert left.can_be_set
+    assert left.to_choose == set(left.problems)
     element(room, "go").bindings["do"]["press"][0].update(command="fade", params={"curve": 1})
-    assert left_in(in_room(room), record) == ([], [], False)
+    assert left_in(in_room(room), record) == ([], [], frozenset())
     room.ui.pages[-1].elements = []
     assert problems_in(in_room(room), record) == []
 

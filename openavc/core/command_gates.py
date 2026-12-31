@@ -202,11 +202,18 @@ def _not_secret_here(driver: Any, command: str, key: str, device_name: str) -> C
     return CommandParamError(saved_params.not_secret_sentence(*_labels(driver, command, key), [device_name]))
 
 
+class NotSetUpError(CommandParamError):
+    """A command of an added collection that a person has still to finish in
+    the Programmer. ``for_the_room`` is what somebody at a panel is told."""
+
+    for_the_room = "This is not set up yet. Contact support."
+
+
 def refuse_not_connected(device_id: str, command: str, params: dict[str, Any] | None) -> None:
     """Refuse what an added collection has not been connected or set for yet
     (``core/not_connected``), whatever the driver would make of the name."""
     if any(map(is_open, (device_id, command, *(params or {}).values()))):
-        raise CommandParamError("This is not set up yet. Finish it on the Collections tab of the UI Builder.")
+        raise NotSetUpError("This is not set up yet. Finish it on the Collections tab of the UI Builder.")
 
 
 def check_command_declared(driver: Any, device_id: str, command: str) -> None:

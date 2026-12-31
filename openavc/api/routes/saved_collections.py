@@ -26,10 +26,11 @@ from openavc.api.errors import StructuredApiError, api_error, change_failure_err
 from openavc.api.host_policy import ProgrammerRoute
 from openavc.api.models import (
     CollectionAddRequest, CollectionAnswers, CollectionChangeRequest, CollectionChecked, CollectionPreviewRequest,
-    CollectionSaveRequest, PickedParts,
+    CollectionQuestions, CollectionSaveRequest, PickedParts,
 )
 from openavc.core.collection_add import NoPage
 from openavc.core.collection_connect import ChoiceGone
+from openavc.core.collection_controls import Controls
 from openavc.core.collection_file import MAX_FILE, Collection, CollectionUnusable, open_one
 from openavc.core.collection_library import Kept, NameTaken, NoSuchCollection
 from openavc.core.collection_place import Spot
@@ -259,7 +260,8 @@ def _added(ours: ProjectCollections, add_id: str, response: Response) -> dict[st
 
 def _stands(ours: ProjectCollections, add_id: str, room: Room | None = None) -> Stands:
     room = room or ours.room()
-    return Stands(ours.record(add_id), ours.waiting(add_id, room), ours.left(add_id, room))
+    record = ours.record(add_id)
+    return Stands(record, ours.waiting(add_id, room), ours.left(add_id, room), Controls(room, record))
 
 
 # --- What has been added to the project ---
@@ -276,12 +278,13 @@ async def list_added() -> dict[str, Any]:
 
 
 @router.post("/project/collections/{add_id}/questions")
-async def added_questions(add_id: str, body: CollectionAnswers) -> dict[str, Any]:
+async def added_questions(add_id: str, body: CollectionQuestions) -> dict[str, Any]:
     """What there is to choose in connecting it, once ``answers`` were given:
     naming a device brings up what is used on it. ``ask`` is on what is not
-    connected. Nothing is changed."""
+    connected. With a ``control``, only what that control does and shows, by
+    way of a macro or a script too. Nothing is changed."""
     with _answered():
-        return {"choices": [choice_answer(choice) for choice in _ours().left_to_connect(add_id, body.answers)]}
+        return {"choices": [choice_answer(choice) for choice in _ours().left_to_connect(add_id, body.answers, body.control)]}
 
 
 @router.post("/project/collections/{add_id}/connect")
