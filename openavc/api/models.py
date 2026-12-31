@@ -715,10 +715,20 @@ class CollectionKeepRequest(BaseModel):
     """Keep one that is open. ``seen`` is each line a person was shown of what
     it was answered with before: a thing and why it stays, or an offer's kind
     and id. ``also`` are the offers taken, and ``clash`` what to do about a
-    collection that was changed since."""
+    collection that was changed since. ``as_mine`` keeps one that is in a
+    driver as one of your own instead."""
 
     seen: list[tuple[str, str]] = Field(default_factory=list, max_length=5000)
     also: list[tuple[str, str]] = Field(default_factory=list, max_length=500)
+    clash: Literal["", "replace", "keep_both"] = ""
+    as_mine: bool = False
+
+
+class CollectionCopyRequest(BaseModel):
+    """Put a copy of a collection in an installed ``driver``, or among your
+    own with none. ``clash`` is what to do about one there with its name."""
+
+    driver: str = ""
     clash: Literal["", "replace", "keep_both"] = ""
 
 

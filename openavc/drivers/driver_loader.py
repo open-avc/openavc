@@ -43,8 +43,10 @@ from typing import Any, Callable, Iterator, Sequence
 import yaml
 
 from openavc.drivers.driver_file_kind import (
+    COLLECTIONS_SUFFIX,
     COMPANION_SUFFIXES as COMPANION_SUFFIXES,
     DISCOVERY_COMPANION_SUFFIX as DISCOVERY_COMPANION_SUFFIX,
+    collections_file,
     companion_elsewhere,
     companion_name,
     is_driver_file as is_driver_file,
@@ -57,7 +59,7 @@ from openavc.drivers.avcdriver_semantic import (
     validate_driver_definition as _validate_definition_rules,
     validate_driver_issues as _validate_definition_issues,
 )
-from openavc.drivers import refused_files
+from openavc.drivers import collections_beside, refused_files
 from openavc.drivers.driver_readings import library_pass, off_the_loop, remembered
 from openavc.drivers.driver_warnings import high_byte_warnings
 from openavc.drivers.python_modules import (
@@ -92,10 +94,13 @@ def declared_driver_info(filename: str, content: bytes) -> dict[str, Any]:
     driver's ``DRIVER_INFO`` (``python_driver_info``). To read, not to change:
     what a field holds is shared (``driver_readings``).
 
-    Incomplete source remains saveable in Code. Dynamically computed metadata
-    cannot be established here; registration still enforces reserved identity.
+    Incomplete source remains saveable in Code. A collections file declares no
+    driver. Dynamically computed metadata cannot be established here;
+    registration still enforces reserved identity.
     This is a workflow guard, not a sandbox for imported Python code.
     """
+    if filename.endswith(COLLECTIONS_SUFFIX):
+        return {}
     if filename.endswith(".py"):
         return dict(remembered(_python_declares, content))
     return dict(remembered(_written, content).mapping or {})
@@ -113,14 +118,12 @@ def require_mutable_driver_file(filename: str, content: bytes) -> None:
 
 def driver_companions(main_path: Path) -> list[Path]:
     """The companions a driver file in the folder has there: the files that
-    travel with it (a project export, the device audit) and that a Python
-    driver's uninstall removes. Their names are ``companion_names``'; none for
-    a definition that cannot be read. What a definition's uninstall removes is
-    narrower (``owned_discovery_file``)."""
+    travel with it in an export. Their names are ``companion_names``'; only its
+    collections for a definition that cannot be read. A Python driver's
+    uninstall removes them all, a definition's its collections and what is
+    ``owned_discovery_file``."""
     content = _definition_bytes(main_path) if main_path.suffix == DRIVER_EXTENSION else b""
-    if content is None:
-        return []
-    candidates = (main_path.with_name(name) for name in companion_names(main_path.name, content))
+    candidates = (main_path.with_name(name) for name in companion_names(main_path.name, content or b""))
     return [path for path in candidates if path.is_file()]
 
 
@@ -139,8 +142,14 @@ def companion_names(main_name: str, content: bytes) -> list[str]:
     driver file's bytes before it is anywhere (a project bundle's): a Python
     driver's conventional ``<stem>_discovery.py`` and ``<stem>_sim.py``, a
     YAML driver's discovery file when it names one beside itself
-    (``companion_name``). ``driver_companions`` is the same rule over a
+    (``companion_name``), and the collections of either kind
+    (``collections_file``). ``driver_companions`` is the same rule over a
     driver file in the folder, keeping the ones that are there."""
+    return [*_code_companions(main_name, content), collections_file(main_name)]
+
+
+def _code_companions(main_name: str, content: bytes) -> list[str]:
+    """Those of them that are Python files."""
     if main_name.endswith(DRIVER_EXTENSION):
         relpath = companion_relpath_from_yaml(content)
         name = companion_name(relpath) if relpath else None
@@ -175,7 +184,7 @@ def owned_discovery_file(main_path: Path) -> Path | None:
 def _owned_name(main_name: str, content: bytes) -> str | None:
     """The file name a definition's discovery file has beside it: the one it
     names there, else its own id's when it points into another folder."""
-    beside = companion_names(main_name, content)
+    beside = _code_companions(main_name, content)
     if beside:
         return beside[0]
     relpath = companion_relpath_from_yaml(content)
@@ -1195,14 +1204,17 @@ def _removable_definition(filepath: Path, kept: Path | None) -> bool:
 
 
 def _delete_definition_file(filepath: Path, kept: Path | None) -> bool:
-    """Remove one definition file unless it is the one being kept or a
-    shipped built-in; whether it was removed. An ``OSError`` reaches the
-    caller, which goes on to the next file."""
+    """Remove one definition file, with its collections, unless it is the one
+    being kept, which takes those over, or a shipped built-in; whether it was
+    removed. An ``OSError`` reaches the caller, which goes on to the next file."""
     if not _removable_definition(filepath, kept):
         if is_builtin_definition_path(filepath):
             log.warning(f"Refusing to delete built-in driver definition: {filepath}")
         return False
+    if kept is not None:
+        collections_beside.move(filepath, kept)
     filepath.unlink()
+    collections_beside.forget(filepath)
     log.info(f"Deleted driver definition: {filepath}")
     return True
 

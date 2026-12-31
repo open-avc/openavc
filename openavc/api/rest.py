@@ -33,6 +33,7 @@ from openavc.api.routes import page_issues as _page_issues_routes
 from openavc.api.routes import problem_reports as _problem_reports_routes
 from openavc.api.routes import project as _project_routes
 from openavc.api.routes import python_drivers as _python_drivers_routes
+from openavc.api.routes import driver_collections as _driver_collections_routes
 from openavc.api.routes import saved_collections as _saved_collections_routes
 from openavc.api.routes import saved_params as _saved_params_routes
 from openavc.api.routes import push as _push_routes
@@ -99,6 +100,7 @@ router.include_router(_audit_routes.router)
 router.include_router(_problem_reports_routes.router)
 router.include_router(_saved_params_routes.router)
 router.include_router(_saved_collections_routes.router)
+router.include_router(_driver_collections_routes.router)
 
 # Include open (unauthenticated) sub-routers
 open_router.include_router(_project_routes.open_router)

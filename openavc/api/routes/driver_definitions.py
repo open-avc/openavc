@@ -34,11 +34,13 @@ too.
 
 import asyncio
 import json
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
+from openavc.api._engine import _get_engine
 from openavc.api.auth import authenticate_claimed_request, require_claimed_auth
 from openavc.api.errors import StructuredApiError
 from openavc.api.host_policy import EndpointPolicy, ProgrammerRoute, endpoint_policy
@@ -49,11 +51,14 @@ from openavc.api.routes.drivers import (
     definition_invalid,
     in_use_or_answer,
 )
+from openavc.core.driver_collections import NoSuchDriver
 from openavc.core.host_policy import HostCategory
+from openavc.drivers import collections_beside
 from openavc.drivers.driver_change import (
     DriverChange,
     DriverChangedElsewhere,
     Gates,
+    announce,
     changed,
     hold_to_revision,
     holding,
@@ -384,6 +389,9 @@ async def _save_definition(
         failed="The driver was not saved, and the copy you had is unchanged. The Programmer's Log has the details.",
     )
 
+    if replaced:
+        collections_beside.move(replaced, repo / name)
+        collections_beside.forget(replaced)
     renamed = [replacing] if replacing is not None and replacing != new_id else []
     for old_id in renamed:
         restore_driver_registration(old_id, dirs)
@@ -439,9 +447,22 @@ async def create_definition(driver_def: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.post("/driver-definitions")
-async def create_driver_definition(body: DriverDefinitionRequest) -> dict:
-    """Create a new JSON driver definition (``create_definition``)."""
-    return {"status": "created", **await create_definition(_requested_definition(body))}
+async def create_driver_definition(body: DriverDefinitionRequest, copy_of: str = "") -> dict:
+    """Create a new JSON driver definition (``create_definition``). ``copy_of``
+    is the driver it was made from, whose collections it starts with."""
+    created = await create_definition(_requested_definition(body))
+    if copy_of:
+        async with holding(created["driver_id"]):
+            await _bring_collections(copy_of, created["driver_id"])
+    return {"status": "created", **created}
+
+
+async def _bring_collections(copy_of: str, driver_id: str) -> None:
+    """A copied driver's collections to its copy, which is made without them
+    when the driver it was made from is gone."""
+    with suppress(NoSuchDriver):
+        await asyncio.to_thread(_get_engine().collections.drivers.copy_all, copy_of, driver_id)
+        await announce(driver_id)
 
 
 async def replace_definition(

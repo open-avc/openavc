@@ -10,7 +10,8 @@ for each of them.
 community install, an update): every other file of the id goes, so the one
 brought in still serves the id after a restart. A companion goes with its copy
 unless it is the arriving driver's own (``own_companions``, asked before the
-swap, when the folder still says what was there).
+swap, when the folder still says what was there). The collections of a driver
+stay with it, whichever file it is in now (``collections_beside``).
 
 Which of several files serves an id is ``driver_loader.serving_file``'s, and
 putting a file in place is ``driver_change.admit``'s. Logs as
@@ -22,6 +23,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from pathlib import Path
 
+from openavc.drivers import collections_beside
 from openavc.drivers.driver_change import DriverChange, same_file
 from openavc.drivers.driver_loader import (
     DRIVER_EXTENSION,
@@ -54,15 +56,17 @@ def remove_driver_file(deleted_file: Path, keep: Collection[str] = ()) -> None:
     Installed Drivers panel with an orphaned probe file. Python drivers carry
     their companions by naming convention rather than a YAML declaration; the
     discovery and sim siblings go to match the install side, which fetches them
-    as part of the same install.
+    as part of the same install. The collections go with either.
     """
     if deleted_file.suffix == ".py":
         companions = driver_companions(deleted_file)
     else:
         owned = owned_discovery_file(deleted_file)
         companions = [owned] if owned is not None else []
-    for path in (deleted_file, *(c for c in companions if c.name not in keep)):
+    collections = collections_beside.file_beside(deleted_file)
+    for path in (deleted_file, *(c for c in companions if c.name not in keep and c != collections)):
         path.unlink(missing_ok=True)
+    collections_beside.forget(deleted_file)
     if deleted_file.suffix == ".py":
         forget_module(deleted_file)
 
@@ -84,13 +88,15 @@ def remove_other_copies(change: DriverChange, driver_id: str, own: Collection[st
     """Remove every other file that is driver ``driver_id``, now that the one
     ``change`` brought is the driver, each with its companions except the
     driver's ``own``. A replaced Python copy's companions move to a new Python
-    file's name instead (``_move_companions``). A copy that cannot be removed
-    is logged and left: the new driver is in and runs."""
+    file's name instead (``_move_companions``), and any copy's collections to
+    the new file's. A copy that cannot be removed is logged and left: the new
+    driver is in and runs."""
     kept = change.folder / change.main
     for other in files_of(change.folder, driver_id):
         if same_file(other, kept):  # one file under two names where case is ignored
             continue
         try:
+            collections_beside.move(other, kept)
             if other.suffix == kept.suffix == ".py":
                 _move_companions(other, kept, dropped=change.removes)
             remove_driver_file(other, keep=own)

@@ -49,7 +49,9 @@ from openavc.api.driver_catalog import (
     refuse_another_id,
     require_catalog_url,
 )
+from openavc.core.collection_brought import bring
 from openavc.core.installed_equipment import InstalledEquipmentError
+from openavc.drivers.collections_beside import file_beside, library_copy
 from openavc.drivers.driver_change import (
     Admitted,
     DriverChange,
@@ -59,13 +61,15 @@ from openavc.drivers.driver_change import (
     changed,
     check_driver_file,
     claim,
+    file_revision,
     floor_refusal,
     holding,
 )
+from openavc.drivers.driver_file_kind import COLLECTIONS_SUFFIX, collections_file
 from openavc.drivers.driver_in_use import DriverInUse, refuse_while_in_use
 # Re-exported for the doors that do not call ``changed`` yet (module docstring).
 from openavc.drivers.driver_change import announce as announce_drivers_changed  # noqa: F401
-from openavc.drivers.driver_file_name import is_driver_file_name, is_driver_file_stem
+from openavc.drivers.driver_file_name import is_driver_file_name, is_driver_file_stem, is_travelling_file_name
 from openavc.drivers.driver_loader import (
     COMPANION_SUFFIXES,
     declared_driver_info,
@@ -326,12 +330,14 @@ async def install_community_driver(body: CommunityDriverInstallRequest) -> dict[
             Gates(driver_class=lambda cls: _enforce_driver_id_match(cls, files.driver_id)),
             failed=f"Failed to load driver '{files.driver_id}'",
         )
+        arrived = download.collections.bring(files.path)
         outcome = await changed(body.driver_id)
         return {
             "status": "installed",
             "driver_id": body.driver_id,
             "file": files.file_name,
             "activated_devices": outcome.activated,
+            "collections": arrived.answer(),
         }
 
 
@@ -474,6 +480,7 @@ async def upload_driver_bundle(request: Request) -> dict[str, Any]:
         for name, data in entries.items():
             require_mutable_driver_file(name, data)
         entries, main_name = _bundle_named_for_its_id(entries, main_name)
+        collections = entries.pop(collections_file(main_name), None)
 
         _check_driver_file(main_name, entries[main_name])
         admitted = _admit_only_copy(
@@ -485,6 +492,7 @@ async def upload_driver_bundle(request: Request) -> dict[str, Any]:
             ),
             failed=f"Failed to load uploaded driver bundle '{raw_name}'",
         )
+        arrived = bring(driver_repo / main_name, collections, from_library=False)
         driver_id = admitted.driver_class.DRIVER_INFO.get("id", main_name)
         outcome = await changed(driver_id)
         return {
@@ -493,6 +501,7 @@ async def upload_driver_bundle(request: Request) -> dict[str, Any]:
             "files": sorted(entries.keys()),
             "activated_devices": outcome.activated,
             "notices": list(admitted.notices),
+            "collections": arrived.answer(),
         }
 
 
@@ -507,12 +516,12 @@ def _bundle_entries(content: bytes) -> dict[str, bytes]:
     entries: dict[str, bytes] = {}
     for member in members:
         base = PurePosixPath(member.filename).name
-        if not is_driver_file_name(base):
+        if not is_travelling_file_name(base):
             raise HTTPException(
                 status_code=422,
                 detail=(
                     f"Bundle contains a disallowed file: {member.filename!r}. "
-                    "Only .py and .avcdriver files are allowed."
+                    "Only .py and .avcdriver files, and a driver's collections, are allowed."
                 ),
             )
         entries[base] = archive.read(member)
@@ -547,7 +556,7 @@ def _bundle_members(content: bytes) -> tuple[Any, list[Any]]:
 
 def _bundle_main(entries: dict[str, bytes]) -> str:
     """The bundle's one driver file: every other file is a companion."""
-    mains = [n for n in entries if not n.endswith(COMPANION_SUFFIXES)]
+    mains = [n for n in entries if not n.endswith((*COMPANION_SUFFIXES, COLLECTIONS_SUFFIX))]
     if not mains:
         raise HTTPException(
             status_code=422,
@@ -567,9 +576,16 @@ def _bundle_main(entries: dict[str, bytes]) -> str:
 def _bundle_named_for_its_id(
     entries: dict[str, bytes], main_name: str
 ) -> tuple[dict[str, bytes], str]:
-    """The bundle's files as they are saved: the main file and its conventional
-    Python companions under the driver's declared id, as at the single-file
-    door. A YAML driver's companion keeps its name: the YAML names it."""
+    """The bundle's files as they are saved: the main file, its conventional
+    Python companions and its collections under the driver's declared id, as at
+    the single-file door. A YAML driver's companion keeps its name: the YAML
+    names it. Collections under any other name are refused, being nobody's."""
+    strays = {name for name in entries if name.endswith(COLLECTIONS_SUFFIX)} - {collections_file(main_name)}
+    if strays:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{strays.pop()} is not this driver's. Its collections go in {collections_file(main_name)}.",
+        )
     named = _named_for_its_id(main_name, entries[main_name])
     if named is None or named == main_name:
         return entries, main_name
@@ -579,6 +595,8 @@ def _bundle_named_for_its_id(
         suffix = _python_companion_suffix(name, main_name)
         if name == main_name:
             name = named
+        elif name == collections_file(main_name):
+            name = collections_file(named)
         elif suffix:
             name = f"{new_stem}{suffix}"
         renamed[name] = data
@@ -613,7 +631,17 @@ def _installed_definition_entry(filepath: Path) -> dict[str, Any] | None:
         "version": data.get("version", ""),
         "load_error": load_error(filepath),
         "load_notices": load_notices(filepath),
+        "collections_hash": _collections_hash(filepath),
     }
+
+
+def _collections_hash(main: Path) -> str:
+    """What the catalog's hash of a driver's collections is held against: of
+    the file as it last came from there, else as it is; empty with none."""
+    for path in (library_copy(main), file_beside(main)):
+        if path.is_file():
+            return file_revision(path)
+    return ""
 
 
 def _installed_python_entry(filepath: Path) -> dict[str, Any]:
@@ -638,6 +666,7 @@ def _installed_python_entry(filepath: Path) -> dict[str, Any]:
         "version": info.get("version", ""),
         "load_error": load_error(filepath),
         "load_notices": load_notices(filepath),
+        "collections_hash": _collections_hash(filepath),
     }
 
 
@@ -692,7 +721,7 @@ async def uninstall_driver(driver_id: str) -> dict[str, Any]:
         return {"status": "uninstalled", "driver_id": driver_id}
 
 
-async def _requested_update_url(request: Request) -> str:
+async def requested_update_url(request: Request) -> str:
     """The catalog URL an update request names, once the floor the caller
     sent is met. The file's own floor is checked again after the download."""
     body = await json_object(request, "file_url is required", 422)
@@ -735,7 +764,7 @@ async def update_driver(driver_id: str, request: Request) -> dict[str, Any]:
         if not driver_repo.exists():
             raise HTTPException(status_code=404, detail="Driver not found")
 
-        file_url = await _requested_update_url(request)
+        file_url = await requested_update_url(request)
         old_file = _file_an_update_replaces(driver_repo, driver_id)
         if not old_file:
             raise HTTPException(status_code=404, detail=f"Driver '{driver_id}' not found in driver_repo")
@@ -777,6 +806,7 @@ async def update_driver(driver_id: str, request: Request) -> dict[str, Any]:
         for name in admitted.removed:
             if name in download.unpublished:
                 log.info("Removed %s — no longer published for driver '%s'", name, driver_id)
+        arrived = download.collections.bring(files.path)
         # A device already running the driver was built from the old class and
         # goes on using it until it is built again, so an update only reaches the
         # fleet here.
@@ -787,4 +817,5 @@ async def update_driver(driver_id: str, request: Request) -> dict[str, Any]:
             "file": files.file_name,
             "devices_reconnected": outcome.reconnected,
             "devices_not_reconnected": outcome.not_reconnected,
+            "collections": arrived.answer(),
         }

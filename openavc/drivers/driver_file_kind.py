@@ -5,7 +5,8 @@ A definition always is. A ``.py`` is one unless its name says it belongs to
 something else: a Python driver's companion (its ``<id>_discovery.py`` probe,
 its ``<id>_sim.py`` simulator) or a helper (a leading underscore). A
 definition's discovery file sits beside it (``companion_name``), under a name
-the discovery scan runs (``companion_misnamed``).
+the discovery scan runs (``companion_misnamed``). A driver of either kind may
+have collections beside it (``collections_file``): data, which nothing runs.
 
 The loader, every listing, the installer and ``drivers.check`` ask them here,
 and so does the community catalog's build, so a driver the catalog publishes
@@ -23,6 +24,16 @@ from pathlib import PurePath
 # ``discovery:`` block names; a Python driver's go by name, one per suffix.
 DISCOVERY_COMPANION_SUFFIX = "_discovery.py"
 COMPANION_SUFFIXES: tuple[str, ...] = (DISCOVERY_COMPANION_SUFFIX, "_sim.py")
+
+# The file of collections a driver has: controls, pages, macros and scripts
+# made for its device, to add to a project. Not one of the suffixes above,
+# which are Python files that are run.
+COLLECTIONS_SUFFIX = "_collections.json"
+
+
+def collections_file(main_name: str) -> str:
+    """The name of the collections file beside a driver file of either kind."""
+    return f"{PurePath(main_name).stem}{COLLECTIONS_SUFFIX}"
 
 
 def is_driver_file(filepath: PurePath) -> bool:

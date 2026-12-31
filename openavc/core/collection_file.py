@@ -187,6 +187,8 @@ class Opened:
 
 def write_file(collections: list[Collection]) -> bytes:
     """The file, the same bytes for the same collections."""
+    if len(collections) > MAX_COLLECTIONS:
+        raise CollectionUnusable(f"A driver can have up to {MAX_COLLECTIONS} collections.")
     data = {
         "format_version": FORMAT_VERSION,
         "project_format_version": CURRENT_VERSION,

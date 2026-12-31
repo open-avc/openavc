@@ -5,7 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from openavc.core.collection_file import CollectionUnusable, open_one
-from openavc.core.collection_library import KEEP_BOTH, REPLACE, Library, NameTaken, NoSuchCollection
+from openavc.core.collection_library import Library
+from openavc.core.collection_shelf import KEEP_BOTH, REPLACE, NameTaken, NoSuchCollection
 from tests.collection_helpers import control, page, project, saved
 
 

@@ -72,10 +72,11 @@ def driver_main_file(driver_id: str) -> Path | None:
 
 
 def driver_files(main: Path) -> list[Path]:
-    """The driver file and the companions that travel with it."""
+    """The driver file and the companions that run with it. Its collections
+    say nothing of how it works, and may be somebody's own."""
     from openavc.drivers.driver_loader import driver_companions
 
-    return [main, *driver_companions(main)]
+    return [main, *(companion for companion in driver_companions(main) if companion.suffix == ".py")]
 
 
 def driver_identity(driver_id: str, catalog: list[dict[str, Any]] | None) -> dict[str, Any]:

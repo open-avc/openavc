@@ -29,7 +29,9 @@ conventional companions), and those differ on purpose or by history:
 ``tests/test_driver_catalog_fetch_pins.py`` holds each as it is. Nothing here
 writes a file: each download comes back as bytes, and the door hands them all
 to ``drivers/driver_change.admit``, which checks them, stages them and puts
-them in place, or leaves the installed driver as it was.
+them in place, or leaves the installed driver as it was. The driver's
+collections, a file of data that is never needed, go in after it
+(``CollectionsDownload``).
 """
 
 import re
@@ -41,6 +43,8 @@ from urllib.parse import urlparse
 from fastapi import HTTPException
 
 from openavc.api.errors import api_error as _api_error
+from openavc.core.collection_brought import Arrived, bring
+from openavc.drivers.driver_file_kind import collections_file
 from openavc.drivers.driver_file_name import DRIVER_FILE_STEM
 from openavc.drivers.driver_loader import (
     COMPANION_SUFFIXES,
@@ -50,6 +54,7 @@ from openavc.drivers.driver_loader import (
     read_ahead,
     require_mutable_driver_file,
 )
+from openavc.utils.community_integrity import DRIVERS_OWNER_REPO, catalog_relpath
 from openavc.utils.logger import get_logger
 from openavc.utils.outbound import internet_client, internet_failure
 
@@ -254,11 +259,7 @@ async def _verify_against_catalog(catalog, url: str, data: bytes) -> None:
     """
     if catalog is None:
         return
-    from openavc.utils.community_integrity import (
-        DRIVERS_OWNER_REPO,
-        CommunityArtifactError,
-        catalog_relpath,
-    )
+    from openavc.utils.community_integrity import CommunityArtifactError
     try:
         await catalog.check(catalog_relpath(url, owner_repo=DRIVERS_OWNER_REPO), data)
     except CommunityArtifactError as e:
@@ -304,15 +305,30 @@ class PythonCompanions(NamedTuple):
     unpublished: list[str]
 
 
+class CollectionsDownload(NamedTuple):
+    """A driver's collections as the catalog answered: the file, None for a
+    driver that has none, or ``problem``, why it could not be fetched. They
+    are never needed, so that is said and the driver goes in without them."""
+
+    file: bytes | None = None
+    problem: str = ""
+
+    def bring(self, main: Path) -> Arrived:
+        """Put them beside the driver file ``main``, once it is in."""
+        return Arrived((), self.problem) if self.problem else bring(main, self.file, from_library=True)
+
+
 class CatalogDownload(NamedTuple):
     """Everything a catalog driver brings, downloaded and checked against
     the catalog with nothing written: the files by name, the optional ones
-    among them (a Python driver's conventional companions), and the
-    companions the catalog definitely no longer publishes."""
+    among them (a Python driver's conventional companions), the
+    companions the catalog definitely no longer publishes, and its
+    collections, which go in after it."""
 
     files: dict[str, bytes]
     optional: tuple[str, ...]
     unpublished: list[str]
+    collections: CollectionsDownload = CollectionsDownload()
 
 
 def refuse_another_id(internal_id: object, expected_id: str) -> None:
@@ -417,7 +433,22 @@ class CatalogFiles:
             brought[companion[0]] = companion[1]
         python = await self.python_companions()
         brought.update(python.fetched)
-        return CatalogDownload(brought, tuple(python.fetched), python.unpublished)
+        return CatalogDownload(brought, tuple(python.fetched), python.unpublished, await self.collections())
+
+    async def collections(self) -> CollectionsDownload:
+        """The driver's collections, asked for only when the catalog lists
+        them: most drivers have none."""
+        import httpx
+        from urllib.parse import urljoin
+
+        url = urljoin(self.url, collections_file(PurePosixPath(urlparse(self.url).path).name))
+        if self.catalog is None or catalog_relpath(url, owner_repo=DRIVERS_OWNER_REPO) not in self.catalog.hashes.files:
+            return CollectionsDownload()
+        try:
+            return CollectionsDownload((await self._fetch(url)).content)
+        except (httpx.HTTPError, HTTPException) as error:
+            log.warning("The collections of %s were not fetched: %s", self.driver_id, error)
+            return CollectionsDownload(problem="The driver's collections could not be downloaded. Get them in Devices, on the Drivers tab.")
 
     async def yaml_companion(self, yaml_text: str) -> tuple[str, bytes] | None:
         """Download the companion a YAML driver names: its file name and

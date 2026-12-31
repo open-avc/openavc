@@ -27,7 +27,7 @@ from openavc.core.collection_controls import Controls
 from openavc.core.collection_edit import and_these, changed as as_changed, leave, mark_of, open_apart, waited
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import read_image
-from openavc.core.collection_library import Kept, Library, NoSuchCollection
+from openavc.core.collection_library import Library
 from openavc.core.collection_choice import Choice
 from openavc.core.collection_match import Match, match
 from openavc.core.collection_needs import needs_of
@@ -37,10 +37,12 @@ from openavc.core.collection_record import DONE, record_of
 from openavc.core.collection_names import IMAGE
 from openavc.core.collection_room import Files, Installed, Room
 from openavc.core.collection_save import LeftOut, Offer, Picked, Saved, save
+from openavc.core.collection_shelf import Kept, NoSuchCollection, Shelf
 from openavc.core.collection_take_out import Stays, TakeOut, plan, take_out
 from openavc.core.collection_undo import Before, Undo, Undoable
 from openavc.core.custom_ui import UI_DIR_NAME
 from openavc.core.custom_ui_review import control_text_reader
+from openavc.core.driver_collections import DriverCollections, NoSuchDriver, in_a_driver
 from openavc.core.project_diff import ProjectDiff
 from openavc.core.project_loader import AddedCollection, DeviceConfig, ProjectConfig
 from openavc.core.project_revision import ProjectRevisionConflictError
@@ -53,6 +55,9 @@ from openavc.utils.paths import is_safe_script_filename, safe_path_within
 
 #: What a script file that cannot be read reads as: nothing Python can.
 _NO_SCRIPT = "\udcff"
+
+#: What a driver that did not load declares.
+_NOTHING: Mapping[str, Any] = {}
 
 
 class NotInProject(LookupError):
@@ -90,17 +95,19 @@ class LookFirst(Exception):
     def is_answered(self, keeping: Keeping) -> bool:
         """Whether a person has seen each line of it, and said what to do about a newer one."""
         lines = {*self.news, *self.left_out, *((offer.kind, offer.id) for offer in self.offers), *((stays.name, stays.why) for stays in self.stays)}
-        return lines <= keeping.seen and (not self.is_newer or bool(keeping.clash))
+        return lines <= keeping.seen and (not self.is_newer or bool(keeping.clash) or keeping.as_mine)
 
 
 class Keeping(NamedTuple):
     """How to keep one that is open: what a person has ``seen`` of what
-    :class:`LookFirst` says, the offers they took ``also``, and ``clash`` for
-    what to do about one changed since it was opened."""
+    :class:`LookFirst` says, the offers they took ``also``, ``clash`` for
+    what to do about one changed since it was opened, and ``as_mine`` to keep
+    one that is in a driver as one of your own instead."""
 
     seen: frozenset[tuple[str, str]] = frozenset()
     also: tuple[tuple[str, str], ...] = ()
     clash: str = ""
+    as_mine: bool = False
 
 
 @dataclass(frozen=True)
@@ -143,6 +150,7 @@ class ProjectCollections:
         self._engine = engine
         self._library: Library | None = None
         self._last: _Last | None = None
+        self.drivers = DriverCollections(_driver_folders, _declared_by)
         self._rests = Rests(self.room, self._scripts_written)
         self._undoable = Undoable()
 
@@ -151,6 +159,21 @@ class ProjectCollections:
         if self._library is None:
             self._library = Library(get_data_dir())
         return self._library
+
+    def shelf(self, id_: str) -> Shelf:
+        """Where a collection is kept: in the driver its id names, or here."""
+        driver = in_a_driver(id_)
+        return self.drivers.of(driver) if driver else self.library
+
+    def _put_back(self, record: AddedCollection, collection: Collection, keeping: Keeping) -> Kept:
+        """One that was open, in the place it was opened from: as one of your
+        own when its driver is gone, or that was asked for."""
+        id_ = record.editing.id if record.editing else ""
+        try:
+            shelf = self.library if keeping.as_mine else self.shelf(id_)
+        except NoSuchDriver:
+            shelf = self.library
+        return shelf.put(id_, collection, keeping.clash)
 
     # --- The project as saving and adding see it ---
 
@@ -323,6 +346,11 @@ class ProjectCollections:
         held = (project or self._engine.project).added_collections
         return next((one for one in held if one.editing and one.editing.id == collection), None)
 
+    def opened_from(self, id_: str) -> str:
+        """The collection that one in the project was opened from, empty for one that is not open."""
+        held = next((one for one in self._engine.project.added_collections if one.id == id_), None)
+        return held.editing.id if held and held.editing else ""
+
     def open_now(self, room: Room) -> list[AddedCollection]:
         """Each one that is open, with what was made for it among its parts."""
         return [with_its_own(room, record) for record in room.project.added_collections if record.editing]
@@ -362,7 +390,7 @@ class ProjectCollections:
             look = LookFirst(saved.left_out, saved.offers, plan(room, record, True).stays, saved.news, self._is_newer(record))
             if not look.is_answered(keeping):
                 raise look
-            kept.append(self.library.put(record.editing.id if record.editing else "", saved.collection, keeping.clash))
+            kept.append(self._put_back(record, saved.collection, keeping))
             return record
 
         done, outcome = await self._taken_out(id_, True, expected, first)
@@ -371,7 +399,7 @@ class ProjectCollections:
     def _is_newer(self, record: AddedCollection) -> bool:
         """Whether the collection kept here was changed since this one was opened from it."""
         try:
-            return bool(record.editing) and mark_of(self.library.get(record.editing.id).collection) != record.editing.opened
+            return bool(record.editing) and mark_of(self.shelf(record.editing.id).get(record.editing.id).collection) != record.editing.opened
         except NoSuchCollection:
             return False
 
@@ -486,6 +514,21 @@ class ProjectCollections:
             files.remove(self._folder("scripts") / name)
         for name in images:
             files.remove(self._folder(asset_tree.ASSETS_DIR_NAME) / name)
+
+
+def _driver_folders() -> list[Path]:
+    """Where installed drivers are: with a plugin, with OpenAVC, and last those put in here."""
+    from openavc.drivers import plugin_drivers
+    from openavc.system_config import DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR
+
+    return [*plugin_drivers.folders(), DRIVER_DEFINITIONS_DIR, DRIVER_REPO_DIR]
+
+
+def _declared_by(driver_id: str) -> Mapping[str, Any]:
+    from openavc.drivers.registry import get_driver_class
+
+    cls = get_driver_class(driver_id)
+    return cls.DRIVER_INFO if cls else _NOTHING
 
 
 def _when(path: Path) -> int:

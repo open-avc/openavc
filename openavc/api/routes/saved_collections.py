@@ -1,7 +1,8 @@
 """Collections: parts of a project kept on this system to use again.
 
-``/collections`` is the ones kept here; ``/project/collections`` is what has
-been added to the running project. A change to the project names the revision it
+``/collections`` is the ones kept here and the ones in this system's drivers,
+each of those by its driver's id, a dot and its own; ``/project/collections``
+is what has been added to the running project. A change to the project names the revision it
 was made against in ``If-Match`` and answers the new one in ``ETag``.
 """
 
@@ -9,8 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager, suppress
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager, suppress
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Header, Request, Response
@@ -19,7 +20,7 @@ from pydantic import ValidationError
 from openavc.api._engine import _get_engine
 from openavc.api.auth import refuse_code_unclaimed
 from openavc.api.collection_answers import (
-    Stands, choice_answer, kept_answer, listed_answer, preview_answer, summary, take_out_answer,
+    Stands, choice_answer, kept_answer, listed_answer, places, preview_answer, summary, take_out_answer,
 )
 from openavc.api.error_messages import describe_not_running
 from openavc.api.errors import StructuredApiError, api_error, change_failure_error, failed_write_answered
@@ -29,19 +30,23 @@ from openavc.api.models import (
     CollectionKeepRequest, CollectionOpenRequest, CollectionQuestions, CollectionSaveRequest, PickedParts,
 )
 from openavc.core.collection_add import NoPage
+from openavc.core.collection_brought import as_it_came
 from openavc.core.collection_connect import ChoiceGone
 from openavc.core.collection_controls import Controls
 from openavc.core.collection_file import MAX_FILE, Collection, CollectionUnusable, open_one
-from openavc.core.collection_library import Kept, NameTaken, NoSuchCollection
+from openavc.core.collection_fit import NotForDriver
 from openavc.core.collection_place import Spot
 from openavc.core.collection_room import Room
 from openavc.core.collection_save import Picked
+from openavc.core.collection_shelf import Broken, Kept, NameTaken, NoSuchCollection
+from openavc.core.driver_collections import CannotChange, DriverShelf, in_a_driver
 from openavc.core.project_collections import (
     Adding, AlreadyAdded, Keeping, LookFirst, Looked, NeedsAnswer, NotInProject, ProjectCollections, Wording,
 )
 from openavc.core.collection_undo import CannotUndo
 from openavc.core.collection_whereabouts import lacks, uses_of
 from openavc.core.project_revision import ProjectRevisionConflictError
+from openavc.drivers.driver_change import announce, holding
 
 router = APIRouter(route_class=ProgrammerRoute)
 
@@ -49,7 +54,7 @@ IfMatch = Annotated[str | None, Header(alias="if-match")]
 
 
 @contextmanager
-def _answered() -> Iterator[None]:
+def answered() -> Iterator[None]:
     """What a person can put right, said as they need it."""
     try:
         with failed_write_answered("The collection could not be saved."):
@@ -77,6 +82,8 @@ _ANSWERS: dict[type[Exception], Callable[[Any], Exception]] = {
     NotInProject: lambda gone: api_error(404, str(gone)),
     CannotUndo: lambda gone: api_error(404, str(gone)),
     NameTaken: lambda taken: StructuredApiError(409, str(taken), code="name_taken", id=taken.id),
+    NotForDriver: lambda why: StructuredApiError(422, str(why), code="not_for_driver", others=places(why.others)),
+    CannotChange: lambda why: StructuredApiError(409, str(why), code="cannot_change"),
     NeedsAnswer: _asks,
     LookFirst: _looks,
     ChoiceGone: lambda gone: StructuredApiError(409, str(gone), code="changed"),
@@ -87,16 +94,16 @@ _ANSWERS: dict[type[Exception], Callable[[Any], Exception]] = {
 }
 
 
-def _ours() -> ProjectCollections:
+def ours_now() -> ProjectCollections:
     engine = _get_engine()
     if not engine.project:
         raise api_error(503, "No project loaded")
     return engine.collections
 
 
-async def _asked(read: Callable[[], Any]) -> Any:
+async def asked(read: Callable[[], Any]) -> Any:
     """Reading and checking files, off the event loop."""
-    with _answered():
+    with answered():
         return await asyncio.to_thread(read)
 
 
@@ -121,19 +128,47 @@ def _applied(response: Response, outcome: Any) -> dict[str, Any]:
 
 @router.get("/collections")
 async def list_collections() -> dict[str, Any]:
-    """Every collection kept on this system, and each file here that cannot be used, with why."""
-    kept, broken = await _asked(_ours().library.all)
+    """Every collection kept on this system, and each file here that cannot
+    be used, with why. ``drivers`` has the same for each installed driver that
+    has any: ``can_change`` is off for one that comes with OpenAVC or a
+    plugin, and ``as_they_came`` says that they are as they came with it."""
+    ours = ours_now()
+    return await asked(lambda: {**_listed(*ours.library.all()), "drivers": [_driver(shelf) for shelf in ours.drivers.all()]})
+
+
+def _listed(kept: list[Kept], broken: list[Broken]) -> dict[str, Any]:
     return {
         "collections": [summary(entry) for entry in kept],
         "unusable": [{"id": entry.id, "name": entry.name, "why": entry.why} for entry in broken],
     }
 
 
+def _driver(shelf: DriverShelf) -> dict[str, Any]:
+    came = as_it_came(shelf.main)
+    return {
+        "driver": shelf.driver, "name": shelf.name, "can_change": shelf.can_change,
+        "as_they_came": came is None or came == shelf.path.read_bytes(), **_listed(*shelf.all()),
+    }
+
+
+@asynccontextmanager
+async def changing(id_: str) -> AsyncIterator[None]:
+    """Change a collection by its id: one that is in a driver with no other
+    change to that driver meanwhile, and told to every open Programmer."""
+    driver = in_a_driver(id_)
+    if not driver:
+        yield
+        return
+    async with holding(driver):
+        yield
+        await announce(driver)
+
+
 @router.post("/collections/preview")
 async def preview_collection(body: CollectionPreviewRequest) -> dict[str, Any]:
     """What saving these parts would hold: everything they need, what else
     could come, and what stays behind. Nothing is saved."""
-    ours = _ours()
+    ours = ours_now()
     with _refusing_nothing():
         saved = ours.preview(_picked(body.picked), body.name)
     return preview_answer(saved, ours.room(), body.picked.page)
@@ -144,9 +179,9 @@ async def save_collection(body: CollectionSaveRequest) -> dict[str, Any]:
     """Save parts of the project as a collection. A name that is taken is
     answered 409 ``name_taken`` unless ``clash`` says what to do."""
     wording = Wording(body.devices, {device: tuple(types) for device, types in body.fixed.items()})
-    with _refusing_nothing(), _answered():
+    with _refusing_nothing(), answered():
         about = Collection(name=body.name.strip(), description=body.description.strip())
-        return summary(_ours().keep(_picked(body.picked), about, wording, body.clash))
+        return summary(ours_now().keep(_picked(body.picked), about, wording, body.clash))
 
 
 @contextmanager
@@ -164,12 +199,12 @@ def _refusing_nothing() -> Iterator[None]:
 async def open_collection_file(request: Request, clash: Literal["", "replace", "keep_both"] = "") -> dict[str, Any]:
     """Keep a downloaded collection on this system. The body is the file."""
     raw = await _body(request)
-    library = _ours().library
+    library = ours_now().library
 
     def keep() -> Kept:
         return library.keep(open_one(raw), clash, unread=True)
 
-    return summary(await _asked(keep))
+    return summary(await asked(keep))
 
 
 async def _body(request: Request) -> bytes:
@@ -184,16 +219,16 @@ async def _body(request: Request) -> bytes:
 @router.get("/collections/{collection_id}")
 async def get_collection(collection_id: str) -> dict[str, Any]:
     """One collection with everything in it, to draw it and to read its scripts."""
-    return kept_answer(await _asked(lambda: _ours().library.get(collection_id)))
+    return kept_answer(await asked(lambda: ours_now().shelf(collection_id).get(collection_id)))
 
 
 @router.get("/collections/{collection_id}/file")
 async def download_collection(collection_id: str) -> Response:
-    library = _ours().library
-    kept = await _asked(lambda: library.get(collection_id))
+    ours = ours_now()
+    kept = await asked(lambda: ours.shelf(collection_id).get(collection_id))
     name = re.sub(r"[^A-Za-z0-9 _-]+", "", kept.collection.name).strip() or "collection"
     return Response(
-        await _asked(lambda: library.file(collection_id)), media_type="application/json",
+        await asked(lambda: ours.shelf(collection_id).file(collection_id)), media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{name}.json"', "Cache-Control": "no-store"},
     )
 
@@ -202,13 +237,16 @@ async def download_collection(collection_id: str) -> Response:
 async def change_collection(collection_id: str, body: CollectionChangeRequest) -> dict[str, Any]:
     """Rename or describe one."""
     name = body.name.strip() if body.name is not None else None
-    return summary(await _asked(lambda: _ours().library.describe(collection_id, name, body.description)))
+    async with changing(collection_id):
+        return summary(await asked(lambda: ours_now().shelf(collection_id).describe(collection_id, name, body.description)))
 
 
 @router.delete("/collections/{collection_id}")
 async def delete_collection(collection_id: str) -> dict[str, str]:
-    """Remove one from this system. What it added to any project stays."""
-    await _asked(lambda: _ours().library.remove(collection_id))
+    """Remove one from this system, or from the driver it is in. What it added
+    to any project stays."""
+    async with changing(collection_id):
+        await asked(lambda: ours_now().shelf(collection_id).remove(collection_id))
     return {"status": "deleted"}
 
 
@@ -219,8 +257,8 @@ async def delete_collection(collection_id: str) -> dict[str, str]:
 async def collection_questions(collection_id: str, body: CollectionAnswers) -> dict[str, Any]:
     """What each thing this collection uses would connect to here. ``asked``
     are the ones only a person can say."""
-    ours = _ours()
-    kept = await _asked(lambda: ours.library.get(collection_id))
+    ours = ours_now()
+    kept = await asked(lambda: ours.shelf(collection_id).get(collection_id))
     chosen = ours.questions(kept.collection, body.under, body.answers)
     return {"choices": [choice_answer(choice) for choice in chosen.choices.values()]}
 
@@ -236,17 +274,17 @@ async def add_collection(
     with every one of the ``choices``, ``ask`` on those; 409 ``changed`` when the collection is no longer
     the ``version`` asked for; 409 ``conflict`` when the project has changed
     since the revision in ``If-Match``."""
-    ours = _ours()
+    ours = ours_now()
     if any(record.id == body.id for record in _get_engine().project.added_collections):
         return _added(ours, body.id, response)
-    kept = await _asked(lambda: ours.library.get(collection_id))
+    kept = await asked(lambda: ours.shelf(collection_id).get(collection_id))
     _check_can_add(kept, body.version)
     adding = Adding(body.id, Spot(body.page, body.x, body.y, body.container), body.under, body.answers)
-    with _answered(), suppress(AlreadyAdded):
+    with answered(), suppress(AlreadyAdded):
         await ours.add(kept.collection, adding, _revision(if_match))
     answer = _added(ours, body.id, response)
     if kept.unread:
-        await _asked(lambda: ours.library.read(collection_id))
+        await asked(lambda: ours.shelf(collection_id).read(collection_id))
     return answer
 
 
@@ -288,15 +326,15 @@ async def open_collection(
     ``id`` is what keeping it or dropping its changes is asked with, and
     ``page`` the page it is on; for one that is open already, where it is.
     Nothing in it starts by itself meanwhile."""
-    ours = _ours()
+    ours = ours_now()
     applied: dict[str, Any] = {"revision": "", "not_running": []}
     if ours.being_changed(collection_id) is None:
-        kept = await _asked(lambda: ours.library.get(collection_id))
+        kept = await asked(lambda: ours.shelf(collection_id).get(collection_id))
         _check_can_add(kept, body.version, "Editing")
-        with _answered(), suppress(AlreadyAdded):
+        with answered(), suppress(AlreadyAdded):
             applied = _applied(response, await ours.open(kept.collection, body.id, _revision(if_match)))
         if kept.unread:
-            await _asked(lambda: ours.library.read(collection_id))
+            await asked(lambda: ours.shelf(collection_id).read(collection_id))
     if not applied["revision"]:
         response.headers["ETag"] = f'"{_get_engine()._project_revision}"'
     record = ours.being_changed(collection_id)
@@ -316,10 +354,13 @@ async def keep_changed(
     (``offers``) or what stays in the project, being used there (``stays``),
     unless it was ``seen``, and that the collection was changed since it was
     opened (``changed_since``), which ``clash`` answers. To drop the
-    changes, take it out with ``changed``."""
-    keeping = Keeping(frozenset(body.seen), tuple(body.also), body.clash)
-    with _refusing_nothing(), _answered():
-        (kept, done), outcome = await _ours().keep_changed(add_id, keeping, _revision(if_match))
+    changes, take it out with ``changed``. 422 ``not_for_driver`` for one that
+    is in a driver and uses another device now, with what does (``others``):
+    ``as_mine`` keeps it as one of your own."""
+    ours, keeping = ours_now(), Keeping(frozenset(body.seen), tuple(body.also), body.clash, body.as_mine)
+    with _refusing_nothing(), answered():
+        async with changing(ours.opened_from(add_id)):
+            (kept, done), outcome = await ours.keep_changed(add_id, keeping, _revision(if_match))
     return {"collection": summary(kept), **take_out_answer(done), **_applied(response, outcome)}
 
 
@@ -333,7 +374,7 @@ async def list_added() -> dict[str, Any]:
     says that some of it can be chosen with ``connect``. One that is open to
     be changed is not among them: ``open`` has those, each with its parts,
     with what was made for it since, and the devices it ``lacks`` here."""
-    ours = _ours()
+    ours = ours_now()
     room = ours.room()
     added = [record for record in room.project.added_collections if record.editing is None]
     return {
@@ -354,8 +395,8 @@ async def added_questions(add_id: str, body: CollectionQuestions) -> dict[str, A
     naming a device brings up what is used on it. ``ask`` is on what is not
     connected. With a ``control``, only what that control does and shows, by
     way of a macro or a script too. Nothing is changed."""
-    with _answered():
-        return {"choices": [choice_answer(choice) for choice in _ours().left_to_connect(add_id, body.answers, body.control)]}
+    with answered():
+        return {"choices": [choice_answer(choice) for choice in ours_now().left_to_connect(add_id, body.answers, body.control)]}
 
 
 @router.post("/project/collections/{add_id}/connect")
@@ -365,8 +406,8 @@ async def connect_added(
     """Connect what ``answers`` names, in what this add brought and nowhere
     else. ``connected`` is what everything was connected to, and ``undo``
     what undoing it is asked with."""
-    ours = _ours()
-    with _answered():
+    ours = ours_now()
+    with answered():
         done, outcome = await ours.connect(add_id, body.answers, _revision(if_match))
         return {**_stands(ours, add_id).answer(), "connected": done.answers, "undo": done.undo, **_applied(response, outcome)}
 
@@ -376,16 +417,16 @@ async def undo_change(change: str, response: Response, if_match: IfMatch = None)
     """Undo connecting one or taking one out, by the ``undo`` that was answered
     with: what it changed is what it was, and the rest of the project stays.
     404 when it is no longer known, or something else is in its place."""
-    with _answered():
-        return _applied(response, await _ours().undo(change, _revision(if_match)))
+    with answered():
+        return _applied(response, await ours_now().undo(change, _revision(if_match)))
 
 
 @router.post("/project/collections/{add_id}/checked")
 async def checked_added(add_id: str, body: CollectionChecked, response: Response, if_match: IfMatch = None) -> dict[str, Any]:
     """Take one thing to look at (``to_check``) off the list, for each of
     ``names``, or put it back with ``done`` false."""
-    with _answered():
-        return _applied(response, await _ours().checked(add_id, Looked(body.note, body.names, body.done), _revision(if_match)))
+    with answered():
+        return _applied(response, await ours_now().checked(add_id, Looked(body.note, body.names, body.done), _revision(if_match)))
 
 
 @router.get("/project/collections/{add_id}/take-out")
@@ -393,8 +434,8 @@ async def plan_take_out(add_id: str, changed: bool = False) -> dict[str, Any]:
     """What taking this add out would remove, and what would stay, with why.
     ``changed`` in the answer is how many of its parts somebody has changed
     since; asked for, those go too."""
-    with _answered():
-        return take_out_answer(_ours().plan_out(add_id, changed))
+    with answered():
+        return take_out_answer(ours_now().plan_out(add_id, changed))
 
 
 @router.post("/project/collections/{add_id}/take-out")
@@ -403,6 +444,6 @@ async def take_out_added(
 ) -> dict[str, Any]:
     """Take out what this add brought that nothing else uses, and that nobody
     has changed since unless ``changed`` asks for that too."""
-    with _answered():
-        done, outcome = await _ours().take_out(add_id, changed, _revision(if_match))
+    with answered():
+        done, outcome = await ours_now().take_out(add_id, changed, _revision(if_match))
     return {**take_out_answer(done), **_applied(response, outcome)}

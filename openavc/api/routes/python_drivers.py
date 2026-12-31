@@ -41,12 +41,14 @@ from pathlib import Path
 from typing import Any
 
 from openavc.api.host_policy import EndpointPolicy, endpoint_policy, ProgrammerRoute
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from openavc.core.host_policy import HostCategory
 from openavc.api.auth import authenticate_claimed_request, require_claimed_auth
 from openavc.api.errors import api_error as _api_error
 from openavc.api.models import PythonDriverCreateRequest
+from openavc.drivers import collections_beside
+from openavc.drivers.driver_bundle import driver_bundle
 from openavc.drivers.driver_change import announce, changed, file_revision, holding, revision
 from openavc.drivers.driver_id import id_refusal
 from openavc.drivers.driver_in_use import project_devices_on
@@ -77,14 +79,15 @@ def remove_python_companions(main_path: Path) -> list[str]:
     """Delete a Python driver's conventional sibling companions.
 
     Install / import fetch the trio as one unit, so deleting the driver
-    removes it as one unit too — otherwise orphaned companions linger in
-    ``driver_repo/``. Returns the names removed.
+    removes it as one unit too, its collections with it — otherwise orphaned
+    companions linger in ``driver_repo/``. Returns the names removed.
     """
-    removed: list[str] = []
-    for companion in driver_companions(main_path):
-        companion.unlink(missing_ok=True)
-        removed.append(companion.name)
-    return removed
+    companions, collections = driver_companions(main_path), collections_beside.file_beside(main_path)
+    for companion in companions:
+        if companion != collections:
+            companion.unlink(missing_ok=True)
+    collections_beside.forget(main_path)
+    return [companion.name for companion in companions if not companion.exists()]
 
 
 def _check_driver_id(driver_id: str) -> str:
@@ -163,34 +166,19 @@ async def get_python_driver_source(driver_id: str) -> dict:
 
 
 @router.get("/python-drivers/{driver_id}/bundle")
-async def export_python_driver_bundle(driver_id: str):
-    """Export a Python driver and its companions as a .zip bundle.
-
-    Bundles the main ``{id}.py`` plus any sibling ``{id}_discovery.py`` and
-    ``{id}_sim.py`` present in ``driver_repo/``, so the whole driver can be
-    handed to someone as a single file and re-imported via /drivers/upload-bundle.
-    The files are named for the id inside the zip even when the installed
-    copy kept another name.
-    """
-    import io
-    from fastapi import Response
-
-    from openavc.utils.backup_zip import new_zip
-
+async def export_python_driver_bundle(driver_id: str, collections: bool = True):
+    """Export a Python driver, its companions and its collections as a .zip
+    bundle (``driver_bundle``). ``collections`` off leaves those out."""
     await read_library_ahead()
     main_path = _safe_driver_path(driver_id)
     if not main_path.exists():
         raise HTTPException(status_code=404, detail=f"Python driver '{driver_id}' not found")
+    return bundle_answer(main_path, driver_id, collections)
 
-    files = [main_path, *driver_companions(main_path)]
 
-    buf = io.BytesIO()
-    with new_zip(buf) as zf:
-        for fp in files:
-            zf.write(fp, arcname=f"{driver_id}{fp.name[len(main_path.stem):]}")
-
+def bundle_answer(main_path: Path, driver_id: str, collections: bool) -> Response:
     return Response(
-        content=buf.getvalue(),
+        content=driver_bundle(main_path, driver_id, collections),
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{driver_id}.zip"'},
     )

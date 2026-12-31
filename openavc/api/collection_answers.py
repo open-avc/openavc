@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any, NamedTuple
 
 from openavc.core.collection_calls import runs_of
@@ -9,13 +10,13 @@ from openavc.core.collection_children import child_words
 from openavc.core.collection_choice import Check, Choice
 from openavc.core.collection_controls import Controls
 from openavc.core.collection_file import Collection
-from openavc.core.collection_library import Kept
 from openavc.core.collection_place import spans
 from openavc.core.collection_problems import Left
 from openavc.core.collection_record import Part, words
 from openavc.core.collection_names import CHILD, CONTROL, DEVICE, GROUP, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, in_words
 from openavc.core.collection_room import Room
 from openavc.core.collection_save import Saved
+from openavc.core.collection_shelf import Kept
 from openavc.core.collection_script_part import left_out_of
 from openavc.core.collection_take_out import TakeOut
 from openavc.core.collection_whereabouts import pages_of, uses_of
@@ -23,13 +24,20 @@ from openavc.core.project_loader import AddedCollection
 
 
 def summary(kept: Kept) -> dict[str, Any]:
-    """One collection in a list."""
+    """One collection in a list. ``misfits`` is what the driver it is in does
+    not have any more."""
     held = kept.collection
     return {
         "id": held.id, "name": held.name, "description": held.description,
         "version": kept.version, "changed": kept.changed, "unread": kept.unread and bool(held.scripts),
+        "misfits": places(kept.misfits),
         **_holds(held),
     }
+
+
+def places(checks: Iterable[Check]) -> list[dict[str, str]]:
+    """Each place in a collection with what there is to say of it."""
+    return [{"name": one.name, "note": one.note} for one in checks]
 
 
 def _holds(held: Collection) -> dict[str, Any]:

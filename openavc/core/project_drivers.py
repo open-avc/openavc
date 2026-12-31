@@ -8,7 +8,8 @@ driver's ``_sim.py`` and ``_discovery.py``, the discovery file a YAML driver
 names), and each goes in as one change through ``drivers/driver_change.admit``:
 the platform floor its file declares, a staged copy the loader must take, then
 the swap and the register. A refused driver leaves nothing of itself in the
-folder, and the rest still go in.
+folder, and the rest still go in. Its collections go in after it
+(``core/collection_brought``).
 
 **A project never replaces a driver here** (``install``). A driver whose file
 is already in the folder, or whose id a driver here already serves, is kept as
@@ -34,8 +35,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Collection
 
+from openavc.core.collection_brought import bring
+from openavc.drivers import collections_beside
 from openavc.drivers.driver_change import DriverChange, DriverRefused, Gates, admit
-from openavc.drivers.driver_file_name import is_driver_file_name
+from openavc.drivers.driver_file_kind import COLLECTIONS_SUFFIX, collections_file
+from openavc.drivers.driver_file_name import is_travelling_file_name
 from openavc.drivers.driver_loader import (
     COMPANION_SUFFIXES,
     DRIVER_EXTENSION,
@@ -56,14 +60,15 @@ _DID_NOT_LOAD = "Its file did not load"
 class BundledDriver:
     """One driver a bundle carries: its driver file's name, every file it
     brings (the driver file and the companions it owns), the ones that are
-    optional (a Python driver's simulator and discovery files), and the id its
+    optional (a Python driver's simulator and discovery files), the id its
     driver file declares, read without running it (its file's name when none
-    can be read)."""
+    can be read), and the file of its collections."""
 
     main: str
     files: dict[str, bytes]
     optional: tuple[str, ...]
     declared_id: str
+    collections: bytes | None = None
 
 
 @dataclass
@@ -97,9 +102,9 @@ def bundled_drivers(zf: zipfile.ZipFile) -> list[BundledDriver]:
     }
     drivers = [
         _driver(name, entries) for name in sorted(entries)
-        if not name.endswith(COMPANION_SUFFIXES) and name not in named
+        if not name.endswith((*COMPANION_SUFFIXES, COLLECTIONS_SUFFIX)) and name not in named
     ]
-    carried = {name for driver in drivers for name in driver.files}
+    carried = {name for driver in drivers for name in (*driver.files, collections_file(driver.main))}
     for name in sorted(set(entries) - carried):
         log.warning("Skipping bundled driver companion %s: the bundle does not carry its driver", name)
     return drivers
@@ -136,7 +141,7 @@ def _member_name(member: zipfile.ZipInfo) -> str | None:
     name = Path(member.filename).name
     if name.startswith("_"):
         return None
-    if not is_driver_file_name(name):
+    if not is_travelling_file_name(name):
         log.warning("Skipping a bundled driver file with a name a driver cannot have: %r",
                     member.filename)
         return None
@@ -146,12 +151,14 @@ def _member_name(member: zipfile.ZipInfo) -> str | None:
 def _driver(name: str, entries: dict[str, bytes]) -> BundledDriver:
     """The driver file ``name`` with the companions it owns among ``entries``."""
     content = entries[name]
-    owned = [companion for companion in companion_names(name, content) if companion in entries]
+    collections = collections_file(name)
+    owned = [one for one in companion_names(name, content) if one in entries and one != collections]
     return BundledDriver(
         main=name,
         files={name: content, **{companion: entries[companion] for companion in owned}},
         optional=tuple(owned) if name.endswith(".py") else (),
         declared_id=_declared_id(name, content),
+        collections=entries.get(collections),
     )
 
 
@@ -217,6 +224,7 @@ def _admit(folder: Path, driver: BundledDriver, outcome: BundledDrivers) -> None
         log.exception("Could not install bundled driver %s", driver.main)
         outcome.refuse(driver.declared_id, f"{type(e).__name__}: {e}")
         return
+    bring(folder / driver.main, driver.collections, from_library=False)
     outcome.installed.append(admitted.driver_class.DRIVER_INFO.get("id") or driver.declared_id)
     log.info("Installed bundled driver: %s", driver.main)
 
@@ -305,6 +313,7 @@ def _refresh(folder: Path, old: BundledDriver, new: BundledDriver | None) -> boo
     if new is None:
         for name in ours:
             (folder / name).unlink(missing_ok=True)
+        collections_beside.forget(folder / old.main)
         log.info("Removed a bundled driver this release no longer ships: %s", old.main)
         return True
     removes = [name for name in ours if name not in new.files]
@@ -314,6 +323,7 @@ def _refresh(folder: Path, old: BundledDriver, new: BundledDriver | None) -> boo
         log.warning("Kept the bundled driver %s it had: this release's copy did not install: %s",
                     new.main, e)
         return False
+    bring(folder / new.main, new.collections, from_library=False)
     log.info("Installed the current bundled driver: %s", new.main)
     return True
 
