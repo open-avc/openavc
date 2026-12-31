@@ -27,11 +27,15 @@ export function setPictureImages(images) {
     pictureImages = images && typeof images === 'object' ? images : null;
 }
 
+/** All of an image written as an address, and nothing before or after it: its type, then its bytes. */
+const WRITTEN_IMAGE = /^data:image\/([a-z0-9.+-]+;base64,[A-Za-z0-9+/]+={0,2})$/;
+
 /** One of those as an address, '' when it is not there or not an image. */
 function pictureImage(ref) {
     const name = ref.startsWith('assets://') ? ref.slice('assets://'.length) : '';
     const url = Object.hasOwn(pictureImages, name) ? pictureImages[name] : '';
-    return typeof url === 'string' && /^data:image\/[a-z0-9.+-]+;base64,/.test(url) ? url : '';
+    const written = typeof url === 'string' ? WRITTEN_IMAGE.exec(url) : null;
+    return written ? `data:image/${written[1]}` : '';
 }
 
 /**
