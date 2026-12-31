@@ -45,7 +45,6 @@ and its read-back with the command's parameters (``command_sample``, and
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -119,16 +118,21 @@ def _as_dispatched(text: str) -> str:
 
 #: A line ending typed as an escape at the end of an HTTP text line: ``\\r``,
 #: ``\\n``, or either in hex (``\\x0D``, ``\\x0a``, any case).
-_TYPED_LINE_ENDING = re.compile(r"(?:\\[rn]|\\x0[aAdD])$")
+_TYPED_LINE_ENDINGS = ("\\r", "\\n", "\\x0a", "\\x0A", "\\x0d", "\\x0D")
 
 
 def _http_text_line(text: str) -> str:
     """An HTTP text line without the line endings a file may type after it.
-    The rest is as written: a body holds escapes of its own (JSON's)."""
+    The rest is as written: a body holds escapes of its own (JSON's).
+
+    The end is walked back in place, so a line's length sets the time it takes."""
     text = text.strip()
-    while (shorter := _TYPED_LINE_ENDING.sub("", text)) != text:
-        text = shorter.rstrip()
-    return text
+    end = len(text)
+    while text.endswith(_TYPED_LINE_ENDINGS, 0, end):
+        end = text.rindex("\\", 0, end)
+        while end and text[end - 1].isspace():
+            end -= 1
+    return text[:end]
 
 
 #: The child a query's ``{child_id}`` is sampled with: the first.
