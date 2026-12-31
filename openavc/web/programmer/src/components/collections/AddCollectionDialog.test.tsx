@@ -123,13 +123,49 @@ describe("the questions", () => {
     });
     const pending = await show({ questions: [choice({ chosen: "west", ask: false }), instead] });
     const [heading, row] = screen.getAllByRole("row");
-    expect(heading).toHaveTextContent("In the collectionUsed byOn West Mixer");
-    expect(row).toHaveTextContent("Set Mute: OnMute, All quiet, Night and 2 more");
+    expect(heading).toHaveTextContent("In the collectionOn West Mixer");
+    expect(row).toHaveTextContent("Mute, All quiet, Night and 2 moreSet Mute: On");
     expect(screen.getByTitle("Mute, All quiet, Night, Bar, Patio")).toBeInTheDocument();
     expect(within(row).getByTestId(`choice-${instead.key}`)).toHaveTextContent("Set it later");
     expect(screen.getByText(/does nothing until you set it/)).toBeInTheDocument();
     add();
     expect(tryToAdd).toHaveBeenLastCalledWith(pending, { "device:mixer": "west", [instead.key]: "" });
+  });
+
+  it("mark the likeliest as suggested until somebody picks one, and are answered with it", async () => {
+    const likely = choice({
+      key: "do:mixer:set_mute?muted=true", kind: "do", name: "Set Mute: On", used_by: ["Quiet"], chosen: "mute_on",
+      options: [{ id: "mute_on", name: "Mute On", note: "" }, { id: "mute_off", name: "Mute Off", note: "" }],
+    });
+    const device = choice({ chosen: "west", ask: false });
+    api.collectionQuestions.mockResolvedValue([device, { ...likely, chosen: "mute_off", ask: false }]);
+    const pending = await show({ questions: [device, likely] });
+    expect(screen.getByTestId(`choice-${likely.key}`)).toHaveTextContent("Mute On");
+    expect(screen.getAllByText("Suggested")).toHaveLength(1);
+    add();
+    expect(tryToAdd).toHaveBeenLastCalledWith(pending, { "device:mixer": "west", [likely.key]: "mute_on" });
+    await pick(likely.key, "Mute Off");
+    expect(screen.queryByText("Suggested")).toBeNull();
+  });
+
+  it("take a value that is written in once it is finished, and only one that fits", async () => {
+    const level = choice({ key: "with:mixer:dim>fade_to:amount", kind: "with", name: "Fade To: Amount", options: [], typed: { is_number: true, low: 0, high: 100 } });
+    const device = choice({ chosen: "west", ask: false });
+    api.collectionQuestions.mockResolvedValue([device, { ...level, chosen: "40", ask: false }]);
+    const pending = await show({ questions: [device, level] });
+    const write = async (text: string) => {
+      const field = screen.getByTestId(`choice-${level.key}`);
+      fireEvent.change(field, { target: { value: text } });
+      await act(async () => { fireEvent.blur(field); });
+    };
+    await write("400");
+    expect(api.collectionQuestions).not.toHaveBeenCalled();
+    expect(screen.getByText("0 to 100")).toBeInTheDocument();
+    expect(screen.getByTestId(`choice-${level.key}`)).toHaveAttribute("aria-invalid", "true");
+    await write("40");
+    expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { [level.key]: "40" });
+    add();
+    expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "west", [level.key]: "40" });
   });
 
   it("show the others, already matched, when they are asked for", async () => {

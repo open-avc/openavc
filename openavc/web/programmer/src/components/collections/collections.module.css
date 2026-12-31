@@ -219,7 +219,26 @@
    thing used on it, in the same two halves. */
 .device {
   display: grid;
-  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+/* A picker, with room beside it for the word that says nobody has picked it. */
+.picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.tag {
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.wrong {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--color-error);
 }
 
 .table {
@@ -238,8 +257,7 @@
   color: var(--text-muted);
 }
 
-.table th:nth-child(1) { width: 32%; }
-.table th:nth-child(2) { width: 23%; }
+.table th:nth-child(1) { width: 40%; }
 
 .table td {
   padding: var(--space-xs) var(--space-md) var(--space-xs) 0;
@@ -295,6 +313,11 @@
   gap: var(--space-lg);
   max-height: 62vh;
   overflow: auto;
+}
+
+/* As high for one line as for all of them, so what is under it stays put. */
+.steady {
+  height: min(62vh, 560px);
 }
 
 .questions .link {

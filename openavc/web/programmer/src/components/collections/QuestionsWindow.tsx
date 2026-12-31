@@ -1,6 +1,7 @@
 /** The window that asks what a collection connects to, or shows a script to
  *  read before it is added. What is picked in it is kept when it is closed. */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { isInstead } from "../../store/collectionAnswers";
 import { InlineError } from "../shared/InlineError";
 import { Modal } from "../shared/Modal";
 import { ChoiceTable } from "./ChoiceTable";
@@ -33,13 +34,22 @@ export function QuestionsWindow({ title, action, onAction, disabled, onClose, ch
 
 /** The questions in it, with why the last pick or the whole of it did not work. */
 export function Questions({ questions, failure }: { questions: Choices; failure: string | null }) {
+  const isLong = canGrow(questions);
+  // One height from then on, so the buttons under it are not moved by an answer.
+  const [steady, setSteady] = useState(isLong);
+  if (isLong && !steady) setSteady(true);
   return (
     <>
-      <ChoiceTable questions={questions} />
+      <ChoiceTable questions={questions} steady={steady} />
       <InlineError message={failure ?? questions.failure} />
       {questions.failure && <button className={styles.link} onClick={questions.retry}>Try again</button>}
     </>
   );
+}
+
+/** Whether an answer can bring up more to choose: for another make of device, or for the device itself. */
+function canGrow({ choices, valueOf }: Choices): boolean {
+  return choices.some((choice) => isInstead(choice) || (choice.kind === "device" && choice.options.length > 0 && !valueOf(choice)));
 }
 
 /** Whether what is shown is not what was picked last, so that it is not to be used. */

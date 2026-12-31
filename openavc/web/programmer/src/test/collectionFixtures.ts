@@ -35,7 +35,7 @@ export function preview(over: Partial<CollectionPreview> = {}): CollectionPrevie
 
 export function choice(over: Partial<CollectionChoice> = {}): CollectionChoice {
   return {
-    key: "device:mixer", kind: "device", name: "House Mixer (Acme Mixer)", chosen: "", ask: true, settled: false, note: "", used_by: [],
+    key: "device:mixer", kind: "device", name: "House Mixer (Acme Mixer)", chosen: "", ask: true, settled: false, note: "", used_by: [], typed: null,
     options: [{ id: "east", name: "East Mixer", note: "" }, { id: "west", name: "West Mixer", note: "" }],
     ...over,
   };

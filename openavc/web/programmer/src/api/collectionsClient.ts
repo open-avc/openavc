@@ -128,7 +128,7 @@ export interface CollectionChoice {
   kind: string;
   name: string;
   chosen: string;
-  /** Only a person can say, and nobody has. */
+  /** Only a person can say, and nobody has: `chosen` is the likeliest, for them to look at. */
   ask: boolean;
   /** Connected already, and there only to say what the rest is on. */
   settled: boolean;
@@ -136,6 +136,15 @@ export interface CollectionChoice {
   /** The controls, macros and scripts it is for. */
   used_by: string[];
   options: { id: string; name: string; note: string }[];
+  /** Written in, and not picked from `options`. */
+  typed: TypedValue | null;
+}
+
+/** A value to write in: any text, or a number and how far it goes. */
+export interface TypedValue {
+  is_number: boolean;
+  low: number | null;
+  high: number | null;
 }
 
 /** What was chosen, by a choice's key. Empty leaves it to connect later. */

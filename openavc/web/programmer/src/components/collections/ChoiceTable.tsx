@@ -1,22 +1,23 @@
 /**
  * What a collection connects to: each device it uses with a picker for the one
- * here, and under it a line for each thing that is used on it, with what it is
- * for and a picker for what it is here. Pages, device groups and controls it
- * needs from the project come last.
+ * here, and under it a line for each thing that is used on it: the control it
+ * is for, what that did, and a picker for what it does here. Pages, device
+ * groups and controls it needs from the project come last.
  */
 import type { ReactNode } from "react";
 import type { CollectionChoice } from "../../api/collectionsClient";
 import { deviceOf, isInstead } from "../../store/collectionAnswers";
-import { SearchableSelect } from "../shared/SearchableSelect";
+import { ChoicePicker } from "./ChoicePicker";
 import type { Choices } from "./useChoices";
 import styles from "./collections.module.css";
 
-export function ChoiceTable({ questions }: { questions: Choices }) {
+/** `steady` keeps it one height, however many lines an answer brings up. */
+export function ChoiceTable({ questions, steady = false }: { questions: Choices; steady?: boolean }) {
   const { choices, isShown } = questions;
   const devices = choices.filter((choice) => choice.kind === "device");
   const others = choices.filter((choice) => !deviceOf(choice) && isShown(choice));
   return (
-    <div className={styles.questions}>
+    <div className={`${styles.questions} ${steady ? styles.steady : ""}`}>
       {devices.map((device) => <OneDevice key={device.key} device={device} questions={questions} />)}
       {others.length > 0 && <Rows choices={others} here="In this project" questions={questions} />}
       <EmptyOnes questions={questions} />
@@ -31,7 +32,7 @@ function EmptyOnes({ questions: { choices, isShown, valueOf } }: { questions: Ch
   if (!choices.filter(isInstead).some(isEmpty)) return null;
   return (
     <div className={styles.muted}>
-      One you leave empty does nothing until you set it. It stays listed on the Collections tab.
+      One you leave empty does nothing until you set it. Its control is marked on the page.
     </div>
   );
 }
@@ -79,7 +80,7 @@ function WhichDevice({ device, questions }: { device: CollectionChoice; question
       </div>
       <div>
         <div className={styles.label}>Device to use here</div>
-        <Picker choice={device} questions={questions} />
+        <ChoicePicker choice={device} questions={questions} />
         <Note>{optionOf(device, questions)?.note || device.note}</Note>
       </div>
     </div>
@@ -94,21 +95,34 @@ function Rows({ choices, here, questions }: { choices: CollectionChoice[]; here:
   return (
     <table className={styles.table}>
       <thead>
-        <tr><th>In the collection</th><th>Used by</th><th>{here}</th></tr>
+        <tr><th>In the collection</th><th>{here}</th></tr>
       </thead>
       <tbody>
         {choices.map((choice) => (
           <tr key={choice.key}>
-            <td>{choice.name}</td>
-            <td className={styles.muted} title={choice.used_by.join(", ")}>{fewOf(choice.used_by)}</td>
+            <td><What choice={choice} /></td>
             <td>
-              <Picker choice={choice} questions={questions} />
+              <ChoicePicker choice={choice} questions={questions} />
               <Note>{optionOf(choice, questions)?.note || choice.note}</Note>
             </td>
           </tr>
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** What a line is about: the controls it is for with what they did under it,
+ *  or a thing on the device with what uses it under that. */
+function What({ choice }: { choice: CollectionChoice }) {
+  const by = <span title={choice.used_by.join(", ")}>{fewOf(choice.used_by)}</span>;
+  const isFor = isInstead(choice) && choice.used_by.length > 0;
+  const [first, second] = isFor ? [by, choice.name] : [choice.name, by];
+  return (
+    <>
+      <div className={styles.name}>{first}</div>
+      <div className={styles.muted}>{second}</div>
+    </>
   );
 }
 
@@ -123,37 +137,3 @@ function fewOf(names: string[]): string {
 function Note({ children }: { children: ReactNode }) {
   return children ? <div className={styles.muted}>{children}</div> : null;
 }
-
-function Picker({ choice, questions }: { choice: CollectionChoice; questions: Choices }) {
-  if (choice.options.length === 0) {
-    return <div className={styles.muted}>{NOTHING_TO_PICK[choice.kind] ?? "This project has nothing it can connect to."}</div>;
-  }
-  return (
-    <SearchableSelect
-      value={questions.valueOf(choice)}
-      onChange={(value) => questions.pick(choice, value)}
-      options={optionsOf(choice)}
-      placeholder={isInstead(choice) ? "Set it later" : "Connect later"}
-      testId={`choice-${choice.key}`}
-    />
-  );
-}
-
-/** Its options by name, with the id beside two that share one. */
-function optionsOf({ options }: CollectionChoice) {
-  const names = options.map((option) => option.name);
-  return options.map(({ id, name, note }) => ({
-    value: id,
-    label: name || id,
-    meta: names.filter((other) => other === name).length > 1 ? id : undefined,
-    hint: note || undefined,
-  }));
-}
-
-/** What to do when the project has nothing a choice could be. */
-const NOTHING_TO_PICK: Record<string, string> = {
-  device: "No device in this project works with this. Add one in Devices, then connect it here.",
-  child: "The device has not reported any yet. Connect it once the device is online.",
-  group: "This project has no device groups. Add one in Devices, then connect it here.",
-  page: "This project has no other page to go to.",
-};

@@ -67,19 +67,3 @@ export function pickedOn(draft: Draft, choice: CollectionChoice, value: string, 
 
 /** What is kept once it is added: how each make was answered, for the next one. */
 export const forTheNext = ({ byMake }: Draft): Draft => ({ ...NO_DRAFT, byMake });
-
-/** Without the child entities that are other ones now: what was "Zone 01" is
- *  "Output 01" once another command is picked for it. */
-export function stillMeant(draft: Draft, before: CollectionChoice[], now: CollectionChoice[]): Draft {
-  const called = (choices: CollectionChoice[], key: string) =>
-    choices.find((choice) => choice.key === key)?.options.find((option) => option.id === draft.answers[key])?.name;
-  const isOther = (key: string) => {
-    const [was, is] = [called(before, key), called(now, key)];
-    return was !== undefined && is !== undefined && was !== is;
-  };
-  const gone = now.filter((choice) => choice.kind === "child" && isOther(choice.key)).map((choice) => choice.key);
-  if (gone.length === 0) return draft;
-  const without = (answers: CollectionAnswers) => Object.fromEntries(Object.entries(answers).filter(([key]) => !gone.includes(key)));
-  const byDevice = Object.fromEntries(Object.entries(draft.byDevice).map(([place, answers]) => [place, without(answers)]));
-  return { ...draft, answers: without(draft.answers), byDevice };
-}
