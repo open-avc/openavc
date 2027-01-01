@@ -11,7 +11,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from openavc.core.collection_names import CHILD, READING, Ref, Shape
+from openavc.core.collection_names import CHILD, PICK, READING, Ref, Shape
 from openavc.core.collection_refs import References
 from openavc.core.collection_told import Said, Shown, Told, Use, as_text, uses_of
 
@@ -28,12 +28,19 @@ class Want:
     any: dict[tuple[str, str], list[str]] = field(default_factory=dict)
     #: The child entities named, by their type and id.
     children: dict[tuple[str, str], list[str]] = field(default_factory=dict)
+    #: What is done with each of those and read of it, by the same.
+    on: dict[tuple[str, str], set[Use | str]] = field(default_factory=dict)
     #: The commands that stay as they are written, whatever the device.
     kept: set[str] = field(default_factory=set)
 
     @property
     def commands(self) -> set[str]:
         return {use.command for use in self.does} | self.kept
+
+    @property
+    def its_own(self) -> set[Use | str]:
+        """What is done and read that is of the device itself, and of no child entity."""
+        return {use for use in self.does if not use.children} | {name for name in self.reads if ".*." not in name} | self.kept
 
 
 class Wants:
@@ -48,7 +55,7 @@ class Wants:
         def both(ref: Ref, where: str) -> str:
             return visit(ref._replace(name=self.visit(ref, where)), where)
 
-        return References(both, self._shape, tell=self.tell, shown=self.shown, **more)
+        return References(both, self._shape, tell=self.tell, shown=self.shown, child_read=self.child_read, **more)
 
     def of(self, device: str) -> Want:
         return self.by.setdefault(device, Want())
@@ -60,8 +67,15 @@ class Wants:
             _note(self.of(ref.device).children, (ref.child_type, ref.name), where)
         return ref.name
 
+    def child_read(self, child: Ref, reading: str) -> None:
+        if child.use != PICK:
+            self.of(child.device).on.setdefault((child.child_type, child.name), set()).add(reading)
+
     def tell(self, told: Told, where: str) -> Said:
-        self.asked(told, self._shape(told.device).child_params, where)
+        shape = self._shape(told.device)
+        for child in shape.worked_by(told.command, told.params):
+            self.of(told.device).on.setdefault(child, set()).update(uses_of(told, shape.child_params[told.command]))
+        self.asked(told, shape.child_params, where)
         return Said.same(told)
 
     def asked(self, told: Told, children: Mapping[str, Mapping[str, str]], where: str) -> None:

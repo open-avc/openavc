@@ -114,6 +114,13 @@ class Shape:
             for name, child_type in params.items()
         }
 
+    def worked_by(self, command: str, params: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
+        """The type and id of each child a command works, as it is given them."""
+        for name, (child_type, use) in self.takes(command).items():
+            text = self.child_text(child_type, params.get(name)) if use != PICK else None
+            if text:
+                yield child_type, text
+
     def opened(self, child_type: str, value: Any) -> tuple[str, Any]:
         """A zone left open as its name and the value it was, in the form that
         was written; no name for any other value."""

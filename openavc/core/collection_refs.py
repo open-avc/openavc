@@ -107,6 +107,8 @@ class References:
     shown: Callable[[Shown, str], Any] = shown_the_same
     #: The child entity to write in the place of one, in the form its device takes, given how it was written and how a state key spells it.
     child_form: Callable[[Ref, Any, str, str], Any] = lambda one, value, text, new: as_written(value, text, new)
+    #: Told of each child entity something is read of, with what: ``zone.*.level``.
+    child_read: Callable[[Ref, str], None] = lambda child, reading: None
     #: Told of each command given to a device group, by the group's id.
     to_group: Callable[[Told, str], None] = lambda told, where: None
     #: The kind and id of what is being read, and the control itself when it is one.
@@ -165,8 +167,10 @@ class References:
             return [new[0], rest[1], *new[2:]]
         if (device, child_type, rest[1]) in self._picks:
             use = PICK
-        child = self.visit(Ref(CHILD, rest[1], use, device, child_type), where)
-        return [new[0], rest[1] if is_open(new[0]) else child, *new[2:]]
+        child = Ref(CHILD, rest[1], use, device, child_type)
+        self.child_read(child, ".".join([child_type, "*", *rest[2:]]))
+        name = self.visit(child, where)
+        return [new[0], rest[1] if is_open(new[0]) else name, *new[2:]]
 
     def event(self, name: str, where: str, use: str = LISTEN) -> str:
         """An event's name, or a pattern of one."""

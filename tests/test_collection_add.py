@@ -10,7 +10,7 @@ from openavc.core.collection_room import Files, Installed, Room
 from openavc.ui.page_geometry import absolute_placements
 from openavc.ui.page_structure import page_issues
 from tests.collection_helpers import (
-    DISPLAY, DRIVERS, INSTALLED, added, control, device, element, files, matched, page, press, project, saved, send, shows,
+    DISPLAY, DRIVERS, INSTALLED, Place, added, control, device, element, files, matched, page, press, project, saved, send, shows,
 )
 
 GO = control("go", bindings=press(send("display", "power_on")) | shows("device.display.power"))
@@ -97,6 +97,19 @@ def test_added_again_it_starts_at_a_device_nothing_works_yet():
     assert (question.key, question.chosen) == ("device:display", "b")
 
 
+@pytest.mark.parametrize("driver", ["acme_display", "rival_display"])
+def test_another_collection_is_for_the_device_the_first_one_is_for(driver):
+    """Power and then inputs for one display, and the two again for the other, of its own make or not."""
+    inputs = [control(f"input_{n}", bindings=press(send("display", "set_input", input=str(n)))) for n in (1, 2)]
+    sources = saved(project(page("main", *inputs), devices=(device("display", "acme_display"),))).collection
+    room = project(devices=(device("a", driver), device("b", driver)))
+    place = Place(room)
+    for number, piece in enumerate((_one(), sources, _one(), sources)):
+        place.add(piece, f"add_{number}")
+    done = [element(room, id_).bindings["do"]["press"][0]["device"] for id_ in ("go", "input_1", "go_2", "input_1_2")]
+    assert done == ["a", "a", "b", "b"]
+
+
 def test_another_driver_that_can_do_it_all_is_chosen_and_asked_about():
     room = project(devices=(device("mixer", "acme_mixer"), device("rival", "rival_display")))
     question, = matched(_one(), room).questions
@@ -169,6 +182,31 @@ def test_added_again_it_starts_at_the_next_zone_nothing_uses():
     added(piece, room)
     assert _zones_in(room, "level") == (2, "device.mixer.zone.02.level")
     assert _zones_in(room, "level_2") == (1, "device.mixer.zone.01.level")
+
+
+def _mute(zone: int = 2):
+    """A mute for a zone, which a level for it does not have."""
+    on, off = (send("mixer", "set_mute", zone=zone, muted=muted) for muted in (True, False))
+    toggle = {**on, "mode": "toggle", "toggle_key": f"device.mixer.zone.0{zone}.muted", "toggle_value": True, "off_action": off}
+    button = control("mute", bindings=press(toggle))
+    return saved(project(page("main", button), devices=(device("mixer", "acme_mixer", zones=4),)), "mute").collection
+
+
+def test_another_collection_is_for_the_zone_the_first_one_is_for():
+    room = project(devices=(device("mixer", "acme_mixer", zones=4),))
+    for piece in (_level(), _mute(), _level(), _mute()):
+        added(piece, room)
+    assert [_zones_in(room, id_)[0] for id_ in ("level", "level_2")] == [2, 1]
+    mutes = [element(room, id_).bindings["do"]["press"][0]["params"]["zone"] for id_ in ("mute", "mute_2")]
+    assert mutes == [2, 1]
+
+
+def test_added_again_it_goes_to_another_device_once_every_zone_of_the_first_has_it():
+    room = project(devices=(device("a", "acme_mixer", zones=2), device("b", "acme_mixer", zones=2)))
+    for _ in range(4):
+        added(_level(), room)
+    where = [element(room, id_).bindings["do"]["change"][0] for id_ in ("level", "level_2", "level_3", "level_4")]
+    assert [(one["device"], one["params"]["zone"]) for one in where] == [("a", 2), ("a", 1), ("b", 2), ("b", 1)]
 
 
 def test_a_device_that_has_not_said_its_zones_is_never_offered_a_made_up_one():

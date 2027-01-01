@@ -1,8 +1,8 @@
 """Which of a project's devices each one a collection uses becomes, none twice
 unless a person says so.
 
-The devices on the same driver come first, and of those the ones that nothing in
-the project works yet; and what the collection has on a driver the project has
+The devices on the same driver come first, and of those the ones that do not have
+what the collection does already (``core/collection_already``); and what the collection has on a driver the project has
 too chooses before the rest of it does. One on another driver can be chosen for any of them,
 those of the same sort that have the most of what the collection does under the
 same name first. The first of those is picked for a person to look at, or the
@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import NamedTuple
 
+from openavc.core.collection_already import Already
 from openavc.core.collection_choice import Choice, Option, device_key, role_of
 from openavc.core.collection_file import DeviceRole
 from openavc.core.collection_needs import Needs
@@ -65,6 +66,7 @@ class Devices:
         self._taken: set[str] = set()
         self._before: dict[str, str] = {}
         self._unsure: set[str] = set()  # the drivers a question is open on
+        self._having: dict[str, set[str]] = {}
         #: The devices whose driver is installed.
         self._known = {id_ for id_ in room.devices if room.info(id_)}
 
@@ -102,10 +104,17 @@ class Devices:
         return choice
 
     def _free(self, choice: Choice, devices: list[DeviceConfig]) -> list[DeviceConfig]:
-        """Those that no other one took, those that nothing works yet first."""
+        """Those that no other one took, those that do not have it yet first."""
         free = [device for device in devices if device.id not in self._taken]
-        before = self._before.get(choice.key)
-        return sorted(free, key=lambda device: device.id in self.room.worked) or [one for one in devices if one.id == before]
+        before, having = self._before.get(choice.key), self._with_it(role_of(choice.key))
+        return sorted(free, key=lambda device: device.id in having) or [one for one in devices if one.id == before]
+
+    def _with_it(self, role_id: str) -> set[str]:
+        """The devices that have what the collection does with that one."""
+        if role_id not in self._having:
+            role, want = self.roles[role_id], self.needs.by.get(role_id) or Want()
+            self._having[role_id] = {id_ for id_ in self.room.devices if Already(self.room, id_, role, want).has_it()}
+        return self._having[role_id]
 
     def _fits(self, role: DeviceRole, want: Want) -> list[_Fit]:
         """Every device it could be, the likeliest first."""
@@ -117,17 +126,16 @@ class Devices:
         person has to look at it."""
         if not free:
             return
-        found = _named(role_of(choice.key), role.name, free)
-        likeliest = self._likeliest(free, found)
+        role_id = role_of(choice.key)
+        found = _named(role_id, role.name, free)
+        likeliest = self._likeliest(free, None if found and found.id in self._with_it(role_id) else found)
         choice.chosen = likeliest.id
         choice.ask = asked or not self._is_sure(role, free, found) or likeliest is not (found or free[0])
 
     def _likeliest(self, free: list[DeviceConfig], found: DeviceConfig | None) -> DeviceConfig:
-        """The one a person came from, or the one of its name (``found``)
-        unless something works that already, or the first of them."""
+        """The one a person came from, or the one of its name, or the first of them."""
         came_from = [device for device in free if device.id == self.first]
-        by_name = [device for device in free if device is found and device.id not in self.room.worked]
-        return [*came_from, *by_name, *free][0]
+        return [*came_from, *([found] if found else []), *free][0]
 
     def _is_sure(self, role: DeviceRole, free: list[DeviceConfig], found: DeviceConfig | None) -> bool:
         """Whether nobody has to be asked which of ``free`` it is: there is one

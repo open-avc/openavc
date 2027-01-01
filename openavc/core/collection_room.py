@@ -8,12 +8,13 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any, NamedTuple
 
-from openavc.core.collection_names import CHILD, CONTROL, DEVICE, MACRO, PAGE, PICK, SCRIPT, Ref, Shape
+from openavc.core.collection_names import CHILD, CONTROL, MACRO, PAGE, PICK, SCRIPT, Ref, Shape
 from openavc.core.collection_refs import References
 from openavc.core.collection_runs import Held, Runs
 from openavc.core.collection_script import ScriptNames, call_roles
 from openavc.core.collection_there import There
 from openavc.core.collection_told import Said, Shown, Told, shown_the_same, told_the_same
+from openavc.core.collection_wants import Want, Wants
 from openavc.core.collection_script_part import Handler, ScriptUnreadable, functions_in, handlers_in, part_of
 from openavc.core.project_loader import DeviceConfig, ProjectConfig
 
@@ -130,18 +131,16 @@ class Room:
 
     # --- What uses its devices and zones ---
 
+    def asks(self, device: str) -> Want:
+        """Everything the project's pages, macros and scripts ask of a device."""
+        return self._asked.by.get(device) or Want()
+
     @cached_property
-    def worked(self) -> set[str]:
-        """The devices the project's pages, macros and scripts work or show."""
-        found: set[str] = set()
-
-        def visit(ref: Ref, where: str) -> str:
-            found.add(ref.name if ref.kind == DEVICE else ref.device)
-            return ref.name
-
+    def _asked(self) -> Wants:
+        wants = Wants(self.shape)
         for _by, read in self._each():
-            read(self.walk(visit))
-        return found & self.devices.keys()
+            read(wants.references(lambda ref, where: ref.name, call_roles=self.call_roles, script_with=self.script_with))
+        return wants
 
     @cached_property
     def child_uses(self) -> list[ChildUse]:

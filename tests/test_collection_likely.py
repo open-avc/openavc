@@ -213,6 +213,24 @@ def test_the_next_one_that_nothing_uses_is_suggested_and_the_used_are_last():
         ("lamp:02", ""), ("lamp:03", ""), ("lamp:04", ""), ("lamp:01", "Used in this project already")]
 
 
+def test_another_collection_is_for_the_one_that_the_first_is_for():
+    """A mute after a level, and the two again: the second lamp has both."""
+    def make(name):
+        takes = {name: child(name)}
+        return {"child_entity_types": {name: children()}, **only(
+            set_level=command("Set Level", level=number(0, 100, required=True), **takes), mute=command("Mute", **takes))}
+
+    installed = makes(make("area"), make("lamp"))
+    level, mute = (saved_with(installed, go(tell(name, area=2, **given))) for name, given in (("set_level", {"level": 5}), ("mute", {})))
+    room, went = rival_room(), []
+    for piece in (level, mute, level, mute):
+        found = asked(piece, room, installed=installed)
+        done = add(in_room(room, installed), piece, found, Spot("main"))
+        room.added_collections.append(record_of(in_room(room, installed), f"add_{len(went)}", "Piece", done))
+        went.append(found.choices[CHILD].chosen)
+    assert went == ["lamp:01", "lamp:01", "lamp:02", "lamp:02"]
+
+
 def test_a_status_of_another_type_can_be_picked_and_says_which_one():
     installed = makes(level_of("area"), two_types())
     piece, room = saved_with(installed, slider()), rival_room()

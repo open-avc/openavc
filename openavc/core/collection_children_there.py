@@ -2,8 +2,9 @@
 
 It can be of any type there, so each is known by its type and its id
 (``channel:3``). One called the same is the one, and so is the only one for the
-only one used. Any other is asked, the next that nothing uses picked to be
-looked at, and which type it is says what the rest of the collection's are.
+only one used. Any other is asked, the next that does not have it already
+picked to be looked at, and which type it is says what the rest of the
+collection's are.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from dataclasses import dataclass
 from functools import cached_property
 
 from openavc.core.collection_alike import said
-from openavc.core.collection_children import USED, Found, Settled, busy_in, child_words, children_of, free_first, kept_in, written_in
+from openavc.core.collection_children import USED, Found, Settled, child_words, children_of, free_first, kept_in, written_in
 from openavc.core.collection_choice import Option
 from openavc.core.collection_file import Children
 from openavc.core.collection_room import Room
@@ -26,12 +27,14 @@ CHOOSE_FIRST = "Choose what it does first."
 @dataclass(frozen=True)
 class ChildrenThere:
     """``type_`` is the type that stands for the one the collection uses,
-    empty while nothing says which. The next free one is picked with ``suggests``."""
+    empty while nothing says which. The next free one is picked with
+    ``suggests``, and those in ``busy`` have it already."""
 
     room: Room
     device: str
     type_: str
     suggests: bool
+    busy: set[str]
 
     def found(self, uses: Children) -> dict[str, Found]:
         """What each one in ``uses`` becomes."""
@@ -39,9 +42,8 @@ class ChildrenThere:
             return {}
         if not any(self._held.values()):
             return self._not_said_yet(uses)
-        busy, names = busy_in(self.room, self.device, self.type_, uses), sorted(uses.used)
-        settled = self._settled(uses, busy)
-        return {name: Found(self._options(busy, is_any=name == names[0] or not self.type_), settled[name]) for name in names}
+        names, settled = sorted(uses.used), self._settled(uses)
+        return {name: Found(self._options(is_any=name == names[0] or not self.type_), settled[name]) for name in names}
 
     @cached_property
     def _held(self) -> dict[str, dict[str, str]]:
@@ -61,9 +63,9 @@ class ChildrenThere:
         typed = written_in(self.room.shape(self.device), self.type_, typed_id(self.type_, ""))
         return {name: Found([], one._replace(id=typed_id(self.type_, one.id)), typed) for name, one in kept.items()}
 
-    def _settled(self, uses: Children, busy: set[str]) -> dict[str, Settled]:
+    def _settled(self, uses: Children) -> dict[str, Settled]:
         known = self._known(uses)
-        free = iter([id_ for id_ in self._has if id_ not in busy and id_ not in known.values()])
+        free = iter([id_ for id_ in self._has if id_ not in self.busy and id_ not in known.values()])
         likely = {name: next(free, "") if self.suggests and not uses.fixed else "" for name in sorted(uses.used.keys() - known.keys())}
         return {
             name: Settled(typed_id(self.type_, id_) if id_ else "", ask=name in likely, note=uses.fixed)
@@ -76,11 +78,11 @@ class ChildrenThere:
             return dict(zip(uses.used, self._has))
         return {name: id_ for name, called in uses.used.items() if (id_ := _by_name(called, self._has))}
 
-    def _options(self, busy: set[str], is_any: bool) -> list[Option]:
+    def _options(self, is_any: bool) -> list[Option]:
         """Those of its type first, and with ``is_any`` every other after them."""
         others = [type_ for type_ in self._held if type_ != self.type_] if is_any else []
         return [
-            *(self._option(self.type_, id_, USED if id_ in busy else "") for id_ in free_first(self._has, busy)),
+            *(self._option(self.type_, id_, USED if id_ in self.busy else "") for id_ in free_first(self._has, self.busy)),
             *(self._option(type_, id_) for type_ in others for id_ in self._held[type_]),
         ]
 

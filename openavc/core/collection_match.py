@@ -24,8 +24,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from openavc.core.collection_already import Already
 from openavc.core.collection_between import Between
-from openavc.core.collection_children import child_words, children_of, on_the_same
+from openavc.core.collection_children import ChildrenHere, child_words, children_of
 from openavc.core.collection_children_there import ChildrenThere, type_by_name
 from openavc.core.collection_choice import Choice, Option, child_key, device_key, outside_key, role_of, without_role
 from openavc.core.collection_devices import Devices
@@ -188,11 +189,13 @@ class _Matcher:
         its type says which commands there are likely."""
         device = self.match.chosen(device_key(role_id))
         is_other = between is not None and not between.is_same_driver
+        already = Already(self.room, device, role, want)
         for child_type, uses in role.children.items() if device else ():
             if is_other:
-                found = ChildrenThere(self.room, device, between.types.get(child_type, ""), self.suggests).found(uses)
+                type_ = between.types.get(child_type, "")
+                found = ChildrenThere(self.room, device, type_, self.suggests, already.children(child_type, type_)).found(uses)
             else:
-                found = on_the_same(self.room, device, child_type, uses)
+                found = ChildrenHere(self.room, device, child_type, already.children(child_type, child_type)).found(uses)
             for name, one in found.items():
                 called = uses.used[name]
                 choice = Choice(child_key(role_id, child_type, name), called, child_words(child_type, name, called), one.options, *one.settled)

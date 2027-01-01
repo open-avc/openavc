@@ -2,17 +2,19 @@
 
 One a collection uses is one question however many places use it, and there is
 no question when the device has only one, or when every one of several is there
-and free. Added again, it starts at the next one nothing uses. Every one the
-device has is always there to pick. Those it only picks from stay as they are,
-and so do the ones beside them, which are asked: a second matrix lists the same
-outputs. A device that has not said yet which it has keeps the ones it was
-saved with, said to be unsure: one that may not exist is never offered. On
-another make of device it is ``core/collection_children_there``.
+and free. Added again, it starts at the next one without it
+(``core/collection_already``). Every one the device has is always there to
+pick. Those it only picks from stay as they are, and so do the ones beside
+them, which are asked: a second matrix lists the same outputs. A device that
+has not said yet which it has keeps the ones it was saved with, said to be
+unsure: one that may not exist is never offered. On another make of device it
+is ``core/collection_children_there``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 from openavc.core.collection_choice import Option, Typed
@@ -100,21 +102,28 @@ def written_in(shape: Shape, child_type: str, before: str = "") -> Typed | None:
     return Typed(True, low, high, before, is_id=True, digits=len(shape.child_text(child_type, low) or ""))
 
 
-def on_the_same(room: Room, device: str, child_type: str, uses: Children) -> dict[str, Found]:
-    """What each one in ``uses`` becomes on a device of the same make: those
-    nothing uses yet come first."""
-    used, has = {closed_name(name): name for name in sorted(uses.used)}, children_of(room, device, child_type)
-    busy = busy_in(room, device, child_type, uses)
-    options = _options(child_type, has, busy)
-    if not has:
-        settled = kept_in(room, device, child_type, used)
-    elif uses.fixed:
-        settled = {name: _fixed(id_, id_ in has, uses.fixed) for id_, name in used.items()}
-    else:
-        found = _settled(list(used), list(has), busy, bool(uses.picked))
-        settled = {name: _with_why(one, id_, id_ in busy, options) for (id_, name), one in zip(used.items(), found)}
-    typed = None if has else written_in(room.shape(device), child_type)
-    return {name: Found(options, one, typed) for name, one in settled.items()}
+@dataclass(frozen=True)
+class ChildrenHere:
+    """On a device of the same make. Those in ``busy`` have it already, and come last."""
+
+    room: Room
+    device: str
+    type_: str
+    busy: set[str]
+
+    def found(self, uses: Children) -> dict[str, Found]:
+        """What each one in ``uses`` becomes."""
+        used, has = {closed_name(name): name for name in sorted(uses.used)}, children_of(self.room, self.device, self.type_)
+        options = _options(self.type_, has, self.busy)
+        if not has:
+            settled = kept_in(self.room, self.device, self.type_, used)
+        elif uses.fixed:
+            settled = {name: _fixed(id_, id_ in has, uses.fixed) for id_, name in used.items()}
+        else:
+            found = _settled(list(used), list(has), self.busy, bool(uses.picked))
+            settled = {name: _with_why(one, id_, id_ in self.busy, options) for (id_, name), one in zip(used.items(), found)}
+        typed = None if has else written_in(self.room.shape(self.device), self.type_)
+        return {name: Found(options, one, typed) for name, one in settled.items()}
 
 
 def _options(child_type: str, has: Mapping[str, str], busy: set[str]) -> list[Option]:
@@ -170,7 +179,7 @@ def _settled(used: list[str], has: list[str], busy: set[str], picks: bool) -> li
 
 
 def _next_free(used: list[str], has: list[str], busy: set[str]) -> list[str]:
-    """The next ones nothing uses, or the same again when there are not enough,
+    """The next ones without it, or the same again when there are not enough,
     empty for one the device does not have."""
     free = [id_ for id_ in has if id_ not in busy][:len(used)]
     return free if len(free) == len(used) else [name if name in has else "" for name in used]
