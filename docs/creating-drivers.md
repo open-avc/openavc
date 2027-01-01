@@ -338,6 +338,8 @@ Python drivers (`.py` files) can also be imported through the UI or installed fr
 
 You can put [collections](collections.md) in a driver, so whoever installs it has controls or whole pages to start from. Build them on a page with a device on your driver and save them, then open the driver under **Installed** and choose **Add a collection to this driver**. They are kept in a file named for the driver's own, `acme_widget_collections.json` beside `acme_widget.avcdriver`, and exporting and importing the driver takes it along. `python -m openavc.drivers.check` on the driver file checks the collections too, and names each command or status in them that the driver does not have.
 
+The first whole page in a driver is the one every device on it [is offered](collections.md#the-page-a-driver-comes-with), with a picture, on the device's own page. Give it the name the driver has: added to a project, the page and a title with the same words take the name of the device there. It can have [a theme of its own](ui-builder.md#a-theme-for-one-page) in the manufacturer's colors. Leave the theme alone for a set of controls, which goes on somebody else's page.
+
 #### Ready-made controls from a terminal
 
 If you write drivers in a text editor, you can make the collections there too, for a YAML or a Python driver. Start a project for them:
@@ -412,7 +414,9 @@ What to know when you write one:
 - **Placements** are percentages of the page, once for each way round.
 - **A button that turns something on and off** is a `toggle`, which lights up on its own. A button for one of several choices, like Input 1 here, lights up through `show.look`.
 - **Colors** are codes like `#4CAF50`, or the theme's own as `var(--panel-accent)`.
+- **A whole page's own theme** is a theme file, as the Theme Studio exports it, in a `themes` folder beside the project: `work/themes/acme.json`, with `"theme_id": "acme"` on the page. Give a dialog the page opens the same `theme_id`. Use a manufacturer's logo only with its permission.
 - **For a device with [child entities](devices-and-drivers.md#child-entities)**, make the controls for one of them, the first the device has. Whoever adds the collection picks which one theirs are for.
+- **For a matrix of all of them**, give the project's device a few as examples, `"child_entities": {"output": {"1": {"label": "Lobby"}, "2": {"label": "Bar"}}}`, and list those, each with a `label_key` and no `label`. Added to a project, the matrix lists every one that device has.
 - **For any other control**, make one in the UI Builder and look at how it is written in the project file.
 
 Last, install the driver on a test system, add the collection to a page, and press each control with the device or its simulator connected.

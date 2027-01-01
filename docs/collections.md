@@ -1,6 +1,6 @@
 # Collections
 
-A collection is a set of controls you save once and add to any project. The macros, scripts, variables and images they use are saved with them. You can also save a whole page, a macro or a script.
+A collection is a set of controls you save once and add to any project. The macros, scripts, variables and images they use are saved with them. You can also save a whole page, a macro or a script. A page with [a theme of its own](ui-builder.md#a-theme-for-one-page) takes the theme along.
 
 Your collections are on the **Collections** tab of the UI Builder's left panel. Every project on that system can use them. [Some drivers come with collections](#collections-in-a-driver) too, listed below yours.
 
@@ -25,6 +25,14 @@ It connects to the devices in your project. If there is more than one it could u
 ![The window that asks which mixer and which of its zones a collection works with](images/collection-add.png)
 
 Leave anything your project does not have yet at **Choose later**.
+
+A page that was called what its device is called takes the name of yours, and so does a title on it.
+
+### A matrix that lists everything a device has
+
+When a matrix lists every input or output of the device it was saved with, and nobody gave a row a name or an action of its own, you are not asked about each row. It lists every one your device has, under the names they have there.
+
+A device that is not connected yet has not said what it has, so the rows stay as they were saved, as examples. Once it is connected, select the matrix and press **List them all** under [Left to do](#left-to-do). The same button comes up when the device gets more of them later.
 
 To pick the devices yourself, even when there is only one it could use, open the **...** menu on the collection and choose **Choose devices, then add**.
 
@@ -60,9 +68,19 @@ To change the command a control sends, open the collection in a project that has
 
 Open **Added to this project** at the bottom of the Collections tab and press **Remove**. You see what goes before anything changes. Anything the rest of the project uses stays, and so does anything you have edited unless you tick **Also remove what was changed since it was added**.
 
+## The Page a Driver Comes With
+
+A driver can come with a ready-made page for its device. Open the device under **Devices**, and its page has a picture of it. Press **Add this page**, and it is in your project, connected to that device and named after it. **Open page** takes you to it.
+
+![A device's page, with a picture of the ready-made page that comes with its driver and the button that adds it](images/collection-device-page.png)
+
+Each device has a page of its own, so a second one on the same driver is offered one too. The page is often in the manufacturer's colors: that is [a theme of its own](ui-builder.md#a-theme-for-one-page), which you can change or replace with your project's. The page is yours to edit.
+
+**Not now** puts the picture away for every device on that driver, in that browser. The page stays on the Collections tab.
+
 ## Collections in a Driver
 
-A driver can have collections for its device. When a device in your project uses that driver, its collections are on the Collections tab under the driver's name. Add them the same way as your own. To keep a copy of one as yours, open its **...** menu and choose **Save to my collections**.
+A driver can have collections for its device. When a device in your project uses that driver, its collections are on the Collections tab under the driver's name, with the devices they are for. Add them the same way as your own. To keep a copy of one as yours, open its **...** menu and choose **Save to my collections**.
 
 To put one of yours in a driver, open its **...** menu and choose **Add to a driver**. You can also open the driver under **Devices > Drivers > Installed** and choose **Add a collection to this driver**. Then:
 

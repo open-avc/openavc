@@ -996,6 +996,12 @@ Select a theme to apply it immediately. The canvas preview updates in real time.
 
 To customize a theme, open the **Theme Studio** (click the paint brush icon in the toolbar). The studio lets you tweak any theme and save it as a custom theme. All custom themes travel with the project when you save it to the library, duplicate it, export a project bundle, or create a backup. You can also export an individual theme as an `.avctheme` file and share it across projects or installations.
 
+#### A theme for one page
+
+A page can have a theme of its own, such as the [ready-made page](collections.md#the-page-a-driver-comes-with) a driver comes with, drawn in the manufacturer's colors. Open the page, click the canvas with no control selected, choose **This page** beside **Theme**, and pick one. **Same as project** puts it back.
+
+It changes that page only. A dialog the page opens is a page too, with a theme setting of its own. The project's own Accent Color, Font Family and theme overrides are not drawn on a page with its own theme. Edit the theme in the Theme Studio like any other.
+
 ## Tagging a Control
 
 A control's **Tag** is a word it passes to the macro it runs, so a row of
@@ -1219,7 +1225,7 @@ A built-in WCAG accessibility checker evaluates text-on-background contrast for 
 - **Save Changes** (custom themes): overwrites the theme file and clears the project's Accent Color, Font Family and theme overrides.
 - **Save as Custom**: duplicates the current theme as an editable copy.
 - **Discard**: reverts all edits to the last saved state.
-- **Delete** (custom themes): switches the project to the default theme for its light or dark setting, saves it, and removes the theme file. Through the API, the theme the project is using cannot be deleted until the project uses another.
+- **Delete** (custom themes): switches the project to the default theme for its light or dark setting, puts any page that has the theme for its own back on the project's, saves it, and removes the theme file. Through the API, the theme the project is using cannot be deleted until the project uses another.
 - **Export/Import**: download themes as `.avctheme` files or import them from other installations.
 
 ## Custom Styling
@@ -1335,7 +1341,7 @@ Three details worth copying:
 
 ## Page Backgrounds
 
-Each page can have its own background color, image, and gradient overlay. Configure page backgrounds by clicking on the canvas with no element selected. The Properties panel shows the page-level settings. To set a default background for the whole theme, use the **Page Background** section in the Theme Studio; a per-page background overrides it.
+Each page can have its own background color, image, and gradient overlay. Configure page backgrounds by clicking on the canvas with no element selected. The Properties panel shows the page-level settings. To set a default background for the whole theme, use the **Page Background** section in the Theme Studio; a per-page background overrides it. A page with [a theme of its own](#a-theme-for-one-page) starts from that theme's background.
 
 | Property | Description |
 |----------|-------------|
