@@ -27,6 +27,7 @@ vi.mock("./startSaving", () => saving);
 vi.mock("./CollectionPicture", () => ({ CollectionPicture: () => null }));
 
 import { useCollectionsStore } from "../../store/collectionsStore";
+import { useConnectionStore } from "../../store/connectionStore";
 import { useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
@@ -408,6 +409,23 @@ describe("what is left to do", () => {
     await press("Added to this project (1)");
     fireEvent.click(left().getByRole("button", { name: "List them all" }));
     expect(changes.listAll).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "a1" }), [routes]);
+  });
+
+  it("asks again what is left once a device says of more of what it has", async () => {
+    vi.useFakeTimers();
+    try {
+      await show({ here: [added({ devices: ["mixer"] })] });
+      const says = (key: string) => act(async () => { useConnectionStore.getState().applyStateUpdate({ [key]: 1 }); await vi.advanceTimersByTimeAsync(500); });
+      await says("device.mixer.power");
+      const asked = api.listAddedCollections.mock.calls.length;
+      await says("device.other.out.1.input");
+      expect(api.listAddedCollections).toHaveBeenCalledTimes(asked);
+      for (const _again of [1, 2]) await says("device.mixer.out.2.input");
+      expect(api.listAddedCollections).toHaveBeenCalledTimes(asked + 1);
+    } finally {
+      vi.useRealTimers();
+      useConnectionStore.setState({ liveState: {} });
+    }
   });
 
   it("opens a window to connect what is not connected, with what the device picked brings up", async () => {

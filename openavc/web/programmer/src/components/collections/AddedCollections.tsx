@@ -7,23 +7,35 @@ import { parseApiError } from "../../api/errors";
 import { planRemoval, removeAdded, showAdded } from "../../store/collectionChanges";
 import { howMuch, things } from "../../store/collectionLeft";
 import { useCollectionsStore } from "../../store/collectionsStore";
+import { useConnectionStore } from "../../store/connectionStore";
 import { useProjectStore } from "../../store/projectStore";
 import { InlineError } from "../shared/InlineError";
 import { Modal } from "../shared/Modal";
+import { childRosterStamp } from "../shared/useLiveChildren";
+import { useSettled } from "../shared/useSettled";
 import { LeftToDo } from "./LeftToDo";
 import { byKind, whereItIs, whichOne } from "./words";
 import styles from "./collections.module.css";
 
-/** Keeps the list of what has been added as the project is: read again
- *  whenever that is, for the page, the properties, the Collections tab and
- *  what is said over one that is open. */
+/** Moves once the devices that collections were added for have said of more
+ *  child entities, or of fewer: what is left to do follows that. */
+function useWhatDevicesHave(): string {
+  const devices = useCollectionsStore((s) => [...new Set(s.added.flatMap((one) => one.devices))].join("/"));
+  const has = useConnectionStore((s) => devices && devices.split("/").map((id) => childRosterStamp(s.liveState, `device.${id}.`)).join("/"));
+  return useSettled(has, 400);
+}
+
+/** Keeps the list of what has been added as the project is, and its devices
+ *  are: read again whenever that is, for the page, the properties, the
+ *  Collections tab and what is said over one that is open. */
 export function useAddedKept(): void {
   const generation = useProjectStore((s) => s.loadGeneration);
   const revision = useProjectStore((s) => s.revision);
   const some = useProjectStore((s) => (s.project?.added_collections?.length ?? 0) > 0);
+  const has = useWhatDevicesHave();
   useEffect(() => {
     if (some || useCollectionsStore.getState().added.length > 0) void useCollectionsStore.getState().loadAdded();
-  }, [some, generation, revision]);
+  }, [some, generation, revision, has]);
 }
 
 /** Something that is brought into view when it is `open`. */
