@@ -17,7 +17,8 @@
  *
  * `listenToBuilder` is lent `on`, one handler per message the Builder sends:
  * `project(msg)` (a definition: editor-init and editor-project), `page(msg)`,
- * `editText(msg)`, `cancelText(msg)` and `placements(msg)`. A definition that
+ * `editText(msg)`, `cancelText(msg)`, `placements(msg)` and `values(msg)` (what
+ * the devices report moved, editor-state). A definition that
  * brings its own `images` (the picture of a collection) is drawn with them.
  */
 import { setPictureImages } from './base_path.js';
@@ -70,6 +71,9 @@ function dispatch(msg, on) {
         case 'openavc:editor-placements':
             on.placements(msg);
             break;
+        case 'openavc:editor-state':
+            on.values(msg);
+            break;
         case 'openavc:editor-page':
             on.page(msg);
             break;
@@ -87,8 +91,9 @@ export function carries(msg, field) {
 }
 
 /**
- * The state the design canvas draws against: the demo values the Builder
- * sends, copied, or none. The canvas has no socket, so this is all it has.
+ * The state the design canvas draws against: the values the Builder sends
+ * with a definition, copied, or none. The canvas has no socket: what moves
+ * after that comes from the Builder too (editor-state).
  */
 export function demoStateOf(msg) {
     return msg.demoState && typeof msg.demoState === 'object' ? { ...msg.demoState } : {};

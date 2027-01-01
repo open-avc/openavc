@@ -17503,4 +17503,33 @@ Object.assign(tests, {
         assert(drawn[1][0] === '/api/projects/default/assets/a%20b.png',
             `the project's images again once a definition brings none, got ${JSON.stringify(drawn[1])}`);
     },
+
+    // What the devices report moved, told to the canvas by the Programmer.
+    the_canvas_draws_what_moved_and_plays_nothing() {
+        const shown = (app) => app.root.querySelector('[data-element-id="name"]').textContent;
+        const element = { id: 'name', type: 'label', text: 'Amp', bindings: { show: { label: { source: 'state', key: 'device.amp.name' } } } };
+        const moved = { type: 'openavc:editor-state', changes: { 'device.amp.name': 'Stage left', [PLAY]: JSON.stringify({ id: 'canvas', url: '/a.mp3' }) }, gone: [] };
+        const rec = soundRecorder();
+        const saved = { Audio: window.Audio, raf: window.requestAnimationFrame };
+        window.Audio = rec.Audio;
+        window.requestAnimationFrame = global.requestAnimationFrame = (run) => { run(); return 1; };
+        try {
+            withBuilderParent((posted) => {
+                const { app } = textEditMount(posted, [element], 'name', { state: { 'device.amp.name': 'N1' } });
+                assert(shown(app) === 'N1', `drawn with the values the definition brought, got ${shown(app)}`);
+                fromBuilder(moved);
+                assert(shown(app) === 'Stage left', `a value that moved is drawn, got ${shown(app)}`);
+                assert(rec.made.length === 0, 'a sound a panel was asked to play is not played on the canvas');
+                fromBuilder({ type: 'openavc:editor-state', changes: {}, gone: ['device.amp.name'] });
+                assert(!('device.amp.name' in app.state), 'a value that went away is gone');
+
+                app.editMode = false;
+                fromBuilder(moved);
+                assert(!('device.amp.name' in app.state), 'Preview hears the devices on its own socket');
+            });
+        } finally {
+            window.Audio = saved.Audio;
+            window.requestAnimationFrame = global.requestAnimationFrame = saved.raf;
+        }
+    },
 });

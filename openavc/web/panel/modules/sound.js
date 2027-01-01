@@ -88,6 +88,8 @@ export class SoundPlayer {
 
     /** A state key changed; a play request is acted on. */
     noteChange(key, value) {
+        // A page being designed hears the values move and plays nothing.
+        if (this._host.editMode()) return;
         if (key === PLAY_REQUEST) this._handle(value);
     }
 

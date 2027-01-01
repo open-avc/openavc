@@ -38,7 +38,7 @@ import { masterDrawsOn } from "./reviewMasters";
 import { idTable } from "./pageGeometry";
 import { getTunnelPrefix } from "../../api/restClient";
 import { projectForPanel } from "./panelProject";
-import { useConnectionStore } from "../../store/connectionStore";
+import { useLiveCanvas } from "./useLiveCanvas";
 import { useUiFilesStore } from "../../store/uiFilesStore";
 import { useThemeFilesStore } from "../../store/themeFilesStore";
 import { isCustomPage } from "./customPage";
@@ -145,12 +145,10 @@ export function Canvas({
   // load handler's closure stays stable.
   const vminRef = useRef(8);
 
-  // A custom control draws for real in the canvas, so it needs something to
-  // draw. A snapshot of what the room is actually reporting beats invented
-  // numbers, and the panel scopes it per element through that element's grant
-  // exactly as it does on glass. Read once, not subscribed: the live store
-  // updates constantly and this component also subscribes to others.
-  const sampleState = () => useConnectionStore.getState().liveState;
+  // What the devices report beats invented numbers, for a custom control too:
+  // the panel scopes it per element through that element's grant exactly as it
+  // does on glass. Preview has a socket of its own.
+  const allValues = useLiveCanvas(iframeRef, !previewMode);
   const uiFilesVersion = useUiFilesStore((s) => s.version);
   const themesVersion = useThemeFilesStore((s) => s.version);
 
@@ -175,14 +173,14 @@ export function Canvas({
           ...shownRef.current,
           showGrid,
           vmin: vminRef.current,
-          demoState: sampleState(),
+          demoState: allValues(),
           uiFilesVersion, themesVersion,
         },
         window.location.origin,
       );
     });
     setIframeReady(true);
-  }, [showGrid, uiFilesVersion, themesVersion]);
+  }, [showGrid, uiFilesVersion, themesVersion, allValues]);
 
   // Push project → iframe on every edit (both edit and preview modes), and on
   // every save into ui/ or of a theme — a custom control's markup and a theme
@@ -202,7 +200,7 @@ export function Canvas({
             ...shown,
             showGrid,
             vmin: vminRef.current,
-            demoState: sampleState(),
+            demoState: allValues(),
             uiFilesVersion, themesVersion,
           },
           window.location.origin,
@@ -210,7 +208,7 @@ export function Canvas({
       });
     }, 50);
     return () => { live = false; clearTimeout(timer); };
-  }, [project, shown, showGrid, uiFilesVersion, themesVersion]);
+  }, [project, shown, showGrid, uiFilesVersion, themesVersion, allValues]);
 
   // Double-click on the overlay: ask the panel to make that element's own text
   // node editable. The element goes over by id because the iframe takes no

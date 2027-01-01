@@ -15,6 +15,7 @@ Design touch panel pages for your AV spaces using the visual UI Builder.
 Toggle the palette with **Ctrl+E**.
 
 **Center panel: Canvas.** Visual representation of the panel page:
+- Controls show what your devices report, and follow it as it changes. Nothing is sent from here: switch to [Preview](#preview-mode) to press a control
 - Drag elements anywhere, drag the handles to resize
 - Grid overlay shows the snap increment. The grid button only shows or hides this ruler; whether dragging actually snaps is the checkbox in the Snap popover next to it, where the column and row counts also live
 - Page tabs across the top row (with page type icons). Hovering a tab shows rename, duplicate and delete buttons; right-click any tab for the full page menu (rename, duplicate, save as collection, set as home, move, group, delete). Deleting a page also clears what pointed at it: a page nav button aimed at it is left with no target, and every action that opens it is removed, including Off Actions, Long Press Actions, the action a dropdown choice runs, a matrix destination's own route and the actions on master elements, along with the macro steps that open it and its place in page groups. A button whose only action opened the page keeps its Off Action or Long Press Action. If it was the Idle Page, the first regular page left becomes the Idle Page

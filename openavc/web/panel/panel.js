@@ -519,6 +519,13 @@ class PanelApp {
             placements: (msg) => {
                 if (this.editMode) applyLivePlacements(msg.placements);
             },
+            // What the devices report moved, drawn as a panel in a space
+            // draws it. Preview has a socket of its own to hear it from.
+            values: (msg) => {
+                if (!this.editMode) return;
+                this._takeChanges(msg);
+                this._dropKeys({ keys: msg.gone });
+            },
         });
     }
 

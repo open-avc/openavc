@@ -664,6 +664,9 @@ SCENARIOS = [
     "a_control_bound_to_a_linked_systems_key_draws_and_follows_it",
     # The picture of a collection is drawn with the images it brings.
     "a_definition_that_brings_its_images_is_drawn_with_them_alone",
+    # What the devices report moved reaches the canvas from the Programmer:
+    # drawn as on a panel, with no sound played. Preview has its own socket.
+    "the_canvas_draws_what_moved_and_plays_nothing",
     # A live name takes the place of the control's own words, and of a row's.
     "a_live_name_is_followed_on_every_control_that_takes_one",
     "a_name_there_already_is_drawn_at_once_and_a_typed_one_comes_first",
