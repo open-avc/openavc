@@ -513,3 +513,19 @@ def test_saved_reopened_and_restarted_an_add_can_still_be_taken_out(client, fold
     rest.set_engine(again)
     assert ok(client.post(f"/api/project/collections/{ADD}/take-out"))["stays"] == []
     again.persister.stop()
+
+
+def test_a_picture_has_a_source_on_each_output_by_the_names_they_had(client, folder):
+    sides = {side: [{"value": n, "label_key": f"device.mixer.zone.{n:02}.name", "route_key": f"device.mixer.zone.{n:02}.level"} for n in of]
+             for side, of in (("sources", (1, 2)), ("destinations", (2, 3, 4)))}
+    matrix = control("routes", "matrix", matrix_config=sides, bindings={"do": {"route": [send("mixer", "set_level", zone="$output", level="$input")]}})
+
+    def change(document):
+        page_in(document, "main")["elements"].append(matrix)
+        document["devices"][1]["child_entities"] = {"zone": {"2": {"label": "Bar"}}}
+
+    put(client, folder, change)
+    zone = "device.mixer.zone.{}".format
+    assert ok(client.get(f"/api/collections/{save(client, 'routes')['id']}"))["state"] == {
+        zone("01.name"): "Zone 01", zone("02.name"): "Bar", zone("03.name"): "Zone 03", zone("04.name"): "Zone 04",
+        zone("02.level"): 1, zone("03.level"): 2, zone("04.level"): 1}

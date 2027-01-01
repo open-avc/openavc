@@ -12,7 +12,7 @@ vi.mock("../api/collectionsClient", () => api);
 import { useCollectionsStore } from "./collectionsStore";
 
 const store = () => useCollectionsStore.getState();
-const whole = (version: string) => ({ ...summary({ version }), pages: [], images: {}, themes: {}, scripts: {}, runs: {} }) as CollectionContents;
+const whole = (version: string) => ({ ...summary({ version }), pages: [], images: {}, themes: {}, state: {}, scripts: {}, runs: {} }) as CollectionContents;
 
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();

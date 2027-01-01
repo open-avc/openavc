@@ -34,8 +34,8 @@ export function CollectionPicture({ drawing, spans, height }: CollectionPictureP
 
 function Drawn({ picture, height }: { picture: Picture; height: number }) {
   const { ref, width } = useWidth();
-  const { screen, box, project, pageId, images, themes } = picture;
-  const frame = usePanelFrame({ project, pageId, images, themes });
+  const { screen, box, project, pageId, images, themes, demoState } = picture;
+  const frame = usePanelFrame({ project, pageId, images, themes, demoState });
   const scale = pictureScale(picture, width, height);
   const at = (percent: number, of: number) => (percent / 100) * of * scale;
   return (

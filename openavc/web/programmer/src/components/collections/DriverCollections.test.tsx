@@ -69,7 +69,7 @@ beforeEach(() => {
   localStorage.clear();
   for (const fn of [...Object.values(api), ...Object.values(changes)]) fn.mockReset();
   drivers.listInstalledDrivers.mockResolvedValue([installed()]);
-  api.getCollection.mockResolvedValue({ ...summary(), pages: [], images: {}, themes: {}, scripts: {}, runs: {} });
+  api.getCollection.mockResolvedValue({ ...summary(), pages: [], images: {}, themes: {}, state: {}, scripts: {}, runs: {} });
   useCollectionsStore.setState({ collections: [], unusable: [], drivers: [], loaded: false, error: null, contents: {}, added: [], cameFrom: "" });
   useProjectStore.setState(withDevices(["East Mixer", "acme_mixer"], ["Screen", "acme_screen"]));
   useDriverBuilderStore.setState({ installedDrivers: [installed()], communityDrivers: [], communityLoaded: true });

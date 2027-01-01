@@ -150,7 +150,21 @@ def test_examples_are_listed_until_the_device_says_what_it_has():
     here.project.devices[0].config = {"outputs": 3, "inputs": 1}
     assert here.lines() == [("routes", "list")]
     list_all(here.room, record, "routes")
-    assert (here.lists(), here.lists("sources"), here.lines(), record.to_check) == ([1, 2, 3], [1], [], [])
+    assert (here.lists(), here.lists("sources"), here.lines()) == ([1, 2, 3], [1], [])
+
+
+def test_a_device_that_has_more_later_is_listed_when_somebody_says_so():
+    here = _here(_router(2, 2))
+    here.put(_piece())
+    for outputs in (3, 5):
+        assert here.lines() == []
+        here.project.devices[0].config["outputs"] = outputs
+        assert (here.lists()[-1] < outputs, here.lines()) == (True, [("routes", "list")])
+        list_all(here.room, here.project.added_collections[0], "routes")
+        assert here.lists() == [*range(1, outputs + 1)]
+    for outputs in (4, 0):  # some went, or it is away
+        here.project.devices[0].config["outputs"] = outputs
+        assert here.lines() == []
 
 
 def test_one_side_is_listed_when_only_that_is_known():
@@ -158,7 +172,10 @@ def test_one_side_is_listed_when_only_that_is_known():
     here.put(_piece())
     here.project.devices[0].config = {"outputs": 3}
     list_all(here.room, here.project.added_collections[0], "routes")
-    assert (here.lists(), here.lists("sources")) == ([1, 2, 3], [1, 2])
+    assert (here.lists(), here.lists("sources"), here.lines()) == ([1, 2, 3], [1, 2], [("routes", "")])
+    here.project.devices[0].config["inputs"] = 1
+    list_all(here.room, here.project.added_collections[0], "routes")
+    assert (here.lists("sources"), here.lines()) == ([1], [])
 
 
 def test_there_is_nothing_to_say_once_it_has_those_or_somebody_changed_the_list():

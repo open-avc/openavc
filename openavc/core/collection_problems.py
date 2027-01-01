@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
-from openavc.core.collection_choice import LIST, Check, trace
-from openavc.core.collection_every import still_examples
+from openavc.core.collection_choice import LIST, LIST_MORE, Check, trace
+from openavc.core.collection_every import still_to_list
 from openavc.core.collection_lists import Lists
 from openavc.core.collection_names import CONTROL, READING, SCRIPT, Ref
 from openavc.core.collection_record import DONE, parts_of, read_parts
@@ -66,8 +66,8 @@ class _Problems:
 
     def _still(self, line: Check) -> Check | None:
         """A line as it is now, none once what it says is no more."""
-        if line.fix == LIST:
-            return still_examples(self.room, line)
+        if line.fix in (LIST, LIST_MORE):
+            return still_to_list(self.room, line)
         return line if not line.about or line.about in self._does else None
 
     def _say(self, where: str, *notes: str) -> None:

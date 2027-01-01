@@ -5,7 +5,8 @@
  *
  * Only how it looks goes to the frame that draws it: no bindings, macros or
  * scripts, and none of this project's devices. A label that is only a reading
- * keeps its sentence, with "--" for the number. Nothing is fetched to draw it,
+ * keeps its sentence, with "--" for the number, and a matrix has a source on
+ * each destination, so that it looks as it does in use. Nothing is fetched to draw it,
  * since a file from anyone can name any address: the images are the ones it
  * carries (web/panel/modules/base_path.js), and a web page is an empty box.
  */
@@ -21,6 +22,8 @@ export interface Picture {
   images: Record<string, string>;
   /** The theme its page brings, by the id the page has for it here. */
   themes: Record<string, ThemeDefinition>;
+  /** What is shown, as if it was reported. */
+  demoState: Record<string, unknown>;
   /** The size the frame draws at. */
   screen: ScreenSize;
   /** The part of it to show, in percent. */
@@ -35,7 +38,7 @@ const IMAGE_TYPES: Record<string, string> = { svg: "svg+xml", jpg: "jpeg", ico: 
 
 /** The picture, or null for a collection with nothing to see in it. */
 export function pictureOf(
-  { pages, images, themes }: CollectionDrawing,
+  { pages, images, themes, state }: CollectionDrawing,
   spans: Partial<Record<string, ScreenBox>>,
   source: ProjectConfig,
   chosen: ScreenSize | undefined,
@@ -50,6 +53,7 @@ export function pictureOf(
     pageId: page.id,
     images: addresses(images),
     themes: brought,
+    demoState: state,
     screen: loose ? screen : canvasBox(page, false, screen),
     box: loose ? withMargin(loose) : WHOLE,
   };

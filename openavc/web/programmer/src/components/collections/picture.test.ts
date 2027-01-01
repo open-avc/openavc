@@ -12,7 +12,7 @@ const source = projectOf({ lobby: ["go"] }, {
   devices: [{ id: "mixer" }], macros: [{ id: "start" }],
   ui: { pages: [], settings: { theme: "paper", idle_page: "lobby" } },
 } as never);
-const drawn = (held: UIPage, spans = {}, images = {}, themes = {}) => pictureOf({ pages: [held], images, themes }, spans, source, SCREEN)!;
+const drawn = (held: UIPage, spans = {}, images = {}, themes = {}) => pictureOf({ pages: [held], images, themes, state: { "device.mixer.out.1.input": 2 } }, spans, source, SCREEN)!;
 const CONTROLS = page("controls", [el("go", "button", { bindings: { do: { press: [{ action: "macro", macro: "start" }] } } } as never)], {});
 
 describe("the picture of a collection", () => {
@@ -32,6 +32,10 @@ describe("the picture of a collection", () => {
   ])("has a label that shows a reading say %s", (_what, own, reading, said) => {
     const label = el("amps", "label", { ...own, bindings: { show: { value: { key: "device.amp.amps", ...reading } } } } as never);
     expect(drawn(page("controls", [label], {})).project.ui.pages[0].elements[0]).toMatchObject({ text: said, bindings: {} });
+  });
+
+  it("has what its matrices would be showing", () => {
+    expect(drawn(CONTROLS).demoState).toEqual({ "device.mixer.out.1.input": 2 });
   });
 
   it("holds no address of a web page, which would be opened just to look at it", () => {
@@ -73,7 +77,7 @@ describe("the picture of a collection", () => {
   });
 
   it("is nothing for a macro or a script alone", () => {
-    expect(pictureOf({ pages: [], images: {}, themes: {} }, {}, source, SCREEN)).toBeNull();
+    expect(pictureOf({ pages: [], images: {}, themes: {}, state: {} }, {}, source, SCREEN)).toBeNull();
   });
 
   it("fits the room there is and is never larger than life", () => {

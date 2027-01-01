@@ -140,8 +140,9 @@ def outside_key(kind: str, name: str) -> str:
     return f"{kind}:{name}"
 
 
-#: What can be done about a :class:`Check` for a person: list all its device has.
-LIST = "list"
+#: What can be done about a :class:`Check` for a person: list all its device has,
+#: in place of examples, or once the device has more than is listed.
+LIST, LIST_MORE = "list", "list_more"
 
 
 class Check(NamedTuple):

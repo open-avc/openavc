@@ -30,7 +30,7 @@ export function summary(over: Partial<CollectionSummary> = {}): CollectionSummar
 
 export function preview(over: Partial<CollectionPreview> = {}): CollectionPreview {
   return {
-    counts: { ...NONE, control: 2 }, devices: [MIXER], spans: {}, pages: [], images: {}, themes: {},
+    counts: { ...NONE, control: 2 }, devices: [MIXER], spans: {}, pages: [], images: {}, themes: {}, state: {},
     contents: [], left_out: [], offers: [], to_check: [], ...over,
   };
 }

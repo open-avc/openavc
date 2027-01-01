@@ -8,6 +8,8 @@ Adding makes the rows again from the device that is there (:func:`list_every`),
 and nobody is asked about them (:func:`chosen_in`). While that device has not
 said which it has, or there is none yet, the rows stay as they were saved, with
 a line to look at that lists the device's own once it can (:func:`list_all`).
+Nothing is added to a list by itself later: a device that has more by then has
+such a line too.
 """
 
 from __future__ import annotations
@@ -17,13 +19,13 @@ from typing import Any, NamedTuple
 
 from openavc.core.collection_add import Added
 from openavc.core.collection_children import children_of
-from openavc.core.collection_choice import LIST, Check, child_key, device_key, trace
+from openavc.core.collection_choice import LIST, LIST_MORE, Check, child_key, device_key, trace
 from openavc.core.collection_file import Children, Collection
 from openavc.core.collection_lists import Lists
 from openavc.core.collection_match import Match, match
 from openavc.core.collection_names import CONTROL, Shape, in_words, mapping
 from openavc.core.collection_needs import needs_of, shapes
-from openavc.core.collection_record import DONE
+from openavc.core.collection_record import DONE, as_kept
 from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
 from openavc.core.project_loader import AddedCollection, UIElement
@@ -38,10 +40,13 @@ _FORMS: tuple[Callable[[str], Any], ...] = (
     lambda text: int(text) if text.isdecimal() else None, lambda text: text, lambda text: str(int(text)) if text.isdecimal() else None,
 )
 
-_EXAMPLES = (
-    "These rows are the ones it was made with, as examples. "
-    "Once its device is connected, List them all puts in every one that device has."
-)
+_NOTES = {
+    LIST: (
+        "These rows are the ones it was made with, as examples. "
+        "Once its device is connected, List them all puts in every one that device has."
+    ),
+    LIST_MORE: "Its device has more now than these rows list. List them all puts in every one it has.",
+}
 
 Row = dict[str, Any]
 #: The child entities of a type a device has, by their ids, with their names.
@@ -207,20 +212,25 @@ def list_every(room: Room, collection: Collection, found: Match, added: Added) -
     """Make each list of every one in what was ``added`` from what its device
     here has, or say that it is of examples where that is not known."""
     called = {element.id: in_words(element.model_dump()) for page in collection.all_pages() for element in page.elements}
-    examples: dict[str, list[_Alike]] = {}
+    is_known: dict[tuple[str, str], list[bool]] = {}
     for one in _alike(collection):
-        device = found.chosen(device_key(one.device))
-        there = children_of(room, device, one.child_type) if device else {}
-        if not _is_every(collection, one):
+        device, control = found.chosen(device_key(one.device)), added.names.get((CONTROL, one.control), one.control)
+        if not _is_every(collection, one) or (device and not _is_same_driver(room, collection, found, one)):
             continue
-        if not there:
-            examples.setdefault(one.control, []).append(one)
-        elif _is_same_driver(room, collection, found, one):
-            _list(room, added.names.get((CONTROL, one.control), one.control), one._replace(device=device), there)
-    added.to_check += [
-        Check(called[control], _EXAMPLES, CONTROL, added.names.get((CONTROL, control), control), _mark(held), fix=LIST)
-        for control, held in examples.items()
-    ]
+        there = children_of(room, device, one.child_type) if device else {}
+        if there:
+            _list(room, control, one._replace(device=device), there)
+        is_known.setdefault((one.control, control), []).append(bool(there))
+    for (was, control), known in is_known.items():
+        # As they were saved where there is no device here to read them by, which is the same.
+        lists = _listed_by(_element(room, control), room) or [one for one in _alike(collection) if one.control == was]
+        added.to_check.append(_line(called[was], control, lists, all(known)))
+
+
+def _line(name: str, control: str, lists: list[_Alike], is_known: bool) -> Check:
+    """What to say of a matrix that lists examples, or is of a device that ``is_known`` and may have more later."""
+    fix = LIST_MORE if is_known else LIST
+    return Check(name, _NOTES[fix], CONTROL, control, _mark(lists), fix=fix)
 
 
 def _mark(lists: list[_Alike]) -> str:
@@ -240,15 +250,19 @@ def _schema(room: Room, device: str, child_type: str) -> Mapping[str, Any]:
     return room.shape(device).child_types.get(child_type) or {}
 
 
-def still_examples(room: Room, line: Check) -> Check | None:
-    """A line about examples as it is now: with no more to do about it than to
-    read it while the device has not said which it has, and none once the list
-    is another one, or is what the device has."""
+def still_to_list(room: Room, line: Check) -> Check | None:
+    """A line about a list as it is now, ``fix`` being :data:`LIST` when there
+    is something to list. None once somebody made it another list, and while
+    it is what the device has."""
     lists = _listed_by(_element(room, line.id), room)
-    has = [children_of(room, *one.type) for one in lists]
-    if _mark(lists) != line.about or all(there.keys() == set(one.ids) for one, there in zip(lists, has)):
+    if _mark(lists) != line.about:
         return None
-    return line if any(has) else line._replace(fix="")
+    both = [(set(one.ids), children_of(room, *one.type).keys()) for one in lists]
+    if line.fix == LIST_MORE:
+        return line._replace(fix=LIST) if any(there - listed for listed, there in both) else None
+    if all(there == listed for listed, there in both):
+        return None
+    return line if any(there and there != listed for listed, there in both) else line._replace(fix="")
 
 
 class NothingToList(LookupError):
@@ -256,17 +270,18 @@ class NothingToList(LookupError):
 
 
 def list_all(room: Room, record: AddedCollection, control: str) -> None:
-    """List every child entity its device has in a matrix the add brought, and
-    take the line about it off the list."""
-    lines = [one for one in record.to_check if (one.get("fix"), one.get("id")) == (LIST, control)]
-    element = _element(room, control)
-    if element is None or not any(still and still.fix for still in (still_examples(room, Check(**line)) for line in lines if DONE not in line)):
+    """List every child entity its device has in a matrix the add brought,
+    with a line for when that has more."""
+    lines = [one for one in record.to_check if one.get("id") == control and one.get("fix") in _NOTES]
+    still = [still_to_list(room, Check(**one)) for one in lines if DONE not in one]
+    if not any(line and line.fix for line in still):
         raise NothingToList("There is nothing more to list in this control yet.")
-    for one in _listed_by(element, room):
-        there = children_of(room, *one.type)
+    has = [(one, children_of(room, *one.type)) for one in _listed_by(_element(room, control), room)]
+    for one, there in has:
         if there:
             _list(room, control, one, there)
-    record.to_check = [one for one in record.to_check if one not in lines]
+    line = _line(lines[0]["name"], control, _listed_by(_element(room, control), room), all(there for _, there in has))
+    record.to_check = [*(one for one in record.to_check if one not in lines), *as_kept([line])]
 
 
 def _element(room: Room, control: str) -> UIElement | None:
