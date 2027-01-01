@@ -1,7 +1,6 @@
 /**
  * The top of a device's page: its status and name, the actions on the device,
- * and the lines under the name (driver, id, Report a problem, a driver update,
- * the driver's collections).
+ * and the lines under the name (driver, id, Report a problem, a driver update).
  *
  * Which actions a device gets is decided here, from three facts the page
  * reads: whether the running system has answered for the device (`info`),

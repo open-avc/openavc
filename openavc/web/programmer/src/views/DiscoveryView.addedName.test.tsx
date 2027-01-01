@@ -44,6 +44,8 @@ vi.mock("../api/restClient", () => ({
   discoveryAddDevice: mocks.add,
 }));
 
+vi.mock("../components/collections/ExamplePage", () => ({ ExamplePageOffer: ({ deviceId }: { deviceId: string }) => <p>The example page for {deviceId}</p> }));
+
 vi.mock("../store/projectStore", () => ({
   useProjectStore: Object.assign(
     (selector: (s: unknown) => unknown) => selector({ project: mocks.project }),
@@ -115,6 +117,7 @@ describe("a device added with settings to set up", () => {
     await waitFor(() => expect(mocks.add).toHaveBeenCalled());
     fireEvent.click(await screen.findByRole("button", { name: "Finish setup" }));
     expect(await screen.findByText('Added "Acme AX-9" to project.')).toBeTruthy();
+    expect(screen.getByText("The example page for acme_amp_10_0_0_9")).toBeTruthy();
     // The add was written by the server, so the project is read again.
     expect(mocks.load).toHaveBeenCalled();
   });

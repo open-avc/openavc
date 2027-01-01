@@ -108,7 +108,7 @@ describe("the collections kept here", () => {
     await show();
     await press("More for Zone audio");
     await press("Choose devices, then add");
-    expect(changes.addCollection).toHaveBeenCalledExactlyOnceWith(summary(), { page: "home", container: "" }, true);
+    expect(changes.addCollection).toHaveBeenCalledExactlyOnceWith(summary(), { page: "home", container: "" }, { choosing: true });
     expect(screen.queryByRole("menu")).toBeNull();
   });
 

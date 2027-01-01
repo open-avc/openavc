@@ -360,7 +360,7 @@ Search and install drivers from the [community driver library](https://github.co
 4. Click **Install** for one-click download and installation
 5. The driver is immediately available in the Installed tab and the Add Device dropdown
 
-A driver that has ready-made controls and pages says **Comes with** and their names. Once it is installed, they are on the UI Builder's [Collections](collections.md#collections-in-a-driver) tab.
+A driver that has ready-made controls and pages says **Comes with** and their names. Once it is installed, they are on the UI Builder's [Collections](collections.md#collections-in-a-driver) tab. If one is an [example page](collections.md#the-example-page-a-driver-comes-with), you can add it along with the device.
 
 Available categories include projectors, displays, matrix switchers, DSPs, cameras, lighting, and more. If a driver does not exist for your equipment, you can build one.
 

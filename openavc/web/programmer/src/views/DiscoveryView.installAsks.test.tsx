@@ -57,6 +57,8 @@ vi.mock("../api/restClient", () => ({
   getDriverHelp: vi.fn(async () => ({ setup: "Create an API key on the vault's admin page." })),
 }));
 
+vi.mock("../components/collections/ExamplePage", () => ({ ExamplePageOffer: () => null }));
+
 vi.mock("../store/projectStore", () => ({
   useProjectStore: (selector: (s: unknown) => unknown) =>
     selector({ project: { devices: [], connections: {} } }),

@@ -38,6 +38,8 @@ vi.mock("../api/restClient", () => ({
   discoverySetConfig: vi.fn(async () => ({})),
 }));
 
+vi.mock("../components/collections/ExamplePage", () => ({ ExamplePageOffer: () => null }));
+
 vi.mock("../store/projectStore", () => ({
   useProjectStore: (selector: (s: unknown) => unknown) =>
     selector({ project: { devices: [], connections: {} } }),

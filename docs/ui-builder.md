@@ -998,7 +998,7 @@ To customize a theme, open the **Theme Studio** (click the paint brush icon in t
 
 #### A theme for one page
 
-A page can have a theme of its own, such as the [ready-made page](collections.md#the-page-a-driver-comes-with) a driver comes with, drawn in the manufacturer's colors. Open the page, click the canvas with no control selected, choose **This page** beside **Theme**, and pick one. **Same as project** puts it back.
+A page can have a theme of its own, such as the [example page](collections.md#the-example-page-a-driver-comes-with) a driver comes with, drawn in the manufacturer's colors. Open the page, click the canvas with no control selected, choose **This page** beside **Theme**, and pick one. **Same as project** puts it back.
 
 It changes that page only. A dialog the page opens is a page too, with a theme setting of its own. The project's own Accent Color, Font Family and theme overrides are not drawn on a page with its own theme. Edit the theme in the Theme Studio like any other.
 

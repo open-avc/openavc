@@ -9,10 +9,10 @@ name is replaced and keeps its id, so a system that has it is offered the
 change.
 
 What a collection holds is ``core/collection_save``'s to say, and whether it
-belongs in the driver ``core/collection_fit``'s. A whole page shows what the
-device does, so it keeps the child entities it was made with, and adding it
-asks nothing about them. Every collection asked for is
-put in, or none is. What stays behind, what could come too and what a panel
+belongs in the driver ``core/collection_fit``'s. A whole page is an example of
+what the device does: it is called what its collection is, it keeps the child
+entities it was made with, and adding it asks nothing about them. Every
+collection asked for is put in, or none is. What stays behind, what could come too and what a panel
 would draw wrong are said as notes, and stop nothing.
 """
 
@@ -36,6 +36,7 @@ from openavc.core.collection_room import Installed, Room
 from openavc.core.collection_save import Picked, Saved, save
 from openavc.core.collection_shelf import REPLACE, Kept
 from openavc.core.collection_there import There
+from openavc.core.collection_titles import EXAMPLE
 from openavc.core.driver_collections import DriverShelf
 from openavc.core.project_collections import driver_info, files_beside
 from openavc.core.project_changes import ProjectInvalidError
@@ -232,12 +233,13 @@ def _made(shelf: DriverShelf, room: Room, wanted: Wanted, folder: Path) -> Made:
         raise CannotMake(f"{wanted.name}: {error}") from None
     collection = saved.collection.model_copy(update={"description": wanted.description.strip()})
     if wanted.kind == PAGE:
-        _keep_its_own(collection)
+        _as_an_example(collection, wanted)
     drawn = {page.id for page in collection.pages} | ({wanted.id} if wanted.kind == CONTROLS else set())
-    return Made(collection, [*_said_of(saved), *_never_reported(shelf, collection), *_drawn_wrong(room, drawn, folder)])
+    return Made(collection, [*_misnamed(wanted), *_said_of(saved), *_never_reported(shelf, collection), *_drawn_wrong(room, drawn, folder)])
 
 
-def _keep_its_own(collection: Collection) -> None:
+def _as_an_example(collection: Collection, wanted: Wanted) -> None:
+    next(page for page in collection.pages if page.id == wanted.id).name = wanted.name
     for uses in (uses for role in collection.devices.values() for uses in role.children.values()):
         uses.fixed = uses.fixed or KEEPS_ITS_OWN
 
@@ -248,6 +250,11 @@ def _does_not_fit(shelf: DriverShelf, collection: Collection) -> list[str]:
     except NotForDriver as error:
         return [str(error), *(f"{one.name}: {one.note}" for one in error.others)]
     return [f"{one.name}: {one.note}" for one in misfits(collection, shelf.name, shelf.info)]
+
+
+def _misnamed(wanted: Wanted) -> Iterator[str]:
+    if wanted.kind == PAGE and not wanted.name.endswith(EXAMPLE):
+        yield f'look at: the name {wanted.name}. Call it "{wanted.name}{EXAMPLE}", so that whoever adds the page knows it is there to copy from.'
 
 
 def _said_of(saved: Saved) -> Iterator[str]:

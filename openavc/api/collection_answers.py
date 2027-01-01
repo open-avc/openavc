@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
-from itertools import chain, cycle
+from collections.abc import Iterable
 from typing import Any, NamedTuple
 
 from openavc.core.collection_calls import runs_of
@@ -11,6 +10,7 @@ from openavc.core.collection_children import child_words
 from openavc.core.collection_choice import LIST, Check, Choice
 from openavc.core.collection_controls import Controls
 from openavc.core.collection_file import Collection
+from openavc.core.collection_in_use import in_use
 from openavc.core.collection_place import spans
 from openavc.core.collection_problems import Left
 from openavc.core.collection_record import Part, words
@@ -60,32 +60,9 @@ def _holds(held: Collection) -> dict[str, Any]:
 
 def drawn(held: Collection) -> dict[str, Any]:
     """What draws it: its pages, the selection first, its images, the themes
-    its pages have for their own, and what its matrices would be showing."""
+    its pages have for their own, and what its controls show in use."""
     pages = [page.model_dump(mode="json") for page in held.all_pages()]
-    return {"pages": pages, "images": held.images, "themes": held.themes, "state": _routed(held, pages)}
-
-
-def _routed(held: Collection, pages: list[dict[str, Any]]) -> dict[str, Any]:
-    """A source on each destination of its matrices, by the names they had where it was saved."""
-    called = {
-        f"device.{device}.{type_}.{id_}": name or child_words(type_, id_, name)
-        for device, role in held.devices.items() for type_, uses in role.children.items() for id_, name in uses.used.items()
-    }
-    state: dict[str, Any] = {}
-    for element in chain.from_iterable(page["elements"] for page in pages):
-        state |= _in_use(element.get("matrix_config") or {}, called)
-    return state
-
-
-def _in_use(config: dict[str, Any], called: Mapping[str, str]) -> dict[str, Any]:
-    """What one matrix reads: the name of each child entity in it, and a source on each destination."""
-    sources, destinations = (rows if isinstance(rows := config.get(axis), list) else [] for axis in ("sources", "destinations"))
-    routed = [source["value"] for source in sources if source["value"] not in (0, "0")]  # which is no source
-    keys = [row["label_key"] for row in (*sources, *destinations) if row.get("label_key")]
-    return {
-        **{key: called[of] for key in keys if (of := key.rpartition(".")[0]) in called},
-        **{row["route_key"]: value for row, value in zip(destinations, cycle(routed)) if row.get("route_key")},
-    }
+    return {"pages": pages, "images": held.images, "themes": held.themes, "state": in_use(held)}
 
 
 def kept_answer(kept: Kept) -> dict[str, Any]:

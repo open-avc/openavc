@@ -6,6 +6,7 @@ import { getSerialPorts, type SerialPortInfo } from "../../api/systemClient";
 import type { DeviceConfig, DriverInfo } from "../../api/types";
 import { DeviceSettingsSetupDialog, hasDriverSetupSettings } from "../../components/shared/DeviceSettingsSetupDialog";
 import { Modal } from "../../components/shared/Modal";
+import { useExampleChoice } from "../../components/collections/ExamplePage";
 import { normalizeOptionList } from "../../components/shared/paramOptions";
 import { buildConfigFromForm, configFieldKind, splitConnectionFields, CONNECTION_FIELDS, SERIAL_PICKER_FIELDS, IR_PICKER_FIELDS, prefillConfigValues, shownConfigValue, flipConfigValue, listedConfigValue, withConfigValue, type ConnectionMode } from "./deviceConfigCoerce";
 import { parseApiError } from "../../api/errors";
@@ -1067,6 +1068,7 @@ export function AddDeviceDialog({
   // Check if driver has setup settings
   const hasSetupSettings = useMemo(() => hasDriverSetupSettings(driverInfo), [driverInfo]);
 
+  const example = useExampleChoice(selectedDriver, !!prefill);
   const handleAdd = async () => {
     if (!deviceId || !selectedDriver) {
       setError("Device ID and driver are required");
@@ -1138,8 +1140,10 @@ export function AddDeviceDialog({
       await forgetTypedLogin();
       setSetupDeviceId(deviceId);
     } else {
-      void save().then(forgetTypedLogin);
+      const saved = save().then(forgetTypedLogin);
       onClose();
+      await saved;
+      await example.addWanted(deviceId);
     }
   };
 
@@ -1335,6 +1339,8 @@ export function AddDeviceDialog({
           </div>
         )}
 
+        {example.choice}
+
         <div
           style={{
             display: "flex",
@@ -1372,7 +1378,10 @@ export function AddDeviceDialog({
         <DeviceSettingsSetupDialog
           deviceId={setupDeviceId}
           driverInfo={driverInfo}
-          onClose={onClose}
+          onClose={() => {
+            onClose();
+            void example.addWanted(setupDeviceId);
+          }}
         />
       )}
     </Modal>

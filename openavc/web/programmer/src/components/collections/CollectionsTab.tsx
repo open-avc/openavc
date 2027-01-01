@@ -111,7 +111,7 @@ function Cards({ collections, home, page }: { collections: CollectionSummary[]; 
       home={home}
       refusal={collection.counts.control > 0 ? refusal : undefined}
       onAdd={() => void addCollection(collection, spot)}
-      onChoose={() => void addCollection(collection, spot, true)}
+      onChoose={() => void addCollection(collection, spot, { choosing: true })}
     />
   ));
 }

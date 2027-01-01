@@ -2,7 +2,8 @@
 or its driver, or a child entity such as ``Bar`` over that zone's level: in
 another project it says what the one in its place is called there. Only text
 that is that name and nothing more is changed, and only where it can mean one
-of them. A page called what a device or its driver was is called the same way.
+of them. A page called what a device or its driver was is called the same way,
+and so is the example of one: "Acme Display Example" is "Bar TV Example".
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from openavc.core.collection_match import Match
 from openavc.core.collection_names import CHILD
 from openavc.core.collection_room import Room
 
+#: How the name of a driver's whole page ends: it is there to copy from.
+EXAMPLE = " Example"
 #: What is written on a control.
 _WRITTEN = ("label", "text")
 
@@ -33,7 +36,9 @@ def retitle(room: Room, match: Match, roles: Mapping[str, DeviceRole], controls:
 
 def page_title(room: Room, match: Match, roles: Mapping[str, DeviceRole], name: str) -> str:
     """What a page is called here."""
-    return _one_each(now for _, now in _of_devices(room, match, roles)).get(name, name)
+    called = _one_each(now for _, now in _of_devices(room, match, roles))
+    of = name.removesuffix(EXAMPLE)
+    return called.get(of, of) + name[len(of):]
 
 
 def _titles(room: Room, match: Match, roles: Mapping[str, DeviceRole], only: Set[str] | None) -> dict[str, str]:

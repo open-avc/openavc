@@ -27,6 +27,12 @@ export function showBuilderTab(tab: SidebarTab) {
   showBuilder();
 }
 
+/** Go to the UI Builder with all of the page on screen in view. */
+export function showWholePage() {
+  useUIBuilderStore.setState({ wholePageAsked: true });
+  showBuilder();
+}
+
 /** Go to the UI Builder, to work on a page rather than try it. */
 export function showBuilder() {
   if (useUIBuilderStore.getState().previewMode) useUIBuilderStore.getState().setPreviewMode(false);

@@ -3,7 +3,8 @@
  * menu (CollectionMenu.tsx). One with controls drags onto the page by its face
  * (views/ui-builder/usePaletteDrop.ts), which is for the pointer alone, Add
  * being what the keyboard reaches. A whole page is added as a page of its own,
- * so there is nowhere to drag it, and its button says so.
+ * so there is nowhere to drag it, and its button says so, a driver's being an
+ * example page.
  */
 import type { KeyboardEvent } from "react";
 import { useDraggable } from "@dnd-kit/core";
@@ -15,7 +16,7 @@ import { useProjectStore } from "../../store/projectStore";
 import { CollectionFace } from "./CollectionFace";
 import { CollectionMenu } from "./CollectionMenu";
 import { Misfits } from "./Misfits";
-import { CHANGED_HERE, driversOf, isWholePage, whatItIs } from "./words";
+import { addWords, CHANGED_HERE, driversOf, whatItIs } from "./words";
 import styles from "./collections.module.css";
 
 const PICTURE_HEIGHT = 110;
@@ -51,12 +52,12 @@ export function CollectionCard({ collection, home, refusal, onAdd, onChoose }: C
       >
         <CollectionFace collection={collection} height={PICTURE_HEIGHT} />
         <div className={styles.name}>{collection.name}</div>
-        <WhatItIs collection={collection} drivers={home ? "" : drivers} />
+        <WhatItIs collection={collection} isDrivers={!!home} drivers={home ? "" : drivers} />
       </div>
       <Misfits collection={collection} />
       <div className={styles.foot}>
         <button className={styles.primary} onClick={onAdd} onKeyDown={notWhileHeld} disabled={!!refusal} title={refusal}>
-          <Plus size={14} /> {isWholePage(collection) ? "Add page" : "Add"}
+          <Plus size={14} /> {addWords(collection, !!home)}
         </button>
         <CollectionMenu collection={collection} home={home} onChoose={refusal || !drivers ? undefined : onChoose} />
       </div>
@@ -66,10 +67,10 @@ export function CollectionCard({ collection, home, refusal, onAdd, onChoose }: C
 }
 
 /** What is in it, the drivers it was made with when they are to be said, and what its author says of it. */
-function WhatItIs({ collection, drivers }: { collection: CollectionSummary; drivers: string }) {
+function WhatItIs({ collection, isDrivers, drivers }: { collection: CollectionSummary; isDrivers: boolean; drivers: string }) {
   return (
     <>
-      <div className={styles.muted}>{whatItIs(collection)}</div>
+      <div className={styles.muted}>{whatItIs(collection, isDrivers)}</div>
       {drivers && <div className={styles.muted}>Made with {drivers}</div>}
       {collection.description && <div className={styles.muted}>{collection.description}</div>}
       {collection.changed_here && <div className={styles.muted}>{CHANGED_HERE}</div>}

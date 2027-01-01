@@ -515,6 +515,29 @@ def test_saved_reopened_and_restarted_an_add_can_still_be_taken_out(client, fold
     again.persister.stop()
 
 
+def test_a_picture_looks_as_it_does_in_use(client, folder):
+    """One of a row of sources is on, a list has its rows, a switch on its own stays off."""
+    def lit(id_: str, key: str, value: Any) -> dict[str, Any]:
+        return control(id_, bindings={"show": {"look": {"key": key, "condition": {"equals": value}, "style_active": {}, "style_inactive": {}}}})
+
+    zone = "device.mixer.zone.{}".format
+    controls = [
+        lit("east", zone("01.level"), 0), lit("west", zone("01.level"), -10), lit("mute", zone("01.mute"), True),
+        control("online", "status_led", bindings={"show": {"look": {"key": "device.mixer.connected", "map": {"true": "#00ff00"}}}}),
+        control("zones", "list", bindings={"show": {"items": {"key_pattern": zone("*.name")}, "value": {"key": "var.zone"}}}),
+        control("go_2", bindings={"do": {"press": [send("mixer", "set_level", zone=2, level=0)]}}),
+    ]
+
+    def change(document):
+        page_in(document, "main")["elements"] += controls
+        document["variables"].append({"id": "zone", "type": "string", "default": ""})
+        document["devices"][1]["child_entities"] = {"zone": {"2": {"label": "Bar"}}}
+
+    put(client, folder, change)
+    assert ok(client.get(f"/api/collections/{save(client, *(one['id'] for one in controls))['id']}"))["state"] == {
+        zone("01.level"): 0, "device.mixer.connected": True, zone("01.name"): "Zone 01", zone("02.name"): "Bar", "var.zone": "01"}
+
+
 def test_a_picture_has_a_source_on_each_output_by_the_names_they_had(client, folder):
     sides = {side: [{"value": n, "label_key": f"device.mixer.zone.{n:02}.name", "route_key": f"device.mixer.zone.{n:02}.level"} for n in of]
              for side, of in (("sources", (1, 2)), ("destinations", (2, 3, 4)))}

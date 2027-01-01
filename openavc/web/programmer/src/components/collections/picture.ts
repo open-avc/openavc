@@ -3,10 +3,11 @@
  * controls cut out of the screen they were on, drawn in the page's own theme
  * when it has one, and as this project's draws them when not.
  *
- * Only how it looks goes to the frame that draws it: no bindings, macros or
- * scripts, and none of this project's devices. A label that is only a reading
- * keeps its sentence, with "--" for the number, and a matrix has a source on
- * each destination, so that it looks as it does in use. Nothing is fetched to draw it,
+ * Only how it looks goes to the frame that draws it: nothing that acts, and
+ * none of this project's devices. It looks as it does in use, as far as the
+ * server says what it would be showing (core/collection_in_use.py): a control
+ * goes with what it shows when that is among it, and a label that is only some
+ * other reading keeps its sentence, with "--" for the number. Nothing is fetched to draw it,
  * since a file from anyone can name any address: the images are the ones it
  * carries (web/panel/modules/base_path.js), and a web page is an empty box.
  */
@@ -49,7 +50,7 @@ export function pictureOf(
   const screen = presetForOrientation(chosen, orientation);
   const loose = spans[orientation];
   return {
-    project: onlyLooks(page, source),
+    project: onlyLooks(page, source, state),
     pageId: page.id,
     images: addresses(images),
     themes: brought,
@@ -87,8 +88,8 @@ function addresses(images: Record<string, string>): Record<string, string> {
   }));
 }
 
-function onlyLooks(page: UIPage, source: ProjectConfig): ProjectConfig {
-  const still = { ...page, elements: page.elements.map((element) => ({ ...element, text: words(element), bindings: {}, url: undefined })) };
+function onlyLooks(page: UIPage, source: ProjectConfig, state: Record<string, unknown>): ProjectConfig {
+  const still = { ...page, elements: page.elements.map((element) => ({ ...element, ...asShown(element, state), url: undefined })) };
   return {
     openavc_version: source.openavc_version,
     settings: source.settings,
@@ -101,9 +102,28 @@ function onlyLooks(page: UIPage, source: ProjectConfig): ProjectConfig {
 }
 
 interface Reading {
+  key?: string;
+  /** Every key of this form, `*` standing for any one part of it. */
+  key_pattern?: string;
   format?: string;
   condition?: unknown;
   text_false?: string;
+}
+
+type Shown = Partial<Record<string, Reading>>;
+
+/** What a control shows of `state`, and what it says when that is nothing. */
+function asShown(element: UIElement, state: Record<string, unknown>) {
+  const shown = (element.bindings as { show?: Shown } | undefined)?.show ?? {};
+  const known = Object.entries(shown).filter(([, reading]) => reading && isIn(state, reading));
+  const show = Object.fromEntries(known) as Shown;
+  return { text: show.value ? element.text : words(element), bindings: known.length > 0 ? { show } : {} };
+}
+
+function isIn(state: Record<string, unknown>, { key, key_pattern: pattern }: Reading): boolean {
+  if (key) return key in state;
+  const [before, after] = (pattern ?? "").split("*");
+  return after !== undefined && Object.keys(state).some((one) => one.startsWith(before) && one.endsWith(after));
 }
 
 /** What a control says with nothing reported, as the panel words a label then

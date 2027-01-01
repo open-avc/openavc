@@ -16,7 +16,7 @@ import { newClientId } from "../api/clientId";
 import { ApiError, apiErrorCode } from "../api/errors";
 import type { UIPage } from "../api/types";
 import { primaryLayout } from "../components/ui-builder/pageGeometry";
-import { showBuilder, showBuilderTab } from "./builderSidebarStore";
+import { showBuilder, showBuilderTab, showWholePage } from "./builderSidebarStore";
 import { answeredOver, forTheNext } from "./collectionAnswers";
 import { firstControl, howMuch, things } from "./collectionLeft";
 import { sendAdd, sendChecked, sendConnect, sendListAll, sendTakeOut, sendUndo, Unsaved, why } from "./collectionRequests";
@@ -51,13 +51,17 @@ function samePress(press: string): boolean {
   return press === last.press && since >= 0 && since < SAME_PRESS_MS;
 }
 
-/** Add a collection where `spot` says, asking first only what has to be asked,
- *  or everything there is to choose when the person is `choosing`. */
-export async function addCollection(collection: CollectionSummary, spot: CollectionSpot, choosing = false): Promise<void> {
+/** How one is added: with everything there is to choose asked first when the
+ *  person is `choosing`, with what is answered already, and with the UI
+ *  Builder opened on it after. */
+export type HowToAdd = Partial<Pick<PendingAdd, "choosing" | "answers" | "opens">>;
+
+/** Add a collection where `spot` says, asking first only what has to be asked. */
+export async function addCollection(collection: CollectionSummary, spot: CollectionSpot, how: HowToAdd = {}): Promise<void> {
   const press = JSON.stringify([collection.id, spot]);
   if (samePress(press)) return;
   last = { press, at: Date.now() };
-  const pending: PendingAdd = { collection, spot, choosing, answers: {}, questions: null, failure: null };
+  const pending: PendingAdd = { collection, spot, choosing: false, answers: {}, ...how, questions: null, failure: null };
   if (collection.unread) useCollectionsStore.setState({ adding: pending });
   else await tryToAdd(pending, {});
   // A window that opened has the focus; without one, the button has it back.
@@ -77,6 +81,7 @@ export async function tryToAdd(pending: PendingAdd, answers: CollectionAnswers):
     select(added.parts);
     builder().pushStep(stepOf(request, added), `Add ${collection.name}`);
     useCollectionsStore.setState({ adding: null });
+    if (pending.opens) showWholePage();
     const { drafts, keepDraft } = useCollectionsStore.getState();
     const window = addingWindow(pending);
     if (drafts[window]) keepDraft(window, forTheNext(drafts[window]));

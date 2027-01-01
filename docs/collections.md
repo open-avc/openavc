@@ -82,9 +82,15 @@ A driver takes a collection that uses its own device and no other, and only what
 
 If a driver changes and part of a collection no longer works with it, the collection says so and lists what.
 
-### The page a driver comes with
+### The Example Page a Driver Comes With
 
-Some drivers come with a whole page for their device, often in the manufacturer's colors. **Add page** puts it in your project, connected to your device and named after it. If you have several devices on that driver, you are asked which one it is for.
+Some drivers come with an example page for their device, often in the manufacturer's colors. You can add it to your project in three places:
+
+- **When you add the device yourself**: tick **Add this page** at the bottom of **Add Device**.
+- **When you add it from a scan**: press **Add example page** under the line that says the device was added.
+- **Any time after that**: press **Add example page** on the Collections tab, under the driver's name. If you have several devices on that driver, you are asked which one it is for.
+
+It goes in as a page of its own, connected to the device. Use it as it is, or take what you want from it.
 
 Each group on it works on its own, so you can copy one to another page, where it takes that page's [theme](ui-builder.md#a-theme-for-one-page).
 

@@ -82,7 +82,7 @@ function InDriver({ collection, home }: { collection: CollectionSummary; home: D
       <div className={styles.inDriver}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className={styles.name}>{collection.name}</div>
-          <div className={styles.muted}>{whatItIs(collection)}{collection.description && `. ${collection.description}`}</div>
+          <div className={styles.muted}>{whatItIs(collection, true)}{collection.description && `. ${collection.description}`}</div>
           {collection.changed_here && <div className={styles.muted}>{CHANGED_HERE}</div>}
         </div>
         <CollectionMenu collection={collection} home={home} />

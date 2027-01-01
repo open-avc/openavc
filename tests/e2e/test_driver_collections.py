@@ -197,11 +197,11 @@ def _with_its_page(server_factory, page: Page) -> str:
     on = {"id": "on", "type": "button", "label": "Screen on", "bindings": {"do": {"press": [
         {"action": "device.command", "device": "tv", "command": "power_on"}]}}}
     home = _page("home", "Home", ({"id": "welcome", "type": "label", "text": "Welcome"}, (5, 2, 30, 8)))
-    its_own = _page("tv_page", "Acme Display", (on, (5, 25, 20, 15))) | {"theme_id": "light-modern"}
+    its_own = _page("tv_page", "Acme Display Example", (on, (5, 25, 20, 15))) | {"theme_id": "light-modern"}
     there = server_factory(
         project_overrides=_project([home, its_own], [_device("tv", "acme_display", "Acme Display")]), drivers={"acme_display.py": DISPLAY}, env=SIGNED_IN,
     ).base_url
-    mine = page.request.post(f"{there}/api/collections", headers=AUTH, data={"picked": {"page": "tv_page"}, "name": "Display page"}).json()
+    mine = page.request.post(f"{there}/api/collections", headers=AUTH, data={"picked": {"page": "tv_page"}, "name": "Acme Display Example"}).json()
     assert page.request.post(f"{there}/api/collections/{mine['id']}/copy", headers=AUTH, data={"driver": "acme_display"}).ok
     left = page.request.get(f"{there}/api/project", headers=AUTH).json()
     left["ui"]["pages"], left["devices"] = left["ui"]["pages"][:1], []
@@ -215,12 +215,17 @@ def _sign_in(page: Page, base_url: str) -> None:
     page.locator('nav button[aria-label="Devices"]').click()
 
 
-def _add_display(page: Page, name: str) -> None:
+def _add_display(page: Page, name: str, *, with_page: bool = False) -> None:
     page.get_by_role("button", name="Add Device").first.click()
     window = page.get_by_role("dialog", name="Add Device")
     window.get_by_placeholder("Search drivers...").fill("Acme Display")
     window.get_by_text("Acme Display", exact=True).first.click()
     window.get_by_label("Display Name").fill(name)
+    example = window.get_by_role("region", name="Example page")
+    expect(example).to_contain_text("Acme Display Example")
+    expect(example.frame_locator("iframe").get_by_text("Screen on")).to_be_visible()
+    if with_page:
+        example.get_by_label("Add this page").check()
     window.get_by_role("button", name="Add Device").click()
     window.wait_for(state="detached")
 
@@ -231,22 +236,46 @@ def test_its_whole_page_is_added_from_the_tab_for_the_device_and_nothing_is_said
     _add_display(page, "Wall TV")
     page.get_by_text("Wall TV").first.click()
     expect(page.get_by_role("button", name="Report a problem")).to_be_visible()
-    expect(page.get_by_text("Display page")).to_have_count(0)
+    expect(page.get_by_text("Acme Display Example")).to_have_count(0)
 
     _collections_tab(page, "welcome")
     card = page.get_by_role("region", name="Acme Display").get_by_test_id("collection-card")
-    expect(card).to_contain_text("Whole page")
+    expect(card).to_contain_text("Example page")
     card.locator("[data-drag-face]").drag_to(page.locator('[data-canvas-element="welcome"]'))
     assert _pages(page, there) == ["Home"]
-    card.get_by_role("button", name="Add page").click()
+    card.get_by_role("button", name="Add example page").click()
     page.locator('[data-canvas-element="on"]').wait_for()
     [_home, added] = page.request.get(f"{there}/api/project", headers=AUTH).json()["ui"]["pages"]
-    assert (added["name"], added["theme_id"]) == ("Wall TV", "light-modern")
+    assert (added["name"], added["theme_id"]) == ("Wall TV Example", "light-modern")
     device = next(one["do"]["press"][0]["device"] for one in [element["bindings"] for element in added["elements"] if element["id"] == "on"])
     page.goto(f"{there}/panel?page={added['id']}")
     _expect_state(page, there, f"device.{device}.connected", True)
     page.get_by_text("Screen on").click()
     _expect_state(page, there, f"device.{device}.power", "on")
+
+
+def test_its_whole_page_is_added_with_the_device_and_opens_with_all_of_it_in_view(server_factory, page: Page) -> None:
+    there = _with_its_page(server_factory, page)
+    page.set_viewport_size({"width": 1280, "height": 720})
+    _sign_in(page, there)
+    _add_display(page, "Wall TV", with_page=True)
+    page.locator('[data-canvas-element="on"]').wait_for()
+    assert _pages(page, there) == ["Home", "Wall TV Example"]
+
+    canvas = page.locator("[data-canvas-grid]")
+    shown, area = canvas.bounding_box(), canvas.locator("xpath=../../..").bounding_box()
+    assert shown and area
+    assert shown["x"] >= area["x"] and shown["x"] + shown["width"] <= area["x"] + area["width"]
+    assert shown["y"] >= area["y"] and shown["y"] + shown["height"] <= area["y"] + area["height"]
+
+    # It is in the project, so it is not offered with the next one.
+    page.locator('nav button[aria-label="Devices"]').click()
+    page.get_by_role("button", name="Add Device").first.click()
+    window = page.get_by_role("dialog", name="Add Device")
+    window.get_by_placeholder("Search drivers...").fill("Acme Display")
+    window.get_by_text("Acme Display", exact=True).first.click()
+    expect(window.get_by_label("Display Name")).to_have_value("Acme Display")
+    expect(window.get_by_text("Example page")).to_have_count(0)
 
 
 def _pages(page: Page, there: str) -> list[str]:

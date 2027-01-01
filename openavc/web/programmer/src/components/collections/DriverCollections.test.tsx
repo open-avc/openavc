@@ -93,6 +93,13 @@ describe("on the Collections tab", () => {
     expect(screen.queryByText(/^For /)).toBeNull();
   });
 
+  it("calls a whole page of a driver's an example", async () => {
+    await show(tab, { held: [inDriver({ collections: [{ ...THEIRS, counts: { ...THEIRS.counts, page: 1, control: 0, macro: 0 } }] })] });
+    const section = within(screen.getByRole("region", { name: "Acme Mixer" }));
+    expect(section.getByText("Example page")).toBeInTheDocument();
+    expect(section.getByRole("button", { name: "Add example page" })).toBeInTheDocument();
+  });
+
   it("lists a driver once however many devices use it", async () => {
     useProjectStore.setState(withDevices(...["A", "B", "C", "D", "E"].map((name): [string, string] => [name, "acme_mixer"])));
     await show(tab);

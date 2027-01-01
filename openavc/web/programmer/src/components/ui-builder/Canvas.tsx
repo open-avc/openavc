@@ -45,6 +45,7 @@ import { isCustomPage } from "./customPage";
 import { usePreviewPlace } from "./previewPlace";
 import { opensOver } from "../shared/pageType";
 import { EmptyPageHint, MarqueeBand, PaletteDrop, SnapGuides, SnapReadout } from "./CanvasMarks";
+import { CanvasFrame } from "./CanvasFrame";
 import { canvasBox } from "./canvasScreen";
 import { bandAcross, bandPress, isClick, selectTouched } from "./canvasMarquee";
 import { followPointer } from "./followPointer";
@@ -844,140 +845,117 @@ export function Canvas({
   // dnd-kit reads the bounding rect of the element carrying data-canvas-grid for drop math.
   // In edit mode we attach it to the overlay grid; in preview mode there's no drop target.
   return (
-    <div
-      style={{
-        flex: 1,
-        overflow: "auto",
-        background: "var(--bg-base)",
-        padding: "var(--space-lg)",
-      }}
-    >
-      <div
+    <CanvasFrame box={box} zoom={zoom} isOverlay={isOverlay}>
+      {/* Iframe renders the real panel. The design canvas loads each page
+          afresh; Preview loads once and moves between pages as a panel does. */}
+      <iframe
+        key={previewMode ? "preview" : `${page.id}-e`}
+        ref={iframeRef}
+        src={iframeSrc}
+        onLoad={handleIframeLoad}
+        title={`Panel page ${page.id}`}
+        tabIndex={previewMode ? 0 : -1}
         style={{
-          width: box.width,
-          height: box.height,
-          transform: `scale(${zoom})`,
-          transformOrigin: "top center",
-          flexShrink: 0,
-          margin: "auto",
-          position: "relative",
-          borderRadius: isOverlay ? "12px" : "8px",
-          boxShadow: isOverlay
-            ? "0 8px 32px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.1)"
-            : "0 4px 24px rgba(0,0,0,0.5)",
+          position: "absolute",
+          inset: 0,
+          width: "100%",
+          height: "100%",
+          border: "none",
+          borderRadius: "inherit",
+          background: "transparent",
+          pointerEvents: previewMode ? "auto" : "none",
+          display: "block",
         }}
-      >
-        {/* Iframe renders the real panel. The design canvas loads each page
-            afresh; Preview loads once and moves between pages as a panel does. */}
-        <iframe
-          key={previewMode ? "preview" : `${page.id}-e`}
-          ref={iframeRef}
-          src={iframeSrc}
-          onLoad={handleIframeLoad}
-          title={`Panel page ${page.id}`}
-          tabIndex={previewMode ? 0 : -1}
+      />
+
+      {/* Overlay — only rendered in edit mode */}
+      {!previewMode && (
+        <div
+          ref={combinedRef}
+          data-canvas-grid=""
+          onClick={handleCanvasClick}
+          onPointerDown={handleOverlayPointerDown}
+          onContextMenu={handleBackgroundContextMenu}
           style={{
             position: "absolute",
             inset: 0,
-            width: "100%",
-            height: "100%",
-            border: "none",
+            pointerEvents: "auto",
+            overflow: "visible",
             borderRadius: "inherit",
-            background: "transparent",
-            pointerEvents: previewMode ? "auto" : "none",
-            display: "block",
           }}
-        />
+        >
+          {/* The snap increment itself is drawn INSIDE the iframe (panel.js
+              renders it behind the elements so dropped controls aren't
+              see-through); this is just the readout. */}
+          {showGrid && <SnapReadout snap={snap} />}
 
-        {/* Overlay — only rendered in edit mode */}
-        {!previewMode && (
-          <div
-            ref={combinedRef}
-            data-canvas-grid=""
-            onClick={handleCanvasClick}
-            onPointerDown={handleOverlayPointerDown}
-            onContextMenu={handleBackgroundContextMenu}
-            style={{
-              position: "absolute",
-              inset: 0,
-              pointerEvents: "auto",
-              overflow: "visible",
-              borderRadius: "inherit",
-            }}
-          >
-            {/* The snap increment itself is drawn INSIDE the iframe (panel.js
-                renders it behind the elements so dropped controls aren't
-                see-through); this is just the readout. */}
-            {showGrid && <SnapReadout snap={snap} />}
+          {/* Master element hit-boxes. Same selection, drag and resize as a
+              page element -- what differs is where the box is stored and how
+              far the change reaches, not whether it can be grabbed. */}
+          {visibleMasters.map(({ master, box }) => (
+            <CanvasMasterElement
+              key={`master-${master.id}`}
+              master={master}
+              box={gesture?.placements[master.id] ?? box}
+              selected={selectedMasterElementId === master.id}
+              locked={lockedElementIds.has(master.id)}
+              gestureKind={gesture?.kind ?? null}
+              editableTextIds={editableTextIds}
+              textRefusals={textRefusals}
+              onSelect={selectMasterElement}
+              onGestureStart={beginMasterGesture}
+              onContextMenu={(e, id) =>
+                setContextMenu({ x: e.clientX, y: e.clientY, elementId: id, isMaster: true })
+              }
+              onEditText={beginTextEdit}
+              onRefuseText={showInfo}
+            />
+          ))}
 
-            {/* Master element hit-boxes. Same selection, drag and resize as a
-                page element -- what differs is where the box is stored and how
-                far the change reaches, not whether it can be grabbed. */}
-            {visibleMasters.map(({ master, box }) => (
-              <CanvasMasterElement
-                key={`master-${master.id}`}
-                master={master}
-                box={gesture?.placements[master.id] ?? box}
-                selected={selectedMasterElementId === master.id}
-                locked={lockedElementIds.has(master.id)}
-                gestureKind={gesture?.kind ?? null}
-                editableTextIds={editableTextIds}
-                textRefusals={textRefusals}
-                onSelect={selectMasterElement}
-                onGestureStart={beginMasterGesture}
-                onContextMenu={(e, id) =>
-                  setContextMenu({ x: e.clientX, y: e.clientY, elementId: id, isMaster: true })
-                }
-                onEditText={beginTextEdit}
-                onRefuseText={showInfo}
-              />
-            ))}
+          {/* Element hit-boxes (selection + drag + resize, iframe renders the
+              pixels). Rendered as a tree: a container's children are absolute
+              percentages OF IT, exactly like the runtime, so a hit box lands
+              on the control it belongs to however deep it sits. */}
+          {topLevel.map((el) => (
+            <CanvasElement
+              key={el.id}
+              element={el}
+              childrenByParent={childrenByParent}
+              placementFor={placementFor}
+              selectedIds={selectedElementIds}
+              previewMode={false}
+              warningsByElement={warningsByElement}
+              lockedIds={lockedElementIds}
+              hiddenIds={hiddenIds}
+              gestureKind={gesture?.kind ?? null}
+              adoptTargetId={gesture?.adoptInto ?? paletteDragPreview?.adoptInto ?? null}
+              editableTextIds={editableTextIds}
+              textRefusals={textRefusals}
+              onSelect={(id, shiftKey) => (shiftKey ? toggleSelectElement(id) : selectElement(id))}
+              onGestureStart={beginGesture}
+              onContextMenu={handleContextMenu}
+              onEditText={beginTextEdit}
+              onRefuseText={showInfo}
+            />
+          ))}
 
-            {/* Element hit-boxes (selection + drag + resize, iframe renders the
-                pixels). Rendered as a tree: a container's children are absolute
-                percentages OF IT, exactly like the runtime, so a hit box lands
-                on the control it belongs to however deep it sits. */}
-            {topLevel.map((el) => (
-              <CanvasElement
-                key={el.id}
-                element={el}
-                childrenByParent={childrenByParent}
-                placementFor={placementFor}
-                selectedIds={selectedElementIds}
-                previewMode={false}
-                warningsByElement={warningsByElement}
-                lockedIds={lockedElementIds}
-                hiddenIds={hiddenIds}
-                gestureKind={gesture?.kind ?? null}
-                adoptTargetId={gesture?.adoptInto ?? paletteDragPreview?.adoptInto ?? null}
-                editableTextIds={editableTextIds}
-                textRefusals={textRefusals}
-                onSelect={(id, shiftKey) => (shiftKey ? toggleSelectElement(id) : selectElement(id))}
-                onGestureStart={beginGesture}
-                onContextMenu={handleContextMenu}
-                onEditText={beginTextEdit}
-                onRefuseText={showInfo}
-              />
-            ))}
+          {/* Live smart-guides — the lines a gesture is actually stuck to. */}
+          {gesture && (
+            <SnapGuides guidesX={gesture.guidesX} guidesY={gesture.guidesY} />
+          )}
 
-            {/* Live smart-guides — the lines a gesture is actually stuck to. */}
-            {gesture && (
-              <SnapGuides guidesX={gesture.guidesX} guidesY={gesture.guidesY} />
-            )}
+          {/* A palette drag, previewed with the same footprint, guides and
+              snap the drop will commit — the box drawn here IS the landing
+              spot. */}
+          {paletteDragPreview && <PaletteDrop drag={paletteDragPreview} />}
 
-            {/* A palette drag, previewed with the same footprint, guides and
-                snap the drop will commit — the box drawn here IS the landing
-                spot. */}
-            {paletteDragPreview && <PaletteDrop drag={paletteDragPreview} />}
+          {/* The rubber band itself. */}
+          {marquee && <MarqueeBand band={marquee} />}
 
-            {/* The rubber band itself. */}
-            {marquee && <MarqueeBand band={marquee} />}
-
-            {/* Empty state */}
-            {page.elements.length === 0 && <EmptyPageHint />}
-          </div>
-        )}
-      </div>
-    </div>
+          {/* Empty state */}
+          {page.elements.length === 0 && <EmptyPageHint />}
+        </div>
+      )}
+    </CanvasFrame>
   );
 }

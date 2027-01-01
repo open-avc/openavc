@@ -361,12 +361,30 @@ describe("adding", () => {
   it("asks for everything there is to choose first when the person is choosing", async () => {
     const all = [choice({ chosen: "east", ask: false })];
     api.collectionQuestions.mockResolvedValue(all);
-    await done(addCollection(summary(), HOME, true));
+    await done(addCollection(summary(), HOME, { choosing: true }));
     expect(api.addCollectionToProject).not.toHaveBeenCalled();
     expect(collections().adding).toMatchObject({ choosing: true, questions: all });
     await done(tryToAdd(collections().adding!, { "device:mixer": "west" }));
     expect(sent(0)[1].answers).toEqual({ "device:mixer": "west" });
     expect(collections().adding).toBeNull();
+  });
+
+  it("opens the UI Builder on all of it when it is asked to, with what is answered already", async () => {
+    useNavigationStore.setState({ activeView: "devices" });
+    builder().setPreviewMode(true);
+    await done(addCollection(summary(), HOME, { opens: true, answers: { "device:mixer": "east" } }));
+    expect(sent(0)[1].answers).toEqual({ "device:mixer": "east" });
+    expect(useNavigationStore.getState().activeView).toBe("ui-builder");
+    expect(builder()).toMatchObject({ previewMode: false, wholePageAsked: true, selectedPageId: "home" });
+  });
+
+  it("opens the UI Builder only once what it asks is answered", async () => {
+    useNavigationStore.setState({ activeView: "devices" });
+    api.addCollectionToProject.mockRejectedValueOnce(refused(422, { code: "needs_answer", detail: "x", choices: [choice()] }));
+    await done(addCollection(summary(), HOME, { opens: true }));
+    expect(useNavigationStore.getState().activeView).toBe("devices");
+    await done(tryToAdd(collections().adding!, { "device:mixer": "west" }));
+    expect(useNavigationStore.getState().activeView).toBe("ui-builder");
   });
 
   it("forgets what was picked once it is added, but not how a make of device was answered", async () => {

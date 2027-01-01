@@ -35,6 +35,7 @@ import { blockedByPlatform } from "../components/shared/catalogUpdates";
 import type { DriverInfo, CommunityDriver } from "../api/types";
 import type { DeviceState } from "../api/discoveryClient";
 import { showError } from "../store/toastStore";
+import { ExamplePageOffer } from "../components/collections/ExamplePage";
 import {
   bannerDisplayText,
   openPortsText,
@@ -1095,25 +1096,12 @@ function DeviceCard({
         >
           {/* Identification block (state-specific) */}
           {addedDevice ? (
-            <div style={{ color: "var(--success)", display: "flex", alignItems: "center", gap: "var(--space-md)" }}>
-              <span>Added "{addedDevice.name}" to project.</span>
-              {addedDevice.deviceId && (
-                <button className="btn btn-sm btn-primary" onClick={() => {
-                  useNavigationStore.getState().navigateTo("devices", { type: "device", id: addedDevice.deviceId! });
-                }}>
-                  Go to Device &rarr;
-                </button>
-              )}
-            </div>
+            <>
+              <InProjectLine said={`Added "${addedDevice.name}" to project.`} deviceId={addedDevice.deviceId} />
+              <ExamplePageOffer deviceId={addedDevice.deviceId} />
+            </>
           ) : inProjectId ? (
-            <div style={{ color: "var(--success)", display: "flex", alignItems: "center", gap: "var(--space-md)" }}>
-              <span>In the project as "{inProjectName ?? inProjectId}".</span>
-              <button className="btn btn-sm btn-primary" onClick={() => {
-                useNavigationStore.getState().navigateTo("devices", { type: "device", id: inProjectId });
-              }}>
-                Go to Device &rarr;
-              </button>
-            </div>
+            <InProjectLine said={`In the project as "${inProjectName ?? inProjectId}".`} deviceId={inProjectId} />
           ) : (
             <IdentificationSection
               device={device}
@@ -1219,6 +1207,22 @@ function DeviceCard({
   );
 }
 
+
+/** That the device is in the project, and the way to it there. */
+function InProjectLine({ said, deviceId }: { said: string; deviceId?: string }) {
+  return (
+    <div style={{ color: "var(--success)", display: "flex", alignItems: "center", gap: "var(--space-md)" }}>
+      <span>{said}</span>
+      {deviceId && (
+        <button className="btn btn-sm btn-primary" onClick={() => {
+          useNavigationStore.getState().navigateTo("devices", { type: "device", id: deviceId });
+        }}>
+          Go to Device &rarr;
+        </button>
+      )}
+    </div>
+  );
+}
 
 // --- Identification section (state-specific add affordance) ---
 

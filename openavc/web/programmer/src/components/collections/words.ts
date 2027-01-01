@@ -37,12 +37,20 @@ export function holdsWords(counts: CollectionHolds["counts"]): string {
 /** Whether it is added as a page of its own, and not onto the one on screen. */
 export const isWholePage = ({ counts }: Pick<CollectionHolds, "counts">) => counts.page > 0 && counts.control === 0;
 
-/** What a card says it is: "Whole page", or how many controls are in it. */
-export function whatItIs(holds: Pick<CollectionHolds, "counts">): string {
+/** What a card says it is: how many controls are in it, or a whole page, which
+ *  in a driver is an example of what its device can do. */
+export function whatItIs(holds: Pick<CollectionHolds, "counts">, isDrivers = false): string {
   const { counts } = holds;
   if (!isWholePage(holds)) return holdsWords(counts);
   const more = holdsWords({ ...counts, page: 0, theme: 0, image: 0 });
-  return [counts.page === 1 ? "Whole page" : `${counts.page} whole pages`, more].filter(Boolean).join(", ");
+  const [one, several] = isDrivers ? ["Example page", "example pages"] : ["Whole page", "whole pages"];
+  return [counts.page === 1 ? one : `${counts.page} ${several}`, more].filter(Boolean).join(", ");
+}
+
+/** What the button that adds it says. */
+export function addWords(holds: Pick<CollectionHolds, "counts">, isDrivers: boolean): string {
+  if (!isWholePage(holds)) return "Add";
+  return isDrivers ? "Add example page" : "Add page";
 }
 
 type Whereabouts = Pick<AddedCollection, "pages" | "uses"> & Partial<Pick<AddedCollection, "driver">>;

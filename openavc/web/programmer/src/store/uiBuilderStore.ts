@@ -37,6 +37,8 @@ interface UIBuilderStore {
   previewMode: boolean;
   showGrid: boolean;
   zoom: number;
+  /** The canvas is to zoom out until all of the page is in view (CanvasFrame.tsx). */
+  wholePageAsked: boolean;
   screenPresetIndex: number;
   /** Copied elements plus where they sat — geometry lives in the page's
    *  layout now, not on the element, so a copy has to carry both halves. */
@@ -157,6 +159,7 @@ export const useUIBuilderStore = create<UIBuilderStore>((set, get) => ({
   previewMode: false,
   showGrid: true,
   zoom: 1,
+  wholePageAsked: false,
   screenPresetIndex: 0,
   clipboard: null,
   contextMenu: null,

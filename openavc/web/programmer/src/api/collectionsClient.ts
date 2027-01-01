@@ -53,7 +53,7 @@ export interface CollectionDrawing {
   pages: UIPage[];
   images: Record<string, string>;
   themes: Record<string, ThemeDefinition>;
-  /** What its matrices would be showing, by state key. */
+  /** What its controls would be showing in use, by state key. */
   state: Record<string, unknown>;
 }
 

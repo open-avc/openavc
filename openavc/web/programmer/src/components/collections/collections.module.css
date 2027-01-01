@@ -204,6 +204,70 @@
   pointer-events: none;
 }
 
+/* --- A driver's example page, where its device is added --- */
+
+.example {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.examplePicture {
+  flex-shrink: 0;
+  max-width: 50%;
+}
+
+.examplePicture .pictureBox {
+  margin: 0;
+  background: none;
+  overflow: visible;
+}
+
+.examplePicture .cut {
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+
+.exampleWords {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.exampleName {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.addExample {
+  margin-top: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+}
+
+.exampleChoice {
+  margin-bottom: var(--space-md);
+}
+
+.formHeading {
+  margin-bottom: var(--space-sm);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.tick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
 /* --- What needs a person --- */
 
 .notice {

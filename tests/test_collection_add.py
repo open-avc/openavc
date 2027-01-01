@@ -486,6 +486,7 @@ def test_a_page_with_no_name_of_its_own_here_is_called_what_the_collection_is(na
 
 @pytest.mark.parametrize("name, answer, called", [
     ("Screen", "display", "Bar TV"), ("Acme Display", "patio", "Patio TV"), ("Screen", "", "Screen"), ("Lights", "display", "Lights"),
+    ("Lights Example", "display", "Lights Example"), ("Screen Examples", "display", "Screen Examples"),
 ])
 def test_a_page_named_after_its_device_is_named_after_the_one_here(name, answer, called):
     """By the name the device had, or what its driver is called. Its title says the same."""
@@ -494,6 +495,14 @@ def test_a_page_named_after_its_device_is_named_after_the_one_here(name, answer,
     room = project(devices=(device("display", "acme_display", "Bar TV"), device("patio", "acme_display", "Patio TV")))
     added(saved(held, page_id="tv").collection, room, answers={"device:tv": answer})
     assert (room.ui.pages[-1].name, room.ui.pages[-1].elements[1].text) == (called, called)
+
+
+def test_an_example_page_keeps_saying_so_when_it_is_named_after_the_device_here():
+    title = control("title", "label", text="Screen")
+    held = project(page("tv", control("go", bindings=press(send("tv", "power_on"))), title, name="Screen Example"), devices=(device("tv", "acme_display", "Screen"),))
+    room = project(devices=(device("display", "acme_display", "Bar TV"),))
+    added(saved(held, page_id="tv").collection, room)
+    assert (room.ui.pages[-1].name, room.ui.pages[-1].elements[1].text) == ("Bar TV Example", "Bar TV")
 
 
 # --- What it is headed ---

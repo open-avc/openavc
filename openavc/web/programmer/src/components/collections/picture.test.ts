@@ -34,8 +34,21 @@ describe("the picture of a collection", () => {
     expect(drawn(page("controls", [label], {})).project.ui.pages[0].elements[0]).toMatchObject({ text: said, bindings: {} });
   });
 
-  it("has what its matrices would be showing", () => {
-    expect(drawn(CONTROLS).demoState).toEqual({ "device.mixer.out.1.input": 2 });
+  it("looks as it does in use where that is known, and says a label's reading only then", () => {
+    const known = { key: "device.mixer.out.1.input", condition: { equals: 2 } };
+    const names = { items: { key_pattern: "device.mixer.out.*.input" }, value: { key: "device.mixer.level" } };
+    const held = page("controls", [
+      el("two", "button", { bindings: { show: { look: known }, do: { press: [{ action: "macro", macro: "start" }] } } } as never),
+      el("mute", "button", { bindings: { show: { look: { key: "device.mixer.mute" } } } } as never),
+      el("outs", "list", { bindings: { show: names } } as never),
+      el("in", "label", { bindings: { show: { value: { key: "device.mixer.out.1.input", format: "Input {value}" } } } } as never),
+    ], {});
+    const { project, demoState } = drawn(held);
+    expect(demoState).toEqual({ "device.mixer.out.1.input": 2 });
+    expect(project.ui.pages[0].elements.map((e) => e.bindings)).toEqual([
+      { show: { look: known } }, {}, { show: { items: names.items } }, { show: { value: { key: "device.mixer.out.1.input", format: "Input {value}" } } },
+    ]);
+    expect(project.ui.pages[0].elements[3].text).toBeUndefined();
   });
 
   it("holds no address of a web page, which would be opened just to look at it", () => {

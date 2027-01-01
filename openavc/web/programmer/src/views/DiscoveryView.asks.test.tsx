@@ -45,6 +45,8 @@ vi.mock("../api/restClient", () => ({
   discoveryAddDevice: mocks.add,
 }));
 
+vi.mock("../components/collections/ExamplePage", () => ({ ExamplePageOffer: () => null }));
+
 vi.mock("../store/projectStore", () => ({
   useProjectStore: (selector: (s: unknown) => unknown) => selector({ project: mocks.project }),
 }));

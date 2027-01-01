@@ -103,7 +103,7 @@ class Bench:
 
 
 POWER = ("--controls", "power", "Power", "On and off.")
-MIX = ("--page", "mix", "Mix", "A fader.")
+MIX = ("--page", "mix", "Mix Example", "A fader.")
 
 
 @pytest.fixture
@@ -127,13 +127,18 @@ def test_a_project_to_start_from_has_a_device_on_the_driver_and_a_page_for_both_
 def test_controls_and_a_whole_page_are_put_in_the_driver(bench):
     assert "2 saved, 2 in the driver" in bench.save(*MIX, *POWER)
     mix, power = bench.collections
-    assert (mix.name, mix.controls, [one.id for one in mix.pages]) == ("Mix", None, ["mix"])
+    assert (mix.name, mix.controls, [(one.id, one.name) for one in mix.pages]) == ("Mix Example", None, [("mix", "Mix Example")])
     assert (power.name, power.description, power.pages) == ("Power", "On and off.", [])
     assert [one.id for one in power.controls.elements] == ["on", "off"]
     assert mix.devices[ID].children["output"].used == {"01": ""}
     assert "always uses" in mix.devices[ID].children["output"].fixed
     assert check_driver_file(bench.driver).errors == []
     assert sorted(one.name for one in bench.folder.iterdir()) == ["acme_amp.avcdriver", "acme_amp_collections.json", "work"]
+
+
+def test_a_whole_page_is_to_say_that_it_is_an_example(bench):
+    assert 'Call it "Mix Example"' in bench.save("--page", "mix", "Mix", "A fader.")
+    assert "look at" not in bench.save(*MIX, "--controls", "power", "Power", "On and off.")
 
 
 def test_controls_are_for_whichever_output_somebody_picks(bench):
@@ -273,7 +278,7 @@ def test_a_fader_outside_what_the_driver_takes_is_refused_and_a_right_one_has_no
     bench.write(page("power", ON, OFF), mix())
     assert "note" not in bench.save(*MIX, *POWER)
     bench.write(mix(min=0, max=100))
-    assert "Mix: Level: Set Level takes -60 to 0, and this control sends 0 to 100." in bench.save(*MIX, code=1)
+    assert "Mix Example: Level: Set Level takes -60 to 0, and this control sends 0 to 100." in bench.save(*MIX, code=1)
     assert bench.collections[0].pages[0].elements[0].min == -60
 
 
@@ -293,7 +298,7 @@ def test_what_is_not_there_is_named(bench, wanted, said):
 def test_with_one_that_is_not_for_the_driver_none_is_put_in(bench):
     bench.write(page("power", ON), page("mix", LEVEL, control("up", bindings=press(send("screen", "up")))))
     said = bench.save(*POWER, *MIX, code=1)
-    assert "error: Mix: Up: It uses screen." in said and "Power" not in said
+    assert "error: Mix Example: Up: It uses screen." in said and "Power" not in said
     assert not bench.file.exists()
 
 

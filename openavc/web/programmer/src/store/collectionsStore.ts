@@ -50,6 +50,8 @@ export interface PendingAdd {
   /** The person asked to choose what it connects to, so that everything there
    *  is to choose is shown before it is added. */
   choosing: boolean;
+  /** The UI Builder opens on it once it is added, all of it in view. */
+  opens?: boolean;
   /** Opened to be changed once its scripts are read, and not added. */
   editing?: boolean;
   /** Everything there is to choose; null while its scripts are to be read. */
