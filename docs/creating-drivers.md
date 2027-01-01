@@ -344,6 +344,8 @@ One example page that shows the major parts of the driver is usually enough. If 
 
 Name the page after the device and end the name with "Example": "Acme Widget Example". If the rest of the name is the driver's, the page takes the name of the device it is added for ("Lobby Widget Example"), and so does a title on it that says "Acme Widget". It can have [a theme of its own](ui-builder.md#a-theme-for-one-page) in the manufacturer's colors.
 
+Use plain, numbered names for what each installation names for itself: "Source 1", "Display 1", "Layout 1". A made-up name like "Lobby" or "Apple TV" is one more thing for the programmer to change. Where the device reports the real names, let the controls show them: a list, a matrix or a label can read a name from the device. A button or a title that says exactly what the [child entity](devices-and-drivers.md#child-entities) was called when you saved the collection takes the real name when it is added, so call them the same.
+
 #### Ready-made controls from a terminal
 
 If you write drivers in a text editor, you can make the collections there too, for a YAML or a Python driver. Start a project for them:
@@ -420,7 +422,7 @@ What to know when you write one:
 - **Colors** are codes like `#4CAF50`, or the theme's own as `var(--panel-accent)`.
 - **A whole page's own theme** is a theme file, as the Theme Studio exports it, in a `themes` folder beside the project: `work/themes/acme.json`, with `"theme_id": "acme"` on the page. Give a dialog the page opens the same `theme_id`.
 - **For a device with [child entities](devices-and-drivers.md#child-entities)**, make the controls for one of them, the first the device has. Whoever adds the collection picks which one theirs are for. On a whole page, use the first few.
-- **For a matrix of all of them**, give the project's device a few as examples, `"child_entities": {"output": {"1": {"label": "Lobby"}, "2": {"label": "Bar"}}}`, and list those, each with a `label_key` and no `label`. Added to a project, the matrix lists every one that device has.
+- **For a matrix of all of them**, give the project's device a few as examples, `"child_entities": {"output": {"1": {"label": "Output 1"}, "2": {"label": "Output 2"}}}`, and list those, each with a `label_key` and no `label`. Added to a project, the matrix lists every one that device has.
 - **For any other control**, make one in the UI Builder and look at how it is written in the project file.
 
 Last, install the driver on a test system, add the collection to a page, and press each control with the device or its simulator connected.
