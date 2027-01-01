@@ -47,8 +47,6 @@ export interface PendingAdd {
   spot: CollectionSpot;
   /** What has been answered already, which the answers given now go over. */
   answers: CollectionAnswers;
-  /** The device to pick before others that are as good. */
-  first?: string;
   /** The person asked to choose what it connects to, so that everything there
    *  is to choose is shown before it is added. */
   choosing: boolean;
@@ -86,8 +84,6 @@ interface CollectionsStore extends CollectionList {
   added: AddedCollection[];
   /** What belongs to each one that is open to be changed. */
   open: OpenParts[];
-  /** The device whose page the Collections tab was opened from, for the next one added. */
-  cameFrom: string;
   /** The list of them is open, on the Collections tab. */
   addedOpen: boolean;
   saving: SavingParts | null;
@@ -137,7 +133,6 @@ export const useCollectionsStore = create<CollectionsStore>((set, get) => ({
   contents: {},
   added: [],
   open: [],
-  cameFrom: "",
   addedOpen: false,
   saving: null,
   adding: null,

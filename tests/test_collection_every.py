@@ -130,11 +130,36 @@ def test_one_that_a_button_uses_too_is_still_asked():
     assert here.lists() == [1, 2, 3, 4]
 
 
+@pytest.mark.parametrize("outputs, lines", [(4, []), (None, [("routes", "")])])
+def test_only_the_list_of_every_one_is_spoken_of_when_somebody_chose_the_other(outputs, lines):
+    """Made on a router with more outputs than the two it lists, and the two inputs it has."""
+    here = _here(_router(outputs, 3))
+    here.put(_piece(_matrix(_sides((1, 2), (1, 2))), outputs=6))
+
+    def about_it():
+        return [line for line in here.lines() if line[0]]
+
+    assert (here.lists(), about_it()) == ([1, 2], lines)
+    here.project.devices[0].config = {"outputs": 9, "inputs": 5}
+    assert about_it() == [("routes", "list")]
+    list_all(here.room, here.project.added_collections[0], "routes")
+    assert (here.lists(), here.lists("sources"), about_it()) == ([1, 2], [1, 2, 3, 4, 5], [])
+
+
 def test_kinds_that_always_stay_the_same_do():
     piece, here = _piece(), _here()
     piece.devices["router"].children["output"].fixed = "It always uses the one it was saved with."
     here.put(piece)
     assert (here.lists(), here.lists("sources")) == ([1, 2], [1, 2, 3])
+
+
+@pytest.mark.parametrize("router", [_router(9, 9), _router(1, 1), _router(None)], ids=["bigger", "smaller", "not_said"])
+def test_when_all_of_them_do_nothing_is_asked_or_left_to_do(router):
+    piece, here = _piece(), _here(router)
+    for uses in piece.devices["router"].children.values():
+        uses.fixed = "It always uses the one it was saved with."
+    assert here.put(piece).questions == []
+    assert (here.lists(), here.lists("sources"), here.lines()) == ([1, 2], [1, 2], [])
 
 
 # --- Before the device has said which it has ---

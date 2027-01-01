@@ -59,10 +59,8 @@ class _Fit(NamedTuple):
 
 
 class Devices:
-    """``first`` is the one to pick before any other that is as good."""
-
-    def __init__(self, room: Room, roles: Mapping[str, DeviceRole], needs: Needs, first: str) -> None:
-        self.room, self.roles, self.needs, self.first = room, roles, needs, first
+    def __init__(self, room: Room, roles: Mapping[str, DeviceRole], needs: Needs) -> None:
+        self.room, self.roles, self.needs = room, roles, needs
         self._taken: set[str] = set()
         self._before: dict[str, str] = {}
         self._unsure: set[str] = set()  # the drivers a question is open on
@@ -128,14 +126,9 @@ class Devices:
             return
         role_id = role_of(choice.key)
         found = _named(role_id, role.name, free)
-        likeliest = self._likeliest(free, None if found and found.id in self._with_it(role_id) else found)
+        likeliest = found if found and found.id not in self._with_it(role_id) else free[0]
         choice.chosen = likeliest.id
         choice.ask = asked or not self._is_sure(role, free, found) or likeliest is not (found or free[0])
-
-    def _likeliest(self, free: list[DeviceConfig], found: DeviceConfig | None) -> DeviceConfig:
-        """The one a person came from, or the one of its name, or the first of them."""
-        came_from = [device for device in free if device.id == self.first]
-        return [*came_from, *([found] if found else []), *free][0]
 
     def _is_sure(self, role: DeviceRole, free: list[DeviceConfig], found: DeviceConfig | None) -> bool:
         """Whether nobody has to be asked which of ``free`` it is: there is one

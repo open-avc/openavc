@@ -218,8 +218,6 @@ export interface CollectionAdd {
   layout?: string;
   container: string;
   answers: CollectionAnswers;
-  /** The device to pick before others that are as good. */
-  first?: string;
   /** Only this version will do. */
   version: string;
 }
@@ -413,9 +411,9 @@ export const putBackDriverCollections = (driver: string, one = "") =>
 export const downloadCollection = (id: string, name: string) =>
   downloadFromApi(`${kept(id)}/file`, `${name}.collection.json`);
 
-/** What there is to choose in adding one; `first` is the device to pick before others that are as good. */
-export const collectionQuestions = async (id: string, answers: CollectionAnswers, first?: string) =>
-  (await request<{ choices: CollectionChoice[] }>(`${kept(id)}/questions`, json("POST", { answers, first }))).choices;
+/** What there is to choose in adding one. */
+export const collectionQuestions = async (id: string, answers: CollectionAnswers) =>
+  (await request<{ choices: CollectionChoice[] }>(`${kept(id)}/questions`, json("POST", { answers }))).choices;
 
 export const addCollectionToProject = (id: string, add: CollectionAdd, etag: string | null) =>
   request<CollectionAdded>(`${kept(id)}/add`, json("POST", add, etag));

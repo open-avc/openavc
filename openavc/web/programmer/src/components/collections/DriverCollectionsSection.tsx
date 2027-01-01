@@ -17,7 +17,7 @@ import { GetCollections, useToGet } from "./GetCollections";
 import { Misfits } from "./Misfits";
 import { PutBackDialog } from "./PutBackDialog";
 import { Unusable } from "./Unusable";
-import { CHANGED_HERE, holdsWords } from "./words";
+import { CHANGED_HERE, whatItIs } from "./words";
 import styles from "./collections.module.css";
 
 const WHAT = "A collection is a set of ready-made controls, or a whole page, that everyone who has this driver can add to a project.";
@@ -82,7 +82,7 @@ function InDriver({ collection, home }: { collection: CollectionSummary; home: D
       <div className={styles.inDriver}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className={styles.name}>{collection.name}</div>
-          <div className={styles.muted}>{holdsWords(collection.counts)}{collection.description && `. ${collection.description}`}</div>
+          <div className={styles.muted}>{whatItIs(collection)}{collection.description && `. ${collection.description}`}</div>
           {collection.changed_here && <div className={styles.muted}>{CHANGED_HERE}</div>}
         </div>
         <CollectionMenu collection={collection} home={home} />

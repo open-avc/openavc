@@ -68,6 +68,10 @@ _ID_FORMAT: dict[str, Callable[[Any], bool]] = {
 }
 
 
+#: Said of those somebody chose to keep (``Children.fixed``).
+KEEPS_ITS_OWN = "It always uses the one it was saved with."
+
+
 class Children(_Strict):
     """The zones or channels of one type a collection names, as state keys
     spell them, each with the name it had."""

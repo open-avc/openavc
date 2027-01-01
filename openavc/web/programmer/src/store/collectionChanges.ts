@@ -51,18 +51,13 @@ function samePress(press: string): boolean {
   return press === last.press && since >= 0 && since < SAME_PRESS_MS;
 }
 
-/** What is known of an add before anything is asked: that the person is
- *  `choosing`, so everything there is to choose is asked, the device to pick
- *  `first` before others as good, and the `answers` there are already. */
-export type HowToAdd = Partial<Pick<PendingAdd, "choosing" | "first" | "answers">>;
-
-/** Add a collection where `spot` says, asking first only what has to be asked. */
-export async function addCollection(collection: CollectionSummary, spot: CollectionSpot, how: HowToAdd = {}): Promise<void> {
-  const press = JSON.stringify([collection.id, spot, how.first]);
+/** Add a collection where `spot` says, asking first only what has to be asked,
+ *  or everything there is to choose when the person is `choosing`. */
+export async function addCollection(collection: CollectionSummary, spot: CollectionSpot, choosing = false): Promise<void> {
+  const press = JSON.stringify([collection.id, spot]);
   if (samePress(press)) return;
   last = { press, at: Date.now() };
-  const first = useCollectionsStore.getState().cameFrom || undefined;
-  const pending: PendingAdd = { collection, spot, choosing: false, first, answers: {}, ...how, questions: null, failure: null };
+  const pending: PendingAdd = { collection, spot, choosing, answers: {}, questions: null, failure: null };
   if (collection.unread) useCollectionsStore.setState({ adding: pending });
   else await tryToAdd(pending, {});
   // A window that opened has the focus; without one, the button has it back.
@@ -76,12 +71,12 @@ export async function tryToAdd(pending: PendingAdd, answers: CollectionAnswers):
   const { collection, spot } = pending;
   const all = answeredOver(pending.answers, answers);
   if (pending.choosing && !pending.questions) return askEverything(pending);
-  const request = { collection, spot, add: { ...spot, id: newClientId(), answers: all, first: pending.first, version: collection.version } };
+  const request = { collection, spot, add: { ...spot, id: newClientId(), answers: all, version: collection.version } };
   try {
     const added = await sendAdd(collection, request.add);
     select(added.parts);
     builder().pushStep(stepOf(request, added), `Add ${collection.name}`);
-    useCollectionsStore.setState({ adding: null, cameFrom: "" });
+    useCollectionsStore.setState({ adding: null });
     const { drafts, keepDraft } = useCollectionsStore.getState();
     const window = addingWindow(pending);
     if (drafts[window]) keepDraft(window, forTheNext(drafts[window]));
@@ -95,7 +90,7 @@ export async function tryToAdd(pending: PendingAdd, answers: CollectionAnswers):
 /** Show everything there is to choose, asked for or not. */
 async function askEverything(pending: PendingAdd) {
   try {
-    const questions = await api.collectionQuestions(pending.collection.id, pending.answers, pending.first);
+    const questions = await api.collectionQuestions(pending.collection.id, pending.answers);
     useCollectionsStore.setState({ adding: { ...pending, questions, failure: null } });
   } catch (e) {
     await notAdded(pending, e);
@@ -290,7 +285,7 @@ function changeStep({ id, name }: Named, made: string, again: () => Promise<stri
  *  to has changed, so it is added as a new one, what is no longer there asked
  *  again. */
 async function askedAfresh({ collection, spot, add }: AddRequest, refusal: unknown): Promise<boolean> {
-  const pending: PendingAdd = { collection, spot, choosing: false, first: add.first, answers: add.answers, questions: null, failure: null };
+  const pending: PendingAdd = { collection, spot, choosing: false, answers: add.answers, questions: null, failure: null };
   if (api.questionsAsked(refusal)) {
     await notAdded(pending, refusal);
     return true;

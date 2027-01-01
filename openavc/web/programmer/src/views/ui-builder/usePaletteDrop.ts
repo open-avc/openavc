@@ -106,8 +106,7 @@ function begin(d: Drag, event: DragStartEvent, place: Place): boolean {
 
 /**
  * The ghost is drawn at the size it will land at, a percentage of the canvas,
- * zoom included, and at a small one of its own for what takes no place on the
- * page (a page, a macro). The grab is measured from the palette button's
+ * zoom included, and at a small one of its own while that is not known. The grab is measured from the palette button's
  * real rect: the library's own measurement is still empty at drag start.
  */
 function measureGhost(d: Drag, { size }: Dragged, pointer: PointerEvent) {

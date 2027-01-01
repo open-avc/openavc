@@ -997,24 +997,18 @@ function generateDeviceDefaults(
   return { id, name };
 }
 
-/** Whether the save put the new device in, whose page opens then. One that
- *  didn't land (conflict, or retries exhausted) is the global banner's to
- *  explain, and there is no device yet. */
-function openOnceSaved(deviceId: string, open: ((deviceId: string) => void) | undefined): boolean {
+/** Whether the save put everything in. One that didn't land (conflict, or
+ *  retries exhausted) is the global banner's to explain. */
+function saveLanded(): boolean {
   const { conflictDetected, dirty } = useProjectStore.getState();
-  if (conflictDetected || dirty) return false;
-  open?.(deviceId);
-  return true;
+  return !conflictDetected && !dirty;
 }
 
 export function AddDeviceDialog({
   onClose,
-  onAdded,
   prefill,
 }: {
   onClose: () => void;
-  /** The device is there; its setup may still be asked about. */
-  onAdded?: (deviceId: string) => void;
   prefill?: DeviceConfig;
 }) {
   const devices = useProjectStore((s) => s.project?.devices);
@@ -1136,17 +1130,15 @@ export function AddDeviceDialog({
       // as it opens, so the save (persist + reconcile) must land first —
       // un-awaited, opening it raced the device's instantiation.
       await save();
-      if (!openOnceSaved(deviceId, onAdded)) {
+      if (!saveLanded()) {
+        // Don't open setup for a device that isn't there.
         setIsAdding(false);
         return;
       }
       await forgetTypedLogin();
       setSetupDeviceId(deviceId);
     } else {
-      void save().then(() => {
-        openOnceSaved(deviceId, onAdded);
-        return forgetTypedLogin();
-      });
+      void save().then(forgetTypedLogin);
       onClose();
     }
   };

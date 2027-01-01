@@ -697,10 +697,8 @@ class CollectionChangeRequest(BaseModel):
 
 class CollectionAnswers(BaseModel):
     """What was chosen for each thing asked, by its key. An empty answer
-    leaves it to be connected later. ``first`` is the device to pick before
-    others that are as good, such as the one whose page was open."""
+    leaves it to be connected later."""
 
-    first: str = ""
     answers: dict[str, str] = {}
 
 

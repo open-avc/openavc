@@ -98,7 +98,7 @@ describe("the questions", () => {
     api.collectionQuestions.mockResolvedValue([choice({ chosen: "west", ask: false }), ZONE, lobby, bar]);
     const pending = await show({ questions: [choice()] });
     await pick("device:mixer", "West Mixer");
-    expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { "device:mixer": "west" }, undefined);
+    expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { "device:mixer": "west" });
     // Those matched by themselves are not asked.
     expect(screen.queryByTestId("choice-page:lobby")).toBeNull();
     await pick("child:mixer:zone:02", "Patio (zone 03)");
@@ -142,7 +142,7 @@ describe("the questions", () => {
     const device = choice({ chosen: "west", options: [{ id: "west", name: "West Mixer", note: "Rival Mixer" }] });
     api.collectionQuestions.mockResolvedValue([device]);
     await show({ questions: [device] });
-    expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { [mute]: "mute_off" }, undefined);
+    expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { [mute]: "mute_off" });
   });
 
   it("say which of two devices with one name is picked", async () => {
@@ -156,7 +156,7 @@ describe("the questions", () => {
     await show({ questions: [choice({ chosen: "east" }), ZONE] });
     await pick("child:mixer:zone:02", "Patio (zone 03)");
     await pick("device:mixer", "West Mixer");
-    expect(api.collectionQuestions).toHaveBeenLastCalledWith("c1", { "device:mixer": "west" }, undefined);
+    expect(api.collectionQuestions).toHaveBeenLastCalledWith("c1", { "device:mixer": "west" });
   });
 
   it("ask what another make of device does instead, by what it is for, and can leave it for later", async () => {
@@ -205,7 +205,7 @@ describe("the questions", () => {
     expect(screen.getByText("0 to 100")).toBeInTheDocument();
     expect(screen.getByTestId(`choice-${level.key}`)).toHaveAttribute("aria-invalid", "true");
     await write("40");
-    expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { [level.key]: "40" }, undefined);
+    expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { [level.key]: "40" });
     await add();
     expect(tryToAdd).toHaveBeenCalledExactlyOnceWith(pending, { "device:mixer": "west", [level.key]: "40" });
   });
@@ -220,7 +220,7 @@ describe("the questions", () => {
     expect(field).toHaveAttribute("aria-invalid", "true");
     fireEvent.change(field, { target: { value: "7" } });
     await act(async () => { fireEvent.blur(field); });
-    expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { [ZONE.key]: "outlet:7" }, undefined);
+    expect(api.collectionQuestions).toHaveBeenCalledExactlyOnceWith("c1", { [ZONE.key]: "outlet:7" });
   });
 
   it("show one that is answered and has to be looked at, and one with nothing to pick from", async () => {
@@ -313,7 +313,7 @@ describe("the questions", () => {
     api.collectionQuestions.mockResolvedValue([choice({ chosen: "west" })]);
     await show({ questions: [choice()], answers: { "device:mixer": "gone", "child:mixer:zone:02": "05", "device:display": "wall" } });
     await pick("device:mixer", "West Mixer");
-    expect(api.collectionQuestions).toHaveBeenLastCalledWith("c1", { "device:mixer": "west", "device:display": "wall" }, undefined);
+    expect(api.collectionQuestions).toHaveBeenLastCalledWith("c1", { "device:mixer": "west", "device:display": "wall" });
   });
 
   it("keep what was answered when an add is refused for one of them", async () => {

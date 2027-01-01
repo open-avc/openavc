@@ -131,8 +131,14 @@ def test_controls_and_a_whole_page_are_put_in_the_driver(bench):
     assert (power.name, power.description, power.pages) == ("Power", "On and off.", [])
     assert [one.id for one in power.controls.elements] == ["on", "off"]
     assert mix.devices[ID].children["output"].used == {"01": ""}
+    assert "always uses" in mix.devices[ID].children["output"].fixed
     assert check_driver_file(bench.driver).errors == []
     assert sorted(one.name for one in bench.folder.iterdir()) == ["acme_amp.avcdriver", "acme_amp_collections.json", "work"]
+
+
+def test_controls_are_for_whichever_output_somebody_picks(bench):
+    bench.save("--controls", "mix", "Mix", "A fader.")
+    assert bench.collections[0].devices[ID].children["output"].fixed == ""
 
 
 def test_a_page_with_a_theme_of_its_own_brings_it_and_it_is_beside_the_project_it_is_opened_in(bench):

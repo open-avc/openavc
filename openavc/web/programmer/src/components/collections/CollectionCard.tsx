@@ -1,8 +1,9 @@
 /**
  * One collection on the Collections tab: its picture, what it is, Add, and its
- * menu (CollectionMenu.tsx). Its face drags onto the page
- * (views/ui-builder/usePaletteDrop.ts); it is for the pointer alone, Add
- * being what the keyboard reaches.
+ * menu (CollectionMenu.tsx). One with controls drags onto the page by its face
+ * (views/ui-builder/usePaletteDrop.ts), which is for the pointer alone, Add
+ * being what the keyboard reaches. A whole page is added as a page of its own,
+ * so there is nowhere to drag it, and its button says so.
  */
 import type { KeyboardEvent } from "react";
 import { useDraggable } from "@dnd-kit/core";
@@ -14,7 +15,7 @@ import { useProjectStore } from "../../store/projectStore";
 import { CollectionFace } from "./CollectionFace";
 import { CollectionMenu } from "./CollectionMenu";
 import { Misfits } from "./Misfits";
-import { CHANGED_HERE, driversOf, holdsWords } from "./words";
+import { CHANGED_HERE, driversOf, isWholePage, whatItIs } from "./words";
 import styles from "./collections.module.css";
 
 const PICTURE_HEIGHT = 110;
@@ -31,10 +32,11 @@ export interface CollectionCardProps {
 }
 
 export function CollectionCard({ collection, home, refusal, onAdd, onChoose }: CollectionCardProps) {
+  const isPlaced = collection.counts.control > 0;
   const drag = useDraggable({
     id: `collection-${collection.id}`,
     data: { source: "collection", collection },
-    disabled: !!refusal,
+    disabled: !!refusal || !isPlaced,
   });
   const drivers = driversOf(collection.devices);
   return (
@@ -43,26 +45,35 @@ export function CollectionCard({ collection, home, refusal, onAdd, onChoose }: C
         ref={drag.setNodeRef}
         {...drag.listeners}
         data-drag-face
-        className={styles.face}
+        className={isPlaced ? `${styles.face} ${styles.placed}` : styles.face}
         style={{ opacity: drag.isDragging ? 0.4 : 1 }}
-        title={refusal ?? "Drag onto the page"}
+        title={refusal ?? (isPlaced ? "Drag onto the page" : undefined)}
       >
         <CollectionFace collection={collection} height={PICTURE_HEIGHT} />
         <div className={styles.name}>{collection.name}</div>
-        <div className={styles.muted}>{holdsWords(collection.counts)}</div>
-        {drivers && !home && <div className={styles.muted}>Made with {drivers}</div>}
-        {collection.description && <div className={styles.muted}>{collection.description}</div>}
-        {collection.changed_here && <div className={styles.muted}>{CHANGED_HERE}</div>}
+        <WhatItIs collection={collection} drivers={home ? "" : drivers} />
       </div>
       <Misfits collection={collection} />
       <div className={styles.foot}>
         <button className={styles.primary} onClick={onAdd} onKeyDown={notWhileHeld} disabled={!!refusal} title={refusal}>
-          <Plus size={14} /> Add
+          <Plus size={14} /> {isWholePage(collection) ? "Add page" : "Add"}
         </button>
         <CollectionMenu collection={collection} home={home} onChoose={refusal || !drivers ? undefined : onChoose} />
       </div>
       <BeingEdited id={collection.id} />
     </div>
+  );
+}
+
+/** What is in it, the drivers it was made with when they are to be said, and what its author says of it. */
+function WhatItIs({ collection, drivers }: { collection: CollectionSummary; drivers: string }) {
+  return (
+    <>
+      <div className={styles.muted}>{whatItIs(collection)}</div>
+      {drivers && <div className={styles.muted}>Made with {drivers}</div>}
+      {collection.description && <div className={styles.muted}>{collection.description}</div>}
+      {collection.changed_here && <div className={styles.muted}>{CHANGED_HERE}</div>}
+    </>
   );
 }
 

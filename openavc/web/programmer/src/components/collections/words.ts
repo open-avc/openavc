@@ -34,6 +34,17 @@ export function holdsWords(counts: CollectionHolds["counts"]): string {
     .join(", ");
 }
 
+/** Whether it is added as a page of its own, and not onto the one on screen. */
+export const isWholePage = ({ counts }: Pick<CollectionHolds, "counts">) => counts.page > 0 && counts.control === 0;
+
+/** What a card says it is: "Whole page", or how many controls are in it. */
+export function whatItIs(holds: Pick<CollectionHolds, "counts">): string {
+  const { counts } = holds;
+  if (!isWholePage(holds)) return holdsWords(counts);
+  const more = holdsWords({ ...counts, page: 0, theme: 0, image: 0 });
+  return [counts.page === 1 ? "Whole page" : `${counts.page} whole pages`, more].filter(Boolean).join(", ");
+}
+
 type Whereabouts = Pick<AddedCollection, "pages" | "uses"> & Partial<Pick<AddedCollection, "driver">>;
 
 /** Which of several one is, when nothing else tells them apart. */

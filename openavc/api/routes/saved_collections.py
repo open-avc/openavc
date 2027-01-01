@@ -266,7 +266,7 @@ async def collection_questions(collection_id: str, body: CollectionAnswers) -> d
     are the ones only a person can say."""
     ours = ours_now()
     kept = await asked(lambda: ours.shelf(collection_id).get(collection_id))
-    chosen = ours.questions(kept.collection, body.first, body.answers)
+    chosen = ours.questions(kept.collection, body.answers)
     return {"choices": [choice_answer(choice) for choice in chosen.to_see]}
 
 
@@ -286,7 +286,7 @@ async def add_collection(
         return _added(ours, body.id, response)
     kept = await asked(lambda: ours.shelf(collection_id).get(collection_id))
     _check_can_add(kept, body.version)
-    adding = Adding(body.id, Spot(body.page, body.x, body.y, body.container, body.layout), body.first, body.answers)
+    adding = Adding(body.id, Spot(body.page, body.x, body.y, body.container, body.layout), body.answers)
     with answered(), suppress(AlreadyAdded):
         await ours.add(kept.collection, adding, _revision(if_match))
     answer = _added(ours, body.id, response)

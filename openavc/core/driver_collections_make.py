@@ -9,7 +9,9 @@ name is replaced and keeps its id, so a system that has it is offered the
 change.
 
 What a collection holds is ``core/collection_save``'s to say, and whether it
-belongs in the driver ``core/collection_fit``'s. Every collection asked for is
+belongs in the driver ``core/collection_fit``'s. A whole page shows what the
+device does, so it keeps the child entities it was made with, and adding it
+asks nothing about them. Every collection asked for is
 put in, or none is. What stays behind, what could come too and what a panel
 would draw wrong are said as notes, and stop nothing.
 """
@@ -27,7 +29,7 @@ from typing import Any, NamedTuple
 from openavc.core import asset_tree, project_unit
 from openavc.core.collection_add import Added
 from openavc.core.collection_edit import open_apart
-from openavc.core.collection_file import Collection, CollectionUnusable
+from openavc.core.collection_file import KEEPS_ITS_OWN, Collection, CollectionUnusable
 from openavc.core.collection_fit import NotForDriver, misfits, refuse_other_devices
 from openavc.core.collection_names import MACRO, PAGE, SCRIPT
 from openavc.core.collection_room import Installed, Room
@@ -229,8 +231,15 @@ def _made(shelf: DriverShelf, room: Room, wanted: Wanted, folder: Path) -> Made:
     except ValueError as error:
         raise CannotMake(f"{wanted.name}: {error}") from None
     collection = saved.collection.model_copy(update={"description": wanted.description.strip()})
+    if wanted.kind == PAGE:
+        _keep_its_own(collection)
     drawn = {page.id for page in collection.pages} | ({wanted.id} if wanted.kind == CONTROLS else set())
     return Made(collection, [*_said_of(saved), *_never_reported(shelf, collection), *_drawn_wrong(room, drawn, folder)])
+
+
+def _keep_its_own(collection: Collection) -> None:
+    for uses in (uses for role in collection.devices.values() for uses in role.children.values()):
+        uses.fixed = uses.fixed or KEEPS_ITS_OWN
 
 
 def _does_not_fit(shelf: DriverShelf, collection: Collection) -> list[str]:

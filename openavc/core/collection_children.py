@@ -7,8 +7,10 @@ and free. Added again, it starts at the next one without it
 pick. Those it only picks from stay as they are, and so do the ones beside
 them, which are asked: a second matrix lists the same outputs. A device that
 has not said yet which it has keeps the ones it was saved with, said to be
-unsure: one that may not exist is never offered. On another make of device it
-is ``core/collection_children_there``.
+unsure: one that may not exist is never offered. Those that always stay the
+same (``Children.fixed``) are asked only when the device has others in their
+place: one with fewer may get the rest later. On another make of device it is
+``core/collection_children_there``.
 """
 
 from __future__ import annotations
@@ -115,10 +117,10 @@ class ChildrenHere:
         """What each one in ``uses`` becomes."""
         used, has = {closed_name(name): name for name in sorted(uses.used)}, children_of(self.room, self.device, self.type_)
         options = _options(self.type_, has, self.busy)
-        if not has:
+        if uses.fixed:
+            settled = _fixed(used, has, uses.fixed)
+        elif not has:
             settled = kept_in(self.room, self.device, self.type_, used)
-        elif uses.fixed:
-            settled = {name: _fixed(id_, id_ in has, uses.fixed) for id_, name in used.items()}
         else:
             found = _settled(list(used), list(has), self.busy, bool(uses.picked))
             settled = {name: _with_why(one, id_, id_ in self.busy, options) for (id_, name), one in zip(used.items(), found)}
@@ -163,9 +165,10 @@ def _why_kept(room: Room, device: str, child_type: str) -> str:
     return f"{called} has not reported any {child_type.replace('_', ' ')} yet. Check that this is the right one."
 
 
-def _fixed(id_: str, is_there: bool, why: str) -> Settled:
-    """One that always stays the same, asked only where there is no such one."""
-    return Settled(id_, note=why) if is_there else Settled("", ask=True, note=why)
+def _fixed(used: Mapping[str, str], has: Mapping[str, str], why: str) -> dict[str, Settled]:
+    """Each stays as it is unless the device has others and not that one."""
+    is_smaller = has.keys() <= used.keys()
+    return {name: Settled(id_, note=why) if is_smaller or id_ in has else Settled("", ask=True, note=why) for id_, name in used.items()}
 
 
 def _settled(used: list[str], has: list[str], busy: set[str], picks: bool) -> list[Settled]:

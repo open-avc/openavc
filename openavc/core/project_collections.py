@@ -26,7 +26,7 @@ from openavc.core.collection_connect import Connected, connect, questions, waiti
 from openavc.core.collection_controls import Controls
 from openavc.core.collection_edit import and_these, changed as as_changed, leave, mark_of, open_apart, waited
 from openavc.core.collection_every import chosen_in, list_all, list_every
-from openavc.core.collection_file import Collection
+from openavc.core.collection_file import KEEPS_ITS_OWN, Collection
 from openavc.core.collection_images import read_image
 from openavc.core.collection_library import Library
 from openavc.core.collection_choice import Choice
@@ -120,12 +120,11 @@ class Wording:
 
 
 class Adding(NamedTuple):
-    """One add: the id its sender gave it, where it goes, the device to pick
-    before others as good, and the answers given."""
+    """One add: the id its sender gave it, where it goes, and the
+    answers given."""
 
     id: str
     spot: Spot
-    first: str = ""
     answers: Mapping[str, str] = {}
 
 
@@ -220,13 +219,13 @@ class ProjectCollections:
         for id_, role in collection.devices.items():
             role.name = wording.devices.get(id_, "").strip() or role.name
             for child_type in role.children.keys() & set(wording.fixed.get(id_, ())):
-                role.children[child_type].fixed = "It always uses the one it was saved with."
+                role.children[child_type].fixed = KEEPS_ITS_OWN
         return self.library.keep(collection, clash)
 
     # --- Adding ---
 
-    def questions(self, collection: Collection, first: str = "", answers: Mapping[str, str] | None = None) -> Match:
-        return chosen_in(self.room(), collection, first, answers)
+    def questions(self, collection: Collection, answers: Mapping[str, str] | None = None) -> Match:
+        return chosen_in(self.room(), collection, answers)
 
     def record(self, id_: str, project: ProjectConfig | None = None) -> AddedCollection:
         held = (project or self._engine.project).added_collections
@@ -244,7 +243,7 @@ class ProjectCollections:
         def change(project: ProjectConfig, files: ChangeFiles) -> None:
             self._refuse_again(adding.id, project)
             room = self.room(project)
-            chosen = chosen_in(room, collection, adding.first, adding.answers)
+            chosen = chosen_in(room, collection, adding.answers)
             if chosen.questions:
                 raise NeedsAnswer(chosen)
             added = add(room, collection, chosen, adding.spot)

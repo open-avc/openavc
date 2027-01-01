@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { AddedCollection, DriverCollections } from "../../api/collectionsClient";
+import type { DriverCollections } from "../../api/collectionsClient";
 import type { CommunityDriver, InstalledDriver, ProjectConfig, UIPage } from "../../api/types";
-import { added, projectOf, refused, summary } from "../../test/collectionFixtures";
+import { projectOf, refused, summary } from "../../test/collectionFixtures";
 
 // The collections in the drivers: listed under the drivers this project uses,
-// put in and taken out, kept up to date with the driver library, on a device's
-// page, and exported with their driver.
+// put in and taken out, kept up to date with the driver library, and exported
+// with their driver.
 
 const { api, changes, drivers } = vi.hoisted(() => ({
   api: {
@@ -25,11 +25,9 @@ import { useCollectionsStore } from "../../store/collectionsStore";
 import { useBuilderSidebarStore } from "../../store/builderSidebarStore";
 import { useConnectionStore } from "../../store/connectionStore";
 import { useDriverBuilderStore } from "../../store/driverBuilderStore";
-import { useNavigationStore } from "../../store/navigationStore";
 import { useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
 import { CollectionsTab } from "./CollectionsTab";
-import { DeviceCollections, type DeviceCollectionsProps } from "./DeviceCollections";
 import { DriverCollectionsSection } from "./DriverCollectionsSection";
 import { HasCollections } from "./HasCollections";
 import { useDriverExport } from "./useDriverExport";
@@ -70,7 +68,7 @@ beforeEach(() => {
   for (const fn of [...Object.values(api), ...Object.values(changes)]) fn.mockReset();
   drivers.listInstalledDrivers.mockResolvedValue([installed()]);
   api.getCollection.mockResolvedValue({ ...summary(), pages: [], images: {}, themes: {}, state: {}, scripts: {}, runs: {} });
-  useCollectionsStore.setState({ collections: [], unusable: [], drivers: [], loaded: false, error: null, contents: {}, added: [], cameFrom: "" });
+  useCollectionsStore.setState({ collections: [], unusable: [], drivers: [], loaded: false, error: null, contents: {}, added: [] });
   useProjectStore.setState(withDevices(["East Mixer", "acme_mixer"], ["Screen", "acme_screen"]));
   useDriverBuilderStore.setState({ installedDrivers: [installed()], communityDrivers: [], communityLoaded: true });
   useConnectionStore.setState({ liveState: { "system.version": "1.0.0" } });
@@ -338,97 +336,6 @@ describe("on the driver's page", () => {
     await show(<DriverCollectionsSection driver={MIXER} installed={null} />, { held: [inDriver({ can_change: false, unusable: [{ id: "acme_mixer.", name: "", why: "It is damaged." }] })] });
     expect(screen.getByText("It is damaged.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
-  });
-});
-
-describe("on a device's page", () => {
-  const controls = (over: Partial<DeviceCollectionsProps> = {}) => <DeviceCollections driverId="acme_mixer" deviceId="East Mixer" {...over} />;
-  const WHOLE = summary({
-    id: "acme_mixer.d2", name: "Mixer page", description: "Levels and presets.", version: "d2", counts: { ...THEIRS.counts, page: 1, control: 0 },
-    devices: [{ ...THEIRS.devices[0], id: "desk" }],
-  });
-  const withPage = { held: [inDriver({ collections: [THEIRS, WHOLE] })] };
-  const ITS = added({ id: "a1", collection: WHOLE.id, devices: ["East Mixer"], parts: { page: ["home"] } });
-  const inProject = (...here: AddedCollection[]) => {
-    api.listAddedCollections.mockResolvedValue({ added: here, open: [] });
-    const { project } = withDevices(["East Mixer", "acme_mixer"]);
-    useProjectStore.setState({ project: { ...project, added_collections: here.map(({ id, name, collection }) => ({ id, name, collection, parts: {}, waiting: {} })) } });
-  };
-
-  it("says that the driver has some, until it is put away for good", async () => {
-    await show(controls());
-    expect(screen.getByText(/This driver has a collection of ready-made controls/)).toBeInTheDocument();
-    await press("Not now");
-    expect(screen.queryByText(/ready-made controls/)).toBeNull();
-    cleanup();
-    await show(controls());
-    expect(screen.queryByText(/ready-made controls/)).toBeNull();
-  });
-
-  it("goes to them for that device, until the tab is left", async () => {
-    await show(controls());
-    await press("Show in the UI Builder");
-    expect([useBuilderSidebarStore.getState().tab, useCollectionsStore.getState().cameFrom]).toEqual(["collections", "East Mixer"]);
-    const { unmount } = render(<CollectionsTab page={PAGE} />);
-    await act(async () => undefined);
-    expect(useCollectionsStore.getState().cameFrom).toBe("East Mixer");
-    unmount();
-    expect(useCollectionsStore.getState().cameFrom).toBe("");
-  });
-
-  it("says nothing of a driver that has none", async () => {
-    await show(controls({ driverId: "acme_screen", deviceId: "Screen" }));
-    expect(screen.queryByText(/ready-made/)).toBeNull();
-  });
-
-  it("offers the whole page it has, and adds it for this device", async () => {
-    await show(controls(), withPage);
-    const offer = within(screen.getByRole("region", { name: "Ready-made page" }));
-    expect(offer.getByText("Mixer page")).toBeInTheDocument();
-    expect(offer.getByText(/Levels and presets/)).toBeInTheDocument();
-    await press("Show all 2 collections in the UI Builder");
-    expect(useCollectionsStore.getState().cameFrom).toBe("East Mixer");
-    await press("Add this page");
-    expect(changes.addCollection).toHaveBeenCalledWith(WHOLE, { page: "", container: "" }, { first: "East Mixer", answers: { "device:desk": "East Mixer" } });
-  });
-
-  it("puts the offer away for every device on that driver, and no other", async () => {
-    await show(controls(), withPage);
-    await press("Not now");
-    expect(said()).toEqual(["Hidden here. It stays on the UI Builder's Collections tab."]);
-    cleanup();
-    await show(controls({ deviceId: "West Mixer" }), withPage);
-    expect(screen.queryByRole("region")).toBeNull();
-    await show(controls({ driverId: "acme_screen" }), { held: [inDriver({ driver: "acme_screen", collections: [WHOLE] })] });
-    expect(screen.getByRole("region", { name: "Ready-made page" })).toBeInTheDocument();
-  });
-
-  it("says where the page is once it is in the project, put away or not, and opens it", async () => {
-    localStorage.setItem("openavc-collections-note-acme_mixer", "1");
-    inProject(ITS);
-    await show(controls(), withPage);
-    expect(screen.getByText("Its ready-made page is in this project: home.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add this page" })).toBeNull();
-    await press("Open page");
-    expect(changes.showAdded).toHaveBeenCalledWith(ITS);
-    expect(useNavigationStore.getState().activeView).toBe("ui-builder");
-  });
-
-  it.each([
-    ["it is another device's", added({ ...ITS, devices: ["West Mixer"] })],
-    ["its page was deleted", added({ ...ITS, parts: { page: ["gone"] } })],
-    ["it is another collection", added({ ...ITS, collection: THEIRS.id })],
-  ])("offers it when %s", async (_why, one) => {
-    inProject(one);
-    await show(controls(), withPage);
-    expect(button("Add this page")).toBeEnabled();
-  });
-
-  it("offers nothing until it is known whether the page is there", async () => {
-    inProject(ITS);
-    api.listAddedCollections.mockReturnValue(new Promise(() => undefined));
-    await show(controls(), withPage);
-    expect(screen.queryByRole("button", { name: "Add this page" })).toBeNull();
   });
 });
 

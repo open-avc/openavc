@@ -18,8 +18,7 @@ export interface Dragged {
   /** The ghost's words, and the footprint's on the canvas. */
   ghost: string;
   label: string;
-  /** The box it lands at, in percent of the page; null for what takes no
-   *  place on it: a whole page, a macro, a script. */
+  /** The box it lands at, in percent of the page; null while that is not known. */
   size: Size | null;
   /** It is kept whole on the page. */
   whole: boolean;

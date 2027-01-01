@@ -108,11 +108,14 @@
 
 .face {
   padding: var(--space-sm);
-  cursor: grab;
   user-select: none;
 }
 
-.face[aria-disabled="true"] {
+.placed {
+  cursor: grab;
+}
+
+.placed[aria-disabled="true"] {
   cursor: default;
 }
 
@@ -488,34 +491,6 @@
 
 .misfits summary {
   cursor: pointer;
-}
-
-/* Under a device's name, in line with what is said of the device there. */
-.ofDevice {
-  margin: var(--space-sm) 0 0 22px;
-  font-size: var(--font-size-sm);
-}
-
-.offer {
-  display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-lg);
-  max-width: 760px;
-  padding: var(--space-md);
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-
-.offer .pictureBox {
-  margin-bottom: 0;
-}
-
-.offer .row {
-  gap: var(--space-sm) var(--space-md);
 }
 
 .inDriver {

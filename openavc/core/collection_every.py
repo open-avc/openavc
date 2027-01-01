@@ -9,7 +9,8 @@ and nobody is asked about them (:func:`chosen_in`). While that device has not
 said which it has, or there is none yet, the rows stay as they were saved, with
 a line to look at that lists the device's own once it can (:func:`list_all`).
 Nothing is added to a list by itself later: a device that has more by then has
-such a line too.
+such a line too. The other list of the matrix, one that somebody chose, is
+never touched or spoken of.
 """
 
 from __future__ import annotations
@@ -191,10 +192,10 @@ def keep_only_every(collection: Collection) -> None:
 # --- Adding it ---
 
 
-def chosen_in(room: Room, collection: Collection, first: str = "", answers: Mapping[str, str] | None = None) -> Match:
+def chosen_in(room: Room, collection: Collection, answers: Mapping[str, str] | None = None) -> Match:
     """What a collection connects to in this project, with nobody asked about
     what only a list of every one there is has in it."""
-    found = match(collection, room, needs_of(collection), first=first, answers=answers)
+    found = match(collection, room, needs_of(collection), answers=answers)
     lists = [one for one in _alike(collection) if _is_every(collection, one) and _is_same_driver(room, collection, found, one)]
     for key in _only_listed(collection, lists) & found.choices.keys():
         choice = found.choices[key]
@@ -226,16 +227,16 @@ def list_every(room: Room, collection: Collection, found: Match, added: Added) -
     """Make each list of every one in what was ``added`` from what its device
     here has, or say that it is of examples where that is not known."""
     called = {element.id: in_words(element.model_dump()) for page in collection.all_pages() for element in page.elements}
-    is_known: dict[str, list[bool]] = {}
+    is_known: dict[str, dict[str, bool]] = {}
     for one, device in _every_here(room, collection, found):
         there = children_of(room, device, one.child_type) if device else {}
         _list(room, added.names.get((CONTROL, one.control), one.control), one._replace(device=device), there)
-        is_known.setdefault(one.control, []).append(bool(there))
+        is_known.setdefault(one.control, {})[one.axis] = bool(there)
     for was, known in is_known.items():
         control = added.names.get((CONTROL, was), was)
         # As they were saved where there is no device here to read them by, which is the same.
         lists = _listed_by(_element(room, control), room) or [one for one in _alike(collection) if one.control == was]
-        added.to_check.append(_line(called[was], control, lists, all(known)))
+        added.to_check.append(_line(called[was], control, [one for one in lists if one.axis in known], all(known.values())))
 
 
 def _every_here(room: Room, collection: Collection, found: Match) -> Iterator[tuple[_Alike, str]]:
@@ -257,6 +258,11 @@ def _mark(lists: list[_Alike]) -> str:
     return trace([one.mark for one in lists])
 
 
+def _spoken_of(lists: list[_Alike], about: str) -> list[_Alike]:
+    """Those of a matrix's ``lists`` that a line is about, none once they are others."""
+    return next((some for some in (lists, *([one] for one in lists)) if some and _mark(some) == about), [])
+
+
 # --- In the project ---
 
 
@@ -275,8 +281,8 @@ def still_to_list(room: Room, line: Check) -> Check | None:
     """A line about a list as it is now, ``fix`` being :data:`LIST` when there
     is something to list. None once somebody made it another list, and while
     it is what the device has."""
-    lists = _listed_by(_element(room, line.id), room)
-    if _mark(lists) != line.about:
+    lists = _spoken_of(_listed_by(_element(room, line.id), room), line.about)
+    if not lists:
         return None
     both = [(set(one.ids), children_of(room, *one.type).keys()) for one in lists]
     if line.fix == LIST_MORE:
@@ -299,14 +305,16 @@ def list_all(room: Room, record: AddedCollection, control: str) -> None:
     """List every child entity its device has in a matrix the add brought,
     with a line for when that has more."""
     lines = _lines_of(record, control)
-    if not any(_can_list(room, one) for one in lines):
+    about = next((one["about"] for one in lines if _can_list(room, one)), None)
+    if about is None:
         raise NothingToList("There is nothing more to list in this control yet.")
-    is_known = []
-    for one in _listed_by(_element(room, control), room):
+    is_known = {}
+    for one in _spoken_of(_listed_by(_element(room, control), room), about):
         there = children_of(room, *one.type)
         _list(room, control, one, there)
-        is_known.append(bool(there))
-    line = _line(lines[0]["name"], control, _listed_by(_element(room, control), room), all(is_known))
+        is_known[one.axis] = bool(there)
+    lists = [one for one in _listed_by(_element(room, control), room) if one.axis in is_known]
+    line = _line(lines[0]["name"], control, lists, all(is_known.values()))
     record.to_check = [*(one for one in record.to_check if one not in lines), *as_kept([line])]
 
 

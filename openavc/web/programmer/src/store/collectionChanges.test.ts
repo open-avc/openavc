@@ -342,14 +342,6 @@ describe("adding", () => {
     expect(said()).toEqual([came, `${came} 1 thing is left to do.`]);
   });
 
-  it("picks the device whose page was open, for the first one alone", async () => {
-    useCollectionsStore.setState({ cameFrom: "east" });
-    api.addCollectionToProject.mockResolvedValue(cameIn());
-    await done(addCollection(summary(), HOME));
-    await done(addCollection(summary(), HOME));
-    expect(api.addCollectionToProject.mock.calls.map(([, add]) => add.first)).toEqual(["east", undefined]);
-  });
-
   it("takes the message away once Show is pressed", async () => {
     api.addCollectionToProject.mockResolvedValue(cameIn({ to_check: [leftToDo("Lamp")] }));
     await done(addCollection(summary(), HOME));
@@ -369,21 +361,12 @@ describe("adding", () => {
   it("asks for everything there is to choose first when the person is choosing", async () => {
     const all = [choice({ chosen: "east", ask: false })];
     api.collectionQuestions.mockResolvedValue(all);
-    await done(addCollection(summary(), HOME, { choosing: true }));
+    await done(addCollection(summary(), HOME, true));
     expect(api.addCollectionToProject).not.toHaveBeenCalled();
     expect(collections().adding).toMatchObject({ choosing: true, questions: all });
     await done(tryToAdd(collections().adding!, { "device:mixer": "west" }));
     expect(sent(0)[1].answers).toEqual({ "device:mixer": "west" });
     expect(collections().adding).toBeNull();
-  });
-
-  it("is told what is known already, and asks for the rest", async () => {
-    const asked = [choice({ key: "child:mixer:zone:02", kind: "child" })];
-    api.addCollectionToProject.mockRejectedValueOnce(refused(409, { code: "needs_answer", detail: "x", choices: asked })).mockResolvedValue(cameIn());
-    await done(addCollection(summary(), { page: "", container: "" }, { first: "east", answers: { "device:mixer": "east" } }));
-    expect(collections().adding).toMatchObject({ first: "east", questions: asked });
-    await done(tryToAdd(collections().adding!, { "child:mixer:zone:02": "05" }));
-    expect(sent(1)[1]).toMatchObject({ page: "", first: "east", answers: ON });
   });
 
   it("forgets what was picked once it is added, but not how a make of device was answered", async () => {

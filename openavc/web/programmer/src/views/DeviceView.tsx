@@ -680,7 +680,6 @@ export function DeviceView() {
       {(showAddDialog || duplicateSource) && (
         <AddDeviceDialog
           onClose={() => { setShowAddDialog(false); setDuplicateSource(null); }}
-          onAdded={setSelectedId}
           prefill={duplicateSource ?? undefined}
         />
       )}

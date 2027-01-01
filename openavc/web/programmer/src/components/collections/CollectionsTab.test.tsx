@@ -108,7 +108,7 @@ describe("the collections kept here", () => {
     await show();
     await press("More for Zone audio");
     await press("Choose devices, then add");
-    expect(changes.addCollection).toHaveBeenCalledExactlyOnceWith(summary(), { page: "home", container: "" }, { choosing: true });
+    expect(changes.addCollection).toHaveBeenCalledExactlyOnceWith(summary(), { page: "home", container: "" }, true);
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
@@ -116,6 +116,19 @@ describe("the collections kept here", () => {
     await show({ kept: [summary({ devices: [] })] });
     await press("More for Zone audio");
     expect(screen.queryByRole("button", { name: "Choose devices, then add" })).toBeNull();
+  });
+
+  it.each([
+    ["a set of controls", {}, { button: "Add", title: "Drag onto the page", what: "2 controls, 1 macro" }],
+    ["a whole page", { counts: { ...summary().counts, page: 1, control: 0, macro: 1, theme: 1, image: 2 } }, { button: "Add page", title: null, what: "Whole page, 1 macro" }],
+    ["two whole pages", { counts: { ...summary().counts, page: 2, control: 0, macro: 0 } }, { button: "Add page", title: null, what: "2 whole pages" }],
+    ["a macro", { counts: { ...summary().counts, control: 0, macro: 1 } }, { button: "Add", title: null, what: "1 macro" }],
+  ])("says how %s is added, and lets only what goes on the page be dragged there", async (_what, over, { button, title, what }) => {
+    await show({ kept: [summary(over)] });
+    await press(button);
+    expect(changes.addCollection).toHaveBeenCalledTimes(1);
+    const face = screen.getByText(what).closest("[data-drag-face]")!;
+    expect([face.getAttribute("title"), face.getAttribute("aria-disabled")]).toEqual([title, null]);
   });
 
   it.each([

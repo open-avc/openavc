@@ -48,17 +48,6 @@ def test_several_on_the_driver_is_one_question_with_the_likeliest_first():
     assert matched(_one(), room, answers={"device:display": "left"}).questions == []
 
 
-@pytest.mark.parametrize("drivers, first, chosen, is_asked", [
-    (("acme_display", "acme_display"), "right", "right", True),
-    (("acme_display", "acme_display"), "gone", "left", True),
-    (("acme_display", "rival_display"), "right", "left", False),
-])
-def test_the_device_a_person_came_from_is_picked_of_those_as_good(drivers, first, chosen, is_asked):
-    room = project(devices=(device("left", drivers[0]), device("right", drivers[1])))
-    result = matched(_one(), room, first=first)
-    assert (result.chosen("device:display"), bool(result.questions)) == (chosen, is_asked)
-
-
 def _pair(left: str = "acme_display"):
     room = project(
         page("main", control("a", bindings=press(send("left", "power_on"))), control("b", bindings=press(send("right", "power_on")))),
@@ -214,6 +203,19 @@ def test_a_device_that_has_not_said_its_zones_is_never_offered_a_made_up_one():
     choice = matched(_level(), room).choices["child:mixer:zone:02"]
     assert (choice.chosen, choice.options, choice.unsure) == ("02", [], True) and "Mixer has not reported any zone yet" in choice.note
     assert [c.key for c in added(_level(), room).unsure] == ["child:mixer:zone:02"]
+
+
+@pytest.mark.parametrize("zones, chosen, asks", [(4, "02", False), (None, "02", False), (1, "", True), ("others", "", True)])
+def test_one_that_always_stays_the_same_is_asked_only_when_the_device_has_others(zones, chosen, asks):
+    """Also where the project has the same for it already."""
+    piece = _level()
+    piece.devices["mixer"].children["zone"].fixed = "It always uses the one it was saved with."
+    own = page("main", *(one.model_dump() for one in piece.controls.elements))
+    has = {"others": {"05": "Balcony", "06": ""}}.get(zones, {})
+    live = Installed(lambda d: DRIVERS[d.driver], lambda id_, type_: has)
+    mixer = device("mixer", "acme_mixer", **({"zones": zones} if isinstance(zones, int) else {}))
+    choice = matched(piece, project(own, devices=(mixer,)), live).choices["child:mixer:zone:02"]
+    assert (choice.chosen, choice.ask, choice.unsure) == (chosen, asks, False)
 
 
 def test_the_zones_a_device_has_now_are_the_ones_offered():

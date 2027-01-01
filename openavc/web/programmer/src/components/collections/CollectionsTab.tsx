@@ -34,10 +34,7 @@ const CUSTOM_PAGE = "This page shows a page you wrote, so controls placed here a
 export function CollectionsTab({ page }: { page: UIPage | null }) {
   const error = useCollectionsStore((s) => s.error);
   const added = useCollectionsStore((s) => s.added);
-  useEffect(() => {
-    void useCollectionsStore.getState().load();
-    return () => useCollectionsStore.setState({ cameFrom: "" });
-  }, []);
+  useEffect(() => { void useCollectionsStore.getState().load(); }, []);
   useLibraryRead();
 
   return (
@@ -78,7 +75,7 @@ function Kept({ page }: { page: UIPage | null }) {
 
 function Hint({ count, search }: { count: number; search: string }) {
   if (count === 0 && !search) return null;
-  return <div className={styles.muted}>{count > 0 ? "Drag one onto the page, or choose Add." : `No collections match \u201c${search}\u201d.`}</div>;
+  return <div className={styles.muted}>{count > 0 ? "Drag controls onto the page, or choose Add." : `No collections match \u201c${search}\u201d.`}</div>;
 }
 
 /** Above your own where drivers have some too, with how to make the first. */
@@ -119,7 +116,7 @@ function Cards({ collections, home, page }: { collections: CollectionSummary[]; 
       home={home}
       refusal={collection.counts.control > 0 ? refusal : undefined}
       onAdd={() => void addCollection(collection, spot)}
-      onChoose={() => void addCollection(collection, spot, { choosing: true })}
+      onChoose={() => void addCollection(collection, spot, true)}
     />
   ));
 }
