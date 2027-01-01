@@ -96,7 +96,7 @@ def test_the_panel_answers_every_case_the_same():
     """
     ran = subprocess.run(
         ["node", "--input-type=module", "-e", script, PANEL_RULE.as_uri(), json.dumps(CASES)],
-        capture_output=True, text=True, timeout=60,
+        capture_output=True, text=True, encoding="utf-8", timeout=60,
     )
     assert ran.returncode == 0, ran.stderr
     panel = json.loads(ran.stdout)
