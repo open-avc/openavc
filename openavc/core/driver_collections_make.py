@@ -40,7 +40,7 @@ from openavc.core.project_changes import ProjectInvalidError
 from openavc.core.project_loader import DeviceConfig, ProjectConfig, UIPage, project_text
 from openavc.core.project_migration import CURRENT_VERSION
 from openavc.core.project_replace import read_as_loaded
-from openavc.core.themes import VARIABLES, project_element_defaults
+from openavc.core.themes import VARIABLES, ElementDefaults
 from openavc.drivers.base import BaseDriver
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.driver_loader import read_driver_file
@@ -49,7 +49,6 @@ from openavc.drivers.registry import register_driver
 from openavc.ui.page_frame import PageFrames
 from openavc.ui.page_report import reported_issues
 from openavc.ui.page_review import review_page
-from openavc.ui.page_rules import SUBPAGE_CONTAINER
 from openavc.utils.fileio import atomic_write_bytes, atomic_write_text
 
 CONTROLS = "controls"
@@ -261,11 +260,11 @@ def _drawn_wrong(room: Room, drawn: set[str], folder: Path) -> Iterator[str]:
     """What the page review says of the pages it came from."""
     project = room.project
     yield from (issue.message for issue in reported_issues(project.ui.pages) if issue.page in drawn)
-    theme = project_element_defaults(project, folder / "project.avc")
-    frames = PageFrames(project.ui, project.macros, theme.get(SUBPAGE_CONTAINER))
+    theme = ElementDefaults(project, folder / "project.avc")
+    frames = PageFrames(project.ui, project.macros, theme.of)
     for page in (page for page in project.ui.pages if page.id in drawn):
         findings, _ = review_page(
-            page, theme=theme.get("slider"), declared_range=lambda key: _declared(room, key),
+            page, theme=theme.of(page).get("slider"), declared_range=lambda key: _declared(room, key),
             set_field=lambda *_: None, frame=frames.of(page),
         )
         yield from (finding.message for finding in findings)

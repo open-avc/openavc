@@ -35,7 +35,7 @@ from openavc.cloud.tools.ui_lookups import (
     range_lookup,
     reference_lookups,
 )
-from openavc.core.themes import project_element_defaults
+from openavc.core.themes import ElementDefaults
 from openavc.ui.missing_pages import (
     IDLE_PAGE_MISSING,
     MACRO_PAGE_MISSING,
@@ -46,7 +46,6 @@ from openavc.ui.page_frame import PageFrames
 from openavc.ui.page_references import reference_findings
 from openavc.ui.page_review import review_master_element, review_page
 from openavc.ui.page_report import reported_issues
-from openavc.ui.page_rules import SUBPAGE_CONTAINER
 from openavc.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -158,7 +157,7 @@ class UIReview:
 
     Built once per write and once per whole-project review, so the ``ui/``
     folder is listed once and each bound key's declared range is asked of its
-    driver once, however many pages or controls read it, and the theme the
+    driver once, however many pages or controls read it, and each theme the
     project draws is read once. Each is built on first use: a review that
     refuses a page it cannot find asks nothing.
     """
@@ -177,23 +176,23 @@ class UIReview:
         return reference_lookups(self.engine, self.devices, self.project, self.device_ids)
 
     @cached_property
-    def theme_defaults(self) -> dict[str, dict[str, Any]]:
-        """What the project's theme gives each control type, as the panel
+    def theme_defaults(self) -> ElementDefaults:
+        """What its theme gives each control type on a page, as the panel
         draws it. Two sizes the review measures move with it: a slider's thumb
         and a Sub-page Container's border."""
-        return project_element_defaults(self.project, getattr(self.engine, "project_path", None))
+        return ElementDefaults(self.project, getattr(self.engine, "project_path", None))
 
     @cached_property
     def frames(self) -> PageFrames:
         """The box each page is drawn in: a dialog, a sidebar and a sub-page
         are measured in theirs."""
         return PageFrames(
-            self.project.ui, self.project.macros, self.theme_defaults.get(SUBPAGE_CONTAINER),
+            self.project.ui, self.project.macros, self.theme_defaults.of,
         )
 
     def master(self, master: Any) -> list:
         """What a master element will draw wrong, against the project's theme."""
-        return review_master_element(master, self.theme_defaults.get("slider"))
+        return review_master_element(master, self.theme_defaults.of().get("slider"))
 
     def write(self, page: Any, touched: set[str], *, ranges: bool = True) -> tuple[list, list]:
         """Measure what a write just did to a page, and fix what is unambiguous.
@@ -304,7 +303,7 @@ class UIReview:
         findings, adjustments = review_page(
             page,
             touched=touched,
-            theme=self.theme_defaults.get("slider"),
+            theme=self.theme_defaults.of(page).get("slider"),
             declared_range=declared_range,
             set_field=set_field,
             masters=self.project.ui.master_elements,

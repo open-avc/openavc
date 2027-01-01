@@ -13,13 +13,14 @@ const GAUGE = { id: "g1", type: "gauge", label: "Level", style: {}, bindings: {}
 const LIST = { id: "l1", type: "list", label: "Sources", style: {}, bindings: {} } as unknown as UIElement;
 
 const THEME = {
-  id: "dark-default",
+  projectId: "dark-default",
   themes: [],
   defaults: {
     gauge: { gauge_color: "#e91e63", gauge_bg_color: "#2a2a4a" },
     list: { item_active_bg: "#e91e63" },
   },
   ownDefaults: {},
+  defaultsOn: () => ({}),
   follows: { gauge: { gauge_color: "accent" }, list: { item_active_bg: "accent" } },
 };
 
@@ -38,7 +39,7 @@ function show(element: UIElement, masters: MasterElement[] = []) {
   return render(
     <BuilderProperties
       page={page} masters={masters} project={project} theme={THEME}
-      onThemeChange={undefined} onOpenStylesheet={vi.fn()} onOpenAutomatic={vi.fn()} edits={EDITS}
+      onThemeChange={undefined} onPageTheme={vi.fn()} onOpenStylesheet={vi.fn()} onOpenAutomatic={vi.fn()} edits={EDITS}
     />,
   );
 }

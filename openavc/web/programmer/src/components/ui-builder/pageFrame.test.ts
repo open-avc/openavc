@@ -46,7 +46,7 @@ describe("pageFrames: the corpus the server measures too", () => {
 });
 
 describe("pageFrames: under a theme that gives every container a border", () => {
-  const themed = pageFrames(corpus.ui, corpus.macros, corpus.themed.theme_defaults);
+  const themed = pageFrames(corpus.ui, corpus.macros, () => corpus.themed.theme_defaults);
   it.each(Object.entries(corpus.themed.frames))("%s", (id, written) => {
     const frame = themed.of(pageOf(id))("landscape");
     expect(frame).toEqual({ widthPx: written.width, heightPx: written.height, said: written.said });

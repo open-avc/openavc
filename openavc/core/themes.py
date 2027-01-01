@@ -12,16 +12,22 @@ whether a theme is light or dark.
   (``api/themes.py``), the AI's theme tools (``cloud/tools/system_tools.py``)
   and the walk of what still shows an uploaded file (``api/assets.py``) all
   look a theme up here.
-- **A project's own look.** :func:`project_element_defaults` is each control
-  type's theme defaults as the panel draws one project: its theme's, each one
-  naming a variable drawn as that variable with the project's settings over
-  it. The AI's page review measures a slider's thumb and a Sub-page
-  Container's border from it; the Builder's reads ``ownDefaults``
+- **A page's own theme.** A page may name one (``UIPage.theme_id``), and is
+  drawn in it as it is: the project's settings over a theme are for the
+  project's. A page that names none, or the project's own, is in the project's
+  (:func:`page_theme_id`), and so is one whose theme cannot be had. The
+  panel's copy is ``web/panel/modules/page_theme.js``.
+- **A page's look.** :class:`ElementDefaults` is each control type's theme
+  defaults as the panel draws them on one page of a project: its theme's, each
+  one naming a variable drawn as that variable, with the project's settings
+  over the project's theme. The AI's page review measures a slider's thumb and
+  a Sub-page Container's border from it; the Builder's reads ``ownDefaults``
   (``views/ui-builder/builderTheme.ts``).
 - **Who draws one.** :func:`project_draws` is whether the running project draws
   a theme: the one its settings name, or with none the one a project with no
-  theme id draws. The delete door (``api/themes.py``) refuses while it does, as
-  the asset doors refuse a file something still shows.
+  theme id draws; :func:`pages_drawing` is each page with it for its own. The
+  delete door (``api/themes.py``) refuses while either does, as the asset doors
+  refuse a file something still shows.
 - **Shape.** :func:`check_theme` is what a theme must be before it is saved or
   imported: a JSON object with a name, a version, an id the lookup can find
   (``ID_PATTERN``) and its variables as named values, whose page picture, when
@@ -80,7 +86,7 @@ __all__ = [
     "SettingOverTheme", "ThemeRefused", "ThemeVariable", "all_themes",
     "blank_settings_over_theme", "check_theme", "drawn_defaults", "find_theme", "for_older_panels",
     "is_builtin", "light_fallback",
-    "project_draws", "project_element_defaults", "project_themes_dir", "settings_set_over_theme",
+    "project_draws", "project_themes_dir", "settings_set_over_theme",
     "relative_luminance", "rgb_channels", "theme_file", "theme_mode",
     "theme_values",
 ]
@@ -265,6 +271,17 @@ def project_draws(project: Any, theme_id: str) -> bool:
     return settings is not None and settings.drawn_theme_id() == theme_id
 
 
+def page_theme_id(project: Any, page: Any) -> str:
+    """The theme ``page`` is drawn in: its own, or the project's for one that names none."""
+    return getattr(page, "theme_id", "") or project.ui.settings.drawn_theme_id()
+
+
+def pages_drawing(project: Any, theme_id: str) -> list[Any]:
+    """Each page of ``project`` that has the theme ``theme_id`` for its own."""
+    pages = getattr(getattr(project, "ui", None), "pages", None) or ()
+    return [page for page in pages if getattr(page, "theme_id", "") == theme_id]
+
+
 # --- The shape ------------------------------------------------------------------
 
 
@@ -322,21 +339,49 @@ def _variables_over(theme: dict[str, Any], settings: Any) -> dict[str, Any]:
     return drawn
 
 
-def project_element_defaults(project: Any, project_path: str | Path | None) -> dict[str, dict[str, Any]]:
-    """Each control type's theme defaults as the panel draws ``project``, by type:
-    what it merges under a control's own style (``web/panel/modules/theme.js``
-    ``styleFor``). Empty for a theme that cannot be had, which the panel draws
-    with none. ``project_path`` finds the custom themes beside the project."""
-    settings = project.ui.settings
-    try:
-        theme = find_theme(settings.drawn_theme_id(), _themes_beside(project_path) if project_path else None)
-    except ThemeRefused:
-        theme = None
-    defaults = theme.get("element_defaults") if theme else None
-    if not isinstance(defaults, dict):
-        return {}
-    variables = _variables_over(theme, settings)
-    return {kind: drawn_defaults(values, variables) for kind, values in defaults.items()}
+class ElementDefaults:
+    """Each control type's theme defaults as the panel draws ``project``, by
+    type and by page: what it merges under a control's own style
+    (``web/panel/modules/theme.js`` ``styleFor``). Empty for a project whose
+    theme cannot be had, which the panel draws with none. ``project_path``
+    finds the custom themes beside the project. Each theme is read once."""
+
+    def __init__(self, project: Any, project_path: str | Path | None) -> None:
+        self._project = project
+        self._beside = _themes_beside(project_path) if project_path else None
+        self._read: dict[str, dict[str, dict[str, Any]] | None] = {}
+
+    def of(self, page: Any = None) -> dict[str, dict[str, Any]]:
+        """On one page, or on a page in the project's theme."""
+        own = self._in(page_theme_id(self._project, page))
+        if own is None:
+            own = self._in(self._project.ui.settings.drawn_theme_id())
+        return own or {}
+
+    def _in(self, theme_id: str) -> dict[str, dict[str, Any]] | None:
+        if theme_id not in self._read:
+            self._read[theme_id] = self._drawn(theme_id)
+        return self._read[theme_id]
+
+    def _drawn(self, theme_id: str) -> dict[str, dict[str, Any]] | None:
+        """One theme's, None for one that cannot be had."""
+        try:
+            theme = find_theme(theme_id, self._beside)
+        except ThemeRefused:
+            theme = None
+        if theme is None:
+            return None
+        defaults = theme.get("element_defaults")
+        variables = self._variables(theme_id, theme)
+        return {
+            kind: drawn_defaults(values, variables)
+            for kind, values in (defaults if isinstance(defaults, dict) else {}).items()
+        }
+
+    def _variables(self, theme_id: str, theme: dict[str, Any]) -> Any:
+        """Its variables, with the project's settings over them when it is the project's."""
+        settings = self._project.ui.settings
+        return _variables_over(theme, settings) if theme_id == settings.drawn_theme_id() else theme.get("variables")
 
 
 def for_older_panels(theme: dict[str, Any]) -> dict[str, Any]:

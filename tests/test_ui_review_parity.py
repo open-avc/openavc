@@ -107,7 +107,7 @@ CASES: dict[str, dict] = {}
 
 # What a case's theme gives each control type, as the panel draws it: handed to
 # both sides, which each read it off the theme themselves
-# (``core/themes.project_element_defaults`` and the Builder's ``ownDefaults``).
+# (``core/themes.ElementDefaults`` and the Builder's ``ownDefaults``).
 THEMES: dict[str, dict[str, dict]] = {}
 
 # Every type that has a floor, sized one pixel under it on each axis that has
@@ -2203,7 +2203,7 @@ def _python_findings(project: ProjectConfig, theme_defaults: dict[str, dict]) ->
     findings: list[dict] = []
     masters = project.ui.master_elements or []
     theme = theme_defaults.get("slider")
-    frames = PageFrames(project.ui, project.macros, theme_defaults.get("subpage_container"))
+    frames = PageFrames(project.ui, project.macros, lambda _page: theme_defaults)
     for page in project.ui.pages:
         for finding in review_page(page, theme=theme, masters=masters, frame=frames.of(page))[0]:
             findings.append({

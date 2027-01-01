@@ -13,6 +13,7 @@ import { PropertiesPanel } from "../../components/ui-builder/PropertiesPanel";
 import { AutomaticPanelContext } from "../../components/ui-builder/PropertySections/automaticPanel";
 import { ThemeDrawnContext, type ThemeDrawn } from "../../components/ui-builder/PropertySections/themeDrawn";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
+import type { ThemeDefaultsOn } from "../../components/ui-builder/themeReferences";
 import type { ThemeDefaults, ThemeSummary } from "./builderTheme";
 import type { ElementEdits } from "./useElementEdits";
 
@@ -21,15 +22,18 @@ export interface BuilderPropertiesProps {
   page: UIPage | null;
   masters: MasterElement[];
   project: ProjectConfig;
-  /** The theme the project draws (`id`), its defaults (and as the theme holds
-   *  them, `ownDefaults`), which of them follow a theme variable (`follows`)
-   *  and the theme list. */
+  /** The theme the project draws (`projectId`), the defaults of the one the
+   *  page on screen is drawn in (and as the theme holds them, `ownDefaults`,
+   *  for any page `defaultsOn`), which of them follow a theme variable
+   *  (`follows`) and the theme list. */
   theme: {
-    id: string; defaults: ThemeDefaults; ownDefaults: ThemeDefaults;
+    projectId: string; defaults: ThemeDefaults; ownDefaults: ThemeDefaults; defaultsOn: ThemeDefaultsOn;
     follows: Record<string, Record<string, string>>; themes: ThemeSummary[];
   };
-  /** What the theme list chooses with; none while the Theme Studio is open. */
+  /** What the theme list chooses with, for the project and for the page on
+   *  screen; none while the Theme Studio is open. */
   onThemeChange: ((id: string) => void) | undefined;
+  onPageTheme: (id: string) => void;
   onOpenStylesheet: () => void;
   /** Opens Panel Settings on what the panel does on its own. */
   onOpenAutomatic: () => void;
@@ -50,7 +54,7 @@ function themeDrawnFor(theme: BuilderPropertiesProps["theme"], shown: { type: st
   return shown ? { defaults: theme.defaults[shown.type], follows: theme.follows[shown.type] } : {};
 }
 
-export function BuilderProperties({ page, masters, project, theme, onThemeChange, onOpenStylesheet, onOpenAutomatic, edits }: BuilderPropertiesProps) {
+export function BuilderProperties({ page, masters, project, theme, onThemeChange, onPageTheme, onOpenStylesheet, onOpenAutomatic, edits }: BuilderPropertiesProps) {
   const selectedElementId = useUIBuilderStore((s) => s.selectedElementId);
   const selectedElementIds = useUIBuilderStore((s) => s.selectedElementIds);
   const selectedMasterElementId = useUIBuilderStore((s) => s.selectedMasterElementId);
@@ -77,9 +81,11 @@ export function BuilderProperties({ page, masters, project, theme, onThemeChange
             project={project}
             themeDefaults={theme.defaults}
             themeOwnDefaults={theme.ownDefaults}
+            themeDefaultsOn={theme.defaultsOn}
             themes={theme.themes}
-            currentThemeId={theme.id}
+            currentThemeId={theme.projectId}
             onThemeChange={onThemeChange}
+            onPageTheme={onPageTheme}
             onOpenStylesheet={onOpenStylesheet}
             onChange={edits.editControl}
             onRenameElement={edits.rename}

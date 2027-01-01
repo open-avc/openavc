@@ -356,6 +356,16 @@ SCENARIOS = [
     "theme_change_brings_a_theme_that_was_missing",
     "theme_saved_count_lets_the_canvas_fetch_the_theme_again",
     "theme_page_defaults_references_read_one_set_of_variables",
+    # A page with a theme of its own.
+    "a_page_with_a_theme_of_its_own_is_drawn_in_it_and_the_others_in_the_projects",
+    "a_page_naming_the_projects_own_theme_is_drawn_as_the_others_are",
+    "a_page_whose_theme_cannot_be_had_is_drawn_in_the_projects",
+    "what_a_state_draws_is_in_the_pages_own_theme",
+    "a_dialog_is_drawn_in_its_own_theme_or_the_projects_and_never_the_page_behind_its",
+    "a_sub_page_takes_the_theme_of_the_page_it_is_on_unless_it_has_its_own",
+    "a_pages_own_theme_that_lands_late_or_changes_draws_the_page_again",
+    "what_a_control_opens_or_runs_is_in_its_pages_own_theme",
+    "a_definition_that_brings_its_themes_asks_the_server_for_none_of_them",
     # A look that goes inactive lets go of what its active state drew, and
     # no look or toggle pass takes a button's own image away.
     "look_with_no_inactive_colour_lets_go_of_the_active_one",

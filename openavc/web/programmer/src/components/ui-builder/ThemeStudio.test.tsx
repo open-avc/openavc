@@ -43,7 +43,7 @@ describe("Theme Studio import", () => {
     const onChangeTheme = vi.fn();
     const onRefreshThemes = vi.fn();
     const { container } = render(<ThemeStudio open onClose={vi.fn()} themes={[]} project={project}
-      currentThemeId="sample" themeOverrides={{}} onChangeTheme={onChangeTheme}
+      currentThemeId="sample" themeOverrides={{}} onLeaveTheme={vi.fn()} onChangeTheme={onChangeTheme}
       onClearOverrides={vi.fn()} onRefreshThemes={onRefreshThemes} onSaveProject={vi.fn(async () => true)} />);
     await screen.findByRole("button", { name: "Import .avctheme" });
     await user.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!,
@@ -65,7 +65,7 @@ describe("Theme Studio roundness", () => {
   it("reads stored lengths, previews each preset and saves the same units", async () => {
     const user = userEvent.setup();
     render(<ThemeStudio open onClose={vi.fn()} themes={[]} project={project}
-      currentThemeId="sample" themeOverrides={{}} onChangeTheme={vi.fn()}
+      currentThemeId="sample" themeOverrides={{}} onLeaveTheme={vi.fn()} onChangeTheme={vi.fn()}
       onClearOverrides={vi.fn()} onRefreshThemes={vi.fn()} onSaveProject={vi.fn(async () => true)} />);
     expect(await screen.findByRole("radio", { name: "Standard" })).toBeChecked();
 

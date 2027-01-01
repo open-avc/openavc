@@ -13,6 +13,7 @@
  * Studio gives that variable).
  */
 import { THEME_VALUES } from "../../api/themeValues.gen";
+import type { UIPage } from "../../api/types";
 import { THEME_TOKENS } from "./themeTokens";
 
 /** A theme value that names a variable, `var(name)`, the name its group. */
@@ -30,6 +31,9 @@ type Named = Record<string, unknown>;
 
 /** What a theme gives each control type, by type. */
 export type ThemeDefaults = Record<string, Named>;
+
+/** What the theme a page is drawn in gives each control type; null is what is on every page. */
+export type ThemeDefaultsOn = (page: UIPage | null) => ThemeDefaults;
 
 function namedValues(value: unknown): Named | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Named) : null;

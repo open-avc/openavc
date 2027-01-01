@@ -16,6 +16,8 @@ import { BindingProperties } from "./PropertySections/BindingProperties";
 import { ownClassNames } from "./automatic/behaviors";
 import { AssetPicker } from "./AssetPicker";
 import { Section } from "./Section";
+import { ThemeSection, type ThemeCard } from "./ThemeSection";
+import type { ThemeDefaultsOn } from "./themeReferences";
 import { LeftOnControl } from "../collections/LeftOnControl";
 import { InlineColorPicker } from "../shared/InlineColorPicker";
 import { useUIBuilderStore } from "../../store/uiBuilderStore";
@@ -37,13 +39,6 @@ import {
 import { pageFrames } from "./pageFrame";
 import { referenceBox, referenceParentBox } from "./touchTarget";
 
-interface ThemeSummary {
-  id: string;
-  name: string;
-  preview_colors: string[];
-  source: string;
-}
-
 interface PropertiesPanelProps {
   element: UIElement | null;
   selectedElementIds?: string[];
@@ -55,10 +50,14 @@ interface PropertiesPanelProps {
    *  under a control's style (the shadow swatch's glow reads its text colour,
    *  the Layout section a slider's thumb and a Sub-page Container's border). */
   themeOwnDefaults?: Record<string, Record<string, unknown>>;
-  themes?: ThemeSummary[];
+  /** The same for any page, which a sub-page is measured with: the page its container is on. */
+  themeDefaultsOn?: ThemeDefaultsOn;
+  themes?: ThemeCard[];
   /** The theme the project draws, which the theme list marks (builderTheme.ts projectThemeId). */
   currentThemeId?: string;
   onThemeChange?: (themeId: string) => void;
+  /** Gives the page on screen a theme of its own; blank is the project's again. */
+  onPageTheme?: (themeId: string) => void;
   onChange: (elementId: string, patch: Partial<UIElement>) => void;
   onRenameElement?: (oldId: string, newId: string) => void;
   onPageChange?: (patch: Partial<UIPage>) => void;
@@ -99,9 +98,11 @@ export function PropertiesPanel({
   project,
   themeDefaults,
   themeOwnDefaults,
+  themeDefaultsOn,
   themes,
   currentThemeId,
   onThemeChange,
+  onPageTheme,
   onChange,
   onRenameElement,
   onPageChange,
@@ -275,9 +276,12 @@ export function PropertiesPanel({
         {/* Theme Section */}
         {themes && themes.length > 0 && onThemeChange && (
           <ThemeSection
+            key={page?.id}
             themes={themes}
-            currentThemeId={currentThemeId}
-            onThemeChange={onThemeChange}
+            projectThemeId={currentThemeId}
+            onProjectTheme={onThemeChange}
+            page={page}
+            onPageTheme={onPageTheme}
           />
         )}
 
@@ -344,7 +348,7 @@ export function PropertiesPanel({
           placement={getPlacement(page, element.id, activeLayoutId)}
           containers={containerChoices(page, element.id)}
           parentPx={referenceParentBox(
-            page, element.id, activeLayoutId, pageFrames(project.ui, project.macros, themeOwnDefaults).of(page),
+            page, element.id, activeLayoutId, pageFrames(project.ui, project.macros, themeDefaultsOn).of(page),
           )}
           orientation={layoutOrientation(page, activeLayoutId)}
           theme={themeOwnDefaults?.slider}
@@ -1224,104 +1228,5 @@ function PageProperties({
         {pageNote(page)}
       </div>
     </div>
-  );
-}
-
-// --- Theme Section (shown when no element selected) ---
-// Thin picker. Click a card to switch theme. Click "Open Theme Studio…" for the full editor.
-
-function ThemeSection({
-  themes,
-  currentThemeId,
-  onThemeChange,
-}: {
-  themes: ThemeSummary[];
-  currentThemeId: string | undefined;
-  onThemeChange: (themeId: string) => void;
-}) {
-  return (
-    <>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "var(--space-xs)",
-        }}
-      >
-        <span
-          style={{
-            fontSize: "var(--font-size-sm)",
-            color: "var(--text-secondary)",
-            textTransform: "uppercase",
-            letterSpacing: "0.5px",
-            fontWeight: 600,
-          }}
-        >
-          Theme
-        </span>
-      </div>
-
-      {/* Theme picker grid — quick-switch only */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(100px, 1fr))",
-          gap: 6,
-          marginBottom: 8,
-        }}
-      >
-        {themes.map((t) => {
-          const isSelected = currentThemeId === t.id;
-          return (
-            <div
-              key={t.id}
-              onClick={() => onThemeChange(t.id)}
-              title={`Switch to "${t.name}"`}
-              style={{
-                padding: 6,
-                borderRadius: 6,
-                border: isSelected ? "2px solid var(--accent)" : "1px solid var(--border-color)",
-                background: isSelected ? "var(--accent-dim, rgba(138,180,147,0.12))" : "var(--bg-surface)",
-                cursor: "pointer",
-                textAlign: "center",
-              }}
-            >
-              <div style={{ display: "flex", gap: 2, justifyContent: "center", marginBottom: 3 }}>
-                {(t.preview_colors || []).slice(0, 4).map((c, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      width: 14,
-                      height: 14,
-                      borderRadius: 3,
-                      backgroundColor: c,
-                      border: "1px solid rgba(128,128,128,0.3)",
-                    }}
-                  />
-                ))}
-              </div>
-              <div
-                style={{
-                  fontSize: 10,
-                  fontWeight: isSelected ? 600 : 400,
-                  color: "var(--text-primary)",
-                }}
-              >
-                {t.name}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div
-        style={{
-          height: 1,
-          background: "var(--border-color)",
-          margin: "4px 0 8px",
-        }}
-      />
-    </>
   );
 }

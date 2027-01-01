@@ -34,6 +34,7 @@ function Builder() {
       currentThemeId={id}
       themeOverrides={{}}
       onChangeTheme={(next) => useStore.setState({ id: next })}
+      onLeaveTheme={() => useStore.setState({ id: "dark-default" })}
       onClearOverrides={() => {}}
       onRefreshThemes={() => {}}
       onSaveProject={async () => true}

@@ -17192,6 +17192,172 @@ Object.assign(tests, {
     },
 });
 
+// --- A page with a theme of its own ----------------------------------------------
+//
+// The project's theme is on the document; a page's own goes on the page.
+
+/** The project's theme and a page's: each has what the other lacks. */
+const HOUSE = themeFixture('house', {
+    variables: { panel_bg: '#101820', panel_text: '#e0e0e0', accent: '#2196f3', surface: '#123123', font_family: 'House Sans' },
+    element_defaults: { button: { bg_color: '#123456' }, gauge: { gauge_color: 'var(accent)' } },
+});
+const BRAND = themeFixture('brand', {
+    variables: { panel_bg: '#ffffff', panel_text: '#4d4d4d', accent: '#00bfb3', border_radius: 1 },
+    element_defaults: { button: { bg_color: 'var(accent)' }, gauge: { gauge_color: 'var(accent)' } },
+    page_defaults: {},
+});
+
+/** A definition whose page names `own`, with the pages and controls `more` adds. */
+function ownThemeUi(own, { settings = { theme_id: 'house', accent_color: '#ff0000' }, elements, pages = [] } = {}) {
+    const ui = themeUi(settings, { elements });
+    if (own) ui.pages[0].theme_id = own;
+    ui.pages.push(...pages);
+    return ui;
+}
+
+/** One more page of `type` in a definition, with one button `id` and whatever `more` sets. */
+function pageOf(type, id, more = {}) {
+    const page = themeUi({}, { elements: [{ id, type: 'button', label: id }] }).pages[0];
+    return { ...page, id: `${type}_${id}`, name: id, page_type: type, overlay: { type: 'dialog' }, ...more };
+}
+
+const PAGE_SURFACE = '#panel-root > .panel-page';
+const onPage = (id) => document.querySelector(`[data-element-id="${id}"]`);
+const colourOf = (node) => node.style.backgroundColor;
+const TEAL = 'rgb(0, 191, 179)';
+const HOUSE_BLUE = 'rgb(18, 52, 86)';
+
+/** `definition` for a whole UI of a case's own making. */
+async function drawUi(m, ui) {
+    m.app.handleMessage({ type: 'ui.definition', ui });
+    await m.wait(10);
+}
+
+Object.assign(tests, {
+    async a_page_with_a_theme_of_its_own_is_drawn_in_it_and_the_others_in_the_projects() {
+        const plain = pageOf('page', 'b2');
+        await themeCheck({ answers: { house: HOUSE, brand: BRAND } }, async (m) => {
+            m.snapshot(); await drawUi(m, ownThemeUi('brand', { pages: [plain] }));
+            const page = document.querySelector(PAGE_SURFACE);
+            assert(m.n === 1, `both themes are waited for and the page is drawn once, got ${m.n}`);
+            assert(page.style.getPropertyValue('--panel-accent') === '#00bfb3',
+                `the project's accent is for the project's theme, got ${page.style.getPropertyValue('--panel-accent')}`);
+            assert(page.style.getPropertyValue('--panel-surface') === '#2a2a4a',
+                `a variable it leaves out is the stylesheet's, never the project's, got ${page.style.getPropertyValue('--panel-surface')}`);
+            assert(!page.style.fontFamily.includes('House Sans'), `nor is the font, got ${page.style.fontFamily}`);
+            assert(colourOf(onPage('b1')) === TEAL, `a control takes its theme's default, got ${colourOf(onPage('b1'))}`);
+            assert(rootVar('--panel-accent') === '#ff0000', `the document keeps the project's, got ${rootVar('--panel-accent')}`);
+
+            m.app.navigateToPage(plain.id); await m.wait(600);
+            const next = [...document.querySelectorAll(PAGE_SURFACE)].at(-1);
+            assert(next.style.getPropertyValue('--panel-accent') === '', 'a page with none has nothing on it');
+            assert(colourOf(onPage('b2')) === HOUSE_BLUE, `and draws in the project's, got ${colourOf(onPage('b2'))}`);
+        });
+    },
+
+    async a_page_naming_the_projects_own_theme_is_drawn_as_the_others_are() {
+        await themeCheck({ answers: { house: HOUSE } }, async (m) => {
+            m.snapshot(); await drawUi(m, ownThemeUi('house'));
+            assert(!document.querySelector('[data-page-theme]'), 'with nothing of its own on it');
+            assert(m.steps.flatMap((step) => step.fx || []).length === 1, 'and the theme is asked for once');
+        });
+    },
+
+    async a_page_whose_theme_cannot_be_had_is_drawn_in_the_projects() {
+        await themeCheck({ answers: { house: HOUSE } }, async (m) => {
+            m.snapshot(); await drawUi(m, ownThemeUi('gone'));
+            assert(colourOf(onPage('b1')) === HOUSE_BLUE, `got ${colourOf(onPage('b1'))}`);
+            m.app.renderCurrentPage(); await m.wait(10);
+            assert(m.steps.flatMap((step) => step.fx || []).length === 2, 'and it is not asked for again at every draw');
+        });
+    },
+
+    // What a state draws is worked out after the page is up, and so is what a
+    // toggle lights in: both in the theme of the page the control is on.
+    async what_a_state_draws_is_in_the_pages_own_theme() {
+        const elements = [
+            { id: 'b1', type: 'button', label: 'Mute', bindings: { show: { look: { key: 'var.m', states: { on: { label: 'Muted' } } } } } },
+            { id: 'nav', type: 'page_nav', label: 'Here', target_page: 'main', highlight_current: true },
+        ];
+        await themeCheck({ answers: { house: HOUSE, brand: BRAND } }, async (m) => {
+            m.snapshot(); await drawUi(m, ownThemeUi('brand', { elements }));
+            m.app.handleMessage({ type: 'state.update', changes: { 'var.m': 'on' } }); await m.wait(10);
+            assert(colourOf(onPage('b1')) === TEAL, `a look goes back to its theme's default, got ${colourOf(onPage('b1'))}`);
+            assert(colourOf(onPage('nav')) === TEAL, `lit in its theme's accent, got ${colourOf(onPage('nav'))}`);
+        });
+    },
+
+    async a_dialog_is_drawn_in_its_own_theme_or_the_projects_and_never_the_page_behind_its() {
+        const plain = pageOf('overlay', 'd1');
+        const branded = pageOf('overlay', 'd2', { theme_id: 'brand' });
+        await themeCheck({ answers: { house: HOUSE, brand: BRAND } }, async (m) => {
+            m.snapshot(); await drawUi(m, ownThemeUi('brand', { pages: [plain, branded] }));
+            m.app.navigateToPage(plain.id); await m.wait(10);
+            assert(colourOf(onPage('d1')) === HOUSE_BLUE, `one with none is the project's, got ${colourOf(onPage('d1'))}`);
+            m.app.navigateToPage(branded.id); await m.wait(10);
+            assert(colourOf(onPage('d2')) === TEAL, `one with its own, got ${colourOf(onPage('d2'))}`);
+            const box = onPage('d2').closest('.overlay-content');
+            assert(box.style.getPropertyValue('--panel-bg') === '#ffffff', 'its box has the theme too, not only the page in it');
+        });
+    },
+
+    async a_sub_page_takes_the_theme_of_the_page_it_is_on_unless_it_has_its_own() {
+        const plain = pageOf('subpage', 's1');
+        const branded = pageOf('subpage', 's2', { theme_id: 'brand' });
+        const box = (page) => [{ id: 'box', type: 'subpage_container', default_page: page.id }];
+        await themeCheck({ answers: { house: HOUSE, brand: BRAND } }, async (m) => {
+            m.snapshot(); await drawUi(m, ownThemeUi('brand', { elements: box(plain), pages: [plain, branded] }));
+            assert(colourOf(onPage('s1')) === TEAL, `one with none follows the page, got ${colourOf(onPage('s1'))}`);
+            m.app.handleMessage({ type: 'ui.subpage', container_id: 'box', page_id: branded.id }); await m.wait(10);
+            m.app.handleMessage({ type: 'ui.subpage', container_id: 'box', page_id: plain.id }); await m.wait(10);
+            await drawUi(m, ownThemeUi('', { elements: box(branded), pages: [plain, branded] }));
+            assert(colourOf(onPage('s2')) === TEAL, `one with its own keeps it on a page in the project's, got ${colourOf(onPage('s2'))}`);
+            assert(onPage('s2').closest('.subpage-content').style.getPropertyValue('--panel-bg') === '#ffffff', 'background and all');
+        });
+    },
+
+    async a_pages_own_theme_that_lands_late_or_changes_draws_the_page_again() {
+        const saved = themeFixture('brand', { variables: { ...BRAND.variables, accent: '#abcdef' }, element_defaults: BRAND.element_defaults });
+        const answers = { house: HOUSE, brand: { after: 5000, answer: BRAND } };
+        await themeCheck({ answers }, async (m) => {
+            m.snapshot(); await drawUi(m, ownThemeUi('brand')); await m.wait(1000);
+            assert(colourOf(onPage('b1')) === HOUSE_BLUE, `a late theme leaves no blank panel, got ${onPage('b1') && colourOf(onPage('b1'))}`);
+            await m.wait(5000);
+            assert(colourOf(onPage('b1')) === TEAL, `and is drawn when it lands, got ${colourOf(onPage('b1'))}`);
+            answers.brand = saved;
+            m.app.handleMessage({ type: 'themes.changed', theme_id: 'brand' }); await m.wait(10);
+            assert(colourOf(onPage('b1')) === 'rgb(171, 205, 239)', `saved again, it is drawn as saved, got ${colourOf(onPage('b1'))}`);
+        });
+    },
+
+    // Outside the page or in a document of its own, a control still draws in
+    // the theme of the page it is on.
+    async what_a_control_opens_or_runs_is_in_its_pages_own_theme() {
+        const elements = [customDef('cc'), {
+            id: 'mx', type: 'matrix', matrix_style: 'tiles',
+            matrix_config: { sources: [{ value: 1, label: 'Laptop' }], destinations: [{ value: 1, label: 'Left', route_key: 'var.r' }] },
+        }];
+        await themeCheck({ answers: { house: HOUSE, brand: BRAND } }, async (m) => {
+            m.snapshot(); await drawUi(m, ownThemeUi('brand', { elements }));
+            const told = openedFrame(m.app, 'cc'); await m.settle();
+            assert(toldColours(told) === 'openavc:init #4d4d4d #00bfb3', `a custom control, got ${toldColours(told)}`);
+            m.app.root.querySelector('.matrix-tile').dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+            const chooser = document.querySelector('.matrix-chooser');
+            assert(chooser.style.getPropertyValue('--panel-text') === '#4d4d4d', `a matrix's chooser, got ${chooser.getAttribute('style')}`);
+            m.app.renderCurrentPage();
+        });
+    },
+
+    async a_definition_that_brings_its_themes_asks_the_server_for_none_of_them() {
+        await themeCheck({ answers: { house: HOUSE } }, async (m) => {
+            m.app._takeEditorView({ themes: { brand: BRAND } });
+            m.snapshot(); await drawUi(m, ownThemeUi('brand'));
+            assert(colourOf(onPage('b1')) === TEAL, `it is drawn in the one it brought, got ${colourOf(onPage('b1'))}`);
+            assert(m.steps.flatMap((step) => step.fx || []).every((url) => !url.includes('brand')), 'and asked for nobody\'s');
+        });
+    },
+});
+
 // --- The picture of something outside the project ------------------------------
 //
 // The Programmer draws a collection with a panel of its own, handing it the

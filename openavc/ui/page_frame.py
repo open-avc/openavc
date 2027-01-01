@@ -18,8 +18,8 @@ are shares of, in reference pixels, for the page review.
   drawn inside the container's own border and over its padding, so the
   border is taken off the box and the padding is not (measured in Chromium:
   ``tests/e2e/test_subpage_container.py``). The border is the one the panel
-  draws: the container's own style's, over the one the theme gives every
-  container (``container_defaults``).
+  draws: the container's own style's, over the one the theme of the page
+  holding it gives every container (``theme_defaults``).
 
 A sub-page no container shows, or shown only by containers that draw nothing
 (hidden in the arrangement, no box, no size, or sitting on that same sub-page,
@@ -28,7 +28,7 @@ canvas draws it. Two sub-pages that show each other are each measured in the
 other's container with the other taken at the size of the screen: the walk
 outward stops where it would come round.
 
-``PageFrames(ui, macros, container_defaults).of(page)`` is what ``page_review.review_page`` takes
+``PageFrames(ui, macros, theme_defaults).of(page)`` is what ``page_review.review_page`` takes
 as ``frame``; ``ui`` and ``page`` are a loaded project's. The Builder's twin is
 ``pageFrame.ts``; ``tests/test_ui_review_parity.py`` runs a project through
 both, and ``tests/fixtures/page_frame_cases.json`` holds both to one set of
@@ -43,7 +43,7 @@ from typing import Any
 from openavc.ui.control_minimums import reference_box
 from openavc.ui.page_geometry import absolute_placements, first_by_id, layout_chain
 from openavc.ui.page_review import PageFrame, _mapping, _style_measure, master_box, screen_frame
-from openavc.ui.page_rules import SIDEBAR, is_subpage, opens_over, overlay_box, page_type_of
+from openavc.ui.page_rules import SIDEBAR, SUBPAGE_CONTAINER, is_subpage, opens_over, overlay_box, page_type_of
 from openavc.ui.subpage_shows import Held, SubpageShows
 
 #: The fit that keeps the screen's shape inside the container's box.
@@ -56,15 +56,17 @@ NO_LINE = frozenset({"none", "hidden"})
 class PageFrames:
     """How large each page of one project is drawn.
 
-    ``container_defaults`` is what the project's theme gives every Sub-page
-    Container (``core/themes.project_element_defaults``), none when left out.
+    ``theme_defaults`` is what the theme a page is drawn in gives each control
+    type, asked with the page or with None for what is on every page
+    (``core/themes.ElementDefaults.of``), none when left out.
     """
 
     def __init__(
-        self, ui: Any, macros: Any = (), container_defaults: Mapping[str, Any] | None = None,
+        self, ui: Any, macros: Any = (),
+        theme_defaults: Callable[[Any], Mapping[str, Mapping[str, Any]]] = lambda _page: {},
     ) -> None:
         self._shows = SubpageShows(ui, macros)
-        self._container_defaults = container_defaults or {}
+        self._theme_defaults = theme_defaults
 
     def of(self, page: Any) -> Callable[[str], PageFrame]:
         """``page``'s frame for each way round the screen is turned."""
@@ -107,7 +109,7 @@ class PageFrames:
             return None
         box, (outer_width, outer_height) = outer
         element = _mapping(held.element)
-        border = border_px(element, self._container_defaults)
+        border = border_px(element, self._theme_defaults(held.page).get(SUBPAGE_CONTAINER) or {})
         width = box["w"] / 100 * outer_width - 2 * border
         height = box["h"] / 100 * outer_height - 2 * border
         if not (width > 0 and height > 0):

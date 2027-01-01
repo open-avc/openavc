@@ -55,7 +55,7 @@ def test_a_border_the_theme_gives_every_container_is_taken_off_too() -> None:
     a line of its own wins (``web/panel/modules/theme.js`` ``styleFor``). Each
     number is worked out by hand: 14px (1 rem) off each side of the box."""
     themed = CORPUS["themed"]
-    frames = PageFrames(PROJECT.ui, PROJECT.macros, themed["theme_defaults"]["subpage_container"])
+    frames = PageFrames(PROJECT.ui, PROJECT.macros, lambda _page: themed["theme_defaults"])
     for page_id, written in themed["frames"].items():
         page = next(page for page in PROJECT.ui.pages if page.id == page_id)
         frame = frames.of(page)("landscape")

@@ -24,7 +24,7 @@ const sub = page("sub", "subpage", { id: "go", type: "button", label: "Go", bind
 const project = { ui: { pages: [main, holder, sub], master_elements: [], settings: {} }, macros: [] } as unknown as ProjectConfig;
 
 const badge = (of: UIPage, id: string, themeDefaults?: ThemeDefaults) =>
-  renderHook(() => useCanvasWarnings(of, null, { previewMode: false, masters: [], project, themeDefaults }))
+  renderHook(() => useCanvasWarnings(of, null, { previewMode: false, masters: [], project, themeDefaults: themeDefaults && (() => themeDefaults) }))
     .result.current.get(id);
 
 describe("the canvas's warning badges", () => {

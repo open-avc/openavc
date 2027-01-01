@@ -421,6 +421,8 @@ export interface UIPage {
   /** What the author's page may reach. Same shape as an element's grant. */
   grant?: ElementGrant;
   overlay?: OverlayConfig;
+  /** A theme of the page's own; blank or absent is the project's. */
+  theme_id?: string;
   background?: PageBackground;
   snap: SnapConfig;
   elements: UIElement[];

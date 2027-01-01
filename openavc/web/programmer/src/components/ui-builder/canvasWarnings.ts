@@ -21,7 +21,7 @@ import { pageFrames } from "./pageFrame";
 import { leftInWords } from "../../store/collectionLeft";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { reviewWarningsByElement } from "./pageReview";
-import type { ThemeDefaults } from "./themeReferences";
+import type { ThemeDefaultsOn } from "./themeReferences";
 
 /** What the canvas hands the review beside the page and its arrangement. */
 export interface CanvasReview {
@@ -34,9 +34,9 @@ export interface CanvasReview {
   /** The open project: the pages and macros that say which box a dialog, a
    *  sidebar or a sub-page is drawn in. */
   project: ProjectConfig | null | undefined;
-  /** What the theme gives each control type: a slider's thumb and a Sub-page
-   *  Container's border are measured as it draws them. */
-  themeDefaults: ThemeDefaults | undefined;
+  /** What the theme a page is drawn in gives each control type: a slider's
+   *  thumb and a Sub-page Container's border are measured as it draws them. */
+  themeDefaults: ThemeDefaultsOn | undefined;
 }
 
 /** The warnings for `page` in the arrangement `layoutId`, by element id. */
@@ -52,7 +52,7 @@ export function useCanvasWarnings(
       previewMode
         ? new Map<string, string>()
         : reviewWarningsByElement(page, layoutId, {
-            theme: themeDefaults?.slider,
+            theme: themeDefaults?.(page).slider,
             masters,
             frame: pageFrames(ui, macros, themeDefaults).of(page),
           }),

@@ -796,6 +796,12 @@ def _overlay_model(value: dict, what: str) -> Any:
         }) from exc
 
 
+def _set_theme(page: Any, value: Any, what: str) -> None:
+    """None is the project's theme again. That there is such a theme is asked
+    before the write (``UIToolsMixin._page_theme_problem``)."""
+    page.theme_id = value or ""
+
+
 def _set_background(page: Any, value: Any, what: str) -> None:
     from openavc.core.project_loader import PageBackground
     page.background = PageBackground(**value) if value else None
@@ -849,6 +855,7 @@ _PAGE_FIELDS = {
     "snap": _PageField(_set_snap),
     "page_type": _PageField(_set_plain("page_type")),
     "overlay": _PageField(_set_overlay),
+    "theme_id": _PageField(_set_theme),
     "background": _PageField(_set_background),
     "render_mode": _PageField(_set_render_mode, hands_over=True),
     "custom_file": _PageField(_set_plain("custom_file"), hands_over=True),
@@ -909,6 +916,13 @@ class UIToolsMixin:
             engine, lambda project: mutate(project, self._review_of(engine, project)),
         )
 
+    def _page_theme_problem(self, input: dict) -> dict | None:
+        """Why a page cannot have the theme a write names for it: the panel
+        draws a page whose theme is not there in the project's, and nothing
+        would say so. None for one it can, and for none named."""
+        found = self._find_theme(input) if input.get("theme_id") else {}
+        return found if "error" in found else None
+
     async def _get_ui_page(self, input: dict) -> Any:
         engine = self._get_engine()
         if not engine or not engine.project:
@@ -930,6 +944,9 @@ class UIToolsMixin:
         page_id = input.get("id", "")
         if not page_id:
             return {"error": "Page ID is required"}
+        problem = self._page_theme_problem(input)
+        if problem:
+            return problem
 
         notes = WriteNotes()
 
@@ -954,6 +971,10 @@ class UIToolsMixin:
         engine = self._get_engine()
         if not engine or not engine.project:
             return {"error": "No project loaded"}
+
+        problem = self._page_theme_problem(input)
+        if problem:
+            return problem
 
         page_id = input.get("page_id", "")
         changed = []

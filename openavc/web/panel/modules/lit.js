@@ -23,12 +23,14 @@
  * tests/test_theme_rule.py and tests/test_builder_paint_mirror.py.
  */
 
+import { themedAround } from './page_theme.js';
+
 /** The dark text colour, and its relative luminance (worked out, not typed in). */
 const DARK_TEXT = '#111111';
 const DARK = relativeLuminance([0x11, 0x11, 0x11]);
 
-/** The lit look over a control whose own style is `ownStyle`. */
-export function litStyle(ownStyle) {
+/** The lit look over a control whose own style is `ownStyle`, in the theme around `node`. */
+export function litStyle(ownStyle, node) {
     const accent = ownStyle?.accent_color
         // Read from the inline custom property the theme sets rather than
         // through getComputedStyle: this runs in the binding pass, and a
@@ -36,7 +38,7 @@ export function litStyle(ownStyle) {
         // The fallback is the same colour the :root rule in
         // panel-elements.css carries, so a panel that never loaded a theme
         // lights in the accent it is already drawn with.
-        || document.documentElement.style.getPropertyValue('--panel-accent').trim()
+        || themedAround(node).style.getPropertyValue('--panel-accent').trim()
         || '#2196F3';
     const style = { bg_color: accent };
     const text = readableTextOn(accent);

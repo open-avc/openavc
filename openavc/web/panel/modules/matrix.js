@@ -27,6 +27,7 @@
 
 import { sameOff } from './automatic.js';
 import { truthOf } from './compare.js';
+import { dressLike } from './page_theme.js';
 import { dragPointer, endDragAtTheWindow } from './press.js';
 import { styleSize } from './project_values.js';
 
@@ -910,6 +911,7 @@ class TileMatrix extends MatrixControl {
         // the tiles do.
         overlay.style.fontSize = getComputedStyle(this.el).fontSize;
         sameOff(overlay, this.el);
+        dressLike(overlay, this.el);
         overlay.addEventListener('click', (e) => {
             if (e.target === overlay) closeMatrixChooser();
         });

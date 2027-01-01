@@ -279,13 +279,13 @@ TOOLS: dict[str, Tool] = {
     "add_ui_page": Tool(LOCKED, {
         "id": STRING, "name": STRING, "elements": OBJECTS,
         "layouts": array(LAYOUT), "snap": OBJECT, "page_type": one_of(*PAGE_TYPES),
-        "overlay": OBJECT, "background": OBJECT,
+        "overlay": OBJECT, "theme_id": STRING, "background": OBJECT,
         "render_mode": one_of("elements", "custom"), "custom_file": STRING,
         "custom_config": OBJECT, "grant": OBJECT,
     }, ("id",), changes=PROJECT),
     "update_ui_page": Tool(LOCKED, {
         "page_id": STRING, "name": STRING, "layouts": array(LAYOUT), "snap": OBJECT,
-        "page_type": one_of(*PAGE_TYPES), "overlay": OBJECT, "background": OBJECT,
+        "page_type": one_of(*PAGE_TYPES), "overlay": OBJECT, "theme_id": nullable(STRING), "background": OBJECT,
         "render_mode": one_of("elements", "custom"), "custom_file": nullable(STRING),
         "custom_config": OBJECT, "grant": nullable(OBJECT),
     }, ("page_id",), changes=PROJECT),

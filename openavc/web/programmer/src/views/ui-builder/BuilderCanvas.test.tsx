@@ -22,7 +22,7 @@ describe("the canvas column", () => {
   it("draws the canvas as the store's view settings change, drawn once by its parent", () => {
     const project = makeProject();
     const page = project.ui.pages[0];
-    const themeDefaults = { slider: { thumb_size: 5 } };
+    const themeDefaults = () => ({ slider: { thumb_size: 5 } });
     render(<BuilderCanvas page={page} masters={project.ui.master_elements} themeDefaults={themeDefaults} />);
     expect(seen.Canvas.themeDefaults).toBe(themeDefaults);
     expect(seen.Canvas).toMatchObject({ page, previewMode: false, showGrid: true, zoom: 1, screenWidth: 1024, screenHeight: 600 });

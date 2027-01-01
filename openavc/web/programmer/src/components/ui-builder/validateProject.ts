@@ -71,7 +71,7 @@ import { pageFrames } from "./pageFrame";
 import { showOf } from "./reviewFinding";
 import { matrixEntryName } from "./reviewMatrix";
 import { subpageShows, type SubpageShows } from "./subpageShows";
-import type { ThemeDefaults } from "./themeReferences";
+import type { ThemeDefaultsOn } from "./themeReferences";
 
 export interface ValidationIssue {
   severity: "error" | "warning";
@@ -634,10 +634,10 @@ export interface PlatformAnswers {
   /** Each page the idle page, a master or a macro step names that is not there
    *  (`api/pageIssues.ts`). */
   missing?: readonly MissingPage[];
-  /** What the project's theme gives each control type (`projectElementDefaults`,
-   *  views/ui-builder/builderTheme.ts). Left out, a slider is measured with the
-   *  panel's own thumb. */
-  themeDefaults?: ThemeDefaults;
+  /** What the theme a page is drawn in gives each control type
+   *  (`projectElementDefaults`, views/ui-builder/builderTheme.ts). Left out, a
+   *  slider is measured with the panel's own thumb. */
+  themeDefaults?: ThemeDefaultsOn;
 }
 
 export function validateProject(project: ProjectConfig, answers: PlatformAnswers = {}): ValidationIssue[] {
@@ -649,8 +649,8 @@ export function validateProject(project: ProjectConfig, answers: PlatformAnswers
     commandIssues,
     around: subpageShows(project.ui, project.macros).chainAround,
   };
-  const theme = themeDefaults?.slider;
-  const review = { theme, masters: project.ui.master_elements ?? [] };
+  const thumbOn = (page: UIPage | null) => themeDefaults?.(page).slider;
+  const masters = project.ui.master_elements ?? [];
   // A dialog, a sidebar and a sub-page are measured in the box each is drawn in.
   const frames = pageFrames(project.ui, project.macros, themeDefaults);
   const byPage = heldByPage(held);
@@ -658,12 +658,12 @@ export function validateProject(project: ProjectConfig, answers: PlatformAnswers
   const onPages = project.ui.pages.flatMap((page) => {
     const here = byPage.get(page.id) ?? [];
     byPage.delete(page.id);
-    return pageIssues(page, refs, { ...review, frame: frames.of(page) }, here);
+    return pageIssues(page, refs, { theme: thumbOn(page), masters, frame: frames.of(page) }, here);
   });
   return [
     ...onPages,
     ...(byPage.get(null) ?? []).map((issue) => heldIssue(issue)),
-    ...(project.ui.master_elements || []).flatMap((mel) => masterIssues(mel, refs, theme, byPlace)),
+    ...masters.flatMap((mel) => masterIssues(mel, refs, thumbOn(null), byPlace)),
     ...macroIssues(project.macros, refs, byPlace),
     ...idlePageIssues(byPlace),
   ];

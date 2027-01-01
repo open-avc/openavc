@@ -95,14 +95,14 @@ function recordingNode() {
 
 const UNDEFINED = (v) => v && typeof v === "object" && v.$undefined === true;
 
-function shadowCases({ paint, styleFor, swatch }, cases) {
+function shadowCases({ paint, themed, swatch }, cases) {
   const names = new Set([...Object.keys(paint.SHADOW_PRESETS), ...swatch.SHADOW_CHOICES.map((c) => c.value)]);
   const all = [...[...names].map((name) => ({ theme: {}, own: { box_shadow: name } })), ...cases];
   return all.map(({ theme, own }) => {
     const saved = Object.fromEntries(Object.entries(own).filter(([, v]) => !UNDEFINED(v)));
     const held = Object.fromEntries(Object.entries(own).map(([k, v]) => [k, UNDEFINED(v) ? undefined : v]));
     const { node, writes } = recordingNode();
-    paint.applyStyle(node, styleFor.call({ elementDefaults: { acme: theme } }, "acme", saved));
+    paint.applyStyle(node, themed({ elementDefaults: { acme: theme } }).styleFor("acme", saved));
     const drawn = writes.filter(([p, v]) => p === "box-shadow" && v !== "");
     return {
       theme, own,
@@ -112,10 +112,10 @@ function shadowCases({ paint, styleFor, swatch }, cases) {
   });
 }
 
-function referenceCases({ styleFor, swatch, refs }, cases) {
+function referenceCases({ themed, swatch, refs }, cases) {
   return cases.map(({ defaults, variables, own }) => ({
     defaults, variables, own,
-    panel: styleFor.call({ elementDefaults: { acme: defaults }, variables }, "acme", own),
+    panel: themed({ elementDefaults: { acme: defaults }, variables }).styleFor("acme", own),
     builder: swatch.panelStyle(refs.drawnElementDefaults({ acme: defaults }, variables), "acme", own),
   }));
 }
@@ -163,7 +163,8 @@ async function main() {
   const lit = await panelModule("lit.js");
   const paint = await panelModule("paint.js");
   // The panel merges a theme's defaults for a type under a control's style here.
-  const styleFor = (await panelModule("theme.js")).PanelTheme.prototype.styleFor;
+  const { PanelTheme } = await panelModule("theme.js");
+  const themed = (fields) => Object.assign(new PanelTheme({}), fields);
   const colorUtils = builderModule("colorUtils.ts");
   const swatch = builderModule("shadowSwatch.ts");
   const cssHelpers = builderModule("customCssHelpers.ts");
@@ -176,9 +177,9 @@ async function main() {
     shadow: {
       presets: Object.keys(paint.SHADOW_PRESETS),
       choices: swatch.SHADOW_CHOICES.map((c) => c.value),
-      cases: shadowCases({ paint, styleFor, swatch }, cases.shadows),
+      cases: shadowCases({ paint, themed, swatch }, cases.shadows),
     },
-    references: referenceCases({ styleFor, swatch, refs }, cases.references),
+    references: referenceCases({ themed, swatch, refs }, cases.references),
     feedback: {
       panel: panelKeyTable(paint),
       clears: lookClears(paint),

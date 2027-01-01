@@ -175,7 +175,7 @@ def test_a_projects_override_of_a_colour_reaches_the_controls_drawn_in_it(variab
     element_type, key = OVERRIDDEN[variable]
     settings = UISettings.model_validate({"theme_id": "dark-default", "theme_overrides": {variable: "#123456"}})
     project = SimpleNamespace(ui=SimpleNamespace(settings=settings))
-    assert themes.project_element_defaults(project, None)[element_type][key] == "#123456"
+    assert themes.ElementDefaults(project, None).of()[element_type][key] == "#123456"
 
 
 def test_every_variable_a_built_in_theme_names_is_one_the_panel_draws():
@@ -400,7 +400,7 @@ def _room(tmp_path, settings: dict, theme: dict | None = None):
 
 def test_a_custom_themes_defaults_are_the_projects(tmp_path):
     room = _room(tmp_path, {"theme_id": "acme"}, _theme("acme", element_defaults={"slider": {"thumb_size": 5}}))
-    assert themes.project_element_defaults(*room) == {"slider": {"thumb_size": 5}}
+    assert themes.ElementDefaults(*room).of() == {"slider": {"thumb_size": 5}}
 
 
 def test_a_default_naming_a_variable_is_drawn_with_the_projects_settings_over_it(tmp_path):
@@ -412,7 +412,7 @@ def test_a_default_naming_a_variable_is_drawn_with_the_projects_settings_over_it
         "theme_id": "acme", "accent_color": "#abcdef",
         "theme_overrides": {"accent": "#000000", "surface": "#444444", "danger": ""},
     }, theme)
-    assert themes.project_element_defaults(*room) == {"gauge": {"a": "#abcdef", "b": "#444444", "c": "#333333"}}
+    assert themes.ElementDefaults(*room).of() == {"gauge": {"a": "#abcdef", "b": "#444444", "c": "#333333"}}
 
 
 def test_control_defaults_written_in_the_overrides_are_not_the_themes(tmp_path):
@@ -420,20 +420,20 @@ def test_control_defaults_written_in_the_overrides_are_not_the_themes(tmp_path):
     default out of it."""
     overrides = {"theme_id": "acme", "theme_overrides": {"element_defaults": {"slider": {"thumb_size": 9}}}}
     room = _room(tmp_path, overrides, _theme("acme", element_defaults={"slider": {"thumb_size": 5}}))
-    assert themes.project_element_defaults(*room)["slider"] == {"thumb_size": 5}
+    assert themes.ElementDefaults(*room).of()["slider"] == {"thumb_size": 5}
 
 
 def test_a_project_with_no_theme_id_draws_the_built_in_ones_defaults():
     light = SimpleNamespace(ui=SimpleNamespace(settings=UISettings(theme="light")))
     built_in = themes.for_older_panels(themes.find_theme("light-modern", None))["element_defaults"]
-    assert themes.project_element_defaults(light, None)["slider"] == built_in["slider"]
+    assert themes.ElementDefaults(light, None).of()["slider"] == built_in["slider"]
 
 
 @pytest.mark.parametrize("theme_id", ["gone", "../outside"])
 def test_a_theme_that_cannot_be_had_gives_nothing_and_makes_no_folder(tmp_path, theme_id):
     project, path = _room(tmp_path, {"theme_id": "acme"})
     project.ui.settings.theme_id = theme_id
-    assert themes.project_element_defaults(project, path) == {}
+    assert themes.ElementDefaults(project, path).of() == {}
     assert not (tmp_path / "themes").exists()
 
 
@@ -443,3 +443,18 @@ def test_each_blank_is_a_fresh_copy():
     first["theme_overrides"]["accent"] = "#000000"
     assert second["theme_overrides"] == {}
     assert themes.blank_settings_over_theme()["theme_overrides"] == {}
+
+
+@pytest.mark.parametrize(("own", "gauge"), [
+    ("", {"a": "#abcdef"}),        # the project's, its accent over it
+    ("acme", {"a": "#abcdef"}),    # the project's by name is the project's
+    ("rival", {"a": "#222222"}),   # its own, as it is
+    ("gone", {"a": "#abcdef"}),    # one that cannot be had
+])
+def test_a_page_is_drawn_in_its_own_theme_and_the_projects_settings_are_for_the_projects(tmp_path, own, gauge):
+    defaults = {"gauge": {"a": "var(accent)"}}
+    room = _room(tmp_path, {"theme_id": "acme", "accent_color": "#abcdef"},
+                 _theme("acme", variables={"accent": "#111111"}, element_defaults=defaults))
+    rival = _theme("rival", variables={"accent": "#222222"}, element_defaults=defaults)
+    (tmp_path / "themes" / "rival.json").write_text(json.dumps(rival), encoding="utf-8")
+    assert themes.ElementDefaults(*room).of(SimpleNamespace(theme_id=own)) == {"gauge": gauge}

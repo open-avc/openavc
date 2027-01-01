@@ -50,7 +50,7 @@ export function UIBuilderView() {
   const dialogs = useBuilderDialogs();
   const validation = useValidation(project);
   useRequestedValidate(project, validation.run);
-  const theme = useBuilderTheme(project?.ui?.settings);
+  const theme = useBuilderTheme(project?.ui, currentPage);
 
   useFlushBeforeUnload();
 
@@ -124,7 +124,7 @@ export function UIBuilderView() {
           />
         }
         over={<EditBar kind="page" id={currentPage?.id} />}
-        canvas={<BuilderCanvas page={currentPage} masters={project.ui?.master_elements} themeDefaults={theme.ownDefaults} />}
+        canvas={<BuilderCanvas page={currentPage} masters={project.ui?.master_elements} themeDefaults={theme.defaultsOn} />}
         right={
           <BuilderProperties
             page={currentPage}
@@ -132,6 +132,7 @@ export function UIBuilderView() {
             project={project}
             theme={theme}
             onThemeChange={themeListChange(dialogs, panelEdits.chooseTheme)}
+            onPageTheme={(id) => currentPage && panelEdits.choosePageTheme(currentPage.id, id)}
             onOpenStylesheet={() => dialogs.show("stylesheet")}
             onOpenAutomatic={() => dialogs.showSettings("automatic")}
             edits={edits}

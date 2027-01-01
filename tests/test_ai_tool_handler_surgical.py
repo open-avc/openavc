@@ -1458,6 +1458,29 @@ async def test_update_ui_page_snap_partial_merge(handler, mock_engine):
 
 
 @pytest.mark.asyncio
+async def test_a_page_is_given_a_theme_of_its_own_and_the_projects_back(handler, mock_engine, tmp_path):
+    """One that is not there is refused: the panel would draw the project's and say nothing."""
+    mock_engine.project_path = tmp_path / "project.avc"
+
+    def own(page_id: str) -> str:
+        return next(p for p in mock_engine.project.ui.pages if p.id == page_id).theme_id
+
+    with patch.object(handler, "_get_engine", return_value=mock_engine):
+        with patch("openavc.core.project_loader.save_project"):
+            for themed in ({"theme_id": "gone"}, {"theme_id": "../slate"}):
+                assert "error" in await handler._update_ui_page({"page_id": "main", **themed})
+                assert "error" in await handler._add_ui_page({"id": "other", "name": "Other", **themed})
+            assert own("main") == "" and "other" not in [p.id for p in mock_engine.project.ui.pages]
+
+            await handler._update_ui_page({"page_id": "main", "theme_id": "slate"})
+            await handler._add_ui_page({"id": "other", "name": "Other", "theme_id": "slate"})
+            assert (own("main"), own("other")) == ("slate", "slate")
+
+            await handler._update_ui_page({"page_id": "main", "theme_id": None})
+            assert own("main") == ""
+
+
+@pytest.mark.asyncio
 async def test_update_ui_element_placement_partial_merge(handler, mock_engine):
     """A partial placement update keeps omitted fields (no snap to 0)."""
     with patch.object(handler, "_get_engine", return_value=mock_engine):

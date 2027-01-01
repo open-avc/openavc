@@ -7,7 +7,10 @@
  * project schema gives its light or dark setting (`blank_from` in
  * projectValues.gen.ts), as the panel reads it (modules/project_values.js). The
  * page reads the theme under it, and the theme list, the Theme Studio and the
- * Studio's Delete all take it from here.
+ * Studio's Delete all take it from here. A page may have a theme of its own
+ * (`theme_id` on it), which the panel draws it in as the theme is, with none
+ * of the project's settings over it (modules/page_theme.js); one that cannot
+ * be had leaves the page in the project's (`drawnThemeId`).
  *
  * The settings that paint over a theme (the accent, the font and the theme
  * overrides) are the theme rule's table (`settings_over_theme` in
@@ -32,10 +35,10 @@
  * `blankLook` is what the panel draws for a project that leaves its accent or
  * its font blank, which Panel Settings shows in those two fields.
  *
- * `projectElementDefaults` is each type's defaults as the theme holds them,
- * read once for a project, for Validate (projectIssues.ts), which also runs
- * where the Builder is not open. The server's twin is `project_element_defaults`
- * in openavc/core/themes.py.
+ * `projectElementDefaults` is each type's defaults as the theme a page is drawn
+ * in holds them, read once for a project, for Validate (projectIssues.ts),
+ * which also runs where the Builder is not open. The server's twin is
+ * `ElementDefaults` in openavc/core/themes.py.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { blankDrawn } from "../../api/projectValues";
@@ -43,10 +46,12 @@ import { PROJECT_VALUES } from "../../api/projectValues.gen";
 import { THEME_VALUES } from "../../api/themeValues.gen";
 import { getTunnelPrefix, listThemes } from "../../api/restClient";
 import { themeAddress, type ThemeSummary } from "../../api/systemClient";
-import type { UISettings } from "../../api/types";
+import type { UIConfig, UIPage, UISettings } from "../../api/types";
 import { showError } from "../../store/toastStore";
 import { useThemeFilesStore } from "../../store/themeFilesStore";
-import { drawnElementDefaults, followedVariables, type ThemeDefaults } from "../../components/ui-builder/themeReferences";
+import {
+  drawnElementDefaults, followedVariables, type ThemeDefaults, type ThemeDefaultsOn,
+} from "../../components/ui-builder/themeReferences";
 
 export type { ThemeDefaults, ThemeSummary };
 
@@ -147,9 +152,46 @@ function readTheme(themeId: string): Promise<ThemeFile | null> {
     .catch(() => null);
 }
 
-/** Each type's defaults as the theme a project draws holds them, read now. */
-export async function projectElementDefaults(settings: Partial<UISettings> | undefined): Promise<ThemeDefaults> {
-  return ownDefaultsOf(await readTheme(projectThemeId(settings)), settings);
+/** Each theme read, by id: null for one that cannot be read, and none for one not read yet. */
+type ThemeFiles = Readonly<Record<string, ThemeFile | null>>;
+
+/** What a project's pages and settings say about its themes, any of it absent. */
+export type ThemedUi = { settings?: Partial<UISettings>; pages?: UIConfig["pages"] } | undefined;
+
+/** Every theme a project draws: the project's, then each its pages have for their own. */
+function themeIdsOf(ui: ThemedUi): string[] {
+  return [...new Set([projectThemeId(ui?.settings), ...(ui?.pages ?? []).map((page) => page.theme_id || "")])].filter(Boolean);
+}
+
+async function readThemes(ids: string[]): Promise<ThemeFiles> {
+  const read = await Promise.all(ids.map(readTheme));
+  return Object.fromEntries(ids.map((id, i) => [id, read[i]]));
+}
+
+/** The theme a page is drawn in: its own, else (or for one that cannot be had) the project's. */
+function drawnThemeId(page: UIPage | null, settings: ThemeSettings, files: ThemeFiles): string {
+  const own = page?.theme_id;
+  return own && files[own] !== null ? own : projectThemeId(settings as ThemeChoice);
+}
+
+/** The settings painted over a theme: the project's, and only over the project's theme. */
+function settingsOver(themeId: string, settings: ThemeSettings): ThemeSettings {
+  return themeId === projectThemeId(settings as ThemeChoice) ? settings : undefined;
+}
+
+/** Each type's defaults as the theme a page is drawn in holds them. */
+function defaultsOn(files: ThemeFiles, settings: ThemeSettings): ThemeDefaultsOn {
+  const known = new Map<string, ThemeDefaults>();
+  return (page) => {
+    const id = drawnThemeId(page, settings, files);
+    if (!known.has(id)) known.set(id, ownDefaultsOf(files[id], settingsOver(id, settings)));
+    return known.get(id) as ThemeDefaults;
+  };
+}
+
+/** Each type's defaults as the theme a page is drawn in holds them, read now for every page. */
+export async function projectElementDefaults(ui: ThemedUi): Promise<ThemeDefaultsOn> {
+  return defaultsOn(await readThemes(themeIdsOf(ui)), ui?.settings);
 }
 
 /** Every type's effective defaults for a theme (`null`: one that cannot be
@@ -261,26 +303,41 @@ export function blankThemeId(settings: ThemeChoice): string {
   return blankDrawn(SETTINGS.theme_id, settings?.theme);
 }
 
+/** Each theme with one of these ids, read again when the ids change and on `again`. */
+function useThemeFiles(ids: string[], again: number): ThemeFiles {
+  const [files, setFiles] = useState<ThemeFiles>({});
+  const wanted = ids.join("\n");
+  useEffect(() => {
+    let current = true;
+    void readThemes(wanted.split("\n")).then((read) => {
+      if (current) setFiles(read);
+    });
+    return () => { current = false; };
+  }, [wanted, again]);
+  return files;
+}
+
 /**
- * The theme list, and the theme a project draws (`projectThemeId`) read from
- * the server: again when it changes, on `refetch` (the Theme Studio saved the
- * same theme id with changed contents), and, both of them, when a saved theme
+ * The theme list, and every theme a project draws read from the server: again
+ * when one of them is chosen, on `refetch` (the Theme Studio saved the same
+ * theme id with changed contents), and, both of them, when a saved theme
  * changed on the server (`themes.changed`: another tab, the assistant, a
- * project replaced). From it, each control type's defaults, with the
- * project's settings painted over the theme as the panel paints them, each
- * type's defaults as the theme holds them (`ownDefaults`, which the panel merges
- * under a control's style: theme.js `styleFor`), which of those follow a theme
- * variable (`follows`, so a field can say so), and the theme's own variables,
- * as saved. A theme that cannot be read shows the
+ * project replaced).
+ *
+ * From them, for the theme the page on screen is drawn in (`id`; `ofPage` when
+ * it is the page's own): each control type's defaults, with the settings
+ * painted over that theme (`over`) as the panel paints them, each type's
+ * defaults as the theme holds them (`ownDefaults`, which the panel merges under
+ * a control's style: theme.js `styleFor`) and which of those follow a theme
+ * variable (`follows`, so a field can say so). `defaultsOn` is `ownDefaults`
+ * for any page. For the project, its theme (`projectId`) and that theme's own
+ * variables, as saved (`variables`). A theme that cannot be read shows the
  * defaults of the panel's fallback for it, and its variables are null, as
- * they are until the first read answers (no defaults until then). `id` is the
- * theme read.
+ * they are until the first read answers (no defaults until then).
  */
-export function useBuilderTheme(settings: Partial<UISettings> | undefined) {
-  const themeId = projectThemeId(settings);
+export function useBuilderTheme(ui: ThemedUi, page: UIPage | null = null) {
+  const settings = ui?.settings;
   const [themes, setThemes] = useState<ThemeSummary[]>([]);
-  // undefined until the first read answers; null for a theme that cannot be read.
-  const [theme, setTheme] = useState<ThemeFile | null | undefined>(undefined);
   const [fetchKey, setFetchKey] = useState(0);
   const themesChanged = useThemeFilesStore((s) => s.version);
 
@@ -289,19 +346,26 @@ export function useBuilderTheme(settings: Partial<UISettings> | undefined) {
   }, []);
   useEffect(() => { loadThemes(); }, [loadThemes, themesChanged]);
 
-  useEffect(() => {
-    void readTheme(themeId).then(setTheme);
-  }, [themeId, fetchKey, themesChanged]);
+  const files = useThemeFiles(themeIdsOf(ui), fetchKey + themesChanged);
+  const projectId = projectThemeId(settings);
+  const id = drawnThemeId(page, settings, files);
+  const theme = files[id];
+  const isProjects = id === projectId;
 
   const defaults = useMemo(
-    () => (theme === undefined ? {} : effectiveThemeDefaults(theme, settings)),
-    [theme, settings],
+    () => (theme === undefined ? {} : effectiveThemeDefaults(theme, isProjects ? settings : undefined)),
+    [theme, settings, isProjects],
   );
   // Before the stylesheet's colours are filled in.
-  const ownDefaults = useMemo(() => ownDefaultsOf(theme, settings), [theme, settings]);
+  const onPage = useMemo(() => defaultsOn(files, settings), [files, settings]);
   // Which of those follow a variable, and which: `{ gauge: { gauge_color: "accent" } }`.
   const follows = useMemo(() => followedVariables(theme?.element_defaults), [theme]);
-  const variables = useMemo(() => (theme ? theme.variables ?? {} : null), [theme]);
+  const projects = files[projectId];
+  const variables = useMemo(() => (projects ? projects.variables ?? {} : null), [projects]);
+  const over = useMemo(() => (isProjects ? variablesSetOver(settings) : {}), [settings, isProjects]);
   const refetch = useCallback(() => setFetchKey((k) => k + 1), []);
-  return { id: themeId, themes, loadThemes, defaults, ownDefaults, follows, variables, refetch };
+  return {
+    themes, loadThemes, refetch, projectId, variables,
+    id, ofPage: !!page?.theme_id && page.theme_id === id, over, defaults, ownDefaults: onPage(page), follows, defaultsOn: onPage,
+  };
 }

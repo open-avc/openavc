@@ -103,6 +103,7 @@ export function renderStudio(props: Partial<ThemeStudioProps> = {}) {
     currentThemeId: "studio-sample",
     themeOverrides: {},
     onChangeTheme: vi.fn(),
+    onLeaveTheme: vi.fn(),
     onClearOverrides: vi.fn(),
     onRefreshThemes: vi.fn(),
     onThemeSaved: vi.fn(),

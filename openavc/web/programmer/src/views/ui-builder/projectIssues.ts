@@ -6,9 +6,9 @@
  * Two answers come from the platform, asked together: what it says about each
  * command (`api/commandIssues.ts`), and what the pages hold that they may not
  * with each page the idle page, masters and macros name that is not there
- * (`api/pageIssues.ts`). The theme the project draws is read with them
+ * (`api/pageIssues.ts`). The themes the project draws are read with them
  * (`projectElementDefaults` in builderTheme.ts): a slider's thumb and a
- * Sub-page Container's border are measured as it draws them.
+ * Sub-page Container's border are measured as its page's draws them.
  *
  * A version is the project object the store holds; an edit replaces it, so a
  * cached answer belongs to the version it was asked of. Validate pressed asks
@@ -35,7 +35,7 @@ export function projectIssues(project: ProjectConfig, fresh = false): Promise<Va
   const found = Promise.all([
     commandIssues(projectCommandActions(project)),
     pageIssues(project),
-    projectElementDefaults(project.ui?.settings),
+    projectElementDefaults(project.ui),
   ]).then(([commandSaid, pages, themeDefaults]) =>
     validateProject(project, { commandSaid, held: pages?.issues, missing: pages?.missing_pages, themeDefaults }),
   );

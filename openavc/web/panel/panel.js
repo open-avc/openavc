@@ -391,7 +391,15 @@ class PanelApp {
             repaint: () => this._repaint(),
             retellFrames: () => retellTheme(this._surfaces.everyControl()),
             settings: () => this.uiDef?.settings,
+            pages: () => this.uiDef?.pages,
+            onScreen: () => this._pagesOnScreen(),
         };
+    }
+
+    /** Every page drawn now: the page, each overlay open over it and each sub-page a container shows. */
+    _pagesOnScreen() {
+        const ids = new Set([this._surfaces.page.pageId, ...this.overlayStack, ...this._subpages.shownPages()]);
+        return (this.uiDef?.pages || []).filter((page) => ids.has(page.id));
     }
 
     /** What the sound player reads from the panel, each at call time. */
@@ -565,6 +573,8 @@ class PanelApp {
         this.theme.takeWorkingCopy(msg);
         // Bumped by the Builder when a saved theme changed on the server.
         this.theme.takeSavedCount(msg);
+        // What a picture of a collection is drawn with: its pages' own themes.
+        this.theme.takeGiven(msg.themes);
     }
 
     /**
@@ -1113,16 +1123,16 @@ class PanelApp {
         pageNode.style.width = '100%';
         pageNode.style.height = '100%';
 
-        this._surfaces.drawOn(overlay, () => {
+        this.theme.drawIn(content, page, () => this._surfaces.drawOn(overlay, () => {
             // A dialog can be hand-written too -- it is the same frame, sized to the
             // overlay box instead of the screen, so refusing it here would be a
             // special case to explain rather than one to write.
             const customFrame = isCustomPage(page) ? this._renderCustomPageFrame(page) : null;
             if (customFrame) pageNode.appendChild(customFrame);
             else this._renderPageElements(page, pageNode);
-        });
+            this.theme.paintBackground(pageNode, page.background);
+        }));
 
-        this.theme.paintBackground(pageNode, page.background);
         content.appendChild(pageNode);
         container.appendChild(content);
 
@@ -1333,10 +1343,12 @@ class PanelApp {
         // percentages, so the same design fills any screen of the same shape.
         const surface = this._surfaces.page.show(document.createElement('div'));
         surface.className = 'panel-page';
-        this.theme.paintBackground(surface, page.background);
         if (motion.transition !== 'none') surface.classList.add(`page-enter-${motion.transition}`);
 
-        this._drawPageContent(page, surface, motion);
+        this.theme.drawIn(surface, page, () => {
+            this.theme.paintBackground(surface, page.background);
+            this._drawPageContent(page, surface, motion);
+        });
 
         this.root.appendChild(surface);
         applyCoordinateSpaces(surface);
@@ -2333,12 +2345,16 @@ class PanelApp {
 
     /**
      * Draw a sub-page's content into its container's box: its own background
-     * when it sets one, then the author's markup for a custom page, else its
+     * when it or its own theme sets one, then the author's markup for a custom page, else its
      * elements in the arrangement this viewport calls for. No master element
      * draws here: they belong to the page the container is on.
      */
     _drawSubpage(page, node) {
-        this.theme.paintOwnBackground(node, page.background);
+        this.theme.drawIn(node, page, () => this._drawSubpageContent(page, node));
+    }
+
+    _drawSubpageContent(page, node) {
+        this.theme.paintSubpageBackground(node, page);
         const customFrame = isCustomPage(page) ? this._renderCustomPageFrame(page) : null;
         if (customFrame) {
             node.appendChild(customFrame);
@@ -2766,7 +2782,7 @@ class PanelApp {
             // left alone: that binding has its own unknown form and writing
             // here would clobber it a moment after it arrived.
             clearStateColours(element, baseStyle);
-            applyStyle(element, this.theme.styleFor(elementDef.type, baseStyle));
+            applyStyle(element, this.theme.styleFor(elementDef.type, baseStyle, element));
             if (!elementDef.bindings?.show?.value) {
                 this._setLabelText(element, ...wordsWhileAway(elementDef.text, lookNamesWords(binding)));
             }
@@ -2775,8 +2791,8 @@ class PanelApp {
 
         const { appearance, wordsPath } = withTwoStateWords(binding, pickLook(binding, stateValue));
 
-        clearStateColours(element, this.theme.styleFor(elementDef.type, baseStyle));
-        applyStyle(element, this.theme.styleFor(elementDef.type, { ...baseStyle, ...appearance }));
+        clearStateColours(element, this.theme.styleFor(elementDef.type, baseStyle, element));
+        applyStyle(element, this.theme.styleFor(elementDef.type, { ...baseStyle, ...appearance }, element));
 
         if (appearance.label != null) {
             this._setLabelText(element, String(appearance.label), wordsPath);
@@ -2802,7 +2818,7 @@ class PanelApp {
      */
     evaluateImageLook(b) {
         const { element, elementDef, binding } = b;
-        const rest = this.theme.styleFor(elementDef.type, elementDef.style || {});
+        const rest = this.theme.styleFor(elementDef.type, elementDef.style || {}, element);
 
         const offline = this.availability.markReading(b);
 
@@ -2826,14 +2842,14 @@ class PanelApp {
      */
     evaluateNavLook(b) {
         const { element, elementDef, binding } = b;
-        const rest = this.theme.styleFor(elementDef.type, elementDef.style || {});
+        const rest = this.theme.styleFor(elementDef.type, elementDef.style || {}, element);
         const offline = this.availability.markReading(b);
         const look = navLook(binding, this.state[binding.key], offline);
 
         const lit = showsItsPage(elementDef, this.currentPage, this.overlayStack);
         clearStateColours(element, rest);
         applyStyle(element, {
-            ...rest, ...look.appearance, ...(lit ? litStyle(elementDef.style) : {}),
+            ...rest, ...look.appearance, ...(lit ? litStyle(elementDef.style, element) : {}),
         });
         markCurrent(element, lit);
 
@@ -2860,7 +2876,7 @@ class PanelApp {
      */
     evaluateGroupLook(b) {
         const { element, elementDef, binding } = b;
-        const rest = this.theme.styleFor(elementDef.type, elementDef.style || {});
+        const rest = this.theme.styleFor(elementDef.type, elementDef.style || {}, element);
 
         const appearance = this.availability.markReading(b)
             ? {}
@@ -2887,7 +2903,7 @@ class PanelApp {
         }
 
         const look = pickLook(binding, this.state[binding.key]);
-        const rest = this.theme.styleFor(elementDef.type, elementDef.style || {});
+        const rest = this.theme.styleFor(elementDef.type, elementDef.style || {}, element);
         const style = { ...rest, ...look.appearance };
         repaint(element, elementDef, rest, style);
         redrawPicture(element, elementDef, look.appearance.button_image, style.bg_color);
@@ -2912,7 +2928,7 @@ class PanelApp {
      */
     _drawButtonClaimingNoState(element, elementDef, words) {
         const own = elementDef.style || {};
-        repaint(element, elementDef, own, this.theme.styleFor(elementDef.type, own));
+        repaint(element, elementDef, own, this.theme.styleFor(elementDef.type, own, element));
         this._drawButtonWords(element, elementDef, words);
         this._drawLookIcon(element, elementDef, null);
         redrawPicture(element, elementDef, null, own.bg_color);
@@ -2960,8 +2976,8 @@ class PanelApp {
         // Going off drops the lit colours first, or a button whose own style
         // names none stays lit for good.
         const style = this.theme.styleFor(elementDef.type, on
-            ? { ...baseStyle, ...litStyle(elementDef.style) }
-            : baseStyle);
+            ? { ...baseStyle, ...litStyle(elementDef.style, element) }
+            : baseStyle, element);
         repaint(element, elementDef, baseStyle, style);
         // Frameless and image buttons take their fill from artwork, so the
         // class is the whole indication there: an outline, which no inline

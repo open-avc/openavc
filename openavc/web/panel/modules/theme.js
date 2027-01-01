@@ -10,7 +10,9 @@
  * `accent_color` and `font_family`). A theme goes on whole: a variable it
  * leaves out is taken off, so the stylesheet's own draws, and a theme that
  * cannot be had goes on the same way as one with no variables (the light
- * built-in's for a project set to light), the settings still over it. What it
+ * built-in's for a project set to light), the settings still over it. A page
+ * may have a theme of its own (modules/page_theme.js), which is asked for with
+ * the project's and goes on the page rather than the document (`drawIn`). What it
  * keeps afterwards is what every renderer draws from: the element defaults
  * merged under a control's own style (`styleFor`), and the variables actually
  * applied, which a page with no background of its own resolves the theme's
@@ -41,12 +43,13 @@
  * it when they open and draw in documents of their own.
  *
  * The panel lends what this asks and reads (`draw`, `repaint`,
- * `retellFrames` and the definition's settings), each at call time, because
- * tests replace its `renderCurrentPage`.
+ * `retellFrames`, the definition's settings and pages, and the pages on
+ * screen), each at call time, because tests replace its `renderCurrentPage`.
  */
 
 import { assetUrl, basePath } from './base_path.js';
 import { drawFadedPicture, gradientCss } from './paint.js';
+import { PageThemes, drawnVariables, dress, lookAround, putVariables } from './page_theme.js';
 import { chosenWord, themeIdOf } from './project_values.js';
 import { THEME_VALUES } from './theme_values.gen.js';
 
@@ -111,31 +114,14 @@ function variablesOver(theme, settings) {
 }
 
 /**
- * A variable's value as CSS: a number is a measurement, and every stored
- * measurement is rem -- the unit the stylesheets and the migration speak.
- * None is empty, which takes the value off.
- */
-function cssValue(value) {
-    if (leavesTheTheme(value)) return '';
-    return typeof value === 'number' ? `${value}rem` : String(value);
-}
-
-/**
- * Put the variables on the document: each one the theme rule's table names as
- * its custom property, and the font on the body. One the variables leave out
- * is taken off, so the stylesheet's own draws rather than the last theme's.
- * Hover and the active button's colour derive from these in CSS; a few are
- * used by no rule in panel-elements.css and are there for theme authors and
- * user CSS, through var(--panel-*).
+ * Put the project's variables on the document, and the font on the body. One
+ * the variables leave out is taken off, so the stylesheet's own draws rather
+ * than the last theme's. Hover and the active button's colour derive from
+ * these in CSS; a few are used by no rule in panel-elements.css and are there
+ * for theme authors and user CSS, through var(--panel-*).
  */
 function putOnDocument(vars) {
-    const root = document.documentElement;
-    for (const { name, css_property: property } of THEME_VALUES.variables) {
-        const value = cssValue(vars[name]);
-        if (!property) document.body.style.fontFamily = value;
-        else if (value) root.style.setProperty(property, value);
-        else root.style.removeProperty(property);
-    }
+    putVariables(document.documentElement, vars, document.body);
 }
 
 /** A theme value that names a variable, `var(name)`, the name its group. */
@@ -154,18 +140,6 @@ function resolveVar(value, variables) {
     return v != null ? v : null;
 }
 
-/** What the stylesheet draws for each variable a theme leaves out: its fallback in the theme rule's table. */
-const STYLESHEET_OWN = Object.fromEntries(THEME_VALUES.variables.map(({ name, fallback }) => [name, fallback]));
-
-/** The variables as the page draws them: the stylesheet's own, with every one `variables` sets over them. */
-function drawnVariables(variables) {
-    const drawn = { ...STYLESHEET_OWN };
-    for (const [name, value] of Object.entries(namedValues(variables) || {})) {
-        if (!leavesTheTheme(value)) drawn[name] = value;
-    }
-    return drawn;
-}
-
 /**
  * A type's theme defaults as a control draws them. A `var(name)` naming a
  * variable is that variable as the page draws it (`variables`: the theme's
@@ -175,7 +149,7 @@ function drawnVariables(variables) {
  * written. A name that is no variable is no default: the control draws its own.
  */
 function drawnDefaults(defaults, variables) {
-    const drawn = drawnVariables(variables);
+    const drawn = drawnVariables(namedValues(variables));
     const out = {};
     for (const [key, value] of Object.entries(namedValues(defaults) || {})) {
         if (!namesVariable(value)) {
@@ -279,6 +253,16 @@ function drawBackground(surface, bg) {
     }
 }
 
+/** A theme as a page with it for its own draws it: the theme as it is, with none of the project's settings over it. */
+function pageLook(theme) {
+    return {
+        id: String(theme.id || ''),
+        variables: namedValues(theme.variables) || {},
+        elementDefaults: namedValues(theme.element_defaults) || {},
+        pageDefaults: namedValues(theme.page_defaults),
+    };
+}
+
 /** A page background that sets nothing of its own. */
 function setsNothing(bg) {
     return !bg || (!bg.color && !bg.image && !bg.gradient);
@@ -310,6 +294,10 @@ export class PanelTheme {
         this._savedCount = undefined;
         // Set while apply's own redraw runs.
         this._applying = false;
+        // The themes pages have of their own (modules/page_theme.js), and the
+        // one of the page being drawn (drawIn).
+        this._pages = new PageThemes(fetchTheme, pageLook);
+        this._drawing = null;
         // The first draw has happened, or stopped waiting: see drawWhenReady.
         this.firstSettled = false;
         this._awaitingFirst = false;
@@ -353,9 +341,37 @@ export class PanelTheme {
      *  answer goes on only while the theme it is for is still the one asked
      *  for last, and was asked for since that theme last changed, with the
      *  settings asked for last over it.
+     *
+     *  The themes pages have of their own are asked for with it, and the
+     *  promise waits for them too.
      */
     apply(settings, { repaint = true } = {}) {
         if (this._applying) return Promise.resolve();
+        const pages = this._takePages(settings, repaint);
+        const own = this._applyOwn(settings, repaint);
+        return pages ? Promise.all([own, pages]) : own;
+    }
+
+    /** The theme id a page has of its own; none for a page in the project's. */
+    _ownThemeId(page, settings = this._host.settings()) {
+        const id = page?.theme_id;
+        return typeof id === 'string' && id && id !== themeIdOf(settings || {}) ? id : null;
+    }
+
+    /**
+     * Ask for the themes the definition's pages have of their own. Null when
+     * all are in hand. One that lands late draws again a page on screen that
+     * has a theme of its own (`repaint`).
+     */
+    _takePages(settings, repaint) {
+        const ids = (this._host.pages() || []).map((page) => this._ownThemeId(page, settings)).filter(Boolean);
+        const waiting = this._pages.take([...new Set(ids)]);
+        if (!waiting) return null;
+        return waiting.then(() => { if (repaint && this._host.onScreen().some((page) => this._ownThemeId(page))) this._host.repaint(); });
+    }
+
+    /** `apply` for the project's own theme. */
+    _applyOwn(settings, repaint) {
         const themeId = themeIdOf(settings);
         this._asked = { themeId, settings };
 
@@ -395,9 +411,36 @@ export class PanelTheme {
         }
     }
 
-    /** A control's style with its type's theme defaults under it, as drawn (`drawnDefaults`). */
-    styleFor(elementType, elementStyle) {
-        return { ...drawnDefaults(this.elementDefaults[elementType], this.variables), ...elementStyle };
+    /**
+     * Draw a page on `node` in the theme it has: its own goes on the node, and
+     * what `draw` draws is drawn in it. A sub-page with none of its own is
+     * drawn in the theme of the page it is on.
+     */
+    drawIn(node, page, draw) {
+        const own = this._pages.look(this._ownThemeId(page));
+        if (own) dress(node, own);
+        const around = this._drawing;
+        this._drawing = own || lookAround(node) || around;
+        try {
+            return draw();
+        } finally {
+            this._drawing = around;
+        }
+    }
+
+    /**
+     * A control's style with its type's theme defaults under it, as drawn
+     * (`drawnDefaults`). `node` is the control on the screen; without one it
+     * is a control of the page being drawn.
+     */
+    styleFor(elementType, elementStyle, node = null) {
+        const look = this._lookAt(node);
+        return { ...drawnDefaults(look.elementDefaults[elementType], look.variables), ...elementStyle };
+    }
+
+    /** What a control, or a page's surface, is drawn in: its page's own theme, else the project's. */
+    _lookAt(node) {
+        return (node && lookAround(node)) || this._drawing || this;
     }
 
     /**
@@ -406,17 +449,19 @@ export class PanelTheme {
      * like the active theme.
      */
     paintBackground(surface, bg) {
-        if (setsNothing(bg)) bg = this._pageBackground();
+        if (setsNothing(bg)) bg = this._pageBackground(this._lookAt(surface));
         if (!bg) return;
         drawBackground(surface, bg);
     }
 
     /**
-     * The background a page sets itself, and nothing for a page that sets
-     * none: a sub-page in its container, whose own box shows through.
+     * A sub-page's background in its container: the one it sets itself, or its
+     * own theme's, and nothing for one with neither, whose container's box
+     * shows through.
      */
-    paintOwnBackground(surface, bg) {
-        if (!setsNothing(bg)) drawBackground(surface, bg);
+    paintSubpageBackground(surface, page) {
+        if (this._pages.look(this._ownThemeId(page))) this.paintBackground(surface, page.background);
+        else if (!setsNothing(page.background)) drawBackground(surface, page.background);
     }
 
     /**
@@ -427,27 +472,35 @@ export class PanelTheme {
      * old look, or the fallback when the theme was missing, until it was
      * reloaded: the theme that changed is let go, in hand or on its way, so
      * the next ask fetches it as saved, and when it is the one the definition
-     * names it is fetched again now and the page redrawn in place on it. The
+     * or one of its pages names, it is fetched again now and the page redrawn
+     * in place on it. The
      * Theme Studio's working copy stays. Nothing happens before the first
      * draw, which fetches the theme itself. Not for the Builder's canvas or
      * Preview, which take the theme from the Builder.
      */
     takeChange(themeId) {
         if (!this.firstSettled) return;
-        this._letGo(themeId ?? null);
+        const isAPages = this._letGo(themeId ?? null);
         const settings = this._host.settings() || {};
-        if (themeId != null && themeId !== themeIdOf(settings)) return;
+        if (themeId != null && themeId !== themeIdOf(settings) && !isAPages) return;
         this.apply(settings, { repaint: false }).then(() => this._host.draw());
     }
 
     /**
      * A saved theme changed (`themeId`, or any when null): it goes from hand,
-     * and so does every answer for it already on its way.
+     * and so does every answer for it already on its way. True when a page
+     * has it for its own.
      */
     _letGo(themeId) {
         if (themeId === null) this._changes.any += 1;
         else this._changes.of.set(themeId, this._changesOf(themeId) + 1);
         if (themeId === null || this.current?.id === themeId) this.current = null;
+        return this._pages.letGo(themeId);
+    }
+
+    /** The themes a definition brings for its own pages (the picture of a collection), which the server does not have. */
+    takeGiven(themes) {
+        this._pages.give(themes);
     }
 
     /** How many times this theme has changed under the panel, by its own changes and changes naming none. */
@@ -466,9 +519,9 @@ export class PanelTheme {
         return null;
     }
 
-    /** The page background a page with none of its own draws: the applied theme's page_defaults. */
-    _pageBackground() {
-        return backgroundFromDefaults(this.pageDefaults, this.variables);
+    /** The page background a page with none of its own draws: its theme's page_defaults. */
+    _pageBackground(look = this) {
+        return backgroundFromDefaults(look.pageDefaults, look.variables);
     }
 
     /**

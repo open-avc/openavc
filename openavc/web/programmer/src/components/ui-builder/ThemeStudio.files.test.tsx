@@ -31,6 +31,7 @@ function callbacks() {
   return {
     onClose: vi.fn(logged("close", () => {})),
     onChangeTheme: vi.fn(logged("changeTheme", () => {})),
+    onLeaveTheme: vi.fn(logged("leaveTheme", () => {})),
     onClearOverrides: vi.fn(logged("clearOverrides", () => {})),
     onRefreshThemes: vi.fn(logged("refreshThemes", () => {})),
     onThemeSaved: vi.fn(logged("themeSaved", () => {})),
@@ -208,8 +209,8 @@ describe("Delete", () => {
     fireEvent.click(within(question).getByRole("button", { name: "Delete" }));
     await screen.findByText('Deleted "Sample"');
     expect(deleteTheme).toHaveBeenCalledExactlyOnceWith("studio-sample");
-    expect(calls).toEqual(["changeTheme", "saveProject", "deleteTheme", "refreshThemes"]);
-    expect(cb.onChangeTheme).toHaveBeenCalledWith("dark-default", undefined);
+    expect(calls).toEqual(["leaveTheme", "saveProject", "deleteTheme", "refreshThemes"]);
+    expect(cb.onLeaveTheme).toHaveBeenCalledWith("studio-sample");
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
@@ -217,13 +218,33 @@ describe("Delete", () => {
     const project = studioProject();
     project.ui.settings.theme = "light";
     const themes = [...SUMMARIES, { ...SUMMARIES[0], id: "light-modern", name: "Light Modern" }];
-    const { cb } = await loaded({ project, themes });
+    await loaded({ project, themes });
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    const question = screen.getByRole("alertdialog");
-    expect(question).toHaveTextContent("The project switches to Light Modern.");
-    fireEvent.click(within(question).getByRole("button", { name: "Delete" }));
-    await screen.findByText('Deleted "Sample"');
-    expect(cb.onChangeTheme).toHaveBeenCalledExactlyOnceWith("light-modern", undefined);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("The project switches to Light Modern.");
+  });
+
+  // A page's own theme goes back to the project's, and the question names the page.
+  it("says what becomes of each page with the theme for its own", async () => {
+    const project = studioProject();
+    project.ui.settings.theme_id = "dark";
+    project.ui.pages[0].theme_id = "studio-sample";
+    const { rerender, cb } = await loaded({ project, ownThemeOf: project.ui.pages[0], onSaveProject: vi.fn(async () => false) });
+    const ask = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      return screen.getByRole("alertdialog");
+    };
+    expect(ask()).toHaveTextContent(/The page "Main Page" goes back to the project's theme\./);
+    expect(screen.getByRole("alertdialog")).not.toHaveTextContent("The project switches");
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    await screen.findByText(/The page "Main Page" now uses the project's theme\. To try again/);
+
+    const both = structuredClone(project);
+    both.ui.settings.theme_id = "studio-sample";
+    both.ui.pages[1].theme_id = "studio-sample";
+    rerender({ ...cb, project: both });
+    expect(ask()).toHaveTextContent(
+      'The project switches to dark-default. The pages "Main Page", "unnamed" go back to the project\'s theme.',
+    );
   });
 
   it("does nothing when the question is cancelled", async () => {
@@ -241,7 +262,7 @@ describe("Delete", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
     expect(await screen.findByText("locked")).toBeInTheDocument();
-    expect(cb.onChangeTheme).toHaveBeenCalledExactlyOnceWith("dark-default", undefined);
+    expect(cb.onLeaveTheme).toHaveBeenCalledExactlyOnceWith("studio-sample");
   });
 
   it("deletes nothing when the project could not be saved", async () => {
@@ -252,7 +273,7 @@ describe("Delete", () => {
       'The project could not be saved, so "Sample" was not deleted. The project now uses dark-default. To try again, choose "Sample" and delete it.',
     )).toBeInTheDocument();
     expect(deleteTheme).not.toHaveBeenCalled();
-    expect(calls).toEqual(["changeTheme", "saveProject"]);
+    expect(calls).toEqual(["leaveTheme", "saveProject"]);
     expect(cb.onRefreshThemes).not.toHaveBeenCalled();
   });
 

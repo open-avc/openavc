@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import type { ThemeDefinition, ThemeSummary } from "../../api/restClient";
 import { TYPOGRAPHY } from "./quickAdjust";
 import {
-  customTheme, builtinTheme, themeById, renderStudio, sectionBody, tokenRow, textIn, SUMMARIES, elementSection,
+  customTheme, builtinTheme, themeById, renderStudio, studioProject, sectionBody, tokenRow, textIn, SUMMARIES, elementSection,
 } from "../../test/themeStudioFixtures";
 
 const { getTheme, updateTheme, createTheme, preview } = vi.hoisted(() => ({
@@ -275,5 +275,21 @@ describe("switching theme", () => {
     const after = nodes();
     after.forEach((node, i) => expect(node).toBe(before[i]));
     expect(within(sectionBody("Theme Info")).getAllByRole("textbox")[0]).toBe(name);
+  });
+});
+
+describe("a page's own theme", () => {
+  it("is named with its page, and the preview offers the pages drawn in it", async () => {
+    const project = studioProject();
+    project.ui.settings.theme_id = "dark";
+    project.ui.pages[0].theme_id = "studio-sample";
+    const { rerender } = await loaded({ project, ownThemeOf: project.ui.pages[0] });
+    const offered = () => within(screen.getByTitle("What the preview pane shows")).getAllByRole("option").map((o) => o.textContent);
+    expect(screen.getByText(/Editing/)).toHaveTextContent("Editing Sample(custom), the theme of the page Main Page");
+    expect(offered()).toEqual(["Preview: Element Gallery", "Preview: Main Page"]);
+
+    rerender({ project, currentThemeId: "dark", ownThemeOf: null });
+    await waitFor(() => expect(screen.getByText(/Editing/)).toHaveTextContent("Editing Dark(built-in)"));
+    expect(offered()).toEqual(["Preview: Element Gallery", "Preview: unnamed"]);
   });
 });

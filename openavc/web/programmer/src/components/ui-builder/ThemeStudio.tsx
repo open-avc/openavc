@@ -1,6 +1,8 @@
 /**
  * The Theme Studio, the UI Builder's theme editor, in three columns: the
- * picker, the editor and a live preview. This module holds the theme being
+ * picker, the editor and a live preview. The theme is the project's, or the own
+ * theme of the page it was opened on (`ownThemeOf`), and the preview offers
+ * the pages drawn in it. This module holds the theme being
  * edited: the working copy, loaded as the theme is saved (without the
  * project's overrides, which the editor's banner names), and the saved copy
  * that Unsaved, Discard and every "modified" mark compare with. It also holds
@@ -18,7 +20,7 @@ import {
   ThemeExistsError,
   type ThemeDefinition, type ThemeMode, type ThemeSummary,
 } from "../../api/restClient";
-import type { ProjectConfig } from "../../api/types";
+import type { ProjectConfig, UIPage } from "../../api/types";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { Modal } from "../shared/Modal";
 import { PanelPreviewFrame } from "./PanelPreviewFrame";
@@ -34,7 +36,8 @@ import { useStatusLine, orStepFailed, importFailed, type StatusLine } from "./st
 import { FileActionBar, FileActionLine, type FileActions } from "./FileActionBar";
 import { OverridesBanner } from "./OverridesBanner";
 import { galleryPage, GALLERY_PAGE_ID, GALLERY_DEMO_STATE } from "./themeGallery";
-import { blankThemeId, settingsOverThemeBlank } from "../../views/ui-builder/builderTheme";
+import { projectThemeId, settingsOverThemeBlank } from "../../views/ui-builder/builderTheme";
+import { leavingTheme } from "./themeLeaving";
 
 // --- Main component ---
 
@@ -51,11 +54,15 @@ export interface ThemeStudioProps {
   themes: ThemeSummary[];
   project: ProjectConfig;
   currentThemeId: string;
+  /** The page this is the own theme of, or null for the project's. */
+  ownThemeOf?: UIPage | null;
   /** The theme variables the project's settings paint over this theme (its
    *  theme overrides, accent and font), which the banner names. */
   themeOverrides: Record<string, unknown>;
   /** Choose a theme; `mode` is the server's light or dark answer for one a save just made. */
   onChangeTheme: (themeId: string, mode?: ThemeMode) => void;
+  /** Have nothing in the project draw this theme, before it is deleted. */
+  onLeaveTheme: (themeId: string) => void;
   /** Clears every setting that paints over the theme: the banner's button,
    *  and Save, so the panel draws the theme as saved. */
   onClearOverrides: () => void;
@@ -75,8 +82,10 @@ export function ThemeStudio({
   themes,
   project,
   currentThemeId,
+  ownThemeOf = null,
   themeOverrides,
   onChangeTheme,
+  onLeaveTheme,
   onClearOverrides,
   onRefreshThemes,
   onThemeSaved,
@@ -97,7 +106,10 @@ export function ThemeStudio({
   // An import whose id collides with an existing custom theme, awaiting the
   // user's Overwrite / Keep both choice.
   const [importCollision, setImportCollision] = useState<{ file: File; id: string; name: string } | null>(null);
-  const [previewView, setPreviewView] = useState<string>("gallery");
+  const [chosenView, setPreviewView] = useState<string>("gallery");
+  // Only a page drawn in this theme shows what an edit does.
+  const inTheme = project.ui.pages.filter((p) => (p.theme_id || projectThemeId(project.ui.settings)) === currentThemeId);
+  const previewView = inTheme.some((p) => p.id === chosenView) ? chosenView : "gallery";
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const gallery = useMemo(() => galleryPage(), []);
@@ -146,9 +158,8 @@ export function ThemeStudio({
 
   const isCustom = working?._source === "custom";
   const isDirty = working ? JSON.stringify(working) !== savedJson : false;
-  // Where a delete leaves the project: the theme it draws with none chosen.
-  const afterDelete = blankThemeId(project.ui.settings);
-  const afterDeleteName = themes.find((t) => t.id === afterDelete)?.name ?? afterDelete;
+  // Where a delete leaves the project and its pages.
+  const leaving = leavingTheme(project, currentThemeId, (id) => themes.find((t) => t.id === id)?.name ?? id);
 
   // Every edit is a rule of themeEdits.ts (or Quick Adjust's surface style)
   // applied to the working copy; each section applies its own through the draft.
@@ -175,10 +186,15 @@ export function ThemeStudio({
 
   const takenIds = () => new Set(themes.map((t) => t.id));
 
-  /** Choose the theme a file action made or left for. Its load keeps the
-   *  action's line (the effect above), which the Builder runs at once. */
+  /** The load of the theme a file action goes to keeps the action's line (the
+   *  effect above), which the Builder runs at once. */
+  const keepLineFor = (themeId: string) => {
+    if (themeId !== currentThemeId) chosenByAction.current = themeId;
+  };
+
+  /** Choose the theme a file action made. */
   const chooseForAction = (chosen: ChosenTheme) => {
-    if (chosen.id !== currentThemeId) chosenByAction.current = chosen.id;
+    keepLineFor(chosen.id);
     onChangeTheme(chosen.id, chosen.mode);
   };
 
@@ -236,9 +252,9 @@ export function ThemeStudio({
   };
 
   // --- Delete (custom only) ---
-  // The server keeps a theme the running project draws, and the theme the
-  // Studio edits is the one the project draws: the project goes to the theme
-  // it draws with none chosen, and is saved, before the file goes. A save that
+  // The server keeps a theme the running project or a page of it draws, and
+  // the theme the Studio edits is one of those: nothing draws it any more
+  // (themeLeaving.ts), and that is saved, before the file goes. A save that
   // does not land deletes nothing.
   const handleDeleteTheme = async () => {
     if (!working || !isCustom) return;
@@ -246,12 +262,13 @@ export function ThemeStudio({
     const { id, name } = working;
     // A save that did not land: the project has switched, and the theme is still there.
     const notSaved = `The project could not be saved, so "${name}" was not deleted. `
-      + `The project now uses ${afterDeleteName}. To try again, choose "${name}" and delete it.`;
+      + `${leaving.did} To try again, choose "${name}" and delete it.`;
     await attempt({
       keepLine: true,
       failure: orStepFailed("Delete"),
       work: async () => {
-        chooseForAction({ id: afterDelete });
+        keepLineFor(leaving.next);
+        onLeaveTheme(id);
         if (!(await onSaveProject())) throw new Error(notSaved);
         await deleteTheme(id);
       },
@@ -416,6 +433,11 @@ export function ThemeStudio({
               <span style={{ marginLeft: 6, color: "var(--text-muted)" }}>
                 ({isCustom ? "custom" : "built-in"})
               </span>
+              {ownThemeOf && (
+                <span>
+                  , the theme of the page <strong style={{ color: "var(--text-primary)" }}>{ownThemeOf.name || ownThemeOf.id}</strong>
+                </span>
+              )}
               {isDirty && (
                 <span
                   title="Unsaved changes"
@@ -449,7 +471,7 @@ export function ThemeStudio({
             }}
           >
             <option value="gallery">Preview: Element Gallery</option>
-            {project.ui.pages.map((p) => (
+            {inTheme.map((p) => (
               <option key={p.id} value={p.id}>
                 Preview: {p.name || p.id}
               </option>
@@ -657,7 +679,7 @@ export function ThemeStudio({
                   from this project's <code>themes/</code> directory.
                 </p>
                 <p style={{ color: "var(--text-muted)", fontSize: 12 }}>
-                  The project switches to <strong>{afterDeleteName}</strong>.
+                  {leaving.will}
                 </p>
               </>
             }

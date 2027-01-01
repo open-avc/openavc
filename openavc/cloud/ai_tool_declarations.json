@@ -667,6 +667,9 @@
           },
           "snap": {
             "type": "object"
+          },
+          "theme_id": {
+            "type": "string"
           }
         },
         "required": [
@@ -753,6 +756,12 @@
           },
           "snap": {
             "type": "object"
+          },
+          "theme_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [

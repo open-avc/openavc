@@ -38,7 +38,7 @@
  * old to say.
  *
  * The theme a frame is told is this module's too: the variables as the
- * document draws them (`themeOnPage`), in the opening message and again, as
+ * page it is on draws them (`themeOnPage`), in the opening message and again, as
  * `openavc:theme`, to each frame already open whenever the theme the panel
  * puts on changes what it was told (`retellTheme`, which the theme asks on
  * every theme put on). A theme that moves only colours draws no page again,
@@ -53,6 +53,7 @@
  */
 
 import { basePath } from './base_path.js';
+import { themedAround } from './page_theme.js';
 import { applyStyle } from './paint.js';
 import { THEME_VALUES } from './theme_values.gen.js';
 
@@ -62,9 +63,9 @@ const THEME_VARIABLES = THEME_VALUES.variables
     .map(variable => variable.css_property)
     .filter(Boolean);
 
-/** The theme on the page now, as a frame is told it: each variable's value as the document draws it. */
-function themeOnPage() {
-    const drawn = getComputedStyle(document.documentElement);
+/** The theme a frame is told: each variable's value as it is drawn around the frame's `node`. */
+function themeOnPage(node) {
+    const drawn = getComputedStyle(themedAround(node));
     const theme = {};
     for (const prop of THEME_VARIABLES) theme[prop] = drawn.getPropertyValue(prop).trim();
     return theme;
@@ -436,7 +437,7 @@ class PanelFrame {
             extToken = await this.host.fetchToken(this.source.pluginId);
         }
         if (!this.iframe.contentWindow) return;  // element removed during await
-        const theme = themeOnPage();
+        const theme = themeOnPage(this.node);
         this.node._toldTheme = JSON.stringify(theme);
         this.iframe.contentWindow.postMessage({
             type: 'openavc:init',
@@ -564,10 +565,9 @@ export function pushToFrames(controls, key, value) {
  * colours it opened on. A frame not yet open reads the theme when it opens.
  */
 export function retellTheme(controls) {
-    let theme = null;
     for (const el of framesIn(controls)) {
         if (el._toldTheme === undefined) continue;
-        theme = theme || themeOnPage();
+        const theme = themeOnPage(el);
         const told = JSON.stringify(theme);
         if (el._toldTheme === told) continue;
         el._toldTheme = told;

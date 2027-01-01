@@ -162,7 +162,7 @@ async def update_theme(theme_id: str, data: dict[str, Any]) -> dict[str, Any]:
 @router.delete("/themes/{theme_id}")
 async def delete_theme(theme_id: str) -> dict[str, str]:
     """Delete a custom theme. Built-in themes cannot be deleted, nor a theme
-    the running project draws (a 409, ``code: theme_in_use``)."""
+    the running project or one of its pages draws (a 409, ``code: theme_in_use``)."""
     engine = _get_engine()
     async with engine.holding_project_files():
         custom_path = _custom_theme_to_change(theme_id, "delete")
@@ -174,19 +174,33 @@ async def delete_theme(theme_id: str) -> dict[str, str]:
 
 
 def _refuse_while_drawn(engine, theme_id: str) -> None:
-    """Refused while the running project draws the theme: gone, every panel
-    would draw the fallback and nothing would say why. Asked under the hold,
-    after the built-in and missing answers, as an asset's delete asks."""
-    if not themes.project_draws(getattr(engine, "project", None), theme_id):
+    """Refused while the running project draws the theme, or a page of it has
+    it for its own: gone, every panel would draw another and nothing would say
+    why. Asked under the hold, after the built-in and missing answers, as an
+    asset's delete asks."""
+    who, whose = _drawn_by(getattr(engine, "project", None), theme_id)
+    if not who:
         return
     theme = themes.find_theme(theme_id, _custom_themes_dir) or {}
     raise StructuredApiError(
         409,
-        f"This project draws '{theme.get('name') or theme_id}'. Choose another theme "
-        f"for the project first, then this one can be deleted.",
+        f"{who} '{theme.get('name') or theme_id}'. Choose another theme "
+        f"for {whose} first, then this one can be deleted.",
         code="theme_in_use",
         theme_id=theme_id,
     )
+
+
+def _drawn_by(project, theme_id: str) -> tuple[str, str]:
+    """What draws the theme and what to choose another for, in words; empty for a theme nothing draws."""
+    if themes.project_draws(project, theme_id):
+        return "This project draws", "the project"
+    pages = [f"'{page.name}'" for page in themes.pages_drawing(project, theme_id)]
+    if not pages:
+        return "", ""
+    if len(pages) == 1:
+        return f"The page {pages[0]} draws", "that page"
+    return f"The pages {', '.join(pages)} draw", "those pages"
 
 
 def _custom_theme_to_change(theme_id: str, verb: str) -> Path:

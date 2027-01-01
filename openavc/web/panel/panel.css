@@ -199,6 +199,16 @@ body[data-auto-off~="notes"] #panel-root > .panel-note {
     height: 100%;
 }
 
+/* A page with a theme of its own carries its variables (modules/page_theme.js),
+   and draws its background and words in them: the document's are the
+   project's. */
+.panel-page[data-page-theme],
+.overlay-content[data-page-theme],
+.subpage-content[data-page-theme] {
+    background-color: var(--panel-bg);
+    color: var(--panel-text);
+}
+
 /* Elements paint above the page's background layers (the image sits at
    z-index 0, the gradient at 1) and above the design-time snap overlay, on a
    page and on a sub-page drawn in a Sub-page Container.

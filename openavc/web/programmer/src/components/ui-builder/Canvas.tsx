@@ -33,7 +33,7 @@ import {
 } from "./uiBuilderHelpers";
 import { patchForTextPath } from "./textPathPatch";
 import { useCanvasWarnings } from "./canvasWarnings";
-import type { ThemeDefaults } from "./themeReferences";
+import type { ThemeDefaultsOn } from "./themeReferences";
 import { masterDrawsOn } from "./reviewMasters";
 import { idTable } from "./pageGeometry";
 import { getTunnelPrefix } from "../../api/restClient";
@@ -59,7 +59,7 @@ interface CanvasProps {
   screenHeight: number;
   masterElements?: MasterElement[];
   /** Each type's defaults as the theme holds them, which the warning badges measure with. */
-  themeDefaults?: ThemeDefaults;
+  themeDefaults?: ThemeDefaultsOn;
 }
 
 /** A gesture in flight: what is moving, and where it has got to so far. */

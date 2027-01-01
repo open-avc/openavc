@@ -35,7 +35,7 @@ function project(settings: Record<string, unknown> = SET): ProjectConfig {
 
 function edits(p: ProjectConfig) {
   const run = { commit: vi.fn<(e: ProjectEdit) => void>(), join: vi.fn<(e: ProjectEdit) => void>() };
-  const { result } = renderHook(() => usePanelEdits(p, run, { themes: [], defaults: {} }));
+  const { result } = renderHook(() => usePanelEdits(p, run, { themes: [], id: "gold", defaults: {} }));
   return { edits: result.current, run };
 }
 

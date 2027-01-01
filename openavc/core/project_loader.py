@@ -891,6 +891,9 @@ class UIPage(_ForwardCompatModel):
     # as an element's -- a whole screen is not a reason for a second grant model.
     grant: ElementGrant | None = None
     overlay: OverlayConfig | None = None
+    # A theme of this page's own, by id; blank is the project's. What it draws
+    # is core/themes.py's page_theme_id.
+    theme_id: str = ""
     background: PageBackground | None = None
     snap: SnapConfig = Field(default_factory=SnapConfig)
     elements: list[UIElement] = Field(default_factory=list)

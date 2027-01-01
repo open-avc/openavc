@@ -11,7 +11,9 @@
  * they open. The reset question is asked over the Studio, which stays open
  * after either answer. While the Studio is open the Properties panel offers no
  * theme list of its own (`themeListChange`): choosing there would switch the
- * theme under the Studio's unsaved edits. Both previews are drawn on the screen
+ * theme under the Studio's unsaved edits. The Studio edits the theme on the
+ * canvas: the page's own when the page on screen has one, and choosing there
+ * then chooses for that page. Both previews are drawn on the screen
  * preset as the toolbar has it chosen (`useChosenScreen`, as the canvas reads
  * it), not turned for the arrangement behind them: a preview is about
  * colour and type, and should not change shape with the arrangement selected.
@@ -24,7 +26,8 @@ import { ThemeStudio } from "../../components/ui-builder/ThemeStudio";
 import { StylesheetEditor } from "../../components/ui-builder/StylesheetEditor";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog";
 import { saveNow } from "../../store/saveState";
-import { variablesSetOver, type ThemeSummary } from "./builderTheme";
+import type { ThemeMode } from "../../api/systemClient";
+import type { ThemeSummary } from "./builderTheme";
 import type { PanelEdits } from "./panelEdits";
 import { PanelSettingsDialog, type SettingsTab } from "./PanelSettingsDialog";
 import { ValidationReport } from "./ValidationReport";
@@ -73,12 +76,15 @@ export interface BuilderDialogsProps {
   /** The page on screen, which the stylesheet's preview shows. */
   page: UIPage | null;
   theme: {
-    /** The theme the project draws (builderTheme.ts projectThemeId), which the Studio opens on. */
+    /** The theme the page on screen is drawn in, which the Studio opens on,
+     *  whether it is that page's own, and what the settings paint over it. */
     id: string;
+    ofPage: boolean;
+    over: Record<string, unknown>;
     themes: ThemeSummary[];
     loadThemes: () => void;
     refetch: () => void;
-    /** The chosen theme's variables, which Panel Settings shows a blank accent and font from. */
+    /** The project's theme's variables, which Panel Settings shows a blank accent and font from. */
     variables: Record<string, unknown> | null;
   };
   edits: PanelEdits;
@@ -93,12 +99,16 @@ function previewSize(preset: ScreenSize | undefined) {
 
 
 const RESET_MESSAGE =
-  "This removes per-element style overrides for every property the current theme defines defaults for. " +
+  "This removes per-element style overrides for every property the current theme defines defaults for, " +
+  "on every page drawn in it. " +
   "Elements will inherit their appearance from the theme. This can be undone with Ctrl+Z.";
 
 export function BuilderDialogs({ dialogs, project, page, theme, edits, validation }: BuilderDialogsProps) {
   const { open, show, hide } = dialogs;
   const size = previewSize(useChosenScreen());
+  const ownThemeOf = theme.ofPage ? page : null;
+  const chooseTheme = (id: string, mode?: ThemeMode) =>
+    ownThemeOf ? edits.choosePageTheme(ownThemeOf.id, id) : edits.chooseTheme(id, mode);
   return (
     <>
       <ThemeStudio
@@ -107,8 +117,10 @@ export function BuilderDialogs({ dialogs, project, page, theme, edits, validatio
         themes={theme.themes}
         project={project}
         currentThemeId={theme.id}
-        themeOverrides={variablesSetOver(project.ui.settings)}
-        onChangeTheme={edits.chooseTheme}
+        ownThemeOf={ownThemeOf}
+        themeOverrides={theme.over}
+        onChangeTheme={chooseTheme}
+        onLeaveTheme={edits.leaveTheme}
         onClearOverrides={edits.clearOverrides}
         onRefreshThemes={theme.loadThemes}
         onThemeSaved={theme.refetch}

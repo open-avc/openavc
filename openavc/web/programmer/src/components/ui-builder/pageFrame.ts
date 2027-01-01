@@ -38,7 +38,7 @@ import { screenFrame, type PageFrame } from "./reviewFinding";
 import { masterBox } from "./reviewMasters";
 import { fixed } from "./sentenceNumbers";
 import { subpageShows, type Held, type ShowsSource, type SubpageShows } from "./subpageShows";
-import type { ThemeDefaults } from "./themeReferences";
+import type { ThemeDefaultsOn } from "./themeReferences";
 import { referenceBox } from "./touchTarget";
 
 /** The fit that keeps the screen's shape inside the container's box. */
@@ -113,12 +113,12 @@ function boxOn(page: UIPage, elementId: string, orientation: string): Placement 
   return own(absolutePlacements(page, layout.id), elementId) ?? null;
 }
 
-/** `themeDefaults` is what the project's theme gives each control type
- *  (`ownDefaults`, views/ui-builder/builderTheme.ts), none when left out. */
+/** `themeDefaults` is what the theme a page is drawn in gives each control type
+ *  (`defaultsOn`, views/ui-builder/builderTheme.ts), none when left out. */
 export function pageFrames(
   ui: ShowsSource | null | undefined,
   macros: readonly MacroConfig[] | null | undefined = [],
-  themeDefaults?: ThemeDefaults,
+  themeDefaults?: ThemeDefaultsOn,
 ): PageFrames {
   const shows: SubpageShows = subpageShows(ui, macros);
 
@@ -155,7 +155,7 @@ export function pageFrames(
     const outer = outerBox(held, containerId, orientation, inside);
     if (!outer) return null;
     const [box, outerPx] = outer;
-    const border = borderPx(held.element, themeDefaults?.[PAGE_RULES.subpage_container]);
+    const border = borderPx(held.element, themeDefaults?.(held.page)[PAGE_RULES.subpage_container]);
     const width = (box.w / 100) * outerPx.width - 2 * border;
     const height = (box.h / 100) * outerPx.height - 2 * border;
     if (!(width > 0 && height > 0)) return null;
