@@ -204,7 +204,7 @@
   pointer-events: none;
 }
 
-/* --- A driver's example page, where its device is added --- */
+/* --- A driver's example pages, where its device is added --- */
 
 .example {
   display: flex;
@@ -228,6 +228,33 @@
 .examplePicture .cut {
   border-radius: 8px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-lg);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.examples + .addExample {
+  margin-top: var(--space-lg);
+}
+
+.oneOfSeveral {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.oneOfSeveral .examplePicture {
+  max-width: none;
+  margin-bottom: var(--space-xs);
+}
+
+.oneOfSeveral .tick {
+  margin-top: auto;
 }
 
 .exampleWords {

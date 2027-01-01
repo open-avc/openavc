@@ -27,7 +27,7 @@ vi.mock("../api/collectionsClient", async (orig) => ({ ...(await orig<object>())
 vi.mock("../api/restClient", () => ({ getProject, saveProject, ConflictError: class ConflictError extends Error {} }));
 
 import { useBuilderSidebarStore } from "./builderSidebarStore";
-import { addCollection, connectAdded, listAll, markChecked, planRemoval, removeAdded, showAdded, showPart, tryToAdd } from "./collectionChanges";
+import { addCollection, addInTurn, connectAdded, listAll, markChecked, planRemoval, removeAdded, showAdded, showPart, tryToAdd } from "./collectionChanges";
 import { useCollectionsStore } from "./collectionsStore";
 import { useNavigationStore } from "./navigationStore";
 import { useProjectStore } from "./projectStore";
@@ -385,6 +385,21 @@ describe("adding", () => {
     expect(useNavigationStore.getState().activeView).toBe("devices");
     await done(tryToAdd(collections().adding!, { "device:mixer": "west" }));
     expect(useNavigationStore.getState().activeView).toBe("ui-builder");
+  });
+
+  it.each<[string, () => unknown]>([
+    ["answered", () => tryToAdd(collections().adding!, { "device:mixer": "west" })],
+    ["closed without adding it", () => collections().stopAdding()],
+  ])("adds several in turn, the next once what the one before asks is %s", async (_how, settle) => {
+    const [first, second] = [summary({ id: "c1" }), summary({ id: "c2" })];
+    api.addCollectionToProject.mockRejectedValueOnce(refused(422, { code: "needs_answer", detail: "x", choices: [choice()] }));
+    const all = addInTurn([[first, HOME], [second, HOME]]);
+    await vi.waitFor(() => expect(collections().adding).toMatchObject({ collection: first, questions: [choice()] }));
+    expect(api.addCollectionToProject).toHaveBeenCalledTimes(1);
+    await done(Promise.resolve(settle()));
+    await done(all);
+    expect(sent(api.addCollectionToProject.mock.calls.length - 1)[0]).toBe("c2");
+    expect(collections().adding).toBeNull();
   });
 
   it("forgets what was picked once it is added, but not how a make of device was answered", async () => {

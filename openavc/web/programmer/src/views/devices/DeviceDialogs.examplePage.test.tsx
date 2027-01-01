@@ -5,14 +5,14 @@ import userEvent from "@testing-library/user-event";
 // The page a driver comes with, on the form a device is added with: added once
 // the device is saved and everything that follows the form is closed.
 
-const { setup, addCollection, listCollections } = vi.hoisted(() => ({
+const { setup, addInTurn, listCollections } = vi.hoisted(() => ({
   setup: { has: false },
-  addCollection: vi.fn(),
+  addInTurn: vi.fn(),
   listCollections: vi.fn(),
 }));
 vi.mock("../../api/restClient", () => ({ listDrivers: vi.fn() }));
 vi.mock("../../api/collectionsClient", async (orig) => ({ ...(await orig<object>()), listCollections }));
-vi.mock("../../store/collectionChanges", async (orig) => ({ ...(await orig<object>()), addCollection }));
+vi.mock("../../store/collectionChanges", async (orig) => ({ ...(await orig<object>()), addInTurn }));
 vi.mock("../../components/collections/CollectionFace", () => ({ CollectionFace: () => null }));
 vi.mock("../../components/shared/DeviceSettingsSetupDialog", () => ({
   DeviceSettingsSetupDialog: ({ onClose }: { onClose: () => void }) => <button onClick={onClose}>Finish setup</button>,
@@ -57,10 +57,10 @@ describe("the example page on Add Device", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "Add this page" }));
     await press("Add Device");
     expect(close).toHaveBeenCalledTimes(1);
-    expect(addCollection).not.toHaveBeenCalled();
+    expect(addInTurn).not.toHaveBeenCalled();
     landed();
-    await waitFor(() => expect(addCollection).toHaveBeenCalledTimes(1));
-    expect(addCollection.mock.calls[0]).toEqual([PAGE, { page: "", container: "" }, { answers: { "device:mixer": "audio_1" }, opens: true }]);
+    await waitFor(() => expect(addInTurn).toHaveBeenCalledTimes(1));
+    expect(addInTurn.mock.calls[0]).toEqual([[[PAGE, { page: "", container: "" }, { answers: { "device:mixer": "audio_1" }, opens: true }]]]);
   });
 
   it("waits for the driver's own setup to be closed", async () => {
@@ -70,16 +70,16 @@ describe("the example page on Add Device", () => {
     await press("Add Device");
     landed();
     const finish = await screen.findByRole("button", { name: "Finish setup" });
-    expect(addCollection).not.toHaveBeenCalled();
+    expect(addInTurn).not.toHaveBeenCalled();
     await userEvent.click(finish);
-    expect(addCollection).toHaveBeenCalledTimes(1);
+    expect(addInTurn).toHaveBeenCalledTimes(1);
   });
 
   it("is left out unless it is ticked, and a copy of a device is not offered it", async () => {
     await pickMixer();
     await press("Add Device");
     await act(async () => landed());
-    expect(addCollection).not.toHaveBeenCalled();
+    expect(addInTurn).not.toHaveBeenCalled();
     await act(async () => { render(<AddDeviceDialog onClose={close} prefill={{ id: "a", name: "A", driver: "acme_mixer", config: {} }} />); });
     expect(screen.getAllByText("Example page")).toHaveLength(1);
   });

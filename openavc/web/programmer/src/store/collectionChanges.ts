@@ -68,6 +68,27 @@ export async function addCollection(collection: CollectionSummary, spot: Collect
   last = { press, at: useCollectionsStore.getState().adding ? -Infinity : Date.now() };
 }
 
+/** Add several, each once the one before it is settled: a window that one of
+ *  them has opened is closed first. */
+export async function addInTurn(adds: Parameters<typeof addCollection>[]): Promise<void> {
+  for (const add of adds) {
+    await addCollection(...add);
+    await windowClosed();
+  }
+}
+
+/** Once no collection is being added in a window. */
+function windowClosed(): Promise<void> {
+  return new Promise((resolve) => {
+    if (!useCollectionsStore.getState().adding) return resolve();
+    const stop = useCollectionsStore.subscribe(({ adding }) => {
+      if (adding) return;
+      stop();
+      resolve();
+    });
+  });
+}
+
 /** Add it with these answers. A question still open is asked in the window; a
  *  failure is said there too while it is open. */
 export async function tryToAdd(pending: PendingAdd, answers: CollectionAnswers): Promise<void> {

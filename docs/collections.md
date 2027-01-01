@@ -90,6 +90,8 @@ Some drivers come with an example page for their device, often in the manufactur
 - **When you add it from a scan**: press **Add example page** under the line that says the device was added.
 - **Any time after that**: press **Add example page** on the Collections tab, under the driver's name. If you have several devices on that driver, you are asked which one it is for.
 
+A few drivers have two or three. Where you add the device they are side by side, each with its own **Add this page**, so you can add any of them at once.
+
 It goes in as a page of its own, connected to the device. Use it as it is, or take what you want from it.
 
 Each group on it works on its own, so you can copy one to another page, where it takes that page's [theme](ui-builder.md#a-theme-for-one-page).
