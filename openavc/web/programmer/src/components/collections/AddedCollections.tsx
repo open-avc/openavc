@@ -45,9 +45,9 @@ function useSeenOnce(open: boolean) {
   return shown;
 }
 
-/** Each collection added to this project, with what is left to do and Remove.
- *  Closed, it says only how much there is. Open, it is brought into view: it
- *  comes after every collection there is. */
+/** Each collection added to this project, the last one first, with what is left
+ *  to do and Remove. Closed, it says only how much there is. Open, it is brought
+ *  into view: it comes after every collection there is. */
 export function AddedList({ added }: { added: AddedCollection[] }) {
   const open = useCollectionsStore((s) => s.addedOpen);
   const list = useSeenOnce(open);
@@ -62,7 +62,7 @@ export function AddedList({ added }: { added: AddedCollection[] }) {
         <Arrow size={14} style={{ flexShrink: 0 }} /> Added to this project ({added.length})
       </button>
       {!open && <HowMuch left={left} onOpen={() => setOpen(true)} />}
-      {open && added.map((one) => <OneAdded key={one.id} one={one} which={whichOne(one, added)} onRemove={() => setRemoving(one)} />)}
+      {open && [...added].reverse().map((one) => <OneAdded key={one.id} one={one} which={whichOne(one, added)} onRemove={() => setRemoving(one)} />)}
       {removing && <RemoveDialog one={removing} onClose={() => setRemoving(null)} />}
     </div>
   );

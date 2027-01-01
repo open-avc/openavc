@@ -8,6 +8,7 @@ from openavc.core.collection_match import match
 from openavc.core.collection_needs import needs_of
 from openavc.core.collection_place import Spot
 from openavc.core.collection_problems import left_in, problems_in
+from openavc.core.collection_record import record_of
 from openavc.core.collection_room import Installed
 from openavc.core.collection_save import Picked, save
 from openavc.core.project_loader import UIElement
@@ -67,7 +68,8 @@ def test_fixed_or_taken_away_it_is_not_said_any_more():
     assert [one[:4] for one in left.problems] == [("Go", "Choose what Fade: 1 does on Hall Lights.", "control", "go")]
     assert left.to_choose == set(left.problems)
     element(room, "go").bindings["do"]["press"][0].update(command="fade", params={"curve": 1})
-    assert left_in(in_room(room), record) == ([], [], frozenset())
+    left = left_in(in_room(room), record)
+    assert (left.problems, left.to_check, left.to_choose) == ([], [], frozenset())
     room.ui.pages[-1].elements = []
     assert problems_in(in_room(room), record) == []
 
@@ -77,6 +79,52 @@ def test_what_is_on_the_make_it_was_saved_with_is_not_read():
     record = recorded(piece_of(go(tell("power_on"))), room, {"device:lights": "own"})
     element(room, "go").bindings["do"]["press"][0]["command"] = "gone"
     assert record.made_for == {} and problems_in(in_room(room), record) == []
+
+
+# --- A child entity kept as it was saved, by a device that had not said which it has ---
+
+
+def _areas(**named):
+    """A level of area 01, on lights that call it what is given."""
+    lights = device("lights", "acme_dimmer", "Lights", count=4)
+    lights["child_entities"] = {"area": {"01": {"label": named.get("called", "")}}}
+    level = control("level", "slider", bindings={"do": {"change": [tell("set_area_level", area=1, level="$value")]}})
+    return save(in_room(project(page("main", level), devices=(lights,))), Picked("main"), "Piece").collection
+
+
+BAR = "Bar (area 01)"
+
+
+@pytest.mark.parametrize("called, has, to_check, problems", [
+    ("Bar", {}, [(BAR, "Hall has not reported any area yet. Check that this is the right one.")], []),
+    ("Bar", {"01": "Bar", "02": ""}, [], []),
+    ("Bar", {"01": ""}, [], []),
+    ("", {"01": "Patio"}, [], []),
+    ("Bar", {"01": "Patio"}, [(BAR, "Bar (area 01) is Patio (area 01) on Hall. Check that this is the right one.")], []),
+    ("Bar", {"02": "Bar"}, [], [("Level", "Hall has no area 01. Choose another area for it.")]),
+])
+def test_it_is_said_until_the_device_says_it_is_there(called, has, to_check, problems):
+    piece, room, said = _areas(called=called), project(page("main"), devices=(device("hall", "acme_dimmer", "Hall"),)), {}
+    live = Installed(INSTALLED.info, lambda device, type_: said)
+    done = add(in_room(room, live), piece, match(piece, in_room(room, live), needs_of(piece)), Spot("main"))
+    record = record_of(in_room(room, live), "one", piece, done)
+    said |= has
+    left = left_in(in_room(room, live), record)
+    assert [(one.name, one.note) for one in left.to_check] == to_check
+    assert [(one.name, one.note) for one in left.problems] == problems
+    # It is on the control that works it, and no more once that works another.
+    assert all(left.parts(one) == {("control", "level")} for one in [*left.to_check, *left.problems])
+    element(room, "level").bindings["do"]["change"][0]["params"]["area"] = 2
+    left = left_in(in_room(room, live), record)
+    assert (left.to_check, left.problems) == ([], [])
+
+
+def test_a_driver_with_none_of_them_is_said_for_as_long_as_it_has_none():
+    piece, room = _areas(called="Bar"), project(page("main"), devices=(device("hall", "acme_dimmer", "Hall"),))
+    older = Installed(lambda one: {**ACME, "child_entity_types": {}})
+    done = add(in_room(room, older), piece, match(piece, in_room(room, older), needs_of(piece)), Spot("main"))
+    record = record_of(in_room(room, older), "one", piece, done)
+    assert [one.note for one in left_in(in_room(room, older), record).to_check] == ["Hall has no area to use for it."]
 
 
 # --- Everywhere it is used ---

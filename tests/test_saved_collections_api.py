@@ -12,7 +12,7 @@ import pytest
 
 from openavc.api import rest
 from openavc.core.engine import Engine
-from openavc.core.project_loader import load_project
+from openavc.core.project_loader import ChildEntityConfig, load_project
 from tests import collections_running as running
 from tests.collection_helpers import MIXER, control, device, send
 from tests.collections_running import ADD, PNG, SCRIPT, add, ok, on_disk, page_in, put, save
@@ -412,25 +412,39 @@ def test_zones_kept_without_a_device_to_check_them_against_are_said_on_adding(cl
     engine.project.devices[1].config = {}
     added = ok(add(client, kept))
     assert added["waiting"] == []
-    kept_as_saved = {"name": "Zone 02", "note": "Mixer has not reported any zone yet. Check that this is the right one.", "kind": "", "id": "", "choose": False, "list": False, "controls": []}
+    kept_as_saved = {"name": "Zone 02", "note": "Mixer has not reported any zone yet. Check that this is the right one.", "kind": "", "id": "", "choose": False, "list": False, "controls": ["level_2"]}
     assert added["to_check"] == [kept_as_saved]
     ok(client.post(f"/api/project/collections/{ADD}/take-out"))
     assert ok(add(client, kept, answers=added["connected"]))["to_check"] == added["to_check"]
+    # What is said of them follows what the device says it has.
+    for zones, problems in ((1, ["Mixer has no zone 02. Choose another zone for it."]), (4, [])):
+        engine.project.devices[1].config = {"zones": zones}
+        listed, = ok(client.get("/api/project/collections"))["added"]
+        assert (listed["to_check"], [one["note"] for one in listed["problems"]]) == ([], problems)
 
 
 def test_what_was_looked_at_goes_off_the_list_and_stays_off(client, engine):
+    mixer = engine.project.devices[1]
+    mixer.child_entities = {"zone": {"02": ChildEntityConfig(label="Bar")}}
     kept = save(client, "level")
-    engine.project.devices[1].config = {}
+    mixer.config, mixer.child_entities = {}, {}
     note = ok(add(client, kept))["to_check"][0]["note"]
-    for names, left in ([["Zone 03"], 1], [["Zone 02"], 0]):
+    for names, left in ([["Bar (zone 03)"], 1], [["Bar (zone 02)"], 0]):
         done = client.post(f"/api/project/collections/{ADD}/checked", json={"note": note, "names": names})
         assert done.headers["etag"] == f'"{ok(done)["revision"]}"'
         listed, = ok(client.get("/api/project/collections"))["added"]
         assert len(listed["to_check"]) == left
     # Said by mistake, it is put back.
-    again = {"note": note, "names": ["Zone 02"], "done": False}
+    again = {"note": note, "names": ["Bar (zone 02)"], "done": False}
     ok(client.post(f"/api/project/collections/{ADD}/checked", json=again))
     assert len(ok(client.get("/api/project/collections"))["added"][0]["to_check"]) == 1
+    # Said in other words since, that is what was looked at.
+    engine.project.devices[1].child_entities = {"zone": {"02": ChildEntityConfig(label="Patio")}}
+    listed, = ok(client.get("/api/project/collections"))["added"]
+    now = [{"note": line["note"], "names": [line["name"]]} for line in listed["to_check"]]
+    assert [one["note"] for one in now] == ["Bar (zone 02) is Patio (zone 02) on Mixer. Check that this is the right one."]
+    ok(client.post(f"/api/project/collections/{ADD}/checked", json=now[0]))
+    assert ok(client.get("/api/project/collections"))["added"][0]["to_check"] == []
     gone = client.post("/api/project/collections/gone/checked", json={"note": note, "names": []})
     assert gone.status_code == 404
 

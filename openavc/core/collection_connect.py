@@ -82,7 +82,7 @@ def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> 
     _mark(room, record, untouched, scripts)
     record.waiting = {key: about for key, about in still.waits.items() if key not in new} | _left_open(chosen, new)
     _keep_made_for(record, chosen, still.roles)
-    _keep_checks(record, [*(Check(choice.name, choice.note) for choice in chosen.unsure if choice.key in new), *writer.notes.found])
+    _keep_checks(record, [*(check for key, check in chosen.unsure.items() if key in new), *writer.notes.found])
     return Connected(scripts, {**answers, **_answered(still, chosen, answers, new)})
 
 

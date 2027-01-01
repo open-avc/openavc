@@ -8,6 +8,7 @@ from openavc.core.collection_add import add
 from openavc.core.collection_choice import Typed
 from openavc.core.collection_connect import connect
 from openavc.core.collection_place import Spot
+from openavc.core.collection_problems import left_in
 from openavc.core.collection_record import record_of
 from openavc.core.collection_room import Installed
 from openavc.core.collection_save import Picked, save
@@ -260,8 +261,13 @@ def test_one_of_a_device_that_has_not_said_which_it_has_is_written_in():
     choice = asked(piece, room, installed=installed).choices[key]
     assert (choice.chosen, choice.options, choice.unsure, choice.typed) == ("output:01", [], True, Typed(True, 1, 16, "output:", True, 2))
     assert [choice.as_answer(text) for text in ("3", "output:3", "17", "2.5", "x")] == ["output:03", "output:03", None, None, None]
-    add(in_room(room, installed), piece, asked(piece, room, {key: "output:3"}, installed), Spot("main"))
+    done = add(in_room(room, installed), piece, asked(piece, room, {key: "output:3"}, installed), Spot("main"))
     assert does(room) == [("route", {"output": 3, "input": 2})]
+    record, said = record_of(in_room(room, installed), "one", piece, done), {}
+    live = Installed(installed.info, lambda device, type_: said)
+    assert [one.name for one in left_in(in_room(room, live), record).to_check] == ["Output 01", "Input 02"]
+    said |= {"01": "", "02": "", "03": ""}
+    assert left_in(in_room(room, live), record).to_check == []
 
 
 def test_a_child_entity_the_collection_has_nothing_for_is_written_in_where_the_device_has_not_said_which_it_has():

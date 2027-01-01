@@ -298,6 +298,12 @@ describe("what has been added", () => {
     expect(scrolled).toHaveBeenCalledOnce();
   });
 
+  it("has the one that was added last first", async () => {
+    await show({ here: [added(), added({ id: "a2", name: "Later" })] });
+    await press("Added to this project (2)");
+    expect(screen.getByText("Later").compareDocumentPosition(screen.getAllByText("Zone audio").at(-1)!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("numbers those that nothing else tells apart", async () => {
     await show({ here: [added(), added({ id: "a2" }), added({ id: "a3", pages: ["Bar"] })] });
     await press("Added to this project (3)");

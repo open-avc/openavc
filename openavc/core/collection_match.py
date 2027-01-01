@@ -27,7 +27,7 @@ from openavc.core.collection_already import Already
 from openavc.core.collection_between import Between
 from openavc.core.collection_children import ChildrenHere, child_words, children_of
 from openavc.core.collection_children_there import ChildrenThere, type_by_name
-from openavc.core.collection_choice import Choice, Option, child_key, device_key, outside_key, role_of, without_role
+from openavc.core.collection_choice import THERE, Check, Choice, Option, child_key, child_of, device_key, outside_key, role_of, without_role
 from openavc.core.collection_devices import Devices
 from openavc.core.collection_file import Collection, DeviceRole, OutsideRole
 from openavc.core.collection_needs import Needs
@@ -107,8 +107,14 @@ class Match:
         return [choice for choice in self.choices.values() if choice.ask]
 
     @property
-    def unsure(self) -> list[Choice]:
-        return [choice for choice in self.choices.values() if choice.unsure]
+    def unsure(self) -> dict[str, Check]:
+        """What is kept as it was saved, by its choice's key, for a person to check."""
+        return {key: self._kept(choice) for key, choice in self.choices.items() if choice.unsure}
+
+    def _kept(self, choice: Choice) -> Check:
+        role, child_type, _used = child_of(choice.key)
+        there = child_key(self.chosen(device_key(role)), self.child_type(role, child_type), self.written(choice.key))
+        return Check(choice.name, choice.note, about=there, fix=THERE)
 
     @property
     def waiting(self) -> list[Choice]:

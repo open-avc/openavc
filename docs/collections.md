@@ -50,7 +50,7 @@ You can choose a device on another driver. The window then lists what each contr
 
 A control that is not finished has a small **!** on it. Select it, and **Left to do** at the top of its properties shows what is missing. Choose it there and press **Connect**.
 
-To see everything that is left, open **Added to this project** at the bottom of the Collections tab. Some lines only ask you to check something: try the control, then press **Checked**.
+To see everything that is left, open **Added to this project** at the bottom of the Collections tab. Some lines only ask you to check something: try the control, then press **Checked**. A line about something the device has not reported goes away by itself once the device has it.
 
 ## Edit a Collection
 

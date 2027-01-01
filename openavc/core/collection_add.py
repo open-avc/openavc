@@ -65,8 +65,8 @@ class Added:
     #: for one that waits: the answers that make this very add again.
     connected: dict[str, str] = field(default_factory=dict)
     waiting: list[Choice] = field(default_factory=list)
-    #: The zones and channels kept as they were saved, for a person to check.
-    unsure: list[Choice] = field(default_factory=list)
+    #: The zones and channels kept as they were saved, by the choice's key, for a person to check.
+    unsure: dict[str, Check] = field(default_factory=dict)
     #: What a person has to look at that the project does not show by itself (``core/collection_notes``).
     to_check: list[Check] = field(default_factory=list)
     #: The devices that are not what it was saved with, each with what that was.

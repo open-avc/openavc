@@ -2,7 +2,9 @@
 from the project as it is now: a command or a status that is not set yet, one
 the device does not have, a value it does not take. Fixed, or taken out, it is
 not here any more, and neither is what a person had to look at that the
-control does no longer (``Check.about``).
+control does no longer (``Check.about``). A child entity kept as it was saved,
+by a device that had not said which it has, is looked up again each time: it
+is there by now, or called something else there, or the device has others.
 
 Only the devices that are not the kind the collection was saved with are read
 (``AddedCollection.made_for``), and any group of devices, since some of a group
@@ -11,12 +13,14 @@ may not have a command.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any, NamedTuple
 
-from openavc.core.collection_choice import LIST, LIST_MORE, Check, trace
+from openavc.core.collection_children import child_words, children_of
+from openavc.core.collection_choice import LIST, LIST_MORE, THERE, Check, child_key, child_of, trace
 from openavc.core.collection_every import still_to_list
 from openavc.core.collection_lists import Lists
-from openavc.core.collection_names import CONTROL, READING, SCRIPT, Ref
+from openavc.core.collection_names import CHILD, CONTROL, READING, SCRIPT, Part, Ref
 from openavc.core.collection_record import DONE, parts_of, read_parts
 from openavc.core.collection_refusals import refusals
 from openavc.core.collection_room import Room
@@ -35,6 +39,12 @@ class Left(NamedTuple):
     problems: list[Check]
     to_check: list[Check]
     to_choose: frozenset[Check]
+    #: The parts of the project that use each child entity, by its key.
+    uses: dict[str, set[Part]]
+
+    def parts(self, line: Check) -> set[Part]:
+        """What of the project a line is about."""
+        return self.uses.get(line.about, set()) if line.fix == THERE else {line.part}
 
 
 def left_in(room: Room, record: AddedCollection) -> Left:
@@ -44,6 +54,14 @@ def left_in(room: Room, record: AddedCollection) -> Left:
 def problems_in(room: Room, record: AddedCollection) -> list[Check]:
     """Each thing that does not work once, with the control, macro or script it is in."""
     return left_in(room, record).problems
+
+
+def looked_at(room: Room, record: AddedCollection, note: str, names: Collection[str]) -> list[dict[str, Any]]:
+    """The lines the record keeps that say ``note`` now of one of ``names``."""
+    reader = _Problems(room, record)
+    reader.read()
+    now = [(line, reader.still(reader.check_of(line))) for line in record.to_check]
+    return [line for line, said in now if said and (said.note, said.name) in {(note, name) for name in names}]
 
 
 class _Problems:
@@ -57,18 +75,59 @@ class _Problems:
         self._to_choose: set[Check] = set()
         self._does: set[str] = set()  # a mark of each thing that is done or looked at
         self._drawn: set[tuple[str, str]] = set()  # the controls whose list and scale are read
+        self._kept = [self.check_of(one) for one in record.to_check if not one.get(DONE)]
+        self._unsure = {one.about for one in self._kept if one.fix == THERE}
+        self._uses: dict[str, set[Part]] = {}
+
+    @staticmethod
+    def check_of(line: dict[str, Any]) -> Check:
+        return Check(**{name: held for name, held in line.items() if name != DONE})
 
     def read(self) -> Left:
         read_parts(self.room, parts_of(self.record), self.walk)
-        kept = [Check(**one) for one in self.record.to_check if not one.get(DONE)]
-        to_check = [one for one in map(self._still, kept) if one]
-        return Left(list(self.found), to_check, frozenset(self._to_choose))
+        to_check = [one for one in map(self.still, self._kept) if one]
+        return Left(list(self.found), to_check, frozenset(self._to_choose), self._uses)
 
-    def _still(self, line: Check) -> Check | None:
+    def still(self, line: Check) -> Check | None:
         """A line as it is now, none once what it says is no more."""
         if line.fix in (LIST, LIST_MORE):
             return still_to_list(self.room, line)
+        if line.fix == THERE:
+            return self._still_unsure(line)
         return line if not line.about or line.about in self._does else None
+
+    # --- The child entities nothing was known of ---
+
+    def _still_unsure(self, line: Check) -> Check | None:
+        """One kept as it was saved, until its device has said that it is there.
+        That it has others is said where it is used (:meth:`_child`), and a
+        device that never has any uses none that could be found."""
+        device, child_type, id_ = child_of(line.about)
+        if child_type not in self.room.shape(device).child_types:
+            return line
+        if line.about not in self._uses:
+            return None
+        has = children_of(self.room, device, child_type)
+        if not has:
+            return line
+        return self._named(line, child_words(child_type, id_, has[id_]), child_words(child_type, id_, "")) if id_ in has else None
+
+    def _named(self, line: Check, there: str, unnamed: str) -> Check | None:
+        """One that is there, for a person to check where it has another name there."""
+        if there == line.name or unnamed in (there, line.name):
+            return None
+        device, _type, _id = child_of(line.about)
+        return line._replace(note=f"{line.name} is {there} on {self.room.devices[device].name}. Check that this is the right one.")
+
+    def _child(self, ref: Ref, where: str) -> None:
+        key = child_key(ref.device, ref.child_type, ref.name)
+        self._uses.setdefault(key, set()).add(self._check(where, "").part)
+        if key not in self._unsure:
+            return
+        has = children_of(self.room, ref.device, ref.child_type)
+        if has and ref.name not in has:
+            kind = ref.child_type.replace("_", " ")
+            self._say(where, f"{self.room.devices[ref.device].name} has no {kind} {ref.name}. Choose another {kind} for it.")
 
     def _say(self, where: str, *notes: str) -> None:
         self.found |= {self._check(where, note): None for note in notes if where}
@@ -83,6 +142,8 @@ class _Problems:
     # --- What it shows and waits for ---
 
     def _visit(self, ref: Ref, where: str) -> str:
+        if ref.kind == CHILD and ref.device in self.room.devices:
+            self._child(ref, where)
         if ref.kind == READING and ref.device in self.others:
             self._reading(ref, where)
             self._draws(where)

@@ -143,6 +143,8 @@ def outside_key(kind: str, name: str) -> str:
 #: What can be done about a :class:`Check` for a person: list all its device has,
 #: in place of examples, or once the device has more than is listed.
 LIST, LIST_MORE = "list", "list_more"
+#: Or wait for its device to say that it has one, ``about`` being the key of the child entity (:func:`child_key`).
+THERE = "there"
 
 
 class Check(NamedTuple):
@@ -150,7 +152,7 @@ class Check(NamedTuple):
     control, macro or script it is in, as the project calls it, ``about``
     marks what is said there (:func:`trace`): once that is no more, neither is
     this; ``function`` is the one it is in, of a script; and ``fix`` is what
-    can be done about it for them (:data:`LIST`)."""
+    can be done about it for them (:data:`LIST`, :data:`THERE`)."""
 
     name: str
     note: str

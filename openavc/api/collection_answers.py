@@ -146,11 +146,13 @@ class Stands(NamedTuple):
         """Each as it is said, one said of two things in the same place once.
         ``choose`` is on what is put right by choosing where it is connected,
         and ``list`` on a matrix that can list all its device has."""
-        said = dict.fromkeys(one._replace(about="") for one in checks)
+        said: dict[Check, set[Part]] = {}
+        for one in checks:
+            said.setdefault(one._replace(about=""), set()).update(self.left.parts(one))
         return [
             {"name": one.name, "note": one.note, "kind": one.kind, "id": one.id,
-             "choose": one in self.left.to_choose, "list": one.fix == LIST, "controls": self.controls.of([one.part])}
-            for one in said
+             "choose": one in self.left.to_choose, "list": one.fix == LIST, "controls": self.controls.of(parts)}
+            for one, parts in said.items()
         ]
 
 

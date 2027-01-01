@@ -32,7 +32,7 @@ from openavc.core.collection_library import Library
 from openavc.core.collection_choice import Choice
 from openavc.core.collection_match import Match
 from openavc.core.collection_place import Spot
-from openavc.core.collection_problems import Left, left_in
+from openavc.core.collection_problems import Left, left_in, looked_at
 from openavc.core.collection_record import DONE, record_of
 from openavc.core.collection_names import IMAGE, THEME
 from openavc.core.collection_room import Files, Installed, Room
@@ -282,10 +282,9 @@ class ProjectCollections:
 
     async def checked(self, id_: str, looked: Looked, expected: str | None) -> Any:
         def change(project: ProjectConfig, files: ChangeFiles) -> None:
-            for one in self.record(id_, project).to_check:
-                if one.get("note") == looked.note and one.get("name") in looked.names:
-                    one.pop(DONE, None)
-                    one |= {DONE: "yes"} if looked.done else {}
+            for one in looked_at(self.room(project), self.record(id_, project), looked.note, looked.names):
+                one.pop(DONE, None)
+                one |= {DONE: "yes"} if looked.done else {}
 
         return await self._change(change, expected)
 

@@ -202,7 +202,7 @@ def test_a_device_that_has_not_said_its_zones_is_never_offered_a_made_up_one():
     room = project(devices=(device("mixer", "acme_mixer"),))
     choice = matched(_level(), room).choices["child:mixer:zone:02"]
     assert (choice.chosen, choice.options, choice.unsure) == ("02", [], True) and "Mixer has not reported any zone yet" in choice.note
-    assert [c.key for c in added(_level(), room).unsure] == ["child:mixer:zone:02"]
+    assert list(added(_level(), room).unsure) == ["child:mixer:zone:02"]
 
 
 @pytest.mark.parametrize("zones, chosen, asks", [(4, "02", False), (None, "02", False), (1, "", True), ("others", "", True)])

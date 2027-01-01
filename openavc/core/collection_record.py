@@ -34,10 +34,9 @@ def record_of(room: Room, id_: str, collection: Collection, added: Added) -> Add
         IMAGE: {file: mark(data) for file, data in added.images.items()},
         THEME: {id_: mark(theme) for id_, theme in added.themes.items()},
     }
-    kept = [Check(choice.name, choice.note) for choice in added.unsure]
     return AddedCollection(
         id=id_, name=collection.name, collection=collection.id, parts={kind: held for kind, held in marks.items() if held}, waiting=added.wanted,
-        made_for=added.made_for, to_check=as_kept([*kept, *added.to_check]),
+        made_for=added.made_for, to_check=as_kept([*added.unsure.values(), *added.to_check]),
     )
 
 
