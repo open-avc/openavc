@@ -1,13 +1,13 @@
-"""A heading that is the name of a child entity a collection was saved with, such
-as ``Bar`` over that zone's level: in another project it says what the one in
-its place is called there. Only text that is that name and nothing more is
-changed, and only where it can mean one of them. A page that is called what a
-device was is called what the one in its place is.
+"""A heading that is the name of something a collection was saved with, a device
+or its driver, or a child entity such as ``Bar`` over that zone's level: in
+another project it says what the one in its place is called there. Only text
+that is that name and nothing more is changed, and only where it can mean one
+of them. A page called what a device or its driver was is called the same way.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Set
+from collections.abc import Iterable, Iterator, Mapping, Set
 from typing import Any
 
 from openavc.core.collection_children import child_words, children_of
@@ -33,20 +33,31 @@ def retitle(room: Room, match: Match, roles: Mapping[str, DeviceRole], controls:
 
 def page_title(room: Room, match: Match, roles: Mapping[str, DeviceRole], name: str) -> str:
     """What a page is called here."""
-    there = {match.chosen(device_key(id_)) for id_, role in roles.items() if name in (role.name, role.driver_name)}
-    names = {room.devices[device].name for device in there if device in room.devices}
-    return names.pop() if len(names) == 1 else name
+    return _one_each(now for _, now in _of_devices(room, match, roles)).get(name, name)
 
 
 def _titles(room: Room, match: Match, roles: Mapping[str, DeviceRole], only: Set[str] | None) -> dict[str, str]:
+    """What each name becomes."""
+    children = ((key, _names(room, match, roles, key)) for key in match.choices if key.startswith(f"{CHILD}:"))
+    return _one_each(now for key, now in [*_of_devices(room, match, roles), *children] if only is None or key in only)
+
+
+def _one_each(names: Iterable[tuple[str, str]]) -> dict[str, str]:
     """What each name becomes, none for one that would become two."""
     found: dict[str, set[str]] = {}
-    for key in match.choices:
-        if key.startswith(f"{CHILD}:") and (only is None or key in only):
-            was, now = _names(room, match, roles, key)
-            if was and now:
-                found.setdefault(was, set()).add(now)
+    for was, now in names:
+        if was and now:
+            found.setdefault(was, set()).add(now)
     return {was: next(iter(now)) for was, now in found.items() if len(now) == 1}
+
+
+def _of_devices(room: Room, match: Match, roles: Mapping[str, DeviceRole]) -> Iterator[tuple[str, tuple[str, str]]]:
+    """Each device's name and its driver's, by the choice of it, with the name of the one in its place."""
+    for id_, role in roles.items():
+        key = device_key(id_)
+        here = room.devices.get(match.chosen(key))
+        if here:
+            yield from ((key, (was, here.name)) for was in (role.name, role.driver_name))
 
 
 def _names(room: Room, match: Match, roles: Mapping[str, DeviceRole], key: str) -> tuple[str, str]:
