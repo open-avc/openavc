@@ -259,6 +259,8 @@ export class ColorPicker {
         this.parts = pickerParts(element);
         this.wheel = chosenWord('UIElement', 'picker_shape', element.picker_shape) === 'wheel';
         this.label = element.label || 'Color';
+        /** Each part a screen reader calls by the label, with what it says after it. */
+        this.named = [];
         this.sendOnRelease = element.send_on_release === true;
         this.valueKey = element.bindings?.show?.value?.key;
         const rate = element.send_throttle_ms ?? RATE_MS;
@@ -315,11 +317,23 @@ export class ColorPicker {
         return header;
     }
 
+    /** Have a screen reader call `node` by the label and `what` it is. */
+    name(node, what) {
+        this.named.push([node, what]);
+        node.setAttribute('aria-label', `${this.label}, ${what}`);
+    }
+
+    /** What a screen reader calls it, once its words change. */
+    rename(label) {
+        this.label = label || 'Color';
+        for (const [node, what] of this.named) node.setAttribute('aria-label', `${this.label}, ${what}`);
+    }
+
     drawArea() {
         const field = part('color-area-field');
         this.area = part(`color-area ${this.wheel ? 'wheel' : 'rectangle'}`);
         this.shade = part('color-area-shade');
-        this.marker = this.drawMarker(`${this.label}, color`, (dx, dy) => this.pick({
+        this.marker = this.drawMarker('color', (dx, dy) => this.pick({
             h: (this.color.h + dx * HUE_STEP + 360) % 360,
             s: clamp01(this.color.s + dy * LEVEL_STEP),
         }));
@@ -332,7 +346,7 @@ export class ColorPicker {
     drawBar() {
         this.bar = part('color-brightness');
         this.track = part('color-brightness-track');
-        this.handle = this.drawMarker(`${this.label}, brightness`, (dx, dy) => (
+        this.handle = this.drawMarker('brightness', (dx, dy) => (
             this.dimTo(clamp01((this.brightness() ?? 1) + (dx + dy) * LEVEL_STEP))
         ));
         this.track.appendChild(this.handle);
@@ -342,11 +356,11 @@ export class ColorPicker {
     }
 
     /** A round handle, moved with the arrow keys too: `step(dx, dy)` is one key press. */
-    drawMarker(name, step) {
+    drawMarker(what, step) {
         const marker = part('color-marker');
         marker.tabIndex = 0;
         marker.setAttribute('role', 'slider');
-        marker.setAttribute('aria-label', name);
+        this.name(marker, what);
         marker.addEventListener('keydown', (e) => {
             const [dx, dy] = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key] || [0, 0];
             if (!dx && !dy) return;
@@ -369,7 +383,7 @@ export class ColorPicker {
             swatch.type = 'button';
             if (rgb) {
                 swatch.style.backgroundColor = codeOf(rgb);
-                swatch.setAttribute('aria-label', `${this.label}, ${codeOf(rgb)}`);
+                this.name(swatch, codeOf(rgb));
                 swatch.addEventListener('click', () => this.choose(rgb));
                 this.swatches.push({ swatch, rgb });
             } else {

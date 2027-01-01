@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from openavc.core.value_resolver import embedded_refs
+from openavc.ui.live_names import named_rows
 from openavc.ui.overrides import OVERRIDE_PREFIX, project_controls
 
 #: The fields whose text is a state key, wherever they sit in bindings or a
@@ -120,7 +121,9 @@ class _Named:
         return self.key(_get(condition, "key")) or self.value(_get(condition, "value"))
 
     def control(self, element: Any) -> bool:
-        return any(self.tree(_get(element, part)) for part in ("bindings", "matrix_config", "visibility"))
+        return any(self.tree(_get(element, part)) for part in ("bindings", "matrix_config", "visibility")) or any(
+            self.key(key) for _name, key, _row in named_rows(element)
+        )
 
     def step(self, step: Any) -> bool:
         """A macro step, its branches' steps included."""

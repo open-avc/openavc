@@ -15,6 +15,7 @@ import type { CollectionDrawing, ScreenBox } from "../../api/collectionsClient";
 import type { ThemeDefinition } from "../../api/systemClient";
 import type { ProjectConfig, UIElement, UIPage } from "../../api/types";
 import { canvasBox, type ScreenSize } from "../ui-builder/canvasScreen";
+import { withRowName } from "../ui-builder/liveName";
 import { presetForOrientation } from "../ui-builder/uiBuilderHelpers";
 
 export interface Picture {
@@ -114,10 +115,14 @@ type Shown = Partial<Record<string, Reading>>;
 
 /** What a control shows of `state`, and what it says when that is nothing. */
 function asShown(element: UIElement, state: Record<string, unknown>) {
-  const shown = (element.bindings as { show?: Shown } | undefined)?.show ?? {};
+  // It says what is written on it: whose name it will be is chosen on adding it.
+  const { label: _liveName, ...shown } = (element.bindings as { show?: Shown } | undefined)?.show ?? {};
   const known = Object.entries(shown).filter(([, reading]) => reading && isIn(state, reading));
   const show = Object.fromEntries(known) as Shown;
-  return { text: show.value ? element.text : words(element), bindings: known.length > 0 ? { show } : {} };
+  return {
+    text: show.value ? element.text : words(element), bindings: known.length > 0 ? { show } : {},
+    options: element.options?.map((row) => withRowName(row, "")), items: element.items?.map((row) => withRowName(row, "")),
+  };
 }
 
 function isIn(state: Record<string, unknown>, { key, key_pattern: pattern }: Reading): boolean {

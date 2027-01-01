@@ -67,6 +67,7 @@ import {
   reviewPage,
   type ReviewOptions,
 } from "./pageReview";
+import { liveNameKey, namedRows } from "./liveName";
 import { pageFrames } from "./pageFrame";
 import { showOf } from "./reviewFinding";
 import { matrixEntryName } from "./reviewMatrix";
@@ -268,11 +269,17 @@ function actionIssues(el: UIElement, refs: ProjectRefs): ControlIssue[] {
   return actionsInPlace(el).flatMap(([slot, , action]) => actionIssuesAt(action, placeSaid(slot), refs));
 }
 
-/** The value and the appearance read a device that is not in the project. */
+/** The value, the appearance or a live name reads a device that is not in the project. */
 function shownDeviceIssues(el: UIElement, refs: ProjectRefs): ControlIssue[] {
   const issues: ControlIssue[] = [];
-  for (const [slot, label] of [["value", "value"], ["look", "appearance"]] as const) {
-    const deviceId = stateKeyDevice(shownBinding(el, slot)?.key as string | undefined);
+  const reads: [string, string | undefined][] = [
+    ["value", shownBinding(el, "value")?.key as string | undefined],
+    ["appearance", shownBinding(el, "look")?.key as string | undefined],
+    ["live name", liveNameKey(el)],
+    ...namedRows(el).map(([list, key]): [string, string] => [`live name in its ${list}`, key]),
+  ];
+  for (const [label, key] of reads) {
+    const deviceId = stateKeyDevice(key);
     if (deviceId !== null && !refs.deviceIds.has(deviceId)) {
       issues.push({ severity: "warning", message: `State key references unknown device "${deviceId}"`, where: ` > ${label}` });
     }

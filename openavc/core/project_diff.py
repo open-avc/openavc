@@ -13,6 +13,7 @@ from enum import Enum
 from typing import Any
 
 from openavc.core.project_loader import ProjectConfig
+from openavc.ui.live_names import names_typed
 
 
 class ProjectOrigin(Enum):
@@ -55,6 +56,9 @@ class ProjectDiff:
     # A macro starts to rest, or no longer does (core/collection_at_rest). A
     # script that does is among those to reload.
     resting: bool = False
+    # A name typed for a child entity that a control shows as its live name,
+    # or the driver whose words it is judged by (ui/live_names.py).
+    live_names: bool = False
     # Script granularity for the EDIT path: configs to (re)load and ids to
     # unload. Empty for LOAD — a new project can replace script FILES while
     # the configs stay identical, so only a full script reload is safe there.
@@ -89,10 +93,11 @@ class ProjectDiff:
 
     @property
     def panel_definition(self) -> bool:
-        """True when what the panels draw changed: the UI, or the macros and
+        """True when what the panels draw changed: the UI, the macros and
         groups each element's ``action_devices`` are worked out from, so a
-        press's unavailable mark follows a macro edit."""
-        return self.ui or self.macros or self.device_groups
+        press's unavailable mark follows a macro edit, or a name typed in
+        the project that a control shows."""
+        return self.ui or self.macros or self.device_groups or self.live_names
 
     def sections(self) -> tuple[str, ...]:
         """The sections that changed, named as the project file names them
@@ -137,6 +142,7 @@ class ProjectDiff:
             isc=old.isc != new.isc,
             project_meta=old.project != new.project,
         )
+        diff.live_names = diff.devices and names_typed(old) != names_typed(new)
         if diff.scripts:
             old_by_id = {s.id: s for s in old.scripts}
             new_ids = {s.id for s in new.scripts}

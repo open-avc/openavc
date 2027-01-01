@@ -1,0 +1,294 @@
+{
+  "_about": "What counts as a name for a live name, and how words are compared. openavc/ui/live_names.py and openavc/web/panel/modules/live_name.js each give every answer (tests/test_live_names.py).",
+  "is_name": [
+    {
+      "name": "a name",
+      "value": "Laptop",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": true
+    },
+    {
+      "name": "a number the device uses as a name",
+      "value": 5,
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": true
+    },
+    {
+      "name": "zero",
+      "value": 0,
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": true
+    },
+    {
+      "name": "nothing reported",
+      "value": null,
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "blank",
+      "value": "",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "spaces",
+      "value": "   ",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "a line break",
+      "value": "\n\t",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "true",
+      "value": true,
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "false",
+      "value": false,
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "its type and number",
+      "value": "Encoder 001",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "the same with no zeros",
+      "value": "Encoder 1",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "joined",
+      "value": "ENCODER001",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "with a dash",
+      "value": "encoder-01",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "with an underscore",
+      "value": "encoder_001",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "in brackets",
+      "value": " [Encoder] #1 ",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "by its other word",
+      "value": "Source 1",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "another number",
+      "value": "Encoder 010",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": true
+    },
+    {
+      "name": "the type alone",
+      "value": "Encoder",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": true
+    },
+    {
+      "name": "the number alone",
+      "value": "001",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": true
+    },
+    {
+      "name": "a name that has the type in it",
+      "value": "Encoder 1 Laptop",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": true
+    },
+    {
+      "name": "accents",
+      "value": "Écran",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": true
+    },
+    {
+      "name": "a script with no case",
+      "value": "会議室",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": true
+    },
+    {
+      "name": "a factory name with accents",
+      "value": "ÉCRAN 01",
+      "not_names": [
+        "écran 1"
+      ],
+      "is_name": false
+    },
+    {
+      "name": "digits of another script",
+      "value": "Encoder ١",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": true
+    },
+    {
+      "name": "a symbol alone",
+      "value": "☕",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": true
+    },
+    {
+      "name": "punctuation alone",
+      "value": "--",
+      "not_names": [
+        "encoder 1",
+        "source 1"
+      ],
+      "is_name": true
+    },
+    {
+      "name": "with nothing to compare to",
+      "value": "Encoder 001",
+      "not_names": [],
+      "is_name": true
+    }
+  ],
+  "plain": [
+    {
+      "words": "Encoder 001",
+      "plain": "encoder 1"
+    },
+    {
+      "words": "ENC-0010b",
+      "plain": "enc 10 b"
+    },
+    {
+      "words": "  Hall / Bar_02 ",
+      "plain": "hall bar 2"
+    },
+    {
+      "words": "000",
+      "plain": "0"
+    },
+    {
+      "words": "0",
+      "plain": "0"
+    },
+    {
+      "words": "",
+      "plain": ""
+    },
+    {
+      "words": "--",
+      "plain": ""
+    },
+    {
+      "words": "É1é",
+      "plain": "é 1 é"
+    },
+    {
+      "words": "A½B",
+      "plain": "a½b"
+    },
+    {
+      "words": "Zone١٢",
+      "plain": "zone ١٢"
+    },
+    {
+      "words": 7,
+      "plain": "7"
+    },
+    {
+      "words": 1.5,
+      "plain": "1 5"
+    }
+  ]
+}

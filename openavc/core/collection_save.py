@@ -553,7 +553,7 @@ def _keep_known_fields(steps: list[dict[str, Any]]) -> None:
 
 
 def _info(one: Setting) -> SettingInfo:
-    return SettingInfo(label=one.label, type=one.type, min=one.low, max=one.high, listed=one.is_listed)
+    return SettingInfo(label=one.label, type=one.type, min=one.low, max=one.high, listed=one.is_listed, names_it=one.names_it)
 
 
 def _keep_labels(info: SettingInfo, one: Setting, values: Iterable[Any]) -> None:

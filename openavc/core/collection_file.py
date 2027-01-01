@@ -105,6 +105,8 @@ class SettingInfo(_Strict):
     #: Whether it takes only the values its driver lists, and those that were used, with their labels.
     listed: bool = False
     values: dict[str, str] = Field(default_factory=dict)
+    #: Whether it is what a child entity is called, as a control's live name reads.
+    names_it: bool = False
 
 
 class CommandInfo(_Strict):

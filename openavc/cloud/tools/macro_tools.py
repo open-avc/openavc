@@ -9,6 +9,7 @@ from openavc.core.monitors import drop_monitors_for_variable
 from openavc.core.throttle_rule import macro_settings_refusal
 from openavc.cloud.tools.key_reads import condition_reads, plugin_settings_reading, triggers_reading
 from openavc.core.value_resolver import embedded_refs
+from openavc.ui.live_names import named_rows
 from openavc.ui.overrides import with_override_warning
 from openavc.utils.logger import get_logger
 from openavc.utils.secret_audience import Exit
@@ -176,6 +177,12 @@ def _granted_variables(holder: Any) -> list[str]:
     """The variables a page's or a control's grant lets it read and write."""
     ids = getattr(getattr(holder, "grant", None), "variables", None)
     return ids if isinstance(ids, list) else []
+
+
+def _rows_called(element: Any, state_key: str) -> list[str]:
+    """Each list of a control's own rows (a Dropdown's choices, a List's items)
+    with one that is called what the key holds (``live_names.named_rows``)."""
+    return sorted({name for name, key, _row in named_rows(element) if key == state_key})
 
 
 def _grant_uses(project: Any, var_id: str) -> list[dict[str, Any]]:
@@ -617,8 +624,9 @@ class MacroToolsMixin:
                 return node in (state_key, f"${state_key}")
 
             for placed in ui_elements(p):
-                for slot in binding_slots(getattr(placed.element, "bindings", None), names_variable):
-                    result["bindings"].append({**placed.where, "slot": slot})
+                slots = binding_slots(getattr(placed.element, "bindings", None), names_variable)
+                named = _rows_called(placed.element, state_key)
+                result["bindings"].extend({**placed.where, "slot": slot} for slot in (*slots, *named))
             # Custom pages and controls granted it, which may read and write it.
             result["bindings"].extend(_grant_uses(p, ref_id))
             # Macro steps that set it, test it or take it as a parameter, and

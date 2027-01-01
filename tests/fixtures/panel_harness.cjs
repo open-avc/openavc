@@ -4821,7 +4821,14 @@ const tests = {
             'var.zone(a).one': 'First',
             'var.zonea.two': 'Second',
             'var.room[1].three': 'Third',
+            'var.lot.1': null,
+            'var.lot.2': 0,
         };
+
+        app.evaluateListItems(list('var.lot.*'));
+        const [unnamed, zero] = rendered.pop();
+        assert(unnamed.label === '' && unnamed.value === '1' && zero.label === '0',
+            `a key with nothing in it has no words, so its row says its value, got ${JSON.stringify(unnamed)}`);
 
         app.evaluateListItems(list('var.zone(a).*'));
         let items = rendered.pop();
@@ -16665,6 +16672,7 @@ function everyRegistration(types) {
         { id: 'progress', type: 'label', text: 'p', bindings: { show: { value: { source: 'macro_progress', macro: 'm1' } } } },
         { id: 'dimmed', type: 'color_picker', label: 'd', show_brightness: true, bindings: { show: { brightness: { key: 'var.b' } } } },
         { id: 'lit_nav', type: 'page_nav', label: 'n', target_page: 'main', highlight_current: true },
+        { id: 'named_rows', type: 'select', label: 'r', options: [{ label: 'One', value: '1', label_key: 'var.one' }] },
         { id: 'routed', type: 'matrix', matrix_style: 'list', matrix_config: {
             sources: [{ value: 1, label: 'A' }],
             destinations: [{ value: 1, label: 'B', route_key: 'device.sw.route_1' }],
@@ -16672,6 +16680,116 @@ function everyRegistration(types) {
     );
     return elements;
 }
+
+// --- A live name: the device's own name in place of a control's words --------
+
+const NAME_KEY = 'device.d.input.001.name';
+const OTHER_KEY = 'device.d.input.002.name';
+const NAMER_BACK = { 'device.d.connected': true, 'device.d.presence': 'online' };
+const NAMER_GONE = { 'device.d.connected': false, 'device.d.presence': 'offline' };
+/** What the server sends beside the key (openavc/ui/live_names.py). */
+const LIVE_NAME = { source: 'state', key: NAME_KEY, not_names: ['input 1', 'source 1'] };
+
+/** A control with a live name, `show` beside it. Its own words are in the field its type draws. */
+const namedDef = (type, { name = LIVE_NAME, words = 'Source 1', show = {}, ...extra } = {}) => ({
+    id: 'n', type, [type === 'label' ? 'text' : 'label']: words, target_page: 'main',
+    options: [{ label: 'A', value: '1' }], ...extra, bindings: { ...extra.bindings, show: { label: name, ...show } },
+});
+
+/** What a control says: the words on it, or for a caption beside other things, the caption. */
+const said = (m) => (m.node().querySelector('.live-caption') || m.node()).textContent.trim();
+
+/** Each name state a control goes through, and what it is to say in it. */
+function namesSaid(def) {
+    const m = levelMount(def, { state: { ...NAMER_BACK } });
+    const steps = [[{}, 'Source 1'], [{ [NAME_KEY]: 'Input 001' }, 'Source 1'], [{ [NAME_KEY]: 'Laptop' }, 'Laptop'],
+        [{ [NAME_KEY]: ' Camera ' }, 'Camera'], [NAMER_GONE, 'Camera'], [NAMER_BACK, 'Camera'], [{ [NAME_KEY]: '' }, 'Source 1'],
+        [{ [NAME_KEY]: true }, 'Source 1'], [{ [NAME_KEY]: 7 }, '7'], [{ [NAME_KEY]: undefined }, 'Source 1']];
+    for (const [change, want] of steps) {
+        if (Object.keys(change).length) m.set(change);
+        assert(said(m).includes(want) && (want === 'Source 1' || !said(m).includes('Source 1')),
+            `${def.type} after ${JSON.stringify(change)}: says "${said(m)}", want "${want}"`);
+    }
+    return m;
+}
+
+Object.assign(tests, {
+    a_live_name_is_followed_on_every_control_that_takes_one() {
+        const { LIVE_NAME_TYPES } = panelModule('live_name.js');
+        assert(LIVE_NAME_TYPES.length === 16, `types: ${LIVE_NAME_TYPES}`);
+        for (const type of LIVE_NAME_TYPES) namesSaid(namedDef(type));
+    },
+    a_name_there_already_is_drawn_at_once_and_a_typed_one_comes_first() {
+        for (const type of panelModule('live_name.js').LIVE_NAME_TYPES) {
+            const there = levelMount(namedDef(type), { before: (app) => { app.state = { [NAME_KEY]: 'Laptop' }; } });
+            assert(said(there).includes('Laptop'), `${type}: says "${said(there)}" with the name there`);
+            const typed = levelMount(namedDef(type, { name: { ...LIVE_NAME, typed: 'Lectern' } }), { state: { [NAME_KEY]: 'Laptop' } });
+            typed.set(NAME_KEY, 'Camera');
+            assert(said(typed).includes('Lectern'), `${type}: says "${said(typed)}" with one typed`);
+        }
+    },
+    an_empty_label_has_its_caption_appear_with_the_name() {
+        for (const type of ['slider', 'fader', 'select', 'gauge', 'status_led', 'list', 'text_input']) {
+            const m = levelMount(namedDef(type, { words: '' }), { state: { ...NAMER_BACK } });
+            const caption = m.node().querySelector('.live-caption');
+            assert(caption && caption.textContent === '', `${type}: caption "${caption && caption.textContent}" with no name`);
+            m.set(NAME_KEY, 'Laptop');
+            assert(caption.isConnected && caption.textContent === 'Laptop', `${type}: caption "${caption.textContent}" with one`);
+        }
+    },
+    a_script_and_a_state_s_own_words_come_before_a_live_name() {
+        const m = levelMount(namedDef('button', {
+            show: { look: { key: 'var.on', states: { on: { label: 'On air' }, off: { bg_color: '#123456' } } } },
+        }), { state: { [NAME_KEY]: 'Laptop', 'var.on': 'off' } });
+        const says = (want, when) => assert(said(m) === want, `${when}: says "${said(m)}", want "${want}"`);
+        says('Laptop', 'a state with no words');
+        m.set('var.on', 'on'); says('On air', 'a state with words');
+        m.set(NAME_KEY, 'Camera'); says('On air', 'renamed meanwhile');
+        m.set('var.on', 'off'); says('Camera', 'back to the state with none');
+        m.set('ui.n.label', 'Closed'); says('Closed', 'set by a script');
+        m.set(NAME_KEY, 'Laptop'); says('Closed', 'renamed meanwhile');
+        m.set('ui.n.label', undefined); says('Laptop', 'cleared by the script');
+    },
+    a_label_that_shows_a_value_has_no_live_name() {
+        const m = levelMount(namedDef('label', { show: { value: { key: 'var.v' } } }), { state: { [NAME_KEY]: 'Laptop', 'var.v': 'Ready' } });
+        assert(said(m) === 'Ready', `says "${said(m)}"`);
+    },
+    a_button_keeps_its_icon_when_it_is_renamed() {
+        const m = levelMount(namedDef('button', { display_mode: 'icon_text', icon: 'laptop' }), { state: { ...NAMER_BACK } });
+        m.set(NAME_KEY, 'Laptop');
+        assert(m.node().querySelector('svg') && said(m) === 'Laptop', m.node().innerHTML);
+    },
+    a_dropdowns_choices_are_renamed_in_place() {
+        const options = [{ label: 'One', value: '1', label_key: NAME_KEY, not_names: ['input 1'] },
+            { label: 'Two', value: '2', label_key: OTHER_KEY, typed: 'Lectern' }, { label: 'Off', value: '0' }];
+        const m = levelMount({ id: 'n', type: 'select', label: 'Pick', options }, { state: { ...NAMER_BACK } });
+        const select = m.node().querySelector('select');
+        const words = () => [...select.options].map((option) => option.textContent);
+        sameWords(words(), ['One', 'Lectern', 'Off'], 'before a name');
+        select.value = '1';
+        m.set(NAME_KEY, 'Laptop');
+        sameWords(words(), ['Laptop', 'Lectern', 'Off'], 'named');
+        assert(select.isConnected && select.value === '1', `the choice moved to ${select.value}`);
+        m.set(NAME_KEY, 'Input 001');
+        sameWords(words(), ['One', 'Lectern', 'Off'], 'its factory name');
+    },
+    a_lists_own_rows_are_renamed_and_the_rows_it_finds_are_not() {
+        const items = [{ label: 'One', value: '1', label_key: NAME_KEY }, { label: 'Two', value: '2' }];
+        const m = levelMount({ id: 'n', type: 'list', label: 'Pick', items, bindings: { show: {
+            value: { key: 'var.picked' }, items: { key_pattern: 'var.row_*' },
+        } } }, { state: { 'var.picked': '1' } });
+        const rows = () => [...m.node().querySelectorAll('.list-item')].map((row) => row.textContent + (row.classList.contains('active') ? '*' : ''));
+        sameWords(rows(), ['One*', 'Two'], 'before a name');
+        m.set(NAME_KEY, 'Laptop');
+        sameWords(rows(), ['Laptop*', 'Two'], 'named, still lit');
+        m.set('var.row_9', 'Found');
+        sameWords(rows(), ['Found'], 'rows from its pattern');
+        m.set(NAME_KEY, 'Camera');
+        sameWords(rows(), ['Found'], 'a rename while it shows those');
+        m.set('var.row_9', undefined);
+        sameWords(rows(), ['Camera*', 'Two'], 'its own rows again');
+    },
+});
 
 Object.assign(tests, {
     every_binding_a_control_registers_has_its_evaluator() {

@@ -88,6 +88,9 @@ class Reports:
         if star and last.removeprefix(".") in {"", *CHILD_RESERVED_PROPS}:
             # What every child entity has, whatever its type.
             self._readings[reading] = self._written[reading] = there and f"{there}.*{last}"
+        elif star and self.was(reading).names_it:
+            # Every type has a name too, each in a reading of its own.
+            self._readings[reading] = self._written[reading] = there and self.there.name_reading(there)
         else:
             self._ask(reading, there, by)
 

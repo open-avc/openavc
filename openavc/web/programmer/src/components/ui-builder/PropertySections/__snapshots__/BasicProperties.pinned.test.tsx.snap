@@ -140,6 +140,7 @@ exports[`the Basic section, every element type > button, a look whose states are
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -294,6 +295,7 @@ exports[`the Basic section, every element type > button, bare (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -384,6 +386,7 @@ exports[`the Basic section, every element type > button, icon and text (page) 1`
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -512,6 +515,7 @@ exports[`the Basic section, every element type > button, image with no picture (
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -621,6 +625,7 @@ exports[`the Basic section, every element type > button, image with tint and sta
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -775,6 +780,7 @@ exports[`the Basic section, every element type > button, multi-line label (page)
       "Label"
     textarea rows="3" style="flex: 1 1 0%; resize: vertical; font-size: var(--font-size-sm);" value="Line 1\\nLine 2"
       "Line 1 Line 2"
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -861,6 +867,7 @@ exports[`the Basic section, every element type > button, pre-wrap label (page) 1
       "Label"
     textarea rows="3" style="flex: 1 1 0%; resize: vertical; font-size: var(--font-size-sm);" value="x"
       "x"
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -946,6 +953,7 @@ exports[`the Basic section, every element type > button, recolor with an on/off 
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -1099,6 +1107,7 @@ exports[`the Basic section, every element type > button, recolor with unbound st
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -1252,6 +1261,7 @@ exports[`the Basic section, every element type > button, tint with no bindings (
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -1406,6 +1416,7 @@ exports[`the Basic section, every element type > button, tint with no look (page
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -1562,6 +1573,7 @@ exports[`the Basic section, every element type > button, tint with only an off l
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -1715,6 +1727,7 @@ exports[`the Basic section, every element type > camera preset, bare (page) 1`] 
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -1797,6 +1810,7 @@ exports[`the Basic section, every element type > camera preset, set (page) 1`] =
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value="Wide"
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -2954,6 +2968,7 @@ exports[`the Basic section, every element type > fader, bare (master) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -3165,6 +3180,7 @@ exports[`the Basic section, every element type > fader, bare (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -3376,6 +3392,7 @@ exports[`the Basic section, every element type > fader, set (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -3588,6 +3605,7 @@ exports[`the Basic section, every element type > gauge, bare (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -3766,6 +3784,7 @@ exports[`the Basic section, every element type > gauge, no ticks (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -3933,6 +3952,7 @@ exports[`the Basic section, every element type > gauge, one zone (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -4140,6 +4160,7 @@ exports[`the Basic section, every element type > gauge, set (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -4378,6 +4399,7 @@ exports[`the Basic section, every element type > group, bare (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label Pos"
@@ -4458,6 +4480,7 @@ exports[`the Basic section, every element type > group, set (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value="Zone"
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label Pos"
@@ -4842,6 +4865,7 @@ exports[`the Basic section, every element type > keypad, bare (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Digits"
@@ -4944,6 +4968,7 @@ exports[`the Basic section, every element type > keypad, masked (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Digits"
@@ -5046,6 +5071,7 @@ exports[`the Basic section, every element type > keypad, no display (page) 1`] =
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Digits"
@@ -5141,6 +5167,7 @@ exports[`the Basic section, every element type > keypad, phone sending on its ow
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Digits"
@@ -5260,6 +5287,7 @@ exports[`the Basic section, every element type > label, bare (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Text"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="text"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -5345,6 +5373,7 @@ exports[`the Basic section, every element type > label, multi-line text and deci
       "Text"
     textarea rows="3" style="flex: 1 1 0%; resize: vertical; font-size: var(--font-size-sm);" value="Hi"
       "Hi"
+  div data-stub="LiveNameRow" data-props="text"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -5462,6 +5491,7 @@ exports[`the Basic section, every element type > level meter, bare (master) 1`] 
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -5613,6 +5643,7 @@ exports[`the Basic section, every element type > level meter, bare (page) 1`] = 
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -5764,6 +5795,7 @@ exports[`the Basic section, every element type > level meter, no peak (page) 1`]
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -5902,6 +5934,7 @@ exports[`the Basic section, every element type > level meter, set (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -6053,6 +6086,7 @@ exports[`the Basic section, every element type > list, bare (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Style"
@@ -6072,8 +6106,8 @@ exports[`the Basic section, every element type > list, bare (page) 1`] = `
     span style="font-size: 10px; color: var(--text-muted);"
       "px"
   div
-    div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-xs);"
-      label style="font-size: var(--font-size-sm); color: var(--text-secondary);"
+    div style="display: flex; align-items: center; margin-bottom: var(--space-xs);"
+      label style="flex: 1 1 0%; font-size: var(--font-size-sm); color: var(--text-secondary);"
         "Items"
       button style="display: flex; align-items: center; gap: 2px; padding: 2px 6px; border-radius: var(--border-radius); font-size: 11px; color: var(--accent);"
         "Add"
@@ -6152,6 +6186,7 @@ exports[`the Basic section, every element type > list, set (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Style"
@@ -6171,20 +6206,24 @@ exports[`the Basic section, every element type > list, set (page) 1`] = `
     span style="font-size: 10px; color: var(--text-muted);"
       "px"
   div
-    div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-xs);"
-      label style="font-size: var(--font-size-sm); color: var(--text-secondary);"
+    div style="display: flex; align-items: center; margin-bottom: var(--space-xs);"
+      label style="flex: 1 1 0%; font-size: var(--font-size-sm); color: var(--text-secondary);"
         "Items"
       button style="display: flex; align-items: center; gap: 2px; padding: 2px 6px; border-radius: var(--border-radius); font-size: 11px; color: var(--accent);"
         "Add"
     div style="display: flex; flex-direction: column; gap: 4px;"
-      div style="display: flex; align-items: center; gap: 4px;"
-        input placeholder="Label" style="flex: 1 1 0%; padding: 3px 6px; font-size: 11px;" value="A"
-        input placeholder="Value" style="flex: 1 1 0%; padding: 3px 6px; font-size: 11px;" value="a"
-        button style="display: flex; padding: 2px; color: var(--text-muted);"
-      div style="display: flex; align-items: center; gap: 4px;"
-        input placeholder="Label" style="flex: 1 1 0%; padding: 3px 6px; font-size: 11px;" value="B"
-        input placeholder="Value" style="flex: 1 1 0%; padding: 3px 6px; font-size: 11px;" value="b"
-        button style="display: flex; padding: 2px; color: var(--text-muted);"
+      div
+        div style="display: flex; align-items: center; gap: 4px;"
+          input placeholder="Label" style="flex: 1 1 0%; min-width: 0; padding: 3px 6px; font-size: 11px;" value="A"
+          div data-stub="LiveNamePicker" data-props="{\\"value\\":\\"\\",\\"words\\":\\"\\",\\"offered\\":[],\\"off\\":\\"Off: always show “A”\\",\\"inRow\\":true}"
+          input placeholder="Value" style="flex: 1 1 0%; min-width: 0; padding: 3px 6px; font-size: 11px;" value="a"
+          button style="display: flex; padding: 2px; color: var(--text-muted);"
+      div
+        div style="display: flex; align-items: center; gap: 4px;"
+          input placeholder="Label" style="flex: 1 1 0%; min-width: 0; padding: 3px 6px; font-size: 11px;" value="B"
+          div data-stub="LiveNamePicker" data-props="{\\"value\\":\\"\\",\\"words\\":\\"\\",\\"offered\\":[],\\"off\\":\\"Off: always show “B”\\",\\"inRow\\":true}"
+          input placeholder="Value" style="flex: 1 1 0%; min-width: 0; padding: 3px 6px; font-size: 11px;" value="b"
+          button style="display: flex; padding: 2px; color: var(--text-muted);"
   div style="font-size: 10px; color: var(--text-muted); font-style: italic;"
     "For dynamic items, use the Items binding to populate from state keys."
 #0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "abc" -> nothing
@@ -6239,32 +6278,36 @@ exports[`the Basic section, every element type > list, set (page) 1`] = `
 #7 input placeholder="Label" value="A" :: focus, change " new_id ", blur -> patch {items: [{label: " new_id ", value: "a"}, {label: "B", value: "b"}]}
 #7 input placeholder="Label" value="A" :: focus, change "abc", key Enter -> patch {items: [{label: "abc", value: "a"}, {label: "B", value: "b"}]}
 #7 input placeholder="Label" value="A" :: focus, change "abc", key Escape -> patch {items: [{label: "abc", value: "a"}, {label: "B", value: "b"}]}
-#8 input placeholder="Value" value="a" :: change "abc" -> patch {items: [{label: "A", value: "abc"}, {label: "B", value: "b"}]}
-#8 input placeholder="Value" value="a" :: change "" -> patch {items: [{label: "A", value: ""}, {label: "B", value: "b"}]}
-#8 input placeholder="Value" value="a" :: change "{\\"a\\":1}" -> patch {items: [{label: "A", value: "{\\"a\\":1}"}, {label: "B", value: "b"}]}
-#8 input placeholder="Value" value="a" :: change "abc", change "" -> patch {items: [{label: "A", value: "abc"}, {label: "B", value: "b"}]} ; patch {items: [{label: "A", value: ""}, {label: "B", value: "b"}]}
-#8 input placeholder="Value" value="a" :: focus, blur -> nothing
-#8 input placeholder="Value" value="a" :: focus, change " new_id ", blur -> patch {items: [{label: "A", value: " new_id "}, {label: "B", value: "b"}]}
-#8 input placeholder="Value" value="a" :: focus, change "abc", key Enter -> patch {items: [{label: "A", value: "abc"}, {label: "B", value: "b"}]}
-#8 input placeholder="Value" value="a" :: focus, change "abc", key Escape -> patch {items: [{label: "A", value: "abc"}, {label: "B", value: "b"}]}
-#9 button :: click -> patch {items: [{label: "B", value: "b"}]} [control replaced]
-#10 input placeholder="Label" value="B" :: change "abc" -> patch {items: [{label: "A", value: "a"}, {label: "abc", value: "b"}]}
-#10 input placeholder="Label" value="B" :: change "" -> patch {items: [{label: "A", value: "a"}, {label: "", value: "b"}]}
-#10 input placeholder="Label" value="B" :: change "{\\"a\\":1}" -> patch {items: [{label: "A", value: "a"}, {label: "{\\"a\\":1}", value: "b"}]}
-#10 input placeholder="Label" value="B" :: change "abc", change "" -> patch {items: [{label: "A", value: "a"}, {label: "abc", value: "b"}]} ; patch {items: [{label: "A", value: "a"}, {label: "", value: "b"}]}
-#10 input placeholder="Label" value="B" :: focus, blur -> nothing
-#10 input placeholder="Label" value="B" :: focus, change " new_id ", blur -> patch {items: [{label: "A", value: "a"}, {label: " new_id ", value: "b"}]}
-#10 input placeholder="Label" value="B" :: focus, change "abc", key Enter -> patch {items: [{label: "A", value: "a"}, {label: "abc", value: "b"}]}
-#10 input placeholder="Label" value="B" :: focus, change "abc", key Escape -> patch {items: [{label: "A", value: "a"}, {label: "abc", value: "b"}]}
-#11 input placeholder="Value" value="b" :: change "abc" -> patch {items: [{label: "A", value: "a"}, {label: "B", value: "abc"}]}
-#11 input placeholder="Value" value="b" :: change "" -> patch {items: [{label: "A", value: "a"}, {label: "B", value: ""}]}
-#11 input placeholder="Value" value="b" :: change "{\\"a\\":1}" -> patch {items: [{label: "A", value: "a"}, {label: "B", value: "{\\"a\\":1}"}]}
-#11 input placeholder="Value" value="b" :: change "abc", change "" -> patch {items: [{label: "A", value: "a"}, {label: "B", value: "abc"}]} ; patch {items: [{label: "A", value: "a"}, {label: "B", value: ""}]}
-#11 input placeholder="Value" value="b" :: focus, blur -> nothing
-#11 input placeholder="Value" value="b" :: focus, change " new_id ", blur -> patch {items: [{label: "A", value: "a"}, {label: "B", value: " new_id "}]}
-#11 input placeholder="Value" value="b" :: focus, change "abc", key Enter -> patch {items: [{label: "A", value: "a"}, {label: "B", value: "abc"}]}
-#11 input placeholder="Value" value="b" :: focus, change "abc", key Escape -> patch {items: [{label: "A", value: "a"}, {label: "B", value: "abc"}]}
-#12 button :: click -> patch {items: [{label: "A", value: "a"}]} [control replaced]"
+#8 button data-emit="onChange \\"device.acme.input.1.name\\"" :: click -> patch {items: [{label: "A", value: "a", label_key: "device.acme.input.1.name"}, {label: "B", value: "b"}]}
+#9 button data-emit="onChange \\"\\"" :: click -> patch {items: [{label: "A", value: "a"}, {label: "B", value: "b"}]}
+#10 input placeholder="Value" value="a" :: change "abc" -> patch {items: [{label: "A", value: "abc"}, {label: "B", value: "b"}]}
+#10 input placeholder="Value" value="a" :: change "" -> patch {items: [{label: "A", value: ""}, {label: "B", value: "b"}]}
+#10 input placeholder="Value" value="a" :: change "{\\"a\\":1}" -> patch {items: [{label: "A", value: "{\\"a\\":1}"}, {label: "B", value: "b"}]}
+#10 input placeholder="Value" value="a" :: change "abc", change "" -> patch {items: [{label: "A", value: "abc"}, {label: "B", value: "b"}]} ; patch {items: [{label: "A", value: ""}, {label: "B", value: "b"}]}
+#10 input placeholder="Value" value="a" :: focus, blur -> nothing
+#10 input placeholder="Value" value="a" :: focus, change " new_id ", blur -> patch {items: [{label: "A", value: " new_id "}, {label: "B", value: "b"}]}
+#10 input placeholder="Value" value="a" :: focus, change "abc", key Enter -> patch {items: [{label: "A", value: "abc"}, {label: "B", value: "b"}]}
+#10 input placeholder="Value" value="a" :: focus, change "abc", key Escape -> patch {items: [{label: "A", value: "abc"}, {label: "B", value: "b"}]}
+#11 button :: click -> patch {items: [{label: "B", value: "b"}]} [control replaced]
+#12 input placeholder="Label" value="B" :: change "abc" -> patch {items: [{label: "A", value: "a"}, {label: "abc", value: "b"}]}
+#12 input placeholder="Label" value="B" :: change "" -> patch {items: [{label: "A", value: "a"}, {label: "", value: "b"}]}
+#12 input placeholder="Label" value="B" :: change "{\\"a\\":1}" -> patch {items: [{label: "A", value: "a"}, {label: "{\\"a\\":1}", value: "b"}]}
+#12 input placeholder="Label" value="B" :: change "abc", change "" -> patch {items: [{label: "A", value: "a"}, {label: "abc", value: "b"}]} ; patch {items: [{label: "A", value: "a"}, {label: "", value: "b"}]}
+#12 input placeholder="Label" value="B" :: focus, blur -> nothing
+#12 input placeholder="Label" value="B" :: focus, change " new_id ", blur -> patch {items: [{label: "A", value: "a"}, {label: " new_id ", value: "b"}]}
+#12 input placeholder="Label" value="B" :: focus, change "abc", key Enter -> patch {items: [{label: "A", value: "a"}, {label: "abc", value: "b"}]}
+#12 input placeholder="Label" value="B" :: focus, change "abc", key Escape -> patch {items: [{label: "A", value: "a"}, {label: "abc", value: "b"}]}
+#13 button data-emit="onChange \\"device.acme.input.1.name\\"" :: click -> patch {items: [{label: "A", value: "a"}, {label: "B", value: "b", label_key: "device.acme.input.1.name"}]}
+#14 button data-emit="onChange \\"\\"" :: click -> patch {items: [{label: "A", value: "a"}, {label: "B", value: "b"}]}
+#15 input placeholder="Value" value="b" :: change "abc" -> patch {items: [{label: "A", value: "a"}, {label: "B", value: "abc"}]}
+#15 input placeholder="Value" value="b" :: change "" -> patch {items: [{label: "A", value: "a"}, {label: "B", value: ""}]}
+#15 input placeholder="Value" value="b" :: change "{\\"a\\":1}" -> patch {items: [{label: "A", value: "a"}, {label: "B", value: "{\\"a\\":1}"}]}
+#15 input placeholder="Value" value="b" :: change "abc", change "" -> patch {items: [{label: "A", value: "a"}, {label: "B", value: "abc"}]} ; patch {items: [{label: "A", value: "a"}, {label: "B", value: ""}]}
+#15 input placeholder="Value" value="b" :: focus, blur -> nothing
+#15 input placeholder="Value" value="b" :: focus, change " new_id ", blur -> patch {items: [{label: "A", value: "a"}, {label: "B", value: " new_id "}]}
+#15 input placeholder="Value" value="b" :: focus, change "abc", key Enter -> patch {items: [{label: "A", value: "a"}, {label: "B", value: "abc"}]}
+#15 input placeholder="Value" value="b" :: focus, change "abc", key Escape -> patch {items: [{label: "A", value: "a"}, {label: "B", value: "abc"}]}
+#16 button :: click -> patch {items: [{label: "A", value: "a"}]} [control replaced]"
 `;
 
 exports[`the Basic section, every element type > matrix, bare (page) 1`] = `
@@ -6291,6 +6334,7 @@ exports[`the Basic section, every element type > matrix, bare (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "From device"
@@ -6511,6 +6555,7 @@ exports[`the Basic section, every element type > matrix, generator (page) 1`] = 
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "From device"
@@ -6827,6 +6872,7 @@ exports[`the Basic section, every element type > matrix, lists on both axes (pag
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "From device"
@@ -6987,6 +7033,7 @@ exports[`the Basic section, every element type > matrix, lists without audio (pa
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "From device"
@@ -7138,6 +7185,7 @@ exports[`the Basic section, every element type > matrix, mute left on by default
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "From device"
@@ -7364,6 +7412,7 @@ exports[`the Basic section, every element type > matrix, odd axes (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "From device"
@@ -7584,6 +7633,7 @@ exports[`the Basic section, every element type > matrix, one preset (page) 1`] =
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "From device"
@@ -7826,6 +7876,7 @@ exports[`the Basic section, every element type > matrix, setup dialog open (page
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "From device"
@@ -7978,6 +8029,7 @@ exports[`the Basic section, every element type > matrix, sources a list and dest
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "From device"
@@ -8180,6 +8232,7 @@ exports[`the Basic section, every element type > matrix, unbacked lock and missi
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "From device"
@@ -8424,6 +8477,7 @@ exports[`the Basic section, every element type > page nav, bare (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -8508,6 +8562,7 @@ exports[`the Basic section, every element type > page nav, set (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value="Go"
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Multi-line"
@@ -9028,9 +9083,10 @@ exports[`the Basic section, every element type > select, bare (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div
-    div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-xs);"
-      label style="font-size: var(--font-size-sm); color: var(--text-secondary);"
+    div style="display: flex; align-items: center; margin-bottom: var(--space-xs);"
+      label style="flex: 1 1 0%; font-size: var(--font-size-sm); color: var(--text-secondary);"
         "Options"
       button style="display: flex; align-items: center; gap: 2px; padding: 2px 6px; border-radius: var(--border-radius); font-size: 11px; color: var(--accent);"
         "Add"
@@ -9096,21 +9152,26 @@ exports[`the Basic section, every element type > select, set (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div
-    div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-xs);"
-      label style="font-size: var(--font-size-sm); color: var(--text-secondary);"
+    div style="display: flex; align-items: center; margin-bottom: var(--space-xs);"
+      label style="flex: 1 1 0%; font-size: var(--font-size-sm); color: var(--text-secondary);"
         "Options"
       button style="display: flex; align-items: center; gap: 2px; padding: 2px 6px; border-radius: var(--border-radius); font-size: 11px; color: var(--accent);"
         "Add"
     div style="display: flex; flex-direction: column; gap: 4px;"
-      div style="display: flex; align-items: center; gap: 4px;"
-        input placeholder="Label" style="flex: 1 1 0%; padding: 3px 6px; font-size: 11px;" value="One"
-        input placeholder="Value" style="flex: 1 1 0%; padding: 3px 6px; font-size: 11px;" value="1"
-        button style="display: flex; padding: 2px; color: var(--text-muted);"
-      div style="display: flex; align-items: center; gap: 4px;"
-        input placeholder="Label" style="flex: 1 1 0%; padding: 3px 6px; font-size: 11px;" value="Two"
-        input placeholder="Value" style="flex: 1 1 0%; padding: 3px 6px; font-size: 11px;" value="2"
-        button style="display: flex; padding: 2px; color: var(--text-muted);"
+      div
+        div style="display: flex; align-items: center; gap: 4px;"
+          input placeholder="Label" style="flex: 1 1 0%; min-width: 0; padding: 3px 6px; font-size: 11px;" value="One"
+          div data-stub="LiveNamePicker" data-props="{\\"value\\":\\"\\",\\"words\\":\\"\\",\\"offered\\":[],\\"off\\":\\"Off: always show “One”\\",\\"inRow\\":true}"
+          input placeholder="Value" style="flex: 1 1 0%; min-width: 0; padding: 3px 6px; font-size: 11px;" value="1"
+          button style="display: flex; padding: 2px; color: var(--text-muted);"
+      div
+        div style="display: flex; align-items: center; gap: 4px;"
+          input placeholder="Label" style="flex: 1 1 0%; min-width: 0; padding: 3px 6px; font-size: 11px;" value="Two"
+          div data-stub="LiveNamePicker" data-props="{\\"value\\":\\"\\",\\"words\\":\\"\\",\\"offered\\":[],\\"off\\":\\"Off: always show “Two”\\",\\"inRow\\":true}"
+          input placeholder="Value" style="flex: 1 1 0%; min-width: 0; padding: 3px 6px; font-size: 11px;" value="2"
+          button style="display: flex; padding: 2px; color: var(--text-muted);"
 #0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "abc" -> nothing
 #0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "" -> nothing
 #0 input title="Rename element (Enter to commit, Esc to cancel)" value="el" :: change "{\\"a\\":1}" -> nothing
@@ -9152,32 +9213,36 @@ exports[`the Basic section, every element type > select, set (page) 1`] = `
 #5 input placeholder="Label" value="One" :: focus, change " new_id ", blur -> patch {options: [{label: " new_id ", value: "1"}, {label: "Two", value: "2"}]}
 #5 input placeholder="Label" value="One" :: focus, change "abc", key Enter -> patch {options: [{label: "abc", value: "1"}, {label: "Two", value: "2"}]}
 #5 input placeholder="Label" value="One" :: focus, change "abc", key Escape -> patch {options: [{label: "abc", value: "1"}, {label: "Two", value: "2"}]}
-#6 input placeholder="Value" value="1" :: change "abc" -> patch {options: [{label: "One", value: "abc"}, {label: "Two", value: "2"}]}
-#6 input placeholder="Value" value="1" :: change "" -> patch {options: [{label: "One", value: ""}, {label: "Two", value: "2"}]}
-#6 input placeholder="Value" value="1" :: change "{\\"a\\":1}" -> patch {options: [{label: "One", value: "{\\"a\\":1}"}, {label: "Two", value: "2"}]}
-#6 input placeholder="Value" value="1" :: change "abc", change "" -> patch {options: [{label: "One", value: "abc"}, {label: "Two", value: "2"}]} ; patch {options: [{label: "One", value: ""}, {label: "Two", value: "2"}]}
-#6 input placeholder="Value" value="1" :: focus, blur -> nothing
-#6 input placeholder="Value" value="1" :: focus, change " new_id ", blur -> patch {options: [{label: "One", value: " new_id "}, {label: "Two", value: "2"}]}
-#6 input placeholder="Value" value="1" :: focus, change "abc", key Enter -> patch {options: [{label: "One", value: "abc"}, {label: "Two", value: "2"}]}
-#6 input placeholder="Value" value="1" :: focus, change "abc", key Escape -> patch {options: [{label: "One", value: "abc"}, {label: "Two", value: "2"}]}
-#7 button :: click -> patch {options: [{label: "Two", value: "2"}]} [control replaced]
-#8 input placeholder="Label" value="Two" :: change "abc" -> patch {options: [{label: "One", value: "1"}, {label: "abc", value: "2"}]}
-#8 input placeholder="Label" value="Two" :: change "" -> patch {options: [{label: "One", value: "1"}, {label: "", value: "2"}]}
-#8 input placeholder="Label" value="Two" :: change "{\\"a\\":1}" -> patch {options: [{label: "One", value: "1"}, {label: "{\\"a\\":1}", value: "2"}]}
-#8 input placeholder="Label" value="Two" :: change "abc", change "" -> patch {options: [{label: "One", value: "1"}, {label: "abc", value: "2"}]} ; patch {options: [{label: "One", value: "1"}, {label: "", value: "2"}]}
-#8 input placeholder="Label" value="Two" :: focus, blur -> nothing
-#8 input placeholder="Label" value="Two" :: focus, change " new_id ", blur -> patch {options: [{label: "One", value: "1"}, {label: " new_id ", value: "2"}]}
-#8 input placeholder="Label" value="Two" :: focus, change "abc", key Enter -> patch {options: [{label: "One", value: "1"}, {label: "abc", value: "2"}]}
-#8 input placeholder="Label" value="Two" :: focus, change "abc", key Escape -> patch {options: [{label: "One", value: "1"}, {label: "abc", value: "2"}]}
-#9 input placeholder="Value" value="2" :: change "abc" -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: "abc"}]}
-#9 input placeholder="Value" value="2" :: change "" -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: ""}]}
-#9 input placeholder="Value" value="2" :: change "{\\"a\\":1}" -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: "{\\"a\\":1}"}]}
-#9 input placeholder="Value" value="2" :: change "abc", change "" -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: "abc"}]} ; patch {options: [{label: "One", value: "1"}, {label: "Two", value: ""}]}
-#9 input placeholder="Value" value="2" :: focus, blur -> nothing
-#9 input placeholder="Value" value="2" :: focus, change " new_id ", blur -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: " new_id "}]}
-#9 input placeholder="Value" value="2" :: focus, change "abc", key Enter -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: "abc"}]}
-#9 input placeholder="Value" value="2" :: focus, change "abc", key Escape -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: "abc"}]}
-#10 button :: click -> patch {options: [{label: "One", value: "1"}]} [control replaced]"
+#6 button data-emit="onChange \\"device.acme.input.1.name\\"" :: click -> patch {options: [{label: "One", value: "1", label_key: "device.acme.input.1.name"}, {label: "Two", value: "2"}]}
+#7 button data-emit="onChange \\"\\"" :: click -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: "2"}]}
+#8 input placeholder="Value" value="1" :: change "abc" -> patch {options: [{label: "One", value: "abc"}, {label: "Two", value: "2"}]}
+#8 input placeholder="Value" value="1" :: change "" -> patch {options: [{label: "One", value: ""}, {label: "Two", value: "2"}]}
+#8 input placeholder="Value" value="1" :: change "{\\"a\\":1}" -> patch {options: [{label: "One", value: "{\\"a\\":1}"}, {label: "Two", value: "2"}]}
+#8 input placeholder="Value" value="1" :: change "abc", change "" -> patch {options: [{label: "One", value: "abc"}, {label: "Two", value: "2"}]} ; patch {options: [{label: "One", value: ""}, {label: "Two", value: "2"}]}
+#8 input placeholder="Value" value="1" :: focus, blur -> nothing
+#8 input placeholder="Value" value="1" :: focus, change " new_id ", blur -> patch {options: [{label: "One", value: " new_id "}, {label: "Two", value: "2"}]}
+#8 input placeholder="Value" value="1" :: focus, change "abc", key Enter -> patch {options: [{label: "One", value: "abc"}, {label: "Two", value: "2"}]}
+#8 input placeholder="Value" value="1" :: focus, change "abc", key Escape -> patch {options: [{label: "One", value: "abc"}, {label: "Two", value: "2"}]}
+#9 button :: click -> patch {options: [{label: "Two", value: "2"}]} [control replaced]
+#10 input placeholder="Label" value="Two" :: change "abc" -> patch {options: [{label: "One", value: "1"}, {label: "abc", value: "2"}]}
+#10 input placeholder="Label" value="Two" :: change "" -> patch {options: [{label: "One", value: "1"}, {label: "", value: "2"}]}
+#10 input placeholder="Label" value="Two" :: change "{\\"a\\":1}" -> patch {options: [{label: "One", value: "1"}, {label: "{\\"a\\":1}", value: "2"}]}
+#10 input placeholder="Label" value="Two" :: change "abc", change "" -> patch {options: [{label: "One", value: "1"}, {label: "abc", value: "2"}]} ; patch {options: [{label: "One", value: "1"}, {label: "", value: "2"}]}
+#10 input placeholder="Label" value="Two" :: focus, blur -> nothing
+#10 input placeholder="Label" value="Two" :: focus, change " new_id ", blur -> patch {options: [{label: "One", value: "1"}, {label: " new_id ", value: "2"}]}
+#10 input placeholder="Label" value="Two" :: focus, change "abc", key Enter -> patch {options: [{label: "One", value: "1"}, {label: "abc", value: "2"}]}
+#10 input placeholder="Label" value="Two" :: focus, change "abc", key Escape -> patch {options: [{label: "One", value: "1"}, {label: "abc", value: "2"}]}
+#11 button data-emit="onChange \\"device.acme.input.1.name\\"" :: click -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: "2", label_key: "device.acme.input.1.name"}]}
+#12 button data-emit="onChange \\"\\"" :: click -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: "2"}]}
+#13 input placeholder="Value" value="2" :: change "abc" -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: "abc"}]}
+#13 input placeholder="Value" value="2" :: change "" -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: ""}]}
+#13 input placeholder="Value" value="2" :: change "{\\"a\\":1}" -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: "{\\"a\\":1}"}]}
+#13 input placeholder="Value" value="2" :: change "abc", change "" -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: "abc"}]} ; patch {options: [{label: "One", value: "1"}, {label: "Two", value: ""}]}
+#13 input placeholder="Value" value="2" :: focus, blur -> nothing
+#13 input placeholder="Value" value="2" :: focus, change " new_id ", blur -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: " new_id "}]}
+#13 input placeholder="Value" value="2" :: focus, change "abc", key Enter -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: "abc"}]}
+#13 input placeholder="Value" value="2" :: focus, change "abc", key Escape -> patch {options: [{label: "One", value: "1"}, {label: "Two", value: "abc"}]}
+#14 button :: click -> patch {options: [{label: "One", value: "1"}]} [control replaced]"
 `;
 
 exports[`the Basic section, every element type > slider, bare (master) 1`] = `
@@ -9204,6 +9269,7 @@ exports[`the Basic section, every element type > slider, bare (master) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -9415,6 +9481,7 @@ exports[`the Basic section, every element type > slider, bare (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -9626,6 +9693,7 @@ exports[`the Basic section, every element type > slider, on release (page) 1`] =
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -9825,6 +9893,7 @@ exports[`the Basic section, every element type > slider, set (master) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -10049,6 +10118,7 @@ exports[`the Basic section, every element type > slider, set (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Min"
@@ -10459,6 +10529,7 @@ exports[`the Basic section, every element type > text input, bare (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Placeholder"
@@ -10529,6 +10600,7 @@ exports[`the Basic section, every element type > text input, set (page) 1`] = `
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Label"
     input style="flex: 1 1 0%;" value=""
+  div data-stub="LiveNameRow" data-props="label"
   div style="display: flex; align-items: center; gap: var(--space-sm);"
     label style="width: 72px; flex-shrink: 0; font-size: var(--font-size-sm); color: var(--text-secondary);"
       "Placeholder"

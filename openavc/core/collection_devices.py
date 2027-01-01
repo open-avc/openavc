@@ -174,7 +174,10 @@ def _has_reading(there: There, reading: str, role: DeviceRole) -> bool:
     child_type, _, name = reading.rpartition(".*.")
     if name in (CHILD_RESERVED_PROPS if child_type else PLATFORM_DEVICE_KEYS):
         return True
-    was = Setting.of(role, reading).named
+    setting = Setting.of(role, reading)
+    if setting.names_it and there.child_types:
+        return True  # every one has a name
+    was = setting.named
     return any(there.same_reading(was, type_) for type_ in (there.child_types if child_type else ("",)))
 
 

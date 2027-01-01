@@ -571,6 +571,35 @@ CASES["binding_reach"] = _project([
     ),
 ])
 
+# A live name, the name a device has for something, in the place of a control's
+# own words: two with nothing wrong, one on a type that draws none, one that
+# names no key, one on a label that draws a value instead, and a status LED whose
+# only caption is the name to come, in a box with room for its dot alone.
+_NAMED = {"label": {"source": "state", "key": "device.acme.input.1.name"}}
+CASES["live_names"] = _project([
+    _page(
+        "main",
+        [
+            {"id": "named_ok", "type": "button", "label": "Source 1", "bindings": {"show": _NAMED}},
+            {"id": "named_lbl_ok", "type": "label", "bindings": {"show": _NAMED}},
+            {"id": "named_clock", "type": "clock", "bindings": {"show": _NAMED}},
+            {"id": "named_nothing", "type": "fader", "label": "Level",
+             "bindings": {"show": {"label": {"source": "state", "key": ""}}}},
+            {"id": "named_covered", "type": "label", "text": "Level",
+             "bindings": {"show": {**_NAMED, "value": {"key": "device.acme.level"}}}},
+            {"id": "named_led", "type": "status_led", "bindings": {"show": _NAMED}},
+        ],
+        [_landscape({
+            "named_ok": _pct_box(0, 0, 20, 12),
+            "named_lbl_ok": _pct_box(25, 0, 20, 12),
+            "named_clock": _pct_box(50, 0, 20, 12),
+            "named_nothing": _pct_box(0, 20, 20, 60),
+            "named_covered": _pct_box(25, 20, 20, 12),
+            "named_led": _box(50, 20, 22, 30),
+        })],
+    ),
+])
+
 # A Color Picker's brightness bar runs the light's dimmer through bindings of its
 # own, which do nothing while the bar is off: either half of them, both, one
 # bound to nothing, and the two pickers with nothing wrong.
@@ -2337,6 +2366,14 @@ def test_the_corpus_actually_exercises_every_check(verdicts) -> None:
     }
 
 
+def test_a_live_name_is_judged_by_where_it_is_drawn(verdicts) -> None:
+    python_side, _ = verdicts["live_names"]
+    assert {(one["element_id"], one["kind"]) for one in python_side} == {
+        ("named_clock", "binding_not_rendered"), ("named_nothing", "binding_without_key"),
+        ("named_covered", "binding_not_rendered"), ("named_led", "too_small_for_contents"),
+    }
+
+
 def test_the_corpus_also_produces_silence(verdicts) -> None:
     """Half of a checker's value is what it does NOT say.
 
@@ -2406,6 +2443,7 @@ def test_the_corpus_also_produces_silence(verdicts) -> None:
         "la_btn", "lb_btn",                    # two sub-pages that only show each other
         "dlg_btn_ok", "side_btn_ok",           # large enough in a dialog and a sidebar
         "go_fit",                              # a Show Sub-page action the runtime dispatches
+        "named_ok", "named_lbl_ok",            # a live name on a button, and as all of a label's words
         "cp_dimmed", "cp_plain",               # a brightness bar on its dimmer, and a picker with neither
     ):
         assert quiet not in flagged, f"{quiet} should not have been flagged"

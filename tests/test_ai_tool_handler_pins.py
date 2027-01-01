@@ -165,7 +165,7 @@ class TestDoBindings:
         assert err == (
             "Binding validation failed: bindings use the show/do model. Put "
             "interaction actions under 'do' (do.press, do.change, do.route, ...) "
-            "and state reads under 'show' (show.value, show.look, show.visible_when, "
+            "and state reads under 'show' (show.value, show.look, show.label, show.visible_when, "
             "show.items). Remove top-level: feedback, press, value"
         )
 

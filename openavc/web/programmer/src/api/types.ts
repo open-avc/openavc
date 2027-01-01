@@ -220,6 +220,8 @@ export interface SnapConfig {
 export interface UIElementOption {
   label: string;
   value: string;
+  /** The state key of its live name, shown in place of its label. */
+  label_key?: string;
 }
 
 /** Set by whoever places the element, not by whoever wrote the code inside it.
@@ -317,7 +319,7 @@ export interface UIElement {
   // List
   list_style?: string;
   item_height?: number;
-  items?: Array<{ label: string; value: string }>;
+  items?: UIElementOption[];
   // Matrix
   // A matrix is two lists: what can be routed, and what it can be routed to.
   // Each is either the entries written out or a generator standing for them

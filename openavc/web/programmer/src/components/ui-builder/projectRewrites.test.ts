@@ -56,6 +56,18 @@ describe("validateElementId", () => {
 });
 
 describe("renameElement", () => {
+  it("moves a live name read from the control, on another control and on its rows, and nothing else", () => {
+    const named = el("pick", {
+      type: "select", bindings: { show: { label: { source: "state", key: "ui.btn.label" } } },
+      options: [{ label: "ui.btn.label", value: "1", label_key: "ui.btn.label" }, { label: "B", value: "2", label_key: "ui.btn2.label" }],
+    });
+    const { pages } = renameElement([page("p1", [el("btn"), named])], [], [], [], [], "btn", "go");
+    expect(pages[0].elements[1]).toMatchObject({
+      bindings: { show: { label: { key: "ui.go.label" } } },
+      options: [{ label: "ui.btn.label", label_key: "ui.go.label" }, { label_key: "ui.btn2.label" }],
+    });
+  });
+
   const rename = (
     over: { pages?: UIPage[]; masters?: MasterElement[]; macros?: MacroConfig[]; variables?: VariableConfig[]; scripts?: ScriptConfig[] },
     oldId = "btn",

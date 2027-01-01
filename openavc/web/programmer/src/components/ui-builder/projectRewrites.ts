@@ -196,12 +196,22 @@ function renamedElement(el: UIElement, rename: IdRename): UIElement {
 
 /** An element, any control or a master, with what it says about the renamed
  *  one renamed: its bindings' keys, a matrix's rows (each may keep a route of
- *  its own actions) and the untyped `visibility` field. */
+ *  its own actions), the live names of its own rows and the untyped
+ *  `visibility` field. */
 function renamedHoldings<E extends UIElement>(el: E, rename: IdRename): E {
   const next = withField(el, "bindings", (b) => renamedRefsDeep(b, rename) as UIElement["bindings"]);
   let record = next as unknown as Record<string, unknown>;
   record = withField(record, "matrix_config", (config) => renamedRefsDeep(config, rename));
+  for (const list of ["options", "items"]) {
+    record = withField(record, list, (rows) => renamedRowNames(rows, rename));
+  }
   return withField(record, "visibility", (v) => renamedRefsDeep(v, rename)) as unknown as E;
+}
+
+/** A control's own rows with the key each one's live name is read from renamed. */
+function renamedRowNames(rows: unknown, rename: IdRename): unknown {
+  if (!Array.isArray(rows)) return rows;
+  return mapPreserve(rows, (row) => (isPlainObject(row) ? withField(row, "label_key", (key) => renamedStateKey(key, rename)) : row));
 }
 
 /** A condition with its key, and a key its value names, renamed. */

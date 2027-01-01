@@ -93,6 +93,7 @@ SCENARIOS = [
     "h126_array_value_map",
     "h126_array_allkeys_device",
     "h126_legacy_object_still_works",
+    "live_names_are_uses",
     "h126_two_way_binding",
     # wildcard matches device-only candidate keys.
     "l103_wildcard_matches_device_keys",

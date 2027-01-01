@@ -68,6 +68,7 @@ from openavc.ui.page_review import (
     keypad_findings,
     MATRIX_CONFIG_KEYS,
     RENDERED_TYPES,
+    SHOW_SLOTS,
     STATE_ICON_TYPES,
     STATE_IMAGE_TYPES,
     STATE_LABEL_TYPES,
@@ -79,11 +80,6 @@ from openavc.ui.page_review import (
 )
 
 ARTIFACT = "openavc/ui/panel_authoring_guide.md"
-
-#: Reading order for the `show` slots, so the table is not alphabetical for the
-#: sake of it. Anything new falls in behind these rather than disappearing.
-_SLOT_ORDER = ("value", "brightness", "look", "items")
-
 
 def _px(value: float) -> str:
     """A pixel number without a trailing .0 on whole numbers."""
@@ -200,9 +196,9 @@ CAPTION_INTRO = """\
 
 The dot is the same either way. A caption adds the gap plus a sliver of text, so
 the box has to widen before any of the caption is legible -- how much more than
-that is content, not a floor. Only `label` draws it: a status LED renders
-`show.look` and nothing else, so binding `show.value` neither puts text on
-screen nor widens this floor.
+that is content, not a floor. Only `label` draws it, or a live name in
+`show.label`: a status LED reads no `show.value`, so binding one neither puts
+text on screen nor widens this floor.
 
 | status_led | Smallest box | Of a full page |
 |---|---|---|
@@ -397,6 +393,28 @@ is open. Lit is the accent fill a lit toggle button wears, drawn over its
 works it out from the page it is showing, never from state, so a tab bar needs
 no variable and no macro: a row of `page_nav` master elements, each with
 `highlight_current: true`. A `$back` or `$dismiss` nav never lights.
+
+### `show.label`: the device's own name for something
+
+`show.label` is a **live name**: `{"source": "state", "key":
+"device.switch1.input.3.name"}` makes a control say what the device calls input
+3, and follow it when somebody renames it there. Use it on a source button, a
+zone's fader, a heading: anywhere the words are the name of something the
+device names. Any state key works, a `var.` one included.
+
+Write the control's own `label` too (`text` on a `label` element). It shows
+while there is no name: before the device first connects, and while the device
+holds only its factory name, the type and the number ("Input 003"). When the
+device goes offline the last name stays. A name typed for the child entity in
+the project comes before the device's own.
+
+A state's own words still win: an `on_label`, or a `label` in `show.look`. So
+does a `ui.<id>.label` a script or macro sets. A `label` element with a
+`show.value` draws the value, so a live name there never appears.
+
+One choice of a `select`, or one typed row of a `list`, has its own in
+`label_key`, beside its label: `{"label": "Input 3", "value": "3", "label_key":
+"device.switch1.input.3.name"}`.
 """
 
 DO_ACTIONS = """\
@@ -454,7 +472,8 @@ draws its `text`. Setting `label` on one is the commonest way to get a blank
 element, and it looks correct in every read-back.
 
 **`show.value` overrides `text`** when both are set, so a label that reflects
-state does not need a static string as well.
+state does not need a static string as well. A live name (`show.label`) does
+need one: it is what shows until there is a name.
 
 Icons are shared: `icon`, `icon_position`, `icon_size` and `icon_color` are read
 for the types listed below, and each one is taken from `style` first and the
@@ -1144,8 +1163,7 @@ def _inert_list() -> str:
     clauses = []
     for name, rule in sorted(INERT_WITHOUT.items()):
         sources = [f"`{rule.prop}`"]
-        if rule.slot:
-            sources.append(f"a `show.{rule.slot}` binding")
+        sources += [f"a `show.{slot}` binding" for slot in rule.slots]
         if rule.look:
             sources.append(f"{_LOOK_SOURCE[rule.look]} in its `show.look`")
         either = " or ".join(sources) if len(sources) < 3 else ", ".join(sources[:-1]) + ", or " + sources[-1]
@@ -1193,8 +1211,8 @@ def _property_rows() -> str:
 
 def _binding_rows() -> str:
     slots_seen = set().union(*HONORED_SHOW_SLOTS.values())
-    order = [s for s in _SLOT_ORDER if s in slots_seen] + sorted(
-        slots_seen - set(_SLOT_ORDER)
+    order = [s for s in SHOW_SLOTS if s in slots_seen] + sorted(
+        slots_seen - set(SHOW_SLOTS)
     )
     rows = []
     for name in sorted(HONORED_SHOW_SLOTS):

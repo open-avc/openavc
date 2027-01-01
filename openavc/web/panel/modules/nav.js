@@ -22,6 +22,16 @@ export function navName(elementDef) {
     return elementDef.label || elementDef.target_page;
 }
 
+/** The words on a nav's face: its name, or "No Target" on one with no name and no page. */
+export function navFaceWords(elementDef) {
+    return navName(elementDef) || 'No Target';
+}
+
+/** What a screen reader calls a nav that goes to a page. */
+export function nameNav(node, elementDef) {
+    if (elementDef.target_page) node.setAttribute('aria-label', `Navigate to ${navName(elementDef)}`);
+}
+
 /**
  * The nav's face: its name and a press that asks to go to its page
  * (`host.go`), or, when it names no page, "No Target", greyed and disabled.
@@ -29,16 +39,14 @@ export function navName(elementDef) {
  * are written.
  */
 export function drawNavFace(node, element, host) {
+    node.textContent = navFaceWords(element);
+    nameNav(node, element);
+    host.wordsFrom(node);
     if (!element.target_page) {
-        node.textContent = element.label || 'No Target';
-        host.wordsFrom(node);
         node.disabled = true;
         node.style.opacity = '0.5';
         return;
     }
-    node.textContent = navName(element);
-    node.setAttribute('aria-label', `Navigate to ${navName(element)}`);
-    host.wordsFrom(node);
     node.addEventListener('click', () => host.go(element.target_page));
 }
 

@@ -61,9 +61,9 @@ the container instead when the element sits in one.
 
 The dot is the same either way. A caption adds the gap plus a sliver of text, so
 the box has to widen before any of the caption is legible -- how much more than
-that is content, not a floor. Only `label` draws it: a status LED renders
-`show.look` and nothing else, so binding `show.value` neither puts text on
-screen nor widens this floor.
+that is content, not a floor. Only `label` draws it, or a live name in
+`show.label`: a status LED reads no `show.value`, so binding one neither puts
+text on screen nor widens this floor.
 
 | status_led | Smallest box | Of a full page |
 |---|---|---|
@@ -226,27 +226,27 @@ you asked for never happens. Check this table before binding.
 
 | Type | Renders |
 |---|---|
-| button | `show.look` |
-| camera_preset | `show.look` |
+| button | `show.look`, `show.label` |
+| camera_preset | `show.look`, `show.label` |
 | clock | `show.value` |
-| color_picker | `show.value`, `show.brightness` |
+| color_picker | `show.value`, `show.brightness`, `show.label` |
 | custom | nothing |
-| fader | `show.value` |
-| gauge | `show.value` |
-| group | `show.look` |
+| fader | `show.value`, `show.label` |
+| gauge | `show.value`, `show.label` |
+| group | `show.look`, `show.label` |
 | image | `show.look` |
-| keypad | nothing |
-| label | `show.value`, `show.look` |
-| level_meter | `show.value` |
-| list | `show.value`, `show.items` |
-| matrix | nothing |
-| page_nav | `show.look` |
+| keypad | `show.label` |
+| label | `show.value`, `show.look`, `show.label` |
+| level_meter | `show.value`, `show.label` |
+| list | `show.value`, `show.items`, `show.label` |
+| matrix | `show.label` |
+| page_nav | `show.look`, `show.label` |
 | plugin | nothing |
-| select | `show.value`, `show.look` |
-| slider | `show.value` |
-| status_led | `show.look` |
+| select | `show.value`, `show.look`, `show.label` |
+| slider | `show.value`, `show.label` |
+| status_led | `show.look`, `show.label` |
 | subpage_container | `show.look` |
-| text_input | `show.value` |
+| text_input | `show.value`, `show.label` |
 | web | `show.value` |
 
 `show.visible_when` is absent from the table because it is honored for every
@@ -283,6 +283,28 @@ is open. Lit is the accent fill a lit toggle button wears, drawn over its
 works it out from the page it is showing, never from state, so a tab bar needs
 no variable and no macro: a row of `page_nav` master elements, each with
 `highlight_current: true`. A `$back` or `$dismiss` nav never lights.
+
+### `show.label`: the device's own name for something
+
+`show.label` is a **live name**: `{"source": "state", "key":
+"device.switch1.input.3.name"}` makes a control say what the device calls input
+3, and follow it when somebody renames it there. Use it on a source button, a
+zone's fader, a heading: anywhere the words are the name of something the
+device names. Any state key works, a `var.` one included.
+
+Write the control's own `label` too (`text` on a `label` element). It shows
+while there is no name: before the device first connects, and while the device
+holds only its factory name, the type and the number ("Input 003"). When the
+device goes offline the last name stays. A name typed for the child entity in
+the project comes before the device's own.
+
+A state's own words still win: an `on_label`, or a `label` in `show.look`. So
+does a `ui.<id>.label` a script or macro sets. A `label` element with a
+`show.value` draws the value, so a live name there never appears.
+
+One choice of a `select`, or one typed row of a `list`, has its own in
+`label_key`, beside its label: `{"label": "Input 3", "value": "3", "label_key":
+"device.switch1.input.3.name"}`.
 
 ## What a `do` action can be called
 
@@ -341,7 +363,8 @@ draws its `text`. Setting `label` on one is the commonest way to get a blank
 element, and it looks correct in every read-back.
 
 **`show.value` overrides `text`** when both are set, so a label that reflects
-state does not need a static string as well.
+state does not need a static string as well. A live name (`show.label`) does
+need one: it is what shows until there is a name.
 
 Icons are shared: `icon`, `icon_position`, `icon_size` and `icon_color` are read
 for the types listed below, and each one is taken from `style` first and the
@@ -380,7 +403,7 @@ them: `aspect_lock`, `automatic`, `bindings`, `css_class`, `hidden`, `id`, `lock
 element belongs to no layout, so there it is an element property and works.
 
 These types draw an empty box when one particular thing is missing, and a write
-warns about each: a `custom` needs `custom_file`; an `image` needs `src` or a picture (`button_image`) in its `show.look`; a `label` needs `text`, a `show.value` binding, or words in its `show.look`; a `page_nav` needs `target_page`; a `select` needs `options`; a `web` needs `url` or a `show.value` binding.
+warns about each: a `custom` needs `custom_file`; an `image` needs `src` or a picture (`button_image`) in its `show.look`; a `label` needs `text`, a `show.value` binding, a `show.label` binding, or words in its `show.look`; a `page_nav` needs `target_page`; a `select` needs `options`; a `web` needs `url` or a `show.value` binding.
 
 ## When a keypad sends
 

@@ -74,9 +74,11 @@ from openavc.core.state_store import StateStore
 from openavc.core.trigger_engine import TriggerEngine
 from openavc.core.ui_events import UIEventRuntime
 from openavc.core.ws_hub import BUS_PUSHES, WSHub
+from openavc.drivers.registry import child_types_of
 from openavc.ui.action_devices import annotate_action_devices
-from openavc.ui.peer_keys import NamedPeerKeys
+from openavc.ui.live_names import resolve_live_names
 from openavc.ui.matrix_model import resolve_ui
+from openavc.ui.peer_keys import NamedPeerKeys
 from openavc.utils.logger import get_logger
 from openavc.version import __version__
 
@@ -389,7 +391,9 @@ class Engine(
         Builder edits and saves back, and resolving there would materialise
         somebody's `count: 128` into 128 rows on their next save.
 
-        Two resolutions now, on the same reasoning. The second stamps each
+        Three resolutions now, on the same reasoning. The second tells each
+        control with a live name what its panel cannot read from state
+        (``ui/live_names.py``). The third stamps each
         element with the devices its ``do`` actions can reach
         (``ui/action_devices.py``), which is how the panel marks a control that
         will be refused on press. It needs the project's macros and groups —
@@ -406,6 +410,7 @@ class Engine(
         if not self.project:
             return {}
         ui = resolve_ui(self.project.ui.model_dump(mode="json"))
+        resolve_live_names(ui, self.project.devices, child_types_of)
         settings = ui.get("settings")
         if isinstance(settings, dict):
             settings["lock_enabled"] = bool(settings.pop("lock_code", ""))

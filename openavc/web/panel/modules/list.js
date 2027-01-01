@@ -29,7 +29,7 @@ import { pickKey } from './compare.js';
 import { readableTextOn } from './lit.js';
 import { nothingToShow } from './readings.js';
 
-/** A row's value as the text its pick is kept by: a missing one is blank, 0 is "0". */
+/** A row's words or value as text, a value's being what its pick is kept by: a missing one is blank, 0 is "0". */
 const rowKey = (value) => (value === undefined || value === null ? '' : String(value));
 
 const DEFAULT_ITEM_BG = '#2a2a4e';
@@ -57,8 +57,16 @@ export class ListControl {
         this.scrollArea.className = 'list-scroll';
         el.appendChild(this.scrollArea);
         this.staticItems = element.items || element.options || [];
+        // Whether what is drawn is rows its pattern found, and not its own.
+        this.isFilled = false;
         this.renderItems = (items) => this.draw(items);
         this.draw(this.staticItems);
+    }
+
+    /** Draw the list's own rows, renamed, where they are what it shows. */
+    showOwn(items) {
+        this.staticItems = items;
+        if (!this.isFilled) this.draw(items);
     }
 
     /** The value the list's selection binding reads now, if it has one. */
@@ -134,7 +142,8 @@ export class ListControl {
  * The rows a key pattern finds in `state`: each matching key's value is a
  * row's label, and what the `*` stood for its value (the whole value when the
  * pattern has no `*`). `*` is the only wildcard; every other character is
- * literal, so a bracket or a plus neither throws nor matches as a regex.
+ * literal, so a bracket or a plus neither throws nor matches as a regex. A key
+ * with nothing in it yet has no words: its row says what the `*` stood for.
  */
 export function rowsFromState(state, keyPattern) {
     const escaped = keyPattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -142,7 +151,7 @@ export function rowsFromState(state, keyPattern) {
     const items = [];
     for (const [key, val] of Object.entries(state)) {
         const match = key.match(regex);
-        if (match) items.push({ label: String(val), value: match[1] || String(val) });
+        if (match) items.push({ label: rowKey(val), value: match[1] || rowKey(val) });
     }
     return items;
 }

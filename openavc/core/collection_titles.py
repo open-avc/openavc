@@ -2,8 +2,11 @@
 or its driver, or a child entity such as ``Bar`` over that zone's level: in
 another project it says what the one in its place is called there. Only text
 that is that name and nothing more is changed, and only where it can mean one
-of them. A page called what a device or its driver was is called the same way,
-and so is the example of one: "Acme Display Example" is "Bar TV Example".
+of them. A control with a live name (``ui/live_names``) keeps its words: they
+stand in until there is a name, and a device's own name for one nobody has
+named ("Encoder 001") is none. A page called what a device or its driver was is
+called the same way, and so is the example of one: "Acme Display Example" is
+"Bar TV Example".
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ from openavc.core.collection_file import DeviceRole
 from openavc.core.collection_match import Match
 from openavc.core.collection_names import CHILD
 from openavc.core.collection_room import Room
+from openavc.ui.live_names import is_name, live_name_key, numbered
 
 #: How the name of a driver's whole page ends: it is there to copy from.
 EXAMPLE = " Example"
@@ -27,7 +31,7 @@ _WRITTEN = ("label", "text")
 def retitle(room: Room, match: Match, roles: Mapping[str, DeviceRole], controls: Iterable[Any], only: Set[str] | None = None) -> None:
     """Change it on each of ``controls``, for ``only`` those choices when they are given."""
     titles = _titles(room, match, roles, only)
-    for control in controls:
+    for control in (one for one in controls if not live_name_key(one.bindings)):
         for field in _WRITTEN:
             new = titles.get(getattr(control, field, None) or "")
             if new:
@@ -74,6 +78,8 @@ def _names(room: Room, match: Match, roles: Mapping[str, DeviceRole], key: str) 
     if not (was and id_ and device in room.devices):
         return was, ""
     called = children_of(room, device, there).get(id_)
+    if called and not is_name(called, numbered(there, room.shape(device).child_types.get(there), id_)):
+        called = ""
     if called is None or (not called and id_ == used):
         return was, ""
     return was, called or child_words(there, id_, "")

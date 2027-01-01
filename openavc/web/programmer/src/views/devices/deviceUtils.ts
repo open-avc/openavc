@@ -1,6 +1,7 @@
 import type { PluginSetting } from "../../api/pluginReferences";
 import type { ElementGrant, MacroStep, ProjectConfig, UIElement } from "../../api/types";
 import { referencedKey } from "../../api/conditionEval";
+import { namedRows } from "../../components/ui-builder/liveName";
 import { resolveMatrixAxis } from "../../components/ui-builder/matrixModel";
 
 /**
@@ -100,16 +101,17 @@ function eventPatternTargetsDevice(pattern: unknown, deviceId: string): boolean 
   return pattern.split(".").includes(deviceId);
 }
 
-/** What an element writes that can name a device: its bindings, and a
- *  matrix's row routes. The panel runs a row's route instead of the element's
+/** What an element writes that can name a device: its bindings, the live
+ *  names of its own rows (`namedRows`), and a matrix's row routes. The panel runs a row's route instead of the element's
  *  `do.route` for that row, so it is a `do` binding kept in `matrix_config`:
  *  every row's is read, as written. Mirrors `_row_routes_reference_device` in
  *  core/device_references.py. */
 function namingParts(el: UIElement): unknown[] {
-  if (el.type !== "matrix") return [el.bindings];
+  const named = [el.bindings, ...namedRows(el).map(([, key]) => key)];
+  if (el.type !== "matrix") return named;
   const config = (el as unknown as Record<string, unknown>).matrix_config;
   const routes = resolveMatrixAxis(config, "destinations").filter((row) => Array.isArray(row.route));
-  return [el.bindings, ...routes.map((row) => row.route)];
+  return [...named, ...routes.map((row) => row.route)];
 }
 
 /** The devices a control's or a page's grant lets it read and command. A

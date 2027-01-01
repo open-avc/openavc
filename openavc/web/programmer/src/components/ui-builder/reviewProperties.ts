@@ -48,7 +48,8 @@ function present(value: unknown): boolean {
 export function contentFindings(el: UIElement): ReviewFinding[] {
   const rule = own(INERT_WITHOUT, el.type);
   if (!rule || contentSupplied(el, rule)) return [];
-  const instead = rule.slot ? `, and no show.${rule.slot} to supply one` : "";
+  const slots = rule.slots.map((slot) => `show.${slot}`).join(" or ");
+  const instead = slots ? `, and no ${slots} to supply one` : "";
   return [{
     elementId: el.id,
     kind: "nothing_to_draw",
@@ -69,7 +70,7 @@ function contentSupplied(el: UIElement, rule: InertRule): boolean {
   if (isWritten((el as unknown as Record<string, unknown>)[rule.prop])) return true;
   const show = showOf(el);
   if (!show) return false;
-  if (rule.slot && show[rule.slot]) return true;
+  if (rule.slots.some((slot) => show[slot])) return true;
   return rule.look !== null && lookSupplies(show.look, rule.look);
 }
 

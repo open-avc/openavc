@@ -68,6 +68,10 @@ input and group all draw a caption beside the control itself. Double-click picks
 so a gauge's reading, a fader's level and a dropdown's choices stay exactly as
 they are while you rename it.
 
+**A control with a live name opens with its own label**, the one shown while
+there is no name. To change the name itself, rename it on the equipment or on
+the device's page. See [Live Name](#live-name).
+
 Master elements and page nav buttons work the same way. A master is drawn on
 every page it appears on, so its words change everywhere at once.
 
@@ -752,6 +756,26 @@ These overrides take priority over Appearance and Visible-when bindings. Use the
 
 The right panel in the UI Builder configures the selected element. Beyond the basic properties and bindings described above, the Properties panel includes these sections:
 
+### Live Name
+
+A control can show the name your equipment has for something in place of its label. A button that selects the matrix's first source says "Laptop" when the matrix calls that source "Laptop", and changes by itself when somebody renames it there.
+
+Set it in **Live name**, under the label in the **Basic** section. Every control with a label has one, and so does a Label, under its text.
+
+- **The names this control uses** are listed first, by the [child entities](devices-and-drivers.md#child-entities) its actions and values are set to. On a button that sends source 1 to a display, source 1 is the first. For a control that does not use one yet, every child entity your devices have is listed.
+- **Another value…** opens every other value: the name of something else, a variable, or anything a device reports.
+- **Off** goes back to the label.
+
+The label is shown until there is a name, so keep one that makes sense by itself, such as "Source 1". A child entity that still has its factory name, which is only its type and number ("Encoder 001"), counts as having none. If you typed a name for it on the device's page in OpenAVC, that name is shown instead of the one in the device. A control with no label shows nothing in its place until there is a name.
+
+When the device goes offline, the last name stays. The label is shown again if the name is cleared.
+
+A label set by a [macro or script](#changing-a-control-while-the-program-runs), or by the [appearance](#shows-appearance) of a state, is shown instead of the live name while it applies. A Label that shows a value has no live name, because the value is its text.
+
+If you change what a control does and it still has the name of something else, a line under **Live name** tells you what the control uses now.
+
+**Dropdown options and list items** each have a live name of their own. Press **Use live names** above the rows to give one to every row that selects a child entity, or press the tag button on a row to choose it there. The value a row sends does not change.
+
 ### Icons
 
 Buttons, labels, page nav, and camera preset elements support icons. Set these in the **Icon** section of the properties panel:
@@ -944,6 +968,8 @@ anything bound to a variable. Those are the parts of the page that are still
 telling the truth, so put an indicator and a reason label on any page where
 knowing which device is out matters.
 
+A [live name](#live-name) stays as it was, and the control is not marked for it.
+
 A matrix is marked one destination at a time, so a matrix spanning two
 switchers keeps drawing the routes of the one that is still there.
 
@@ -1023,7 +1049,7 @@ Add a **Set Variable or Control** step to a macro, pick the control from the
 
 | Property | Value | Effect |
 |----------|-------|--------|
-| **Label** | text | The words on the control, or its caption on a slider, dropdown or meter, replacing the ones it was given. An image, a clock or a control with no caption has none to replace |
+| **Label** | text | The words on the control, or its caption on a slider, dropdown or meter, replacing the ones it was given and its live name. An image, a clock or a control with no caption has none to replace |
 | **Visible** | Yes / No | Show or hide the control |
 | **Background color** | a color, e.g. `#e67e22` | Fills the control |
 | **Text color** | a color, e.g. `#ffffff` | Colors its words |

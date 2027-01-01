@@ -24,6 +24,13 @@ describe("the picture of a collection", () => {
     expect([project.devices, project.macros, project.scripts, project.plugins]).toEqual([[], [], [], {}]);
   });
 
+  it("says what is written on a control and its rows, not whose name they will have", () => {
+    const show = { label: { source: "state", key: "device.mixer.out.1.input" } };
+    const pick = el("pick", "select", { bindings: { show }, options: [{ label: "A", value: "1", label_key: "device.mixer.out.1.input" }] } as never);
+    const [drawnPick] = drawn(page("controls", [pick], {})).project.ui.pages[0].elements;
+    expect([drawnPick.label, drawnPick.bindings, drawnPick.options]).toEqual(["pick", {}, [{ label: "A", value: "1" }]]);
+  });
+
   it.each([
     ["its own words", { text: "Amp" }, { format: "{value} A" }, "Amp"],
     ["its sentence without the number", {}, { format: "Lamp: {value} h" }, "Lamp: -- h"],

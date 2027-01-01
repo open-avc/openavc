@@ -368,6 +368,18 @@ describe("validateProject: the state a control shows", () => {
     expect(checked(project({ elements: [el] }))).toEqual([]);
   });
 
+  it("names an unknown device in a live name, the control's own and its rows'", () => {
+    const named = (key: string) => ({ label: "1", value: "1", label_key: key });
+    const el = {
+      id: "s1", type: "select", label: "Pick", bindings: { show: { label: { source: "state", key: "device.ghost.input.1.name" } } },
+      options: [named("device.amp.input.1.name"), named("device.gone.input.1.name")],
+    };
+    expect(checked(project({ elements: [el] })).filter(({ message }) => message.includes("unknown device"))).toEqual([
+      { severity: "warning", message: 'State key references unknown device "ghost"', ...at("s1", " > live name") },
+      { severity: "warning", message: 'State key references unknown device "gone"', ...at("s1", " > live name in its options") },
+    ]);
+  });
+
   it("names an unknown device in a visibility condition, one, all, any, both or a key beside a group", () => {
     const one = { id: "l1", type: "label", text: "T", bindings: { show: { visible_when: { key: "device.ghost.power", equals: true } } } };
     const all = {
@@ -558,7 +570,7 @@ describe("validateProject: a page and its arrangements", () => {
       { severity: "error", message: 'Macro "ghost" not found', ...at("b1", " > press") },
       {
         severity: "warning",
-        message: "l1 (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+        message: "l1 (label) has no text, and no show.value or show.label to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
         ...at("l1"),
       },
     ]);
@@ -617,7 +629,7 @@ describe("validateProject: master elements", () => {
     expect(validateProject(project({ masters: [master] }))).toEqual([
       {
         severity: "warning",
-        message: "ml (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+        message: "ml (label) has no text, and no show.value or show.label to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
         location: "Master Elements > ml",
         elementId: "ml",
       },

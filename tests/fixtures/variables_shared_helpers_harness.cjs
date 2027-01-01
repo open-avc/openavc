@@ -2,7 +2,7 @@
 // Bundles variablesShared.helpers.ts (with the esbuild in openavc/web/programmer/
 // node_modules) and exercises the cross-reference helpers behind the
 // Variables / Device States "Used By" panels:
-//   - scanBindingForVars / scanBindingForAllKeys read the show/do binding model:
+//   - scanControlForVars / scanControlForAllKeys read the show/do binding model:
 //     show.value / show.look key references, and the action lists under each
 //     do.<interaction> (press/release/change/...), so button-action and
 //     two-way var/state references are surfaced, not silently dropped.
@@ -31,12 +31,12 @@ const V = moduleObj.exports;
 
 const collectVars = (bindings) => {
   const found = [];
-  V.scanBindingForVars(bindings, (id) => found.push(id));
+  V.scanControlForVars({ bindings }, (id) => found.push(id));
   return found;
 };
 const collectAllKeys = (bindings) => {
   const found = [];
-  V.scanBindingForAllKeys(bindings, (key) => found.push(key));
+  V.scanControlForAllKeys({ bindings }, (key) => found.push(key));
   return found;
 };
 
@@ -82,7 +82,23 @@ results.h126_array_value_map = (() => {
   return { pass: ids.includes("mode"), detail: ids };
 })();
 
-// scanBindingForAllKeys gets device.* keys out of a do action list too.
+// A live name, the control's own or one of its rows', is a use of its key.
+results.live_names_are_uses = (() => {
+  const pick = {
+    bindings: { show: { label: { key: "var.room" } } },
+    options: [{ label: "One", value: "1", label_key: "var.first" }, { label: "var.not", value: "2", label_key: "device.sw.input.2.name" }],
+  };
+  const found = { vars: [], keys: [] };
+  V.scanControlForVars(pick, (id, detail) => found.vars.push([id, detail]));
+  V.scanControlForAllKeys(pick, (key) => found.keys.push(key));
+  const want = {
+    vars: [["room", "Live name"], ["first", "Live name of an option"]],
+    keys: ["var.room", "var.first", "device.sw.input.2.name"],
+  };
+  return { pass: JSON.stringify(found) === JSON.stringify(want), detail: found };
+})();
+
+// scanControlForAllKeys gets device.* keys out of a do action list too.
 results.h126_array_allkeys_device = (() => {
   const keys = collectAllKeys({
     do: { press: [{ action: "state.set", key: "device.proj.power", value: "on" }] },

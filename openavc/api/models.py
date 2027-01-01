@@ -375,6 +375,20 @@ class PanelUnlockRequest(BaseModel):
     code: PanelPin = ""
 
 
+class LiveNamesRequest(BaseModel):
+    """The state keys of the live names on a page being edited."""
+
+    keys: list[str] = Field(default_factory=list, max_length=4096)
+
+
+class LiveNameChoicesRequest(BaseModel):
+    """A control being edited, as the project would hold it, and the state keys
+    of the live names it has."""
+
+    element: dict[str, Any]
+    chosen: list[str] = Field(default_factory=list, max_length=4096)
+
+
 # --- Panel devices (approval) ---
 
 

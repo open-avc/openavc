@@ -5490,7 +5490,7 @@
         {
           "element_id": "cap",
           "kind": "nothing_to_draw",
-          "message": "cap (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+          "message": "cap (label) has no text, and no show.value or show.label to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
           "key": "nothing_to_draw|cap"
         }
       ]
@@ -5534,7 +5534,7 @@
         {
           "element_id": "cap",
           "kind": "nothing_to_draw",
-          "message": "cap (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+          "message": "cap (label) has no text, and no show.value or show.label to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
           "key": "nothing_to_draw|cap"
         }
       ]
@@ -5610,7 +5610,7 @@
         {
           "element_id": "chip",
           "kind": "nothing_to_draw",
-          "message": "chip (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+          "message": "chip (label) has no text, and no show.value or show.label to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
           "key": "nothing_to_draw|chip"
         }
       ]
@@ -5636,7 +5636,7 @@
         {
           "element_id": "chip",
           "kind": "nothing_to_draw",
-          "message": "chip (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+          "message": "chip (label) has no text, and no show.value or show.label to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
           "key": "nothing_to_draw|chip"
         }
       ]
@@ -5662,7 +5662,7 @@
         {
           "element_id": "chip",
           "kind": "nothing_to_draw",
-          "message": "chip (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+          "message": "chip (label) has no text, and no show.value or show.label to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
           "key": "nothing_to_draw|chip"
         }
       ]
@@ -5686,7 +5686,7 @@
         {
           "element_id": "chip",
           "kind": "nothing_to_draw",
-          "message": "chip (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+          "message": "chip (label) has no text, and no show.value or show.label to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
           "key": "nothing_to_draw|chip"
         }
       ]
@@ -5706,7 +5706,7 @@
         {
           "element_id": "chip",
           "kind": "nothing_to_draw",
-          "message": "chip (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+          "message": "chip (label) has no text, and no show.value or show.label to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
           "key": "nothing_to_draw|chip"
         }
       ]
@@ -5722,7 +5722,7 @@
         {
           "element_id": "cap",
           "kind": "nothing_to_draw",
-          "message": "cap (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+          "message": "cap (label) has no text, and no show.value or show.label to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
           "key": "nothing_to_draw|cap"
         }
       ]
@@ -5907,7 +5907,7 @@
         {
           "element_id": "chip",
           "kind": "nothing_to_draw",
-          "message": "chip (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+          "message": "chip (label) has no text, and no show.value or show.label to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
           "key": "nothing_to_draw|chip"
         }
       ]
@@ -5933,7 +5933,7 @@
         {
           "element_id": "chip",
           "kind": "nothing_to_draw",
-          "message": "chip (label) has no text, and no show.value to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
+          "message": "chip (label) has no text, and no show.value or show.label to supply one, so it draws an empty box. Set text to the string to draw, or a show.value binding.",
           "key": "nothing_to_draw|chip"
         }
       ]

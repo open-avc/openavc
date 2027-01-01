@@ -20,7 +20,7 @@
  */
 import { useEffect, useRef } from "react";
 import { getTunnelPrefix, type ThemeDefinition } from "../../api/restClient";
-import { resolveProjectMatrices } from "../../api/matrixPreview";
+import { projectForPanel } from "./panelProject";
 import type { ProjectConfig } from "../../api/types";
 import type { ShowAs } from "./automatic/behaviors";
 
@@ -51,7 +51,7 @@ export function usePanelFrame(shows: PanelFrameShows, vmin?: number) {
   const mode = showAs === undefined ? "edit=1" : "preview=1&tryout=1";
 
   const post = (type: string, what: PanelFrameShows, live: () => boolean) => {
-    void resolveProjectMatrices(what.project).then((resolved) => {
+    void projectForPanel(what.project).then((resolved) => {
       if (!live()) return;
       ref.current?.contentWindow?.postMessage(
         { type, showGrid: false, ...what, inlineTheme: what.inlineTheme ?? null, project: resolved },

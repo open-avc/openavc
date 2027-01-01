@@ -75,6 +75,7 @@ from openavc.core.device_sync import (
 )
 from openavc.core.plugin_stop import NOT_IN_PROJECT, SWITCHED_OFF
 from openavc.core.project_diff import ProjectDiff, ProjectOrigin
+from openavc.ui.live_names import names_typed
 from openavc.ui.overrides import OVERRIDE_PREFIX, project_controls
 from openavc.utils.logger import get_logger
 
@@ -427,10 +428,14 @@ class ProjectReconcileMixin:
         record moved. A device wired through a bridge is resolved with what
         the bridge's driver said then (whether it was installed, which ports
         it has), so that driver arriving, or a reload that adds or renames a
-        port, changes the device too. Under the change lock, as a change is."""
+        port, changes the device too. Panels that show a live name are sent
+        what the driver calls its child entities (``ui/live_names.py``). Under
+        the change lock, as a change is."""
         async with self._lock_for_a_change():
             await self._sync_devices(defer_connect=True)
             self._schedule_device_bringup()
+            if self.project and names_typed(self.project):
+                await self._send_panel_definition()
 
     async def _resync_devices(self, run: ReconcileRun) -> None:
         """The devices back on the previous project's, dialed by the

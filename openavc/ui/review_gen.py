@@ -41,6 +41,7 @@ from openavc.ui.page_review import (
     LOOK_FORMS,
     MACRO_ONLY_ACTIONS,
     MATRIX_CONFIG_KEYS,
+    SHOW_SLOTS,
     STATE_ICON_TYPES,
     STATE_IMAGE_TYPES,
     STATE_LABEL_TYPES,
@@ -122,8 +123,8 @@ export const LOOK_FORMS = %(look_forms)s as const;
 /**
  * Controls that are inert without one particular thing, and what else gives it.
  *
- * Each row is the property holding what the control draws (`prop`), the
- * `show` slot whose reading the panel draws in its place (`slot`), what a look
+ * Each row is the property holding what the control draws (`prop`), the `show`
+ * slots whose reading the panel draws in its place (`slots`), what a look
  * carries that the panel draws in its place (`look`, a key of
  * `LOOK_FORMS.carries`), and what to set the property to (`remedy`). Anything
  * else draws an empty box: no image source, no page to go to, no text, no
@@ -131,11 +132,11 @@ export const LOOK_FORMS = %(look_forms)s as const;
  */
 export const INERT_WITHOUT: Record<
   string,
-  { prop: string; slot: string | null; look: keyof typeof LOOK_FORMS.carries | null; remedy: string }
+  { prop: string; slots: string[]; look: keyof typeof LOOK_FORMS.carries | null; remedy: string }
 > = %(inert_without)s;
 
 /** The slots worth naming in a message, in the order a reader expects them. */
-export const REVIEWED_SHOW_SLOTS = ["value", "brightness", "look", "items"] as const;
+export const REVIEWED_SHOW_SLOTS = %(reviewed_slots)s as const;
 
 /**
  * Which element PROPERTIES each type's renderer actually reads.
@@ -271,6 +272,7 @@ def render(artifact: str = ARTIFACT) -> str:
             indent=2,
             ensure_ascii=False,
         ),
+        "reviewed_slots": json.dumps(list(SHOW_SLOTS)),
         "properties": json.dumps(
             {name: sorted(props) for name, props in HONORED_PROPERTIES.items()},
             indent=2,

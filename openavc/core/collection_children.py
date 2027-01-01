@@ -25,6 +25,7 @@ from openavc.core.collection_names import Shape
 from openavc.core.collection_room import Room
 from openavc.core.not_connected import closed_name
 from openavc.drivers.child_ids import DEFAULT_CHILD_ID_KIND, child_id_kind, declared_child_ids, integer_id_range
+from openavc.ui.live_names import plain
 
 
 class Settled(NamedTuple):
@@ -45,11 +46,7 @@ def child_words(child_type: str, id_: str, name: str) -> str:
     numbered = f"{child_type.replace('_', ' ')} {closed_name(id_)}"
     if not name:
         return numbered[:1].upper() + numbered[1:]
-    return name if _plain(name) == _plain(numbered) else f"{name} ({numbered})"
-
-
-def _plain(words: str) -> list[str]:
-    return [word.lstrip("0") for word in words.casefold().split()]
+    return name if plain(name) == plain(numbered) else f"{name} ({numbered})"
 
 
 def children_of(room: Room, device: str, child_type: str) -> dict[str, str]:

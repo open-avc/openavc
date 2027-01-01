@@ -53,6 +53,9 @@ export interface SearchableDropdownProps {
   tabCloses?: boolean;
   /** Told when the panel opens and closes, for work a picker defers until then. */
   onOpenChange?: (open: boolean) => void;
+  /** An icon to open it by in place of the words, for a row with no room for
+   *  them: what it is said to be, and lit while something is chosen. */
+  icon?: { face: ReactNode; title: string };
   /** Style for the outer container. */
   style?: CSSProperties;
   /** Set as `data-testid` on the collapsed trigger. */
@@ -87,6 +90,33 @@ function closedBy(e: KeyboardEvent, panel: AnchoredPanel<HTMLButtonElement>, tab
   return false;
 }
 
+/** What opens the panel: the choice in words, or an icon in a row with no room for them. */
+function Trigger({ panel, display, empty, icon, testId }: {
+  panel: AnchoredPanel<HTMLButtonElement>;
+} & Pick<SearchableDropdownProps, "display" | "empty" | "icon" | "testId">) {
+  const chosen = icon ? "var(--accent)" : "var(--text-primary)";
+  return (
+    <button
+      ref={panel.triggerRef}
+      type="button"
+      data-testid={testId}
+      onClick={panel.toggle}
+      title={icon?.title}
+      aria-label={icon?.title}
+      style={{ ...(icon ? iconTriggerStyle : triggerStyle), color: empty ? "var(--text-muted)" : chosen }}
+    >
+      {icon ? icon.face : (
+        <>
+          <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "left" }}>
+            {display}
+          </span>
+          <ChevronDown size={14} style={{ flexShrink: 0, opacity: 0.5 }} />
+        </>
+      )}
+    </button>
+  );
+}
+
 export function SearchableDropdown({
   display,
   empty = false,
@@ -100,6 +130,7 @@ export function SearchableDropdown({
   onSearchChange,
   onSearchKeyDown,
   tabCloses,
+  icon,
   style,
   testId,
 }: SearchableDropdownProps) {
@@ -134,21 +165,7 @@ export function SearchableDropdown({
 
   return (
     <div ref={panel.containerRef} style={{ position: "relative", ...style }}>
-      <button
-        ref={panel.triggerRef}
-        type="button"
-        data-testid={testId}
-        onClick={panel.toggle}
-        style={{
-          ...triggerStyle,
-          color: empty ? "var(--text-muted)" : "var(--text-primary)",
-        }}
-      >
-        <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "left" }}>
-          {display}
-        </span>
-        <ChevronDown size={14} style={{ flexShrink: 0, opacity: 0.5 }} />
-      </button>
+      <Trigger panel={panel} display={display} empty={empty} icon={icon} testId={testId} />
 
       {panel.open && (
         <div
@@ -235,6 +252,8 @@ const triggerStyle: CSSProperties = {
   alignItems: "center",
   gap: 4,
 };
+
+const iconTriggerStyle: CSSProperties = { display: "flex", padding: 4, cursor: "pointer" };
 
 const searchInputStyle: CSSProperties = {
   width: "100%",

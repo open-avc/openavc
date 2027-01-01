@@ -22,6 +22,8 @@ from openavc.api.models import (
     LibraryReplaceRequest,
     LibrarySaveRequest,
     LibraryUpdateRequest,
+    LiveNameChoicesRequest,
+    LiveNamesRequest,
     LoginsPassphraseRequest,
     PanelUnlockRequest,
 )
@@ -39,10 +41,11 @@ from openavc.core.project_loader import ProjectConfig
 from openavc.drivers.child_ids import child_display_name
 from openavc.drivers import plugin_drivers
 from openavc.drivers.driver_change import announce, holding
+from openavc.ui.live_names import beside_key
 from openavc.ui.matrix_inference import propose_matrices
 from openavc.ui.matrix_model import resolve_matrix_config
 from openavc.utils.log_buffer import get_log_buffer
-from openavc.drivers.registry import get_driver_class, is_driver_registered
+from openavc.drivers.registry import child_types_of, get_driver_class, is_driver_registered
 
 router = APIRouter(route_class=ProgrammerRoute)
 open_router = APIRouter(route_class=PanelRoute)
@@ -101,6 +104,36 @@ async def get_resolved_ui() -> dict[str, Any]:
     if not engine.project:
         raise HTTPException(status_code=404, detail="No project loaded")
     return {"ui": engine.panel_ui()}
+
+
+@router.post("/ui/live-names")
+async def live_names(body: LiveNamesRequest) -> dict[str, Any]:
+    """What a panel is sent beside the key of each live name, by that key: the
+    name typed for it in the project, and the words that are only its type and
+    number. A key that is no child entity's name has nothing beside it.
+
+    The Builder's canvas is an iframe of the panel drawing a page that is not
+    saved yet, so it asks for what ``/ui/resolved`` adds to a saved one.
+    """
+    engine = _get_engine()
+    if not engine.project:
+        raise HTTPException(status_code=404, detail="No project loaded")
+    devices = {device.id: device for device in engine.project.devices}
+    return {"names": {key: beside_key(key, devices, child_types_of) for key in body.keys}}
+
+
+@router.post("/ui/live-names/choices")
+async def live_name_choices(body: LiveNameChoicesRequest) -> dict[str, Any]:
+    """The names a control being edited can show as its live name (``choices``):
+    those of the child entities its own actions and values name, the likeliest
+    first. ``rows`` has the one each of its options or items stands for, in
+    their order, None for a row that is no child entity. ``every`` has each one
+    in the project, where the control or its rows name none yet. ``chosen`` says
+    whose each key it was given is, None for a key that is no such name."""
+    engine = _get_engine()
+    if not engine.project:
+        raise HTTPException(status_code=404, detail="No project loaded")
+    return engine.collections.name_choices(body.element, body.chosen).as_sent()
 
 
 @router.post("/ui/resolve-matrix")

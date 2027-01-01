@@ -2,7 +2,9 @@
 // Extracted from variablesShared.tsx so the binding-scan + glob logic can be
 // unit-tested without React/lucide. See tests/test_variables_shared_helpers.py.
 
+import type { UIElement } from "../../api/types";
 import { globMatch } from "../../components/shared/globPattern";
+import { namedRows } from "../../components/ui-builder/liveName";
 import { shownKeys } from "./keysRead";
 
 /**
@@ -22,6 +24,28 @@ const DO_INTERACTIONS = [
   "press", "release", "hold", "change", "brightness", "submit", "select",
   "route", "audio_route", "mute_route", "audio_mute_route",
 ];
+
+/** What a control reads state from: its bindings, and the live names of its own rows. */
+type ScannedControl = Pick<UIElement, "bindings" | "options" | "items">;
+
+/** The key of each of a control's rows with a live name, with where it is said. */
+function rowNameKeys(control: ScannedControl): [string, string][] {
+  return namedRows(control).map(([list, key]) => [key, list === "options" ? "Live name of an option" : "Live name of an item"]);
+}
+
+/** Scan a control for var.* references. */
+export function scanControlForVars(control: ScannedControl, onFound: (varId: string, detail: string) => void) {
+  scanBindingForVars(control.bindings, onFound);
+  rowNameKeys(control)
+    .filter(([key]) => key.startsWith("var."))
+    .forEach(([key, detail]) => onFound(key.slice(4), detail));
+}
+
+/** Scan a control for ALL state key references (not just var.*). */
+export function scanControlForAllKeys(control: ScannedControl, onFound: (key: string, detail: string) => void) {
+  scanBindingForAllKeys(control.bindings, onFound);
+  rowNameKeys(control).forEach(([key, detail]) => onFound(key, detail));
+}
 
 /** Scan an element's bindings for var.* references. */
 export function scanBindingForVars(

@@ -10,13 +10,13 @@
  * they are built from are FieldRow's and StyleRows'.
  */
 import { useEffect } from "react";
-import { Plus, X } from "lucide-react";
-import type { UIElement, UIPage, UIElementOption, Placement, ProjectConfig } from "../../../api/types";
+import type { UIElement, UIPage, Placement, ProjectConfig } from "../../../api/types";
 import { CopyButton } from "../../shared/CopyButton";
 import { IconPicker } from "../IconPicker";
 import { AssetPicker } from "../AssetPicker";
 import { getAssetUrl } from "../../../api/systemClient";
 import { pxToRem, remToPx } from "../uiBuilderHelpers";
+import { liveNameKey } from "../liveName";
 import { KEYPAD_DIGITS_DEFAULT, KEYPAD_SEND_DELAY_DEFAULT_MS } from "../reviewProperties";
 import { HONORED_PROPERTIES } from "../../../api/uiBindingReach.gen";
 import { InlineColorPicker } from "../../shared/InlineColorPicker";
@@ -28,12 +28,13 @@ import { CheckboxRow, FieldHint, FieldRow, FieldUnit, type FieldProps } from "./
 import { ButtonImageFields } from "./ButtonImageFields";
 import { ClockFields } from "./ClockFields";
 import { ColorPickerFields } from "./ColorPickerFields";
+import { LabelValueRows } from "./LabelValueRows";
+import { LiveNameRow, takesLiveName } from "./LiveNameRow";
 import { MatrixFields } from "./MatrixFields";
 import { PluginElementConfig } from "./PluginElementConfig";
 import { WebPageFields } from "./WebPageFields";
 import { useDraftText } from "./useDraftText";
 import { FaderFields, GaugeFields, LevelMeterFields, ShownDecimalsRow, SliderFields } from "./ValueFields";
-import { useRowKeys } from "./rowKeys";
 import { GrantEditor } from "./GrantEditor";
 import { numOrUndefined } from "./numericField";
 
@@ -120,7 +121,7 @@ export function BasicProperties({
         of buttons can share one macro instead of needing one each.
       </div>
 
-      {drawsLabel(element.type) && <LabelFields element={element} onChange={onChange} />}
+      {drawsLabel(element.type) && <LabelFields element={element} project={project} onChange={onChange} />}
       {TypeFields && (
         <TypeFields
           element={element}
@@ -246,12 +247,13 @@ const LABEL_LINE_BREAK_TYPES = ["button", "page_nav", "camera_preset"];
  * type that never draws it is how a project ends up carrying a caption nobody
  * can see, which the page review then warns about.
  */
-function LabelFields({ element, onChange }: FieldProps) {
+function LabelFields({ element, project, onChange }: FieldProps & { project: ProjectConfig }) {
   return (
     <>
       <FieldRow label="Label">
         <MultiLineTextField element={element} onChange={onChange} field="label" />
       </FieldRow>
+      {takesLiveName(element.type) && <LiveNameRow element={element} project={project} onChange={onChange} words="label" />}
       {LABEL_LINE_BREAK_TYPES.includes(element.type) && (
         <MultiLineToggle element={element} onChange={onChange} />
       )}
@@ -283,13 +285,16 @@ function ButtonFields({ element, onChange }: SectionProps) {
   );
 }
 
-/** A label's own text, its line breaks and its rounding. */
-function LabelTextFields({ element, onChange }: SectionProps) {
+/** A label's own text, the live name in its place, its line breaks and its
+ *  rounding. One with a Value draws that, so it is offered no name. */
+function LabelTextFields({ element, project, onChange }: SectionProps) {
+  const drawsValue = !!(element.bindings as { show?: { value?: unknown } } | undefined)?.show?.value;
   return (
     <>
       <FieldRow label="Text">
         <MultiLineTextField element={element} onChange={onChange} field="text" />
       </FieldRow>
+      {(!drawsValue || liveNameKey(element)) && <LiveNameRow element={element} project={project} onChange={onChange} words="text" />}
       <MultiLineToggle element={element} onChange={onChange} />
       <ShownDecimalsRow element={element} onChange={onChange} placeholder="As reported" />
       <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: -2, marginBottom: 4 }}>
@@ -408,7 +413,7 @@ function ImageFields({ element, onChange }: SectionProps) {
 }
 
 /** A list's style, row height and items. */
-function ListFields({ element, onChange }: SectionProps) {
+function ListFields({ element, project, onChange }: SectionProps) {
   return (
     <>
       <FieldRow label="Style">
@@ -424,6 +429,8 @@ function ListFields({ element, onChange }: SectionProps) {
         <FieldUnit>px</FieldUnit>
       </FieldRow>
       <LabelValueRows
+        element={element}
+        project={project}
         rows={element.items ?? []}
         onChange={(items) => onChange({ items })}
         title="Items"
@@ -501,85 +508,17 @@ function SendDelayField({ element, onChange }: FieldProps) {
 }
 
 /** A select's options. */
-function SelectFields({ element, onChange }: SectionProps) {
+function SelectFields({ element, project, onChange }: SectionProps) {
   return (
     <LabelValueRows
+      element={element}
+      project={project}
       rows={element.options ?? []}
       onChange={(options) => onChange({ options })}
       title="Options"
       noun="Option"
       emptyText="No options. Click Add to create one."
     />
-  );
-}
-
-/**
- * Rows of a label and a value, added to and removed from: a select's options,
- * a list's items. A new row is named `<noun> N`, its value `<noun>_N`.
- */
-function LabelValueRows({
-  rows,
-  onChange,
-  title,
-  noun,
-  emptyText,
-}: {
-  rows: UIElementOption[];
-  onChange: (rows: UIElementOption[]) => void;
-  title: string;
-  noun: string;
-  emptyText: string;
-}) {
-  const rowKeys = useRowKeys(rows.length);
-  const addRow = () => {
-    onChange([...rows, { label: `${noun} ${rows.length + 1}`, value: `${noun.toLowerCase()}_${rows.length + 1}` }]);
-  };
-  const removeRow = (index: number) => {
-    rowKeys.removeAt(index);
-    onChange(rows.filter((_, i) => i !== index));
-  };
-  const updateRow = (index: number, patch: Partial<UIElementOption>) => {
-    onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
-  };
-
-  return (
-    <div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "var(--space-xs)" }}>
-        <label style={{ fontSize: "var(--font-size-sm)", color: "var(--text-secondary)" }}>{title}</label>
-        <button
-          onClick={addRow}
-          style={{ display: "flex", alignItems: "center", gap: 2, padding: "2px 6px", borderRadius: "var(--border-radius)", fontSize: 11, color: "var(--accent)" }}
-        >
-          <Plus size={12} /> Add
-        </button>
-      </div>
-      {rows.length === 0 && (
-        <div style={{ fontSize: 11, color: "var(--text-muted)", padding: "var(--space-xs)" }}>
-          {emptyText}
-        </div>
-      )}
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {rows.map((row, i) => (
-          <div key={rowKeys.keys[i]} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-            <input
-              value={row.label}
-              onChange={(e) => updateRow(i, { label: e.target.value })}
-              placeholder="Label"
-              style={{ flex: 1, padding: "3px 6px", fontSize: 11 }}
-            />
-            <input
-              value={row.value}
-              onChange={(e) => updateRow(i, { value: e.target.value })}
-              placeholder="Value"
-              style={{ flex: 1, padding: "3px 6px", fontSize: 11 }}
-            />
-            <button onClick={() => removeRow(i)} style={{ display: "flex", padding: 2, color: "var(--text-muted)" }}>
-              <X size={12} />
-            </button>
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }
 

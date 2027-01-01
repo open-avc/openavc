@@ -155,31 +155,35 @@ TOUCHABLE_TYPES = frozenset({
 # every element from the page tree (registerVisibleWhen), so it is honored
 # everywhere and is never worth a warning.
 #
+# `label` is a live name: the name a device has for something, in the place of
+# the control's own words (openavc/ui/live_names.py). The panel registers it for
+# every type it stands in for, in one place (modules/live_name.js).
+#
 # tests/test_ui_page_review_mirrors.py re-derives this from panel.js and fails
 # if a render function starts or stops reading a slot.
 HONORED_SHOW_SLOTS: dict[str, frozenset[str]] = {
-    "button": frozenset({"look"}),
-    "camera_preset": frozenset({"look"}),
+    "button": frozenset({"label", "look"}),
+    "camera_preset": frozenset({"label", "look"}),
     "clock": frozenset({"value"}),
     # The brightness bar's own reading, the light's dimmer.
-    "color_picker": frozenset({"brightness", "value"}),
+    "color_picker": frozenset({"brightness", "label", "value"}),
     "custom": frozenset(),
-    "fader": frozenset({"value"}),
-    "gauge": frozenset({"value"}),
-    "group": frozenset({"look"}),
+    "fader": frozenset({"label", "value"}),
+    "gauge": frozenset({"label", "value"}),
+    "group": frozenset({"label", "look"}),
     "image": frozenset({"look"}),
-    "keypad": frozenset(),
-    "label": frozenset({"look", "value"}),
-    "level_meter": frozenset({"value"}),
-    "list": frozenset({"items", "value"}),
-    "matrix": frozenset(),
-    "page_nav": frozenset({"look"}),
+    "keypad": frozenset({"label"}),
+    "label": frozenset({"label", "look", "value"}),
+    "level_meter": frozenset({"label", "value"}),
+    "list": frozenset({"items", "label", "value"}),
+    "matrix": frozenset({"label"}),
+    "page_nav": frozenset({"label", "look"}),
     "plugin": frozenset(),
-    "select": frozenset({"look", "value"}),
-    "slider": frozenset({"value"}),
-    "status_led": frozenset({"look"}),
+    "select": frozenset({"label", "look", "value"}),
+    "slider": frozenset({"label", "value"}),
+    "status_led": frozenset({"label", "look"}),
     "subpage_container": frozenset({"look"}),
-    "text_input": frozenset({"value"}),
+    "text_input": frozenset({"label", "value"}),
     # The address a show.value names is the page the element shows.
     "web": frozenset({"value"}),
 }
@@ -423,7 +427,7 @@ STRUCTURAL_PROPERTIES = frozenset({
 })
 
 #: The slots worth naming in a message, in the order a reader expects them.
-_SLOTS = ("value", "brightness", "look", "items")
+SHOW_SLOTS = ("value", "brightness", "look", "items", "label")
 
 #: What an author sees when a slot is bound to nothing, per slot. Said out loud
 #: because "the binding is inert" describes the code and not the screen, and the
@@ -434,6 +438,7 @@ _UNBOUND_CONSEQUENCE = {
     "brightness": "The brightness bar has no level to show until it is moved.",
     "look": "Its appearance stays on whatever an unmatched state gives it.",
     "items": "The list comes up empty.",
+    "label": "It shows its own words and never a name.",
 }
 
 # --- Ranges ----------------------------------------------------------------
@@ -1834,8 +1839,8 @@ class InertRule:
 
     prop: str
     """The property holding what it draws."""
-    slot: str | None
-    """A ``show`` slot whose reading the renderer draws instead of the property."""
+    slots: tuple[str, ...]
+    """The ``show`` slots whose reading the renderer draws instead of the property."""
     look: str | None
     """What a ``show.look`` carries (a key of ``LOOK_FORMS.carries``) that the
     renderer draws instead of the property, in whichever state is shown."""
@@ -1852,8 +1857,8 @@ class InertRule:
 #: with no source, a nav button with nowhere to go, a label with no text and
 #: nothing bound to put text in it, a select with no options to select.
 #:
-#: Each row names the content sources: the property, the ``show`` slot that
-#: stands in for it, and what a look carries that stands in for it. They matter:
+#: Each row names the content sources: the property, the ``show`` slots that
+#: stand in for it, and what a look carries that stands in for it. They matter:
 #: a label bound to ``show.value``, or whose look has words, needs no ``text``,
 #: and an image whose look names a picture needs no ``src``; warning about those
 #: would fire on the correct spelling, and taught authors to add a dead ``text``
@@ -1863,14 +1868,14 @@ class InertRule:
 #: that draws it in the property's place. Another source the panel learns to
 #: draw from is a change to a row here.
 INERT_WITHOUT: dict[str, InertRule] = {
-    "image": InertRule("src", None, "picture", "an asset ref ('assets://logo.png') or a URL"),
-    "page_nav": InertRule("target_page", None, None, "the page id it should open, or '$back'"),
-    "label": InertRule("text", "value", "words", "the string to draw, or a show.value binding"),
-    "select": InertRule("options", None, None, "[{label, value}, ...] for the list of choices"),
+    "image": InertRule("src", (), "picture", "an asset ref ('assets://logo.png') or a URL"),
+    "page_nav": InertRule("target_page", (), None, "the page id it should open, or '$back'"),
+    "label": InertRule("text", ("value", "label"), "words", "the string to draw, or a show.value binding"),
+    "select": InertRule("options", (), None, "[{label, value}, ...] for the list of choices"),
     "custom": InertRule(
-        "custom_file", None, None, "a page in the project's ui/ folder, e.g. 'room_map/index.html'",
+        "custom_file", (), None, "a page in the project's ui/ folder, e.g. 'room_map/index.html'",
     ),
-    "web": InertRule("url", "value", None, "the http:// or https:// address of the page to show"),
+    "web": InertRule("url", ("value",), None, "the http:// or https:// address of the page to show"),
 }
 
 
@@ -1924,7 +1929,8 @@ def content_findings(element: Mapping[str, Any]) -> list[Finding]:
     if rule is None or _content_supplied(element, rule):
         return []
     el_id = str(element.get("id", "?"))
-    instead = f", and no show.{rule.slot} to supply one" if rule.slot else ""
+    slots = " or ".join(f"show.{slot}" for slot in rule.slots)
+    instead = f", and no {slots} to supply one" if slots else ""
     return [Finding(
         el_id,
         "nothing_to_draw",
@@ -1945,7 +1951,7 @@ def _content_supplied(element: Mapping[str, Any], rule: InertRule) -> bool:
     show = _show(element)
     if show is None:
         return False
-    if rule.slot and show.get(rule.slot):
+    if any(show.get(slot) for slot in rule.slots):
         return True
     return rule.look is not None and look_supplies(show.get("look"), rule.look)
 
@@ -2305,17 +2311,18 @@ def binding_findings(element: Mapping[str, Any]) -> list[Finding]:
         + _look_label_findings(shown)
         + _look_field_findings(shown)
         + _keyless_slot_findings(shown)
+        + _covered_name_findings(shown)
     )
 
 
 def _unread_slot_findings(shown: _Shown) -> list[Finding]:
     """A whole show slot this type has no code path for."""
     reads = (
-        ", ".join(f"show.{slot}" for slot in _SLOTS if slot in shown.honored)
+        ", ".join(f"show.{slot}" for slot in SHOW_SLOTS if slot in shown.honored)
         or "nothing from show but show.visible_when"
     )
     findings: list[Finding] = []
-    for slot in _SLOTS:
+    for slot in SHOW_SLOTS:
         if not shown.show.get(slot) or slot in shown.honored:
             continue
         extra = ""
@@ -2443,7 +2450,7 @@ def _keyless_slot_findings(shown: _Shown) -> list[Finding]:
     other check here treats a present binding as a supplied one and goes quiet.
     """
     findings: list[Finding] = []
-    for slot in _SLOTS:
+    for slot in SHOW_SLOTS:
         binding = shown.show.get(slot)
         if slot not in shown.honored or not isinstance(binding, Mapping):
             continue
@@ -2459,6 +2466,19 @@ def _keyless_slot_findings(shown: _Shown) -> list[Finding]:
             key=("binding_without_key", shown.el_id, slot),
         ))
     return findings
+
+
+def _covered_name_findings(shown: _Shown) -> list[Finding]:
+    """A live name on a Label that shows a value: the value is its words."""
+    if shown.el_type != "label" or not all(shown.show.get(slot) for slot in ("value", "label")):
+        return []
+    return [Finding(
+        shown.el_id,
+        "binding_not_rendered",
+        f"{shown.el_id} (label) has both show.value and show.label. It draws the value, so the "
+        f"name in show.label never appears. Remove one of them.",
+        key=("binding_not_rendered", shown.el_id, "label.value"),
+    )]
 
 
 # --- What a `do` action can be called --------------------------------------

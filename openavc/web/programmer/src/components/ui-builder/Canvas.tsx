@@ -37,7 +37,7 @@ import type { ThemeDefaultsOn } from "./themeReferences";
 import { masterDrawsOn } from "./reviewMasters";
 import { idTable } from "./pageGeometry";
 import { getTunnelPrefix } from "../../api/restClient";
-import { resolveProjectMatrices } from "../../api/matrixPreview";
+import { projectForPanel } from "./panelProject";
 import { useConnectionStore } from "../../store/connectionStore";
 import { useUiFilesStore } from "../../store/uiFilesStore";
 import { useThemeFilesStore } from "../../store/themeFilesStore";
@@ -167,7 +167,7 @@ export function Canvas({
     // a callback's frame when it ends in a call, and then names the frame the
     // message went to as its sender, which the panel refuses (it takes only
     // its parent's).
-    void resolveProjectMatrices(p).then((resolved) => {
+    void projectForPanel(p).then((resolved) => {
       iframe.contentWindow?.postMessage(
         {
           type: "openavc:editor-init",
@@ -193,7 +193,7 @@ export function Canvas({
     if (!iframe?.contentWindow) return;
     let live = true;
     const timer = setTimeout(() => {
-      void resolveProjectMatrices(project).then((resolved) => {
+      void projectForPanel(project).then((resolved) => {
         if (!live) return;
         iframe.contentWindow?.postMessage(
           {

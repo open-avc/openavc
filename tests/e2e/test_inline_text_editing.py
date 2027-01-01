@@ -51,6 +51,9 @@ def _project() -> dict[str, Any]:
     elements = [
         # The plain case: words in the element's own field.
         {"id": "btn_plain", "type": "button", "label": "Mute"},
+        # A live name over the button's own words, which are what opens.
+        {"id": "btn_live", "type": "button", "label": "Source 1",
+         "bindings": {"show": {"label": {"source": "state", "key": "var.power"}}}},
         # A label element, whose field is `text` rather than `label`.
         {"id": "lbl_plain", "type": "label", "text": "Room 101"},
         # A format string with a token in it. THE case: what is drawn is
@@ -120,6 +123,7 @@ def _project() -> dict[str, Any]:
         "cam_wide": {"x": 2, "y": 78, "w": 22, "h": 14},
         "nav_unnamed": {"x": 26, "y": 78, "w": 22, "h": 14},
         "nav_named": {"x": 50, "y": 78, "w": 22, "h": 14},
+        "btn_live": {"x": 78, "y": 4, "w": 18, "h": 14},
     }
     return {
         "openavc_version": "0.13.0", "devices": [],
@@ -226,6 +230,15 @@ def test_a_plain_label_opens_with_its_own_words(builder: Page) -> None:
     # activation, which silently ate it before the editor inserted it itself.
     assert _stored(builder, "btn_plain")["label"] == "Mic Mute"
     assert _drawn(builder, "btn_plain") == "Mic Mute"
+
+
+def test_a_control_with_a_live_name_opens_with_its_own_label(builder: Page) -> None:
+    assert _drawn(builder, "btn_live") == "on"
+    assert _open(builder, "btn_live") == "Source 1"
+    _type_and_commit(builder, "Laptop")
+    assert _stored(builder, "btn_live")["bindings"]["show"]["label"]["key"] == "var.power"
+    assert _drawn(builder, "btn_live") == "on"  # still the name there is
+    assert _open(builder, "btn_live") == "Laptop"
 
 
 def test_a_label_element_writes_text_not_label(builder: Page) -> None:

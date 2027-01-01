@@ -88,7 +88,7 @@ import json
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from functools import cache
+from functools import cache, partial
 from typing import Any
 
 from openavc.core.condition_eval import canonical_operator, has_own_condition
@@ -594,7 +594,7 @@ def binding_issues(bindings: Mapping[str, Any]) -> list[Issue]:
             LEGACY_BINDINGS,
             "bindings use the show/do model. Put interaction actions under 'do' (do.press, "
             "do.change, do.route, ...) and state reads under 'show' (show.value, show.look, "
-            "show.visible_when, show.items). Remove top-level: " + ", ".join(legacy),
+            "show.label, show.visible_when, show.items). Remove top-level: " + ", ".join(legacy),
         )]
     issues: list[Issue] = []
     do = _binding_half(bindings, "do", issues)
@@ -936,5 +936,6 @@ _SHOW_CHECKS = (
     ("brightness", _check_shown_brightness),
     ("items", _check_items),
     ("look", _check_look),
+    ("label", partial(_check_state_read, slot="label")),
     ("visible_when", _check_visible_when),
 )

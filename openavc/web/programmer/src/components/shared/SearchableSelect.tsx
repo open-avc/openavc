@@ -43,6 +43,7 @@ import {
   dropdownGroupHeaderStyle,
   dropdownTypeBadgeStyle,
   dropdownEmptyHintStyle,
+  type SearchableDropdownProps,
 } from "./SearchableDropdown";
 import { isNotConnected, saidName } from "./notConnected";
 
@@ -94,6 +95,8 @@ export interface SearchableSelectProps {
   /** Drawn in the panel when there is nothing to list at all -- the empty
    *  state a `<option disabled>` used to carry. */
   emptyHint?: ReactNode;
+  /** An icon to open it by in place of the choice's words (SearchableDropdown). */
+  icon?: SearchableDropdownProps["icon"];
   style?: CSSProperties;
   /** Set on the trigger button, for tests and for the affordance inventory. */
   testId?: string;
@@ -148,6 +151,24 @@ function OptionText({ option }: { option: SelectOption }) {
   );
 }
 
+/** What the trigger reads: the choice's label, a value that is not listed as it is, or what it says for none. */
+function shownChoice(selected: SelectOption | undefined, value: string, placeholder: ReactNode): ReactNode {
+  if (selected) {
+    return (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+        {selected.prefix}
+        <span>{selected.label}</span>
+      </span>
+    );
+  }
+  if (!value) return placeholder;
+  return (
+    <span style={{ fontFamily: isNotConnected(value) ? undefined : "var(--font-mono)", fontStyle: "italic" }} title={value}>
+      {saidName(value)}
+    </span>
+  );
+}
+
 export function SearchableSelect({
   value,
   onChange,
@@ -157,6 +178,7 @@ export function SearchableSelect({
   allowEmpty = true,
   searchPlaceholder = "Search...",
   emptyHint,
+  icon,
   style,
   testId,
 }: SearchableSelectProps) {
@@ -241,22 +263,9 @@ export function SearchableSelect({
     }
   };
 
-  const display: ReactNode = selected ? (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-      {selected.prefix}
-      <span>{selected.label}</span>
-    </span>
-  ) : value ? (
-    <span style={{ fontFamily: isNotConnected(value) ? undefined : "var(--font-mono)", fontStyle: "italic" }} title={value}>
-      {saidName(value)}
-    </span>
-  ) : (
-    placeholder
-  );
-
   return (
     <SearchableDropdown
-      display={display}
+      display={shownChoice(selected, value, placeholder)}
       empty={!value}
       searchPlaceholder={searchPlaceholder}
       search={search}
@@ -270,6 +279,7 @@ export function SearchableSelect({
         setSearch("");
         setHighlight(null);
       }}
+      icon={icon}
       style={style}
       testId={testId}
     >

@@ -788,8 +788,11 @@ class ProjectChangesMixin(ProjectRevisionMixin, ProjectReplaceMixin, ProjectDefe
             # trying to fix something, and silence reads as having fixed it.
             self.ui_events.forget_undispatched_actions()
         if diff.panel_definition:
-            await self.broadcast_ws(self.panel_definition_frame())
-            self.panel_peer_keys.ui_sent(self.ws, self.state.snapshot())  # ui/peer_keys.py
+            await self._send_panel_definition()
+
+    async def _send_panel_definition(self) -> None:
+        await self.broadcast_ws(self.panel_definition_frame())
+        self.panel_peer_keys.ui_sent(self.ws, self.state.snapshot())  # ui/peer_keys.py
 
     async def persist_or_defer_bookkeeping_change(self, mutate, *, on_error=None, runtime_write=None) -> None:
         """Persist a bookkeeping change from code that may be running inside

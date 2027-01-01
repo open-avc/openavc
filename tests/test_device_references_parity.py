@@ -287,6 +287,16 @@ _case("matrix_row_route", _project(ui={"pages": [_page("home", "Home", [
      ]}},
 ])]}))
 
+# A Dropdown's choices and a List's typed rows each keep the key of a live name.
+_case("live_name_of_a_row", _project(ui={"pages": [_page("home", "Home", [
+    {"id": "pick", "type": "select", "label": "Source",
+     "options": [{"label": "1", "value": "1"}, {"label": "2", "value": "2", "label_key": "device.probe.input.2.name"}]},
+    {"id": "rows", "type": "list", "label": "Zones",
+     "items": [{"label": "1", "value": "1", "label_key": "device.probe.zone.1.name"}]},
+    {"id": "other", "type": "select", "label": "Elsewhere",
+     "options": [{"label": "1", "value": "1", "label_key": "device.probe10.input.1.name"}, {"label": "device.probe.power", "value": "2"}]},
+])]}))
+
 # Master elements are repeated across pages and were invisible to every scanner
 # before this module existed.
 _case("master_element_binding", _project(ui={
@@ -542,6 +552,7 @@ def test_the_corpus_actually_exercises_every_branch(verdicts) -> None:
         'UI page "Home" element "led7"',          # unlabelled falls back to id
         'UI master element "Room Status"',
         'UI page "Home" element "Routing"',       # a matrix row's own route
+        'UI page "Home" element "Zones"',         # a row's live name
         'UI page "Lobby"',                        # a custom page's grant
         'UI page "Home" element "Room Map"',      # a custom control's grant
         'UI master element "Clock"',              # a custom master's grant
@@ -559,6 +570,11 @@ def test_the_corpus_actually_exercises_every_branch(verdicts) -> None:
 def test_a_matrix_row_route_is_read_on_a_matrix_only(verdicts) -> None:
     server, _ = verdicts["matrix_row_route"]
     assert server == ['UI page "Home" element "Routing"', 'UI page "Home" element "Shadowed"']
+
+
+def test_a_rows_live_name_is_read_and_its_label_is_not(verdicts) -> None:
+    server, _ = verdicts["live_name_of_a_row"]
+    assert server == ['UI page "Home" element "Source"', 'UI page "Home" element "Zones"']
 
 
 def test_a_grant_names_the_device_by_its_own_id_only(verdicts) -> None:

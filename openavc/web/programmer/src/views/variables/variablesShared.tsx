@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Activity, ChevronRight, ExternalLink, X, Zap, Layout, FileCode, Plug } from "lucide-react";
 import { useNavigationStore, type FocusTarget } from "../../store/navigationStore";
-import type { ProjectConfig, ScriptReference } from "../../api/types";
+import type { ProjectConfig, ScriptReference, UIElement } from "../../api/types";
 import { comparedWith, grantedVariables, masterLabel, masterNav, pluginReadVariables, triggerKeys } from "./keysRead";
 import type { PluginSetting } from "../../api/pluginReferences";
 import type { ViewId } from "../../components/layout/Sidebar";
-import { scanBindingForVars, scanBindingForAllKeys, collectWildcardMatches, stepParamsResolveVars } from "./variablesShared.helpers";
+import { scanControlForVars, scanControlForAllKeys, collectWildcardMatches, stepParamsResolveVars } from "./variablesShared.helpers";
 import { hasGlobChars } from "../../components/shared/globPattern";
 import { quotedValueText } from "../../components/shared/booleanWords";
 
@@ -81,8 +81,8 @@ export function UsageRow({ usage }: { usage: VariableUsage }) {
 // ==========================================================================
 // Cross-reference logic
 //
-// The pure binding-scan + glob helpers (scanBindingForVars,
-// scanBindingForAllKeys, collectWildcardMatches) live in
+// The pure binding-scan + glob helpers (scanControlForVars,
+// scanControlForAllKeys, collectWildcardMatches) live in
 // variablesShared.helpers.ts so they can be unit-tested without React.
 // ==========================================================================
 
@@ -90,11 +90,11 @@ export function UsageRow({ usage }: { usage: VariableUsage }) {
  *  scanner or every key's), added as uses. */
 function masterUsages(
   project: ProjectConfig,
-  scan: (bindings: Record<string, unknown>, onFound: (key: string, detail: string) => void) => void,
+  scan: (control: UIElement, onFound: (key: string, detail: string) => void) => void,
   addUsage: (key: string, usage: VariableUsage) => void,
 ): void {
   for (const mel of project.ui.master_elements ?? []) {
-    scan(mel.bindings, (key, detail) => {
+    scan(mel, (key, detail) => {
       addUsage(key, { type: "ui", icon: Layout, label: masterLabel(mel), detail, nav: masterNav(mel) });
     });
   }
@@ -203,7 +203,7 @@ export function buildUsageMap(
   for (const page of project.ui.pages) {
     for (const el of page.elements) {
       const elNav = { view: "ui-builder" as ViewId, focus: { type: "element", id: el.id, detail: `page:${page.id}` } };
-      scanBindingForVars(el.bindings, (varId, detail) => {
+      scanControlForVars(el, (varId, detail) => {
         addUsage(varId, {
           type: "ui", icon: Layout,
           label: `${page.name} → ${el.label || el.type} (${el.id})`,
@@ -213,7 +213,7 @@ export function buildUsageMap(
       });
     }
   }
-  masterUsages(project, scanBindingForVars, addUsage);
+  masterUsages(project, scanControlForVars, addUsage);
   grantedVariables(project).forEach(({ varId, ...usage }) => addUsage(varId, { type: "ui", icon: Layout, ...usage }));
   pluginReadVariables(pluginSettings).forEach(({ varId, ...usage }) => addUsage(varId, { type: "plugin", icon: Plug, ...usage }));
 
@@ -321,7 +321,7 @@ export function buildStateUsageMap(project: ProjectConfig, scriptRefs: ScriptRef
   for (const page of project.ui.pages) {
     for (const el of page.elements) {
       const elNav = { view: "ui-builder" as ViewId, focus: { type: "element", id: el.id, detail: `page:${page.id}` } };
-      scanBindingForAllKeys(el.bindings, (key, detail) => {
+      scanControlForAllKeys(el, (key, detail) => {
         addUsage(key, {
           type: "ui", icon: Layout,
           label: `${page.name} → ${el.label || el.type} (${el.id})`,
@@ -331,7 +331,7 @@ export function buildStateUsageMap(project: ProjectConfig, scriptRefs: ScriptRef
       });
     }
   }
-  masterUsages(project, scanBindingForAllKeys, addUsage);
+  masterUsages(project, scanControlForAllKeys, addUsage);
 
   // Script references — match against all keys, supporting wildcards
   for (const ref of scriptRefs) {

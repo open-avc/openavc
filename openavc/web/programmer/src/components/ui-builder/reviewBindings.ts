@@ -8,7 +8,7 @@
  * (uiBindingReach.gen.ts).
  *
  * Mirrors "Binding findings" in openavc/ui/page_review.py, from
- * `element_type_finding` to `_keyless_slot_findings`, and `custom_page_findings`,
+ * `element_type_finding` to `_covered_name_findings`, and `custom_page_findings`,
  * which Python keeps in its masters section; the property, content, keypad and
  * matrix findings Python also files under "Binding findings" are
  * reviewProperties.ts and reviewMatrix.ts.
@@ -151,6 +151,7 @@ export function bindingFindings(el: UIElement): ReviewFinding[] {
     ...lookLabelFindings(shown),
     ...lookFieldFindings(shown),
     ...keylessSlotFindings(shown),
+    ...coveredNameFindings(shown),
   ];
 }
 
@@ -304,6 +305,19 @@ function keylessSlotFindings({ el, honored, show }: Shown): ReviewFinding[] {
   return findings;
 }
 
+/** A live name on a Label that shows a value: the value is its words. */
+function coveredNameFindings({ el, show }: Shown): ReviewFinding[] {
+  if (el.type !== "label" || ![show.value, show.label].every(Boolean)) return [];
+  return [{
+    elementId: el.id,
+    kind: "binding_not_rendered",
+    message:
+      `${el.id} (label) has both show.value and show.label. It draws the value, so the ` +
+      `name in show.label never appears. Remove one of them.`,
+    key: `binding_not_rendered|${el.id}|label.value`,
+  }];
+}
+
 /** What a type draws from `show.look`, in words. Mirrors _look_takes in page_review.py. */
 function lookTakes(type: string): string {
   const parts = ["color"];
@@ -330,4 +344,5 @@ const UNBOUND_CONSEQUENCE: Record<string, string> = {
   brightness: "The brightness bar has no level to show until it is moved.",
   look: "Its appearance stays on whatever an unmatched state gives it.",
   items: "The list comes up empty.",
+  label: "It shows its own words and never a name.",
 };

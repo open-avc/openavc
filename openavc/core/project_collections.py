@@ -43,6 +43,7 @@ from openavc.core.collection_undo import Before, Undo, Undoable
 from openavc.core.custom_ui import UI_DIR_NAME
 from openavc.core.custom_ui_review import control_text_reader
 from openavc.core.driver_collections import DriverCollections, NoSuchDriver, in_a_driver
+from openavc.core.live_name_choices import NameChoices, choices_for
 from openavc.core.project_diff import ProjectDiff
 from openavc.core.project_loader import AddedCollection, DeviceConfig, ProjectConfig
 from openavc.core.project_revision import ProjectRevisionConflictError
@@ -206,6 +207,13 @@ class ProjectCollections:
     def _reports(self, device: str, reading: str) -> bool:
         """Whether a device has reported something, for any of its child entities."""
         return bool(self._engine.state.get_matching(f"device.{device}.{reading}"))
+
+    # --- The names there are to show on a control ---
+
+    def name_choices(self, element: Mapping[str, Any], chosen: Iterable[str]) -> NameChoices:
+        """Whose name a control and each of its rows can show, and whose each
+        key of ``chosen`` is."""
+        return choices_for(self.room(), element, chosen)
 
     # --- Saving ---
 

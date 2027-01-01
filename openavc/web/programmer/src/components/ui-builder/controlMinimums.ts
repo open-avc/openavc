@@ -30,6 +30,7 @@ import {
 } from "../../api/uiMinimums.gen";
 import { own } from "./authoredValues";
 import { isWide, pickerFloor, pickerParts } from "./colorPickerLayout";
+import { liveNameKey } from "./liveName";
 import { matrixAxisCount, wholeCount } from "./matrixModel";
 import { fixed } from "./sentenceNumbers";
 
@@ -51,17 +52,12 @@ export interface ControlMinimumBox {
 
 /** Whether this element draws text beside its control.
  *
- *  Only `label` does. The single type with a caption bonus is `status_led`, and
- *  panel.js builds its `.led-label` under `if (element.label)` and from nothing
- *  else -- the same thing HONORED_SHOW_SLOTS records (a status LED renders
- *  `show.look`, not `show.value`).
- *
- *  This used to count a bound `show.value` too. It is not rendered: the review
- *  would widen the floor by 9px to hold text that never draws, while separately
- *  warning that the same binding is inert. Mirrors `_has_caption` in
+ *  Its `label` does, and so does a live name (`show.label`), whose room counts
+ *  before there is a name to show. A bound `show.value` does not: a status LED,
+ *  the one type with a caption bonus, never draws it. Mirrors `_has_caption` in
  *  openavc/ui/control_minimums.py. */
 function hasCaption(el: UIElement): boolean {
-  return !!(el.label ?? "").trim();
+  return !!((el.label ?? "").trim() || liveNameKey(el));
 }
 
 /** Resolve an authored internal: element wins, then theme, then the default. */

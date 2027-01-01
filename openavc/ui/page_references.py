@@ -106,6 +106,7 @@ from openavc.drivers.param_labels import param_label
 from openavc.drivers.param_validation import required_param_sentence
 from openavc.ui.custom_file_uses import CustomFileUse, custom_file_references, mapping_of, name_in
 from openavc.ui.page_review import Finding, _entry_name
+from openavc.ui.live_names import ROW_KEY, named_rows
 from openavc.ui.missing_pages import (
     PageNames,
     no_such_container,
@@ -617,12 +618,18 @@ def _no_device_finding(control: _Control, read: _Read, said: str, device_ids: se
 
 
 def _show_reads(control: _Control) -> Iterator[_Read]:
-    """The keys a control shows: its value's, its brightness bar's, its look's."""
+    """The keys a control shows: its value's, its brightness bar's, its look's, its live name's."""
     show = _bindings(control.dump, "show")
-    for slot in ("value", "brightness", "look"):
+    for slot in ("value", "brightness", "look", "label"):
         binding = mapping_of(show.get(slot))
         key = binding.get("key") if binding else None
         yield _Read(f"show.{slot}", key, asked=key, by_child=True)
+
+
+def _row_reads(control: _Control) -> Iterator[_Read]:
+    """The live names of a Dropdown's choices and a List's typed rows."""
+    for name, key, _row in named_rows(control.dump):
+        yield _Read(f"{name}[].{ROW_KEY}", key, asked=key, by_child=True)
 
 
 #: The `matrix_config` keys that hold a state-key GLOB rather than a plain key.
@@ -678,7 +685,7 @@ def _matrix_reads(control: _Control) -> Iterator[_Read]:
 def _state_key_findings(control: _Control, project: _Project) -> list[Finding]:
     """Every state key the control reads that names a device, child or property not there."""
     findings = []
-    for reads in (_matrix_reads, _show_reads):
+    for reads in (_matrix_reads, _show_reads, _row_reads):
         for read in reads(control):
             findings.extend(_found(_read_finding(control, read, project)))
     return findings

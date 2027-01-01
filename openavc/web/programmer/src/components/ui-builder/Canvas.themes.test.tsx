@@ -6,8 +6,8 @@ import { DndContext } from "@dnd-kit/core";
 // saved theme changing on the server reaches it as the Builder's count of
 // those changes, on the messages the Builder already sends it.
 
-vi.mock("../../api/matrixPreview", () => ({
-  resolveProjectMatrices: (project: unknown) => Promise.resolve(project),
+vi.mock("./panelProject", () => ({
+  projectForPanel: (project: unknown) => Promise.resolve(project),
 }));
 
 import { Canvas } from "./Canvas";

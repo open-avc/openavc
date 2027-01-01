@@ -28,6 +28,8 @@ Leave anything your project does not have yet at **Choose later**.
 
 A page that was called what its device is called takes the name of yours, and so does a title on it.
 
+A control with a [live name](ui-builder.md#live-name) shows the name from the device you chose, such as "Laptop" on the button for source 1. Until the device is connected and has a name for it, the control shows its label. The picture shows the labels.
+
 ### A matrix that lists everything a device has
 
 When a matrix lists every input or output of the device it was saved with, and nobody gave a row a name or an action of its own, you are not asked about each row. It lists every one your device has, under the names they have there.

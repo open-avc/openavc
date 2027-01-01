@@ -131,6 +131,12 @@ def get_driver_class(driver_id: str) -> type[BaseDriver] | None:
     return _DRIVER_REGISTRY.get(driver_id)
 
 
+def child_types_of(driver_id: str) -> dict[str, Any]:
+    """The child entity types an installed driver declares; none for one that is not installed."""
+    driver = _DRIVER_REGISTRY.get(driver_id)
+    return (driver.DRIVER_INFO.get("child_entity_types") or {}) if driver else {}
+
+
 def registered_driver_classes() -> list[tuple[str, type[BaseDriver]]]:
     """Return ``(driver_id, driver_class)`` for every registered driver.
 

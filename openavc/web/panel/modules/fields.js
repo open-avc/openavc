@@ -56,6 +56,11 @@ export function drawSelect(host, elementId, options, styleMap) {
     return select;
 }
 
+/** The options under new words, in place, so the one picked stays picked. */
+export function renameOptions(select, options) {
+    options.forEach((opt, i) => { if (select.options[i]) select.options[i].textContent = opt.label; });
+}
+
 /** The option the value picks (compare.js `pickKey`, as a map's keys are
  *  picked), else no selection at all rather than a stale one or the first
  *  option: a dropdown reading "HDMI 2" for a switcher nobody can reach is a

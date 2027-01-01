@@ -341,7 +341,14 @@ export class SliderControl extends LevelControl {
         this.steps = travelSteps(this.scale.span, this.step, settings.response);
         this.vertical = element.orientation === 'vertical';
         this.showValue = element.style?.show_value === true;
+        this.id = element.id;
         this.label = element.label || element.id;
+    }
+
+    /** What a screen reader calls it, once its words change. */
+    rename(label) {
+        this.label = label || this.id;
+        this.input.setAttribute('aria-label', this.label);
     }
 
     /** Draw the track, its fill, the range input and the readout into `el`. */
@@ -491,6 +498,9 @@ function keyStep(key) {
     return 0;
 }
 
+/** What a screen reader calls a fader: its label, or that it is one. */
+const faderName = (id, label) => label || `Fader ${id}`;
+
 /**
  * A fader: a handle on a track, dragged by mouse or touch or stepped with the
  * arrow keys, beside an optional scale of marks, over an optional readout.
@@ -503,13 +513,20 @@ export class FaderControl extends LevelControl {
         this.horizontal = (element.orientation || 'vertical') === 'horizontal';
         this.showValue = style.show_value !== false;
         this.showScale = style.show_scale !== false;
-        this.label = element.label || `Fader ${element.id}`;
+        this.id = element.id;
+        this.label = faderName(element.id, element.label);
         // The finger or the mouse a drag follows (press.js dragPointer), and
         // what takes its ends off the window again, while one is held.
         this.drag = null;
         this.stopEnds = null;
         // The pointerdown the browser numbered the next grab's finger or mouse with.
         this.pointerDown = null;
+    }
+
+    /** What a screen reader calls it, once its words change. */
+    rename(label) {
+        this.label = faderName(this.id, label);
+        this.handle.setAttribute('aria-label', this.label);
     }
 
     /** Draw the scale, the track and its handle, and the readout into `el`, then listen. */

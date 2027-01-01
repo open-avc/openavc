@@ -357,13 +357,20 @@ def test_every_type_reads_exactly_what_the_table_says(
     the table calls ignored that the renderer does read means a false warning,
     which is worse: it teaches the caller to distrust the whole field.
     """
+    named = _run_panel_module(
+        "const m = await import(process.argv[1]); console.log(JSON.stringify(m.LIVE_NAME_TYPES));", "live_name.js",
+    )
     derived = {
         el_type: frozenset(
-            set(_SHOW_SLOT.findall(panel_method_bodies[fn_name])) - _UNIVERSAL_SLOTS
+            (set(_SHOW_SLOT.findall(panel_method_bodies[fn_name])) - _UNIVERSAL_SLOTS)
+            | ({"label"} if el_type in named else set())
         )
         for el_type, fn_name in renderer_by_type.items()
     }
     assert derived == HONORED_SHOW_SLOTS
+    # Every control is drawn through the one place that reads a live name.
+    drawn_from = panel_method_bodies["renderElement"]
+    assert "namedDefinition(element, this.state)" in drawn_from and "followName(" in drawn_from
 
 
 def _evaluator_reach(evaluator: str, own: dict[str, str], module_reach: dict[str, str]) -> str:
@@ -436,17 +443,17 @@ def test_only_the_state_text_types_can_draw_a_state_label(look_reach: dict[str, 
     assert _types_whose_look(_SETS_LABEL_TEXT, look_reach) == STATE_LABEL_TYPES
 
 
-#: A call that draws a control's icon. A module function an evaluator hands its
-#: element to is read with it, so drawIcon's own ``function drawIcon(`` is left out.
-_DRAWS_ICON = re.compile(r"(?<!function )\bdrawIcon\(")
+#: A call that draws the icon a look names. A control's own icon is drawn with
+#: ``drawIcon`` itself, which a Label's does whenever its words are written again.
+_DRAWS_ICON = re.compile(r"this\._drawLookIcon\(")
 
 def test_only_the_state_icon_types_can_draw_a_state_icon(look_reach: dict[str, str]) -> None:
     """Narrower again than the text one, and for a structural reason.
 
     A state's appearance is merged into the element's style and applied, and an
     icon is not style -- it is content. It appears only where the evaluator
-    goes on to rebuild the icon+text layout, which is ``drawIcon`` in the
-    panel's ``modules/words.js``.
+    goes on to rebuild the icon+text layout with the look's icon, which is
+    ``_drawLookIcon``.
     The button's evaluator does; the label's does colour and words and stops,
     so an icon picked per state on a label is written to the project and never
     drawn.
@@ -857,11 +864,12 @@ def test_each_content_source_is_drawn_in_the_propertys_place(
     body = panel_own_bodies[renderer_by_type[el_type]]
     assert rule.prop in HONORED_PROPERTIES[el_type]
     stand_ins = []
-    if rule.slot:
-        assert rule.slot in HONORED_SHOW_SLOTS[el_type], (
-            f"a {el_type} is quiet when show.{rule.slot} is bound, and its renderer never reads it"
+    for slot in rule.slots:
+        assert slot in HONORED_SHOW_SLOTS[el_type], (
+            f"a {el_type} is quiet when show.{slot} is bound, and its renderer never reads it"
         )
-        stand_ins.append(rule.slot)
+        if slot != "label":  # a live name, read before the renderer runs (modules/live_name.js)
+            stand_ins.append(slot)
     if rule.look:
         assert el_type in _DRAWN_FROM_A_LOOK[rule.look], (
             f"a {el_type} is quiet when its look carries {rule.look}, and its look draws none"

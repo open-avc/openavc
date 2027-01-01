@@ -127,6 +127,7 @@ from openavc.ui.color_picker import (
     picker_floor,
     picker_parts,
 )
+from openavc.ui.live_names import live_name_key
 from openavc.ui.matrix_model import axis_count, whole_count
 
 # The panel's rem base: `style` measurements are px / 14 (project format 0.8.0).
@@ -255,11 +256,11 @@ def _picker_internals(parts: PickerParts) -> tuple[FixedInternal, ...]:
 def _has_caption(element: Mapping[str, Any]) -> bool:
     """Whether this element draws text beside its control.
 
-    Only ``label`` does. The single type with a caption bonus is ``status_led``,
-    and ``panel.js`` builds its ``.led-label`` under ``if (element.label)`` and
-    from nothing else -- which is the same thing ``HONORED_SHOW_SLOTS`` already
-    records (a status LED renders ``show.look``, not ``show.value``) and what
-    Phase 7 confirmed by execution in a real browser.
+    Its ``label`` does, and so does a live name (``show.label``), whose caption
+    comes up once there is a name: its room counts before there is one, so
+    nothing moves or is cut off when it arrives. Nothing else does, which is
+    what ``HONORED_SHOW_SLOTS`` records (a status LED renders ``show.look``,
+    not ``show.value``).
 
     This used to count a bound ``show.value`` too, on the reasoning that the
     caption "is rendered either way". It is not: the review would widen the
@@ -268,7 +269,7 @@ def _has_caption(element: Mapping[str, Any]) -> bool:
     is not a slot in the binding model at all (``value``, ``look``, ``items``,
     ``visible_when``) -- a guard on a field the schema cannot express.
     """
-    return bool((element.get("label") or "").strip())
+    return bool((element.get("label") or "").strip() or live_name_key(element.get("bindings")))
 
 
 @dataclass(frozen=True)

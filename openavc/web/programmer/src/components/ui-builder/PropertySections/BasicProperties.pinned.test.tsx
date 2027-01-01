@@ -100,6 +100,18 @@ vi.mock("./CustomControlConfig", async () => {
   const react = await import("react");
   return { CustomControlConfig: makeStub(react, "CustomControlConfig", [["onChange", { custom_file: "dial/index.html" }]]) };
 });
+vi.mock("./LiveNameRow", async (importOriginal) => {
+  const react = await import("react");
+  return {
+    ...await importOriginal<typeof import("./LiveNameRow")>(),
+    LiveNameRow: ({ words }: { words: string }) => react.createElement("div", { "data-stub": "LiveNameRow", "data-props": words }),
+    LiveNamePicker: makeStub(react, "LiveNamePicker", [["onChange", "device.acme.input.1.name"], ["onChange", ""]]),
+  };
+});
+vi.mock("./useNameChoices", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./useNameChoices")>(),
+  useNameChoices: () => ({ choices: [], rows: [], chosen: {} }),
+}));
 vi.mock("./GrantEditor", async () => {
   const react = await import("react");
   return {

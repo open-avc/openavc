@@ -16,9 +16,11 @@
 export const HONORED_SHOW_SLOTS: Record<string, string[]> =
 {
   "button": [
+    "label",
     "look"
   ],
   "camera_preset": [
+    "label",
     "look"
   ],
   "clock": [
@@ -26,52 +28,68 @@ export const HONORED_SHOW_SLOTS: Record<string, string[]> =
   ],
   "color_picker": [
     "brightness",
+    "label",
     "value"
   ],
   "custom": [],
   "fader": [
+    "label",
     "value"
   ],
   "gauge": [
+    "label",
     "value"
   ],
   "group": [
+    "label",
     "look"
   ],
   "image": [
     "look"
   ],
-  "keypad": [],
+  "keypad": [
+    "label"
+  ],
   "label": [
+    "label",
     "look",
     "value"
   ],
   "level_meter": [
+    "label",
     "value"
   ],
   "list": [
     "items",
+    "label",
     "value"
   ],
-  "matrix": [],
+  "matrix": [
+    "label"
+  ],
   "page_nav": [
+    "label",
     "look"
   ],
   "plugin": [],
   "select": [
+    "label",
     "look",
     "value"
   ],
   "slider": [
+    "label",
     "value"
   ],
   "status_led": [
+    "label",
     "look"
   ],
   "subpage_container": [
     "look"
   ],
   "text_input": [
+    "label",
     "value"
   ],
   "web": [
@@ -137,8 +155,8 @@ export const LOOK_FORMS = {
 /**
  * Controls that are inert without one particular thing, and what else gives it.
  *
- * Each row is the property holding what the control draws (`prop`), the
- * `show` slot whose reading the panel draws in its place (`slot`), what a look
+ * Each row is the property holding what the control draws (`prop`), the `show`
+ * slots whose reading the panel draws in its place (`slots`), what a look
  * carries that the panel draws in its place (`look`, a key of
  * `LOOK_FORMS.carries`), and what to set the property to (`remedy`). Anything
  * else draws an empty box: no image source, no page to go to, no text, no
@@ -146,48 +164,53 @@ export const LOOK_FORMS = {
  */
 export const INERT_WITHOUT: Record<
   string,
-  { prop: string; slot: string | null; look: keyof typeof LOOK_FORMS.carries | null; remedy: string }
+  { prop: string; slots: string[]; look: keyof typeof LOOK_FORMS.carries | null; remedy: string }
 > = {
   "image": {
     "prop": "src",
-    "slot": null,
+    "slots": [],
     "look": "picture",
     "remedy": "an asset ref ('assets://logo.png') or a URL"
   },
   "page_nav": {
     "prop": "target_page",
-    "slot": null,
+    "slots": [],
     "look": null,
     "remedy": "the page id it should open, or '$back'"
   },
   "label": {
     "prop": "text",
-    "slot": "value",
+    "slots": [
+      "value",
+      "label"
+    ],
     "look": "words",
     "remedy": "the string to draw, or a show.value binding"
   },
   "select": {
     "prop": "options",
-    "slot": null,
+    "slots": [],
     "look": null,
     "remedy": "[{label, value}, ...] for the list of choices"
   },
   "custom": {
     "prop": "custom_file",
-    "slot": null,
+    "slots": [],
     "look": null,
     "remedy": "a page in the project's ui/ folder, e.g. 'room_map/index.html'"
   },
   "web": {
     "prop": "url",
-    "slot": "value",
+    "slots": [
+      "value"
+    ],
     "look": null,
     "remedy": "the http:// or https:// address of the page to show"
   }
 };
 
 /** The slots worth naming in a message, in the order a reader expects them. */
-export const REVIEWED_SHOW_SLOTS = ["value", "brightness", "look", "items"] as const;
+export const REVIEWED_SHOW_SLOTS = ["value", "brightness", "look", "items", "label"] as const;
 
 /**
  * Which element PROPERTIES each type's renderer actually reads.

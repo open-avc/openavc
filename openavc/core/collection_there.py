@@ -9,7 +9,7 @@ driver declares it; what a collection keeps of the driver it was saved with
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import Any, NamedTuple
 
@@ -24,6 +24,7 @@ from openavc.drivers.param_labels import readable_key
 from openavc.drivers.spec import CHILD_RESERVED_PROPS, NUMERIC_TYPES, PLATFORM_DEVICE_KEYS
 from openavc.drivers.truth_words import read_truth
 from openavc.drivers.usable_number import usable_number
+from openavc.ui.live_names import name_variable
 
 
 class Listed(NamedTuple):
@@ -62,6 +63,8 @@ class Setting:
     is_listed: bool = False
     is_required: bool = False
     child_type: str = ""
+    #: Whether it is what a child entity is called.
+    names_it: bool = False
 
     @classmethod
     def declared(cls, id_: str, definition: Any, child_type: str = "") -> Setting:
@@ -78,7 +81,7 @@ class Setting:
         values = tuple(Listed(value, label) for value, label in info.values.items())
         return cls(
             id_, info.label, info.type, info.min, info.max, ON_OR_OFF if info.type == "boolean" else values,
-            info.listed, child_type=child_type,
+            info.listed, child_type=child_type, names_it=info.names_it,
         )
 
     @classmethod
@@ -260,7 +263,14 @@ class There:
         for type_, definition in self.child_types.items():
             its = _held(_held(definition).get("state_variables"))
             found |= {f"{type_}.*.{id_}": Setting.declared(id_, one) for id_, one in its.items()}
+            name = self.name_reading(type_)
+            if name in found:
+                found[name] = replace(found[name], names_it=True)
         return found
+
+    def name_reading(self, type_: str) -> str:
+        """What a child entity of a type is called, as a reading: ``zone.*.name``."""
+        return f"{type_}.*.{name_variable(_held(self.child_types.get(type_)))}"
 
     def has_reading(self, reading: str) -> bool:
         """Whether it reports one, what OpenAVC gives every device included."""

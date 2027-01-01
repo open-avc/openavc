@@ -91,7 +91,7 @@ def test_nothing_to_draw_comes_after_the_binding_and_action_findings():
         ("nothing_to_draw", "lb"),
     ]
     assert findings[2].message == (
-        "lb (label) has no text, and no show.value to supply one, so it draws an "
+        "lb (label) has no text, and no show.value or show.label to supply one, so it draws an "
         "empty box. Set text to the string to draw, or a show.value binding."
     )
 

@@ -13,7 +13,7 @@ import { afterClose, sayDropped, sayServed, secureAddress } from './modules/move
 import { afterCertificate } from './modules/certificate.js';
 import { PanelCode } from './modules/panel_code.js';
 import { lookNamesWords, lookPictures, mapColor, pickLook, withTwoStateWords } from './modules/looks.js';
-import { applyStyle, clearStateColours, dropFadedBackground } from './modules/paint.js';
+import { applyStyle, clearStateColours, dropFadedBackground, fadedLayerOf } from './modules/paint.js';
 import { clearMatrixOverlays, createMatrix } from './modules/matrix.js';
 import { ColorPicker } from './modules/color_picker.js';
 import { FaderControl, SliderControl } from './modules/level.js';
@@ -47,12 +47,15 @@ import {
 } from './modules/button.js';
 import { toggleLit, toggleNamesWords, toggleWords } from './modules/toggle.js';
 import { litStyle } from './modules/lit.js';
+import {
+    followName, followRows, hasCaption, liveNameOf, namedDefinition, takeName, takeRows,
+} from './modules/live_name.js';
 import { richText, valueWords, wordsWhileAway } from './modules/label.js';
 import { showPicture } from './modules/image.js';
 import {
-    drawNavFace, markCurrent, navLook, navWords, showsItsPage,
+    drawNavFace, markCurrent, nameNav, navFaceWords, navLook, navWords, showsItsPage,
 } from './modules/nav.js';
-import { drawIcon, iconNode, removeWords, showWords } from './modules/words.js';
+import { drawIcon, iconNode, nameAfterWords, removeWords, showWords } from './modules/words.js';
 import { drawShown, visibilityOf, visibleOverride } from './modules/visibility.js';
 import {
     REM_BASE_PX, applyCoordinateSpaces, applyLivePlacements, applyVminOverride, drawElementTree, drawSnapRuler,
@@ -66,7 +69,7 @@ import {
     carries, definitionIn, demoStateOf, isBuilderFrame, listenToBuilder, postToBuilder, startingTextSizes,
 } from './modules/builder_link.js';
 import {
-    drawSelect, drawTextInput, showSelectLook, showSelectValue, showTextValue,
+    drawSelect, drawTextInput, renameOptions, showSelectLook, showSelectValue, showTextValue,
 } from './modules/fields.js';
 import { installSessionBridge } from './modules/session.js';
 import { EVALUATORS, RENDERERS } from './modules/dispatch.js';
@@ -1548,12 +1551,19 @@ class PanelApp {
     }
 
     renderElement(element) {
-        const el = this._renderElementOfType(element);
+        // A control with a live name is drawn as if the name were its label
+        // (modules/live_name.js).
+        const drawn = namedDefinition(element, this.state);
+        const el = this._renderElementOfType(drawn);
+        if (!el) return el;
+        for (const naming of [followName(el, drawn, element), followRows(el, drawn, element)]) {
+            if (naming) this.bindings.push(naming);
+        }
         // Every control is in the map: a macro or script can override any of
         // them (ui.<id>.*), and the same entry is where the unavailable marks,
         // a running macro's busy state and a press's failure claim find it.
-        if (el && element.id) this.elementMap[element.id] = { el, elementDef: element };
-        if (el) markControl(el, element, this.uiSettings, this.editMode);
+        if (element.id) this.elementMap[element.id] = { el, elementDef: drawn };
+        markControl(el, element, this.uiSettings, this.editMode);
         return el;
     }
 
@@ -1660,17 +1670,7 @@ class PanelApp {
         el.className = 'panel-element panel-label';
         el.dataset.elementId = element.id;
 
-        const text = element.text || '';
-        const whiteSpace = element.style?.white_space;
-        if (whiteSpace) {
-            el.innerHTML = richText(text);
-        } else {
-            el.textContent = text;
-        }
-        // Rich or not, what the author owns is the source string -- markup and
-        // all -- so the path is the same and the editor reveals `**bold**`.
-        this._textEditor.recordSource(el, ['text']);
-
+        this._writeLabelText(el, element);
         applyStyle(el, this.theme.styleFor(element.type, element.style));
         drawIcon(el, element);
 
@@ -1714,6 +1714,28 @@ class PanelApp {
         return el;
     }
 
+    /** A Label's own text, as rich text where its style keeps spacing. */
+    _writeLabelText(el, element) {
+        const text = element.text || '';
+        if (element.style?.white_space) {
+            el.innerHTML = richText(text);
+        } else {
+            el.textContent = text;
+        }
+        // Rich or not, what the author owns is the source string -- markup and
+        // all -- so the path is the same and the editor reveals `**bold**`.
+        this._textEditor.recordSource(el, ['text']);
+    }
+
+    /** The same on a Label already drawn, its icon beside it and a faded background picture left behind it. */
+    _drawLabelText(el, element) {
+        if (this._textEditor.holds(el)) return;
+        const layer = fadedLayerOf(el);
+        this._writeLabelText(el, element);
+        drawIcon(el, element);
+        if (layer) el.prepend(layer);
+    }
+
     renderStatusLed(element) {
         const el = document.createElement('div');
         el.className = 'panel-element panel-status-led';
@@ -1727,7 +1749,7 @@ class PanelApp {
         dot.className = 'led-dot';
         el.appendChild(dot);
 
-        if (element.label) el.appendChild(this._caption(el, element, 'label', 'led-label'));
+        if (hasCaption(element)) el.appendChild(this._caption(el, element, 'label', 'led-label'));
 
         // Color binding (status LED look)
         if (element.bindings?.show?.look) {
@@ -1759,8 +1781,9 @@ class PanelApp {
             (element.thumb_size ?? themedSliderStyle.thumb_size ?? 44 / REM_BASE_PX) + 'rem',
         );
 
-        if (element.label) el.appendChild(this._caption(el, element));
+        if (hasCaption(element)) el.appendChild(this._caption(el, element));
         slider.mount(el);
+        el._rename = (label) => slider.rename(label);
 
         // Value binding (read; two-way when show.value.write_back)
         const valueBinding = element.bindings?.show?.value;
@@ -1791,7 +1814,8 @@ class PanelApp {
             this._levelHost(element.id, () => levelOf, 'ui.brightness'),
         );
         applyStyle(el, this.theme.styleFor(element.type, element.style));
-        picker.mount(el, element.label ? this._caption(el, element) : null);
+        picker.mount(el, hasCaption(element) ? this._caption(el, element) : null);
+        el._rename = (label) => picker.rename(label);
 
         const { value, brightness } = element.bindings?.show || {};
         const drawn = { element: el, _picker: picker };
@@ -1910,13 +1934,14 @@ class PanelApp {
         el.className = 'panel-element panel-select';
         el.dataset.elementId = element.id;
 
-        if (element.label) el.appendChild(this._caption(el, element));
+        if (hasCaption(element)) el.appendChild(this._caption(el, element));
 
         // Per-option colours from show.look.style_map (the Builder's Appearance card).
         const lookBinding = element.bindings?.show?.look;
         const styleMap = lookBinding && lookBinding.style_map ? lookBinding.style_map : null;
         const select = drawSelect(this._choiceHost(), element.id, element.options || [], styleMap);
         el.appendChild(select);
+        el._showRows = (rows) => renameOptions(select, rows);
         applyStyle(el, this.theme.styleFor(element.type, element.style));
 
         // Value binding (read; two-way when show.value.write_back)
@@ -1950,7 +1975,7 @@ class PanelApp {
         el.className = 'panel-element panel-text-input';
         el.dataset.elementId = element.id;
 
-        if (element.label) el.appendChild(this._caption(el, element));
+        if (hasCaption(element)) el.appendChild(this._caption(el, element));
 
         const input = drawTextInput(this._choiceHost(), element.id, element.placeholder || '');
         el.appendChild(input);
@@ -2022,8 +2047,7 @@ class PanelApp {
             el.style.whiteSpace = 'pre-line';
             el.style.lineHeight = '1.15';
         }
-        const own = presetWords(element);
-        el.textContent = own[0];
+        el.textContent = presetWords(element)[0];
 
         applyStyle(el, this.theme.styleFor(element.type, element.style));
         drawIcon(el, element);
@@ -2037,7 +2061,7 @@ class PanelApp {
                 element: el,
                 elementDef: element,
                 binding: element.bindings.show.look,
-                ownWords: own,
+                ownWords: presetWords,
             });
         }
 
@@ -2058,9 +2082,10 @@ class PanelApp {
         const style = this.theme.styleFor('list', element.style);
         applyStyle(el, style);
 
-        if (element.label) el.appendChild(this._caption(el, element, 'div', 'list-label'));
+        if (hasCaption(element)) el.appendChild(this._caption(el, element, 'div', 'list-label'));
 
         const list = new ListControl(this._choiceHost(), element, el, style);
+        el._showRows = (rows) => list.showOwn(rows);
 
         // State-driven items binding
         const itemsBinding = element.bindings?.show?.items;
@@ -2093,6 +2118,7 @@ class PanelApp {
         const { renderItems, staticItems } = b._list;
         const keyPattern = b.binding.key_pattern || '';
         const found = keyPattern ? rowsFromState(this.state, keyPattern) : [];
+        b._list.isFilled = found.length > 0;
         // The list's own items when the pattern finds nothing.
         const items = found.length > 0 ? found : staticItems;
         const hash = JSON.stringify(items);
@@ -2124,7 +2150,7 @@ class PanelApp {
         const matrix = createMatrix(element, style, this._matrixHost(element));
         applyStyle(el, style);
 
-        if (element.label) el.appendChild(this._caption(el, element, 'div', 'matrix-label'));
+        if (hasCaption(element)) el.appendChild(this._caption(el, element, 'div', 'matrix-label'));
         matrix.mount(el);
         // A drag-to-route still in progress when its surface ends sends nothing.
         this._surfaces.drawing.onEnd(() => { if (el._matrixDragCleanup) el._matrixDragCleanup(); });
@@ -2180,7 +2206,7 @@ class PanelApp {
         const gauge = new GaugeControl(element, this.theme.styleFor('gauge', element.style), this._displayDecimals(element));
         gauge.mount(el);
 
-        if (element.label) el.appendChild(this._caption(el, element, 'div', 'gauge-label'));
+        if (hasCaption(element)) el.appendChild(this._caption(el, element, 'div', 'gauge-label'));
 
         applyStyle(el, this.theme.styleFor(element.type, element.style));
 
@@ -2212,7 +2238,7 @@ class PanelApp {
         const meter = new LevelMeterControl(element, this.theme.styleFor('level_meter', element.style));
         el.classList.add(meter.horizontal ? 'horizontal' : 'vertical');
 
-        if (element.label) el.appendChild(this._caption(el, element, 'div', 'meter-label'));
+        if (hasCaption(element)) el.appendChild(this._caption(el, element, 'div', 'meter-label'));
 
         meter.mount(el);
 
@@ -2251,8 +2277,9 @@ class PanelApp {
         el.classList.add(fader.horizontal ? 'horizontal' : 'vertical');
         applyStyle(el, style);
 
-        if (element.label) el.appendChild(this._caption(el, element, 'div', 'fader-label'));
+        if (hasCaption(element)) el.appendChild(this._caption(el, element, 'div', 'fader-label'));
         fader.mount(el);
+        el._rename = (label) => fader.rename(label);
 
         // Value binding for state updates
         const valueBinding = element.bindings?.show?.value;
@@ -2300,7 +2327,7 @@ class PanelApp {
 
         const labelPos = element.label_position || 'top-left';
 
-        if (element.label) {
+        if (hasCaption(element)) {
             el.appendChild(placeGroupCaption(this._caption(el, element, 'div', 'group-label'), labelPos));
         }
 
@@ -2409,7 +2436,7 @@ class PanelApp {
 
         applyStyle(el, this.theme.styleFor(element.type, element.style));
 
-        if (element.label) el.appendChild(this._caption(el, element, 'div', 'keypad-label'));
+        if (hasCaption(element)) el.appendChild(this._caption(el, element, 'div', 'keypad-label'));
 
         keypad.mount(el);
         return el;
@@ -2796,8 +2823,11 @@ class PanelApp {
 
         if (appearance.label != null) {
             this._setLabelText(element, String(appearance.label), wordsPath);
+        } else if (liveNameOf(elementDef)) {
+            // Nothing else owns its words, so they go back to its name.
+            this._drawLabelText(element, elementDef);
         }
-        // No `else`: when a state names no label (none, or null) the text is left exactly as it
+        // No other `else`: when a state names no label (none, or null) the text is left exactly as it
         // was, and so is the record of where it came from. That is precisely
         // why the source is recorded on write rather than re-derived -- nothing
         // here could work out what is on screen.
@@ -2891,11 +2921,64 @@ class PanelApp {
         if (!style.background_image) dropFadedBackground(element);
     }
 
+    /**
+     * A control's words when its live name changes (modules/live_name.js):
+     * the caption, or the control's own words with whatever else writes them
+     * (a look, a toggle's two words) drawn again over them, so a state's own
+     * words still win.
+     */
+    evaluateLiveName(b) {
+        if (!takeName(b, this.state)) return;
+        const { element, elementDef } = b;
+        if (element._captionNode) {
+            this._renameCaption(element, elementDef.label);
+            return;
+        }
+        this._drawOwnWords(element, elementDef);
+        const drawn = this._surfaces.bindingsOf(elementDef.id, this._surfaces.controlOf(b));
+        for (const other of drawn.filter((one) => one !== b)) {
+            forgetDrawn(other);
+            this._drawBinding(other);
+        }
+    }
+
+    /** A caption under new words, and the control beside it, which a screen reader calls by them. */
+    _renameCaption(element, label) {
+        if (!this._textEditor.holds(element)) showWords(element._captionNode, label);
+        element._rename?.(label);
+    }
+
+    /** A Dropdown's choices or a List's typed rows, when one of their live names changes. */
+    evaluateLiveRows(b) {
+        const rows = takeRows(b, this.state);
+        if (rows) b.element._showRows(rows);
+    }
+
+    /** The words of a control that is its words (a button, a camera preset, a page nav, a Label), at rest. */
+    _drawOwnWords(element, elementDef) {
+        if (elementDef.type === 'label') {
+            this._drawLabelText(element, elementDef);
+            return;
+        }
+        if (elementDef.type === 'page_nav') {
+            this._setLabelText(element, navFaceWords(elementDef), ['label']);
+            nameNav(element, elementDef);
+        } else if (elementDef.type === 'camera_preset') {
+            this._setLabelText(element, ...presetWords(elementDef));
+        } else {
+            // A button that shows no words is still called by them.
+            element._baseAccessibleName = elementDef.label || elementDef.id;
+            nameAfterWords(element, elementDef.label);
+            this._drawButtonWords(element, elementDef, ownWords(elementDef));
+        }
+        this._drawLookIcon(element, elementDef, null);
+    }
+
     evaluateFeedback(b) {
         const { element, elementDef, binding } = b;
         // The words the control draws of its own: a camera preset's renderer
-        // hands its look them, and a button's are its label.
-        const own = b.ownWords || ownWords(elementDef);
+        // says how they are made, and a button's are its label.
+        const own = b.ownWords ? b.ownWords(elementDef) : ownWords(elementDef);
         const offline = this.availability.markReading(b);
         if (offline) {
             this._drawButtonClaimingNoState(element, elementDef, own);
@@ -3145,6 +3228,8 @@ class PanelApp {
     _caption(el, element, tag = 'label', className = '') {
         const label = document.createElement(tag);
         if (className) label.className = className;
+        // One that waits for a name takes no room until it has one.
+        if (liveNameOf(element)) label.classList.add('live-caption');
         label.textContent = element.label;
         this._textEditor.recordSource(el, ['label']);
         el._captionNode = label;

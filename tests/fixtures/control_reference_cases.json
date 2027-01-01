@@ -1,5 +1,5 @@
 {
-  "_about": "What a project still names a deleted control from: each case's project is the one the delete leaves, and 'references' is the answer, in the project's order. A control is named by one of its ui.<id>.<property> keys in a key, state_key or source_key field (bindings, a matrix's matrix_config, a control's visibility, a step's params), a step's key, a condition's key, a trigger's state_key or a variable's source_key; by a $ui.<id>.<property> value in any other text field there, a step's value, a condition's value or a trigger's state_value, or inside a help request's message sentence; by its panel event ui.<event>.<id> as a trigger's event pattern; and, a Sub-page Container, as the container of a Show Sub-page action or step. find_control_references in openavc/ui/control_references.py (the AI's delete, tests/test_ui_control_references.py) and controlReferences in projectRewrites.ts (the UI Builder's delete, projectRewrites.test.ts) each give it.",
+  "_about": "What a project still names a deleted control from: each case's project is the one the delete leaves, and 'references' is the answer, in the project's order. A control is named by one of its ui.<id>.<property> keys in a key, state_key or source_key field (bindings, a matrix's matrix_config, a control's visibility, a step's params), a label_key of a control's own options or items, a step's key, a condition's key, a trigger's state_key or a variable's source_key; by a $ui.<id>.<property> value in any other text field there, a step's value, a condition's value or a trigger's state_value, or inside a help request's message sentence; by its panel event ui.<event>.<id> as a trigger's event pattern; and, a Sub-page Container, as the container of a Show Sub-page action or step. find_control_references in openavc/ui/control_references.py (the AI's delete, tests/test_ui_control_references.py) and controlReferences in projectRewrites.ts (the UI Builder's delete, projectRewrites.test.ts) each give it.",
   "cases": [
     {
       "name": "a label shows one of its keys",
@@ -35,6 +35,54 @@
           "kind": "binding",
           "page_id": "main",
           "element_id": "status"
+        }
+      ]
+    },
+    {
+      "name": "a dropdown's choice is called what it says",
+      "control": "power_btn",
+      "project": {
+        "ui": {
+          "pages": [
+            {
+              "id": "main",
+              "name": "Main",
+              "elements": [
+                {
+                  "id": "pick",
+                  "type": "select",
+                  "options": [
+                    {
+                      "label": "One",
+                      "value": "1",
+                      "label_key": "ui.power_btn.label"
+                    }
+                  ]
+                },
+                {
+                  "id": "rows",
+                  "type": "list",
+                  "items": [
+                    {
+                      "label": "ui.power_btn.label",
+                      "value": "1",
+                      "label_key": "ui.power_btn2.label"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "master_elements": []
+        },
+        "macros": [],
+        "variables": []
+      },
+      "references": [
+        {
+          "kind": "binding",
+          "page_id": "main",
+          "element_id": "pick"
         }
       ]
     },

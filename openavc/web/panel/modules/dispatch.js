@@ -57,6 +57,8 @@ export const RENDERERS = new Map([
 
 export const EVALUATORS = new Map([
     ['visible_when', (app, b) => app.evaluateVisibleWhen(b)],
+    ['live_name', (app, b) => app.evaluateLiveName(b)],
+    ['live_rows', (app, b) => app.evaluateLiveRows(b)],
     ['feedback', (app, b) => app.evaluateFeedback(b)],
     ['toggle_look', (app, b) => app.evaluateToggleLook(b)],
     ['label_look', (app, b) => app.evaluateLabelLook(b)],

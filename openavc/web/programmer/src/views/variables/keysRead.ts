@@ -34,6 +34,7 @@ const SHOWN_AS = [
   ["value", "Value source"],
   ["brightness", "Brightness source"],
   ["look", "Appearance binding"],
+  ["label", "Live name"],
 ] as const;
 
 /** The state keys a control shows from, each with where it is said: its

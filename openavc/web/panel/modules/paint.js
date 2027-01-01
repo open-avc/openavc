@@ -152,7 +152,7 @@ function drawFadedBackground(node, picture) {
 }
 
 /** The layer a node's faded background picture is drawn on, or null. */
-const fadedLayerOf = (node) => node.querySelector(':scope > .panel-bg-image-layer');
+export const fadedLayerOf = (node) => node.querySelector(':scope > .panel-bg-image-layer');
 
 /**
  * Take a node's faded background picture away. applyStyle reuses the layer

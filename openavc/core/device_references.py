@@ -77,6 +77,7 @@ from typing import TYPE_CHECKING, Any
 from openavc.core.plugin_config import project_config_references
 from openavc.core.ui_events import DESTINATION_ROUTE
 from openavc.core.value_resolver import referenced_key
+from openavc.ui.live_names import named_rows
 from openavc.ui.matrix_model import resolve_axis
 
 if TYPE_CHECKING:
@@ -303,8 +304,9 @@ def _element_reference(
     """One UI element's reference, with the binding slots that carry it.
 
     The verdict is taken over the whole ``bindings`` dict, which is the walk the
-    Builder makes, a matrix's row routes (``ROW_ROUTES_SLOT``) and a custom
-    control's grant (``GRANT_SLOT``); the per-slot pass only fills in WHICH
+    Builder makes, a matrix's row routes (``ROW_ROUTES_SLOT``), the live names
+    of a control's own rows (``live_names.named_rows``) and a custom control's
+    grant (``GRANT_SLOT``); the per-slot pass only fills in WHICH
     slots so a caller can go straight to them. It never changes the answer.
     """
     bindings = getattr(element, "bindings", None) or {}
@@ -316,7 +318,8 @@ def _element_reference(
 
 def _naming_slots(element: Any, bindings: Any, device_id: str, project: Any) -> list[str]:
     """Which of an element's slots name the device: its binding keys, then a
-    matrix's row routes, then its grant."""
+    matrix's row routes, then a list whose rows have live names of it, then its
+    grant."""
     slots = sorted(
         slot
         for slot, binding in bindings.items()
@@ -324,6 +327,7 @@ def _naming_slots(element: Any, bindings: Any, device_id: str, project: Any) -> 
     )
     if _row_routes_reference_device(element, device_id, project):
         slots.append(ROW_ROUTES_SLOT)
+    slots += sorted({name for name, key, _row in named_rows(element) if _key_targets_device(key, device_id)})
     if _grant_names_device(element, device_id):
         slots.append(GRANT_SLOT)
     return slots

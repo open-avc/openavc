@@ -664,6 +664,15 @@ SCENARIOS = [
     "a_control_bound_to_a_linked_systems_key_draws_and_follows_it",
     # The picture of a collection is drawn with the images it brings.
     "a_definition_that_brings_its_images_is_drawn_with_them_alone",
+    # A live name takes the place of the control's own words, and of a row's.
+    "a_live_name_is_followed_on_every_control_that_takes_one",
+    "a_name_there_already_is_drawn_at_once_and_a_typed_one_comes_first",
+    "a_script_and_a_state_s_own_words_come_before_a_live_name",
+    "a_button_keeps_its_icon_when_it_is_renamed",
+    "an_empty_label_has_its_caption_appear_with_the_name",
+    "a_label_that_shows_a_value_has_no_live_name",
+    "a_dropdowns_choices_are_renamed_in_place",
+    "a_lists_own_rows_are_renamed_and_the_rows_it_finds_are_not",
 ]
 
 

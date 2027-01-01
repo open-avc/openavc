@@ -1,5 +1,6 @@
-import type { ProjectConfig, UIElement } from "./types";
+import type { ProjectConfig } from "./types";
 import { request } from "./base";
+import { everyElement, withElements } from "./projectElements";
 
 /**
  * Expanding a matrix for the canvas, without a second copy of the expander.
@@ -48,20 +49,6 @@ function remember(key: string, value: Record<string, unknown>): void {
   }
 }
 
-/** Every matrix element in a project, page elements and masters alike. */
-function matrixElements(project: ProjectConfig): UIElement[] {
-  const found: UIElement[] = [];
-  for (const page of project.ui?.pages ?? []) {
-    for (const el of page.elements ?? []) {
-      if (el.type === "matrix") found.push(el);
-    }
-  }
-  for (const el of project.ui?.master_elements ?? []) {
-    if (el.type === "matrix") found.push(el as UIElement);
-  }
-  return found;
-}
-
 /**
  * A copy of the project with every matrix expanded, ready to post to the canvas.
  *
@@ -74,7 +61,7 @@ function matrixElements(project: ProjectConfig): UIElement[] {
 export async function resolveProjectMatrices(
   project: ProjectConfig
 ): Promise<ProjectConfig> {
-  const elements = matrixElements(project);
+  const elements = everyElement(project).filter((el) => el.type === "matrix");
   if (!elements.length) return project;
 
   const keys = new Map<string, string>(); // element id -> cache key
@@ -100,25 +87,9 @@ export async function resolveProjectMatrices(
     }
   }
 
-  // Structural clone down to the elements that changed only. The canvas posts
-  // this across a postMessage boundary on every edit, so a deep clone of a
-  // whole project would be the expensive half of this function.
-  const swap = (el: UIElement): UIElement => {
+  return withElements(project, (el) => {
     if (el.type !== "matrix") return el;
     const resolved = cache.get(keys.get(el.id) ?? "");
     return resolved ? { ...el, matrix_config: resolved } : el;
-  };
-  return {
-    ...project,
-    ui: {
-      ...project.ui,
-      pages: (project.ui?.pages ?? []).map((page) => ({
-        ...page,
-        elements: (page.elements ?? []).map(swap),
-      })),
-      master_elements: (project.ui?.master_elements ?? []).map(
-        (el) => swap(el as UIElement) as typeof el
-      ),
-    },
-  };
+  });
 }

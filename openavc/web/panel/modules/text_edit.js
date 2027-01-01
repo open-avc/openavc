@@ -95,6 +95,11 @@ const EDIT_STYLES = `
                    only, so it reaches nothing a panel ever draws. */
                 text-transform: none !important;
             }
+            /* A caption with no words yet and a name to wait for takes no room
+               on the panel (.live-caption), and has to be there to type in. */
+            .live-caption[data-avc-text-editing]:empty {
+                display: inline-block;
+            }
             [data-avc-text-editing]:empty::before,
             [data-avc-text-editing][data-avc-text-placeholder]:empty::before {
                 content: attr(data-avc-text-placeholder);
