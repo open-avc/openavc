@@ -64,18 +64,13 @@ function Kept({ page }: { page: UIPage | null }) {
   return (
     <>
       <input className={styles.input} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search collections..." />
-      <Hint count={count} search={search} />
+      {search && count === 0 && <div className={styles.muted}>{`No collections match \u201c${search}\u201d.`}</div>}
       {drivers.length > 0 && <OwnHeading isListed={mine.length > 0 || !search} isAny={own.length > 0} />}
       <Cards collections={mine} page={page} />
       <UnusableOfYourOwn />
       {theirs.map((home) => <InDriver key={home.driver} home={home} offer={search ? undefined : offers.get(home.driver)} page={page} />)}
     </>
   );
-}
-
-function Hint({ count, search }: { count: number; search: string }) {
-  if (count === 0 && !search) return null;
-  return <div className={styles.muted}>{count > 0 ? "Drag controls onto the page, or choose Add." : `No collections match \u201c${search}\u201d.`}</div>;
 }
 
 /** Above your own where drivers have some too, with how to make the first. */

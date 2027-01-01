@@ -14,9 +14,7 @@ Use the search box at the top of the device list to filter by name, ID, or drive
 4. Enter a Device ID (e.g., `projector_main`). This is the name used in macros and scripts, so keep it short and descriptive.
 5. Enter a display name (e.g., "Main Projector"). This is what appears in the UI.
 6. Configure connection settings (host, port, etc.). Defaults are pre-filled from the driver. A device that supports serial shows a connection picker with three choices: **Network (IP)**, **Direct serial** (pick a serial port detected on this server, including USB-to-serial adapters), or **Through a bridge** (route it over a serial-to-Ethernet bridge such as a Global Cache iTach). See [Connecting Devices Through a Bridge](connecting-through-a-bridge.md). A field marked with a red asterisk is required: the device is not added until it is filled in, and the message names the field.
-7. Click **Add Device**. The device's page opens
-
-Some drivers come with a ready-made panel page for the device. The device's page then shows a picture of it, and **Add this page** puts it in your project, connected to the device. See [The Page a Driver Comes With](collections.md#the-page-a-driver-comes-with).
+7. Click **Add Device**
 
 The Device ID is permanent and referenced everywhere. Choose a convention and stick with it. Common patterns:
 
@@ -362,7 +360,7 @@ Search and install drivers from the [community driver library](https://github.co
 4. Click **Install** for one-click download and installation
 5. The driver is immediately available in the Installed tab and the Add Device dropdown
 
-A driver that has ready-made controls and pages says **Comes with** and their names. Once it is installed, they are on the UI Builder's [Collections](collections.md#collections-in-a-driver) tab, and a device on it is offered [the page it comes with](collections.md#the-page-a-driver-comes-with).
+A driver that has ready-made controls and pages says **Comes with** and their names. Once it is installed, they are on the UI Builder's [Collections](collections.md#collections-in-a-driver) tab.
 
 Available categories include projectors, displays, matrix switchers, DSPs, cameras, lighting, and more. If a driver does not exist for your equipment, you can build one.
 

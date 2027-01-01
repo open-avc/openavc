@@ -209,7 +209,7 @@ Everything a control reaches goes through the panel it sits in. A connection a c
 
 ## Seeing it while you build it
 
-Your control draws for real on the Builder's design canvas, at the size you gave it and in the project's theme, so you can lay a page out around it. What it does not do there is touch the room: the canvas has no connection to it, so commands, variable writes, macros and page changes all stop at the panel. The state it receives on the canvas is a snapshot of what the room was last reporting, which is enough to see your readouts filled in.
+Your control draws for real on the Builder's design canvas, at the size you gave it and in the page's theme, so you can lay a page out around it. What it does not do there is touch the room: the canvas has no connection to it, so commands, variable writes, macros and page changes all stop at the panel. The state it receives on the canvas is a snapshot of what the room was last reporting, which is enough to see your readouts filled in.
 
 `edit: true` in the opening message is how your page can tell. Use it to draw representative content when there is nothing live to show:
 

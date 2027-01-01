@@ -18,7 +18,7 @@ A device's address, settings and login are never saved in a collection, and neit
 
 ## Add a Collection
 
-Drag it onto the page, or press **Add**. If the page has no room for it, in landscape or in portrait, it goes on a page of its own. Dragged, it goes where you drop it, and you are told if that covers other controls the other way round.
+Drag it onto the page, or press **Add**. A whole page has **Add page** instead, and goes in as a page of its own. If the page you are on has no room for it, in landscape or in portrait, it goes on a page of its own. Dragged, it goes where you drop it, and you are told if that covers other controls the other way round.
 
 It connects to the devices in your project. If there is more than one it could use, you are asked which, and the same for a device's [child entities](devices-and-drivers.md#child-entities), such as its inputs, outlets or zones:
 
@@ -68,16 +68,6 @@ To change the command a control sends, open the collection in a project that has
 
 Open **Added to this project** at the bottom of the Collections tab and press **Remove**. You see what goes before anything changes. Anything the rest of the project uses stays, and so does anything you have edited unless you tick **Also remove what was changed since it was added**.
 
-## The Page a Driver Comes With
-
-A driver can come with a ready-made page for its device. Open the device under **Devices**, and its page has a picture of it. Press **Add this page**, and it is in your project, connected to that device and named after it. **Open page** takes you to it.
-
-![A device's page, with a picture of the ready-made page that comes with its driver and the button that adds it](images/collection-device-page.png)
-
-The page is yours to edit. It is often in the manufacturer's colors, which are [a theme of its own](ui-builder.md#a-theme-for-one-page) that you can change or swap for your project's. A second device on the same driver gets a page of its own.
-
-**Not now** puts the picture away for every device on that driver, in that browser. The page stays on the Collections tab.
-
 ## Collections in a Driver
 
 A driver can have collections for its device. When a device in your project uses that driver, its collections are on the Collections tab under the driver's name, with the devices they are for. Add them the same way as your own. To keep a copy of one as yours, open its **...** menu and choose **Save to my collections**.
@@ -91,6 +81,14 @@ To put one of yours in a driver, open its **...** menu and choose **Add to a dri
 A driver takes a collection that uses its own device and no other, and only what that driver can do. If one does not fit, you are told what does not. A driver that comes with OpenAVC or with a plugin cannot be changed: choose **Customize a Copy** on its page and add the collection to the copy.
 
 If a driver changes and part of a collection no longer works with it, the collection says so and lists what.
+
+### The page a driver comes with
+
+Some drivers come with a whole page for their device, often in the manufacturer's colors. **Add page** puts it in your project, connected to your device and named after it. If you have several devices on that driver, you are asked which one it is for.
+
+Each group on it works on its own, so you can copy one to another page, where it takes that page's [theme](ui-builder.md#a-theme-for-one-page).
+
+The page has controls for the first few sources, outputs or zones, however many your device has. Nothing is asked about those it does not have yet: their controls start working once it does.
 
 ### When the Driver Is Updated
 

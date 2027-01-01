@@ -338,7 +338,7 @@ Python drivers (`.py` files) can also be imported through the UI or installed fr
 
 You can put [collections](collections.md) in a driver, so whoever installs it has controls or whole pages to start from. Build them on a page with a device on your driver and save them, then open the driver under **Installed** and choose **Add a collection to this driver**. They are kept in a file named for the driver's own, `acme_widget_collections.json` beside `acme_widget.avcdriver`, and exporting and importing the driver takes it along. `python -m openavc.drivers.check` on the driver file checks the collections too, and names each command or status in them that the driver does not have.
 
-The first whole page in a driver is the one every device on it [is offered](collections.md#the-page-a-driver-comes-with), with a picture, on the device's own page. Give it the name the driver has: added to a project, the page and a title with the same words take the name of the device there. It can have [a theme of its own](ui-builder.md#a-theme-for-one-page) in the manufacturer's colors. Leave the theme alone for a set of controls, which goes on somebody else's page.
+A set of controls is one job, such as picking a source. It goes on somebody else's page, so leave its theme alone. A whole page shows what the driver can do: a few of the controls people use most, each job in a group of its own, so it can be copied to another page in one piece. Give the page the name the driver has: added to a project, the page and a title with the same words take the name of the device there. It can have [a theme of its own](ui-builder.md#a-theme-for-one-page) in the manufacturer's colors.
 
 #### Ready-made controls from a terminal
 
@@ -405,7 +405,7 @@ python -m openavc.core.driver_collections_make save acme_sw4.avcdriver work/room
     --controls sources "Sources and volume" "An input, mute and volume."
 ```
 
-- **`--controls`** saves the controls of a page, to go on any page. **`--page`** saves the page itself, with the dialogs it opens. **`--macro`** and **`--script`** save one of those. Repeat them to save several at once.
+- **`--controls`** saves the controls of a page, to go on any page. **`--page`** saves the page itself, with the dialogs it opens. It keeps the child entities it was made with, so whoever adds it is not asked about them. **`--macro`** and **`--script`** save one of those. Repeat them to save several at once.
 - Saving one under a name the driver already has replaces it.
 - Whatever would not work with the driver is an error, and nothing is saved. A line that starts with "note" is something to look at: a status the driver does not declare, a control too small to touch, controls that overlap.
 
@@ -414,8 +414,8 @@ What to know when you write one:
 - **Placements** are percentages of the page, once for each way round.
 - **A button that turns something on and off** is a `toggle`, which lights up on its own. A button for one of several choices, like Input 1 here, lights up through `show.look`.
 - **Colors** are codes like `#4CAF50`, or the theme's own as `var(--panel-accent)`.
-- **A whole page's own theme** is a theme file, as the Theme Studio exports it, in a `themes` folder beside the project: `work/themes/acme.json`, with `"theme_id": "acme"` on the page. Give a dialog the page opens the same `theme_id`. Use a manufacturer's logo only with its permission.
-- **For a device with [child entities](devices-and-drivers.md#child-entities)**, make the controls for one of them, the first the device has. Whoever adds the collection picks which one theirs are for.
+- **A whole page's own theme** is a theme file, as the Theme Studio exports it, in a `themes` folder beside the project: `work/themes/acme.json`, with `"theme_id": "acme"` on the page. Give a dialog the page opens the same `theme_id`.
+- **For a device with [child entities](devices-and-drivers.md#child-entities)**, make the controls for one of them, the first the device has. Whoever adds the collection picks which one theirs are for. On a whole page, use the first few.
 - **For a matrix of all of them**, give the project's device a few as examples, `"child_entities": {"output": {"1": {"label": "Lobby"}, "2": {"label": "Bar"}}}`, and list those, each with a `label_key` and no `label`. Added to a project, the matrix lists every one that device has.
 - **For any other control**, make one in the UI Builder and look at how it is written in the project file.
 
