@@ -48,7 +48,7 @@ for (const [name, project] of Object.entries(projects)) {
   const masters = project.ui.master_elements || [];
   // Each page in the box it is drawn in: a dialog, a sidebar and a sub-page
   // are measured in theirs, as the Python side's PageFrames answers.
-  const frames = H.pageFrames(project.ui, project.macros, () => themes[name]);
+  const frames = H.pageFrames(project.ui, project.macros, () => themes[name] ?? {});
   for (const page of project.ui.pages) {
     for (const f of H.reviewPage(page, { theme, masters, frame: frames.of(page) })) {
       findings.push({ element_id: f.elementId, kind: f.kind, message: f.message });
