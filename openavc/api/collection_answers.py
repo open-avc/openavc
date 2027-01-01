@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from itertools import cycle
+from itertools import chain, cycle
 from typing import Any, NamedTuple
 
 from openavc.core.collection_calls import runs_of
@@ -71,8 +71,10 @@ def _routed(held: Collection, pages: list[dict[str, Any]]) -> dict[str, Any]:
         f"device.{device}.{type_}.{id_}": name or child_words(type_, id_, name)
         for device, role in held.devices.items() for type_, uses in role.children.items() for id_, name in uses.used.items()
     }
-    configs = (element["matrix_config"] for page in pages for element in page["elements"] if element.get("matrix_config"))
-    return {key: value for config in configs for key, value in _in_use(config, called).items()}
+    state: dict[str, Any] = {}
+    for element in chain.from_iterable(page["elements"] for page in pages):
+        state |= _in_use(element.get("matrix_config") or {}, called)
+    return state
 
 
 def _in_use(config: dict[str, Any], called: Mapping[str, str]) -> dict[str, Any]:

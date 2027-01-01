@@ -118,7 +118,7 @@ def _read(rows: list[Row], texts: list[str | None], start: str) -> tuple[Any, ..
     """The ids a list is of and what its rows are, None where one says something the others do not."""
     of = [(text, row) for text, row in zip(texts, rows) if text]
     ids, form, keys = [text for text, _ in of], _form_of(of), _keys_of(of, start)
-    if form is None or keys is None or len(set(ids)) != len(ids):
+    if None in (form, keys) or len(set(ids)) != len(ids):
         return None
     return ids, [str(row.get("label") or "") for _, row in of], form, keys, _of_none(rows, texts)
 
@@ -242,7 +242,8 @@ def _every_here(room: Room, collection: Collection, found: Match) -> Iterator[tu
     """Each list of every one that is one here too, and its device here, blank while there is none."""
     for one in _alike(collection):
         device = found.chosen(device_key(one.device))
-        if _is_every(collection, one) and (not device or _is_same_driver(room, collection, found, one)):
+        is_here = not device or _is_same_driver(room, collection, found, one)
+        if is_here and _is_every(collection, one):
             yield one, device
 
 
@@ -297,14 +298,20 @@ class NothingToList(LookupError):
 def list_all(room: Room, record: AddedCollection, control: str) -> None:
     """List every child entity its device has in a matrix the add brought,
     with a line for when that has more."""
-    lines = [one for one in record.to_check if one.get("id") == control and one.get("fix") in _NOTES]
+    lines = _lines_of(record, control)
     if not any(_can_list(room, one) for one in lines):
         raise NothingToList("There is nothing more to list in this control yet.")
-    has = [(one, children_of(room, *one.type)) for one in _listed_by(_element(room, control), room)]
-    for one, there in has:
+    is_known = []
+    for one in _listed_by(_element(room, control), room):
+        there = children_of(room, *one.type)
         _list(room, control, one, there)
-    line = _line(lines[0]["name"], control, _listed_by(_element(room, control), room), all(there for _, there in has))
+        is_known.append(bool(there))
+    line = _line(lines[0]["name"], control, _listed_by(_element(room, control), room), all(is_known))
     record.to_check = [*(one for one in record.to_check if one not in lines), *as_kept([line])]
+
+
+def _lines_of(record: AddedCollection, control: str) -> list[dict[str, Any]]:
+    return [one for one in record.to_check if one.get("id") == control and one.get("fix") in _NOTES]
 
 
 def _can_list(room: Room, line: Mapping[str, Any]) -> bool:
