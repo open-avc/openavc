@@ -9,11 +9,12 @@
  * sent again after a lost answer is answered with what it did.
  */
 import type { UIPage } from "./types";
+import type { ThemeDefinition } from "./systemClient";
 import { request } from "./base";
 import { downloadFromApi } from "./downloadFile";
 import { ApiError, apiErrorCode } from "./errors";
 
-export type PartKind = "control" | "page" | "macro" | "script" | "variable" | "image";
+export type PartKind = "control" | "page" | "macro" | "script" | "variable" | "image" | "theme";
 
 /** A box in percent of the whole screen. */
 export interface ScreenBox {
@@ -47,10 +48,11 @@ export interface CollectionHolds {
   spans: Partial<Record<string, ScreenBox>>;
 }
 
-/** What draws it: its pages, the one holding the loose controls first, and its images as base64. */
+/** What draws it: its pages, the one holding the loose controls first, its images as base64, and the themes its pages have for their own, by id. */
 export interface CollectionDrawing {
   pages: UIPage[];
   images: Record<string, string>;
+  themes: Record<string, ThemeDefinition>;
 }
 
 export interface CollectionSummary extends CollectionHolds {
@@ -272,6 +274,11 @@ export interface AddedCollection extends AddedParts {
   /** The names of the pages it is on, and of the devices and child entities it uses. */
   pages: string[];
   uses: string[];
+  /** The devices it is on, by id. */
+  devices: string[];
+  /** The collection it was added from, by id, and the name of the driver that is in, if any. */
+  collection: string;
+  driver: string;
 }
 
 /** Something that could be saved too, by its kind and id. */

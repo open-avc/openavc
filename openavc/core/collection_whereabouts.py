@@ -26,6 +26,11 @@ def pages_of(room: Room, record: AddedCollection) -> list[str]:
 
 def uses_of(room: Room, record: AddedCollection) -> list[str]:
     """Each device it is connected to, followed by the zones or channels of it."""
+    return [name for device, children in connected_to(room, record).items() for name in _named(room, device, children)]
+
+
+def connected_to(room: Room, record: AddedCollection) -> dict[str, dict[tuple[str, str], None]]:
+    """Each device here it uses, by its id, with the zones or channels of it."""
     used: dict[str, dict[tuple[str, str], None]] = {}
 
     def visit(ref: Ref, where: str) -> str:
@@ -36,7 +41,7 @@ def uses_of(room: Room, record: AddedCollection) -> list[str]:
         return ref.name
 
     read_parts(room, parts_of(record), room.walk(visit))
-    return [name for device, children in used.items() if room.is_device(device) for name in _named(room, device, children)]
+    return {device: children for device, children in used.items() if room.is_device(device)}
 
 
 def lacks(record: AddedCollection) -> list[str]:

@@ -167,6 +167,10 @@ def test_one_put_in_a_driver_is_listed_with_it_and_works_as_any_other(client, en
     assert [choice["chosen"] for choice in asked["choices"]] == ["display"]
     ok(add(client, put, page="main"))
     assert [one["label"] for one in page_in(on_disk(folder)["project"], "main")["elements"]][-1] == "Lamp"
+    ok(add(client, mine, "add-0002", page="main"))
+    here = ok(client.get("/api/project/collections"))["added"]
+    assert [(one["collection"], one["driver"], one["devices"]) for one in here] == [
+        (put["id"], "Acme Panel", ["display"]), (mine["id"], "", ["display"])]
 
 
 def test_one_made_from_a_terminal_is_the_one_the_programmer_makes(client, engine, driver, folder):

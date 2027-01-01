@@ -12,7 +12,7 @@ const source = projectOf({ lobby: ["go"] }, {
   devices: [{ id: "mixer" }], macros: [{ id: "start" }],
   ui: { pages: [], settings: { theme: "paper", idle_page: "lobby" } },
 } as never);
-const drawn = (held: UIPage, spans = {}, images = {}) => pictureOf({ pages: [held], images }, spans, source, SCREEN)!;
+const drawn = (held: UIPage, spans = {}, images = {}, themes = {}) => pictureOf({ pages: [held], images, themes }, spans, source, SCREEN)!;
 const CONTROLS = page("controls", [el("go", "button", { bindings: { do: { press: [{ action: "macro", macro: "start" }] } } } as never)], {});
 
 describe("the picture of a collection", () => {
@@ -60,8 +60,20 @@ describe("the picture of a collection", () => {
     });
   });
 
+  it("is drawn in the theme its page brings, whatever theme here has the same id", () => {
+    const own = { id: "paper", name: "Acme look", variables: { accent: "#00aa88" } };
+    const picture = drawn({ ...CONTROLS, theme_id: "paper" }, {}, {}, { paper: own });
+    expect(picture.project.ui.pages[0].theme_id).toBe("collection:paper");
+    expect(picture.themes).toEqual({ "collection:paper": { ...own, id: "collection:paper" } });
+  });
+
+  it("names a theme that every system has as it is", () => {
+    const picture = drawn({ ...CONTROLS, theme_id: "light-modern" });
+    expect([picture.project.ui.pages[0].theme_id, picture.themes]).toEqual(["light-modern", {}]);
+  });
+
   it("is nothing for a macro or a script alone", () => {
-    expect(pictureOf({ pages: [], images: {} }, {}, source, SCREEN)).toBeNull();
+    expect(pictureOf({ pages: [], images: {}, themes: {} }, {}, source, SCREEN)).toBeNull();
   });
 
   it("fits the room there is and is never larger than life", () => {

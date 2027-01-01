@@ -69,13 +69,15 @@ describe("required config fields in the device dialogs", () => {
   });
 
   it("Add Device refuses a blank Model by name, then saves once it is chosen", async () => {
-    render(<AddDeviceDialog onClose={() => {}} />);
+    const onAdded = vi.fn();
+    render(<AddDeviceDialog onClose={() => {}} onAdded={onAdded} />);
     await pickCamera();
     await userEvent.type(screen.getByPlaceholderText("192.168.1.100"), "10.0.0.5");
 
     await userEvent.click(screen.getByRole("button", { name: "Add Device" }));
     expect(screen.getByText("Model is required.")).toBeInTheDocument();
     expect(update).not.toHaveBeenCalled();
+    expect(onAdded).not.toHaveBeenCalled();
 
     await userEvent.selectOptions(screen.getByLabelText(/^Model/), "w12");
     await userEvent.click(screen.getByRole("button", { name: "Add Device" }));
@@ -83,6 +85,7 @@ describe("required config fields in the device dialogs", () => {
     const patch = update.mock.calls[0][0];
     expect(patch.devices[0].config).toEqual({ model: "w12" });
     expect(patch.connections.camera_1).toEqual({ host: "10.0.0.5", port: 5500 });
+    expect(onAdded).toHaveBeenCalledWith("camera_1");
   });
 
   it("brings the refusal into view each time, at the top of a dialog that scrolls", async () => {

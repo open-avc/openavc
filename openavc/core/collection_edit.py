@@ -44,10 +44,10 @@ _ABOUT = {"name", "description", "devices", "groups", "outside"}
 def open_apart(room: Room, collection: Collection, id_: str) -> tuple[Added, AddedCollection]:
     """Put it in the room's project to be changed. ``id_`` is what it is
     known by there, and the record holds what it takes to keep it again."""
-    match, before = _as_it_is(room, collection), there(room.project)
+    match, before = _as_it_is(room, collection), there(room)
     added = add_apart(room, collection, match)
     names = added.names | _outside_names(collection, match)
-    record = record_of(room, id_, collection.name, added)
+    record = record_of(room, id_, collection, added)
     record.editing = OpenCollection(
         id=collection.id, page=added.pages[-1] if _has_own_page(collection) else added.pages[0],
         names=_by_kind({(kind, new): own for (kind, own), new in names.items()}),
@@ -71,6 +71,7 @@ def _with_files(room: Room, added: Added, record: AddedCollection) -> Room:
     files = replace(
         room.files, script=lambda id_: added.scripts.get(f"{id_}.py") or room.files.script(id_),
         image=lambda name: added.images.get(name) or room.files.image(name),
+        themes=lambda: {**room.files.themes(), **added.themes},
     )
     return Room(room.project, room.installed, files, waited(record))
 

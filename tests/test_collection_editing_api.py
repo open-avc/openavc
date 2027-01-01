@@ -147,7 +147,7 @@ def test_what_is_made_for_an_open_one_rests_with_it_is_saved_with_it_and_goes_wi
     assert done["stays"] == [] and after["files"] == before["files"] and after["project"]["macros"] == before["project"]["macros"]
     assert [page["id"] for page in after["project"]["ui"]["pages"]] == ["main", "other"] and after["project"]["variables"] == []
     assert contents["scripts"]["extra"] == EXTRA and _starting(client) == {}
-    assert done["collection"]["counts"] == {"control": 2, "page": 1, "macro": 2, "script": 2, "variable": 1, "image": 1}
+    assert done["collection"]["counts"] == {"control": 2, "page": 1, "macro": 2, "script": 2, "variable": 1, "image": 1, "theme": 0}
 
 
 @pytest.mark.parametrize("events, joins", [

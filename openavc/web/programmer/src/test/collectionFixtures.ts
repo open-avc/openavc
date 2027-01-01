@@ -12,7 +12,7 @@ import type {
 import { ApiError } from "../api/errors";
 import type { ProjectConfig, UIPage } from "../api/types";
 
-const NONE = { control: 0, page: 0, macro: 0, script: 0, variable: 0, image: 0 };
+const NONE = { control: 0, page: 0, macro: 0, script: 0, variable: 0, image: 0, theme: 0 };
 
 const MIXER = {
   id: "mixer", name: "House Mixer", driver: "acme_mixer", driver_name: "Acme Mixer",
@@ -30,7 +30,7 @@ export function summary(over: Partial<CollectionSummary> = {}): CollectionSummar
 
 export function preview(over: Partial<CollectionPreview> = {}): CollectionPreview {
   return {
-    counts: { ...NONE, control: 2 }, devices: [MIXER], spans: {}, pages: [], images: {},
+    counts: { ...NONE, control: 2 }, devices: [MIXER], spans: {}, pages: [], images: {}, themes: {},
     contents: [], left_out: [], offers: [], to_check: [], ...over,
   };
 }
@@ -49,7 +49,7 @@ export function cameIn(over: Partial<CollectionAdded> = {}): CollectionAdded {
 }
 
 export function added(over: Partial<AddedCollection> = {}): AddedCollection {
-  return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], problems: [], to_check: [], can_connect: false, pages: ["Home"], uses: ["East Mixer"], ...over };
+  return { id: "a1", name: "Zone audio", parts: { control: ["level"] }, waiting: [], problems: [], to_check: [], can_connect: false, pages: ["Home"], uses: ["East Mixer"], devices: ["east"], collection: "c1", driver: "", ...over };
 }
 
 /** The list of what was added to a project, as the server answers it, and what is open. */

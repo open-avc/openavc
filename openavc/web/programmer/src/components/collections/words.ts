@@ -9,10 +9,12 @@ const KINDS: [PartKind, string, string][] = [
   ["script", "script", "scripts"],
   ["variable", "variable", "variables"],
   ["image", "image", "images"],
+  ["theme", "theme", "themes"],
 ];
 
 const KIND_TITLES: Record<PartKind, string> = {
   page: "Pages", control: "Controls", macro: "Macros", script: "Scripts", variable: "Variables", image: "Images",
+  theme: "Themes",
 };
 
 /** Parts by their kind, under what several of that kind are called. */
@@ -32,7 +34,7 @@ export function holdsWords(counts: CollectionHolds["counts"]): string {
     .join(", ");
 }
 
-type Whereabouts = Pick<AddedCollection, "pages" | "uses">;
+type Whereabouts = Pick<AddedCollection, "pages" | "uses"> & Partial<Pick<AddedCollection, "driver">>;
 
 /** Which of several one is, when nothing else tells them apart. */
 export function whichOne(one: AddedCollection, all: AddedCollection[]): string {
@@ -41,9 +43,11 @@ export function whichOne(one: AddedCollection, all: AddedCollection[]): string {
 }
 
 /** "On Home. Uses East Mixer, Patio (zone 03)." tells one from another added
- *  from the same collection. */
-export function whereItIs({ pages, uses }: Whereabouts): string {
-  return [pages.length > 0 && `On ${pages.join(", ")}.`, uses.length > 0 && `Uses ${uses.join(", ")}.`].filter(Boolean).join(" ");
+ *  from the same collection, and the driver it came with is named. */
+export function whereItIs({ pages, uses, driver }: Whereabouts): string {
+  return [
+    pages.length > 0 && `On ${pages.join(", ")}.`, uses.length > 0 && `Uses ${uses.join(", ")}.`, driver && `From the ${driver} driver.`,
+  ].filter(Boolean).join(" ");
 }
 
 /** The drivers its devices use, each once: "Acme Widget, Acme Mixer". */

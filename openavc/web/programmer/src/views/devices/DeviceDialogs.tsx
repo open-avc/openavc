@@ -999,9 +999,12 @@ function generateDeviceDefaults(
 
 export function AddDeviceDialog({
   onClose,
+  onAdded,
   prefill,
 }: {
   onClose: () => void;
+  /** The device is there; its setup may still be asked about. */
+  onAdded?: (deviceId: string) => void;
   prefill?: DeviceConfig;
 }) {
   const devices = useProjectStore((s) => s.project?.devices);
@@ -1115,6 +1118,9 @@ export function AddDeviceDialog({
     const forgetTypedLogin = holdsTypedLogin(config, schema)
       ? () => syncDeviceFromServer(deviceId)
       : async () => {};
+    // The save didn't land (conflict, or retries exhausted — the global
+    // banner explains): the device isn't there yet.
+    const isSaved = () => !useProjectStore.getState().conflictDetected && !useProjectStore.getState().dirty;
 
     // Show setup dialog if driver has setup settings
     if (hasSetupSettings) {
@@ -1123,17 +1129,18 @@ export function AddDeviceDialog({
       // as it opens, so the save (persist + reconcile) must land first —
       // un-awaited, opening it raced the device's instantiation.
       await save();
-      const store = useProjectStore.getState();
-      if (store.conflictDetected || store.dirty) {
-        // The save didn't land (conflict, or retries exhausted — the global
-        // banner explains); don't open setup for a device that isn't there.
+      if (!isSaved()) {
         setIsAdding(false);
         return;
       }
+      onAdded?.(deviceId);
       await forgetTypedLogin();
       setSetupDeviceId(deviceId);
     } else {
-      void save().then(forgetTypedLogin);
+      void save().then(() => {
+        if (isSaved()) onAdded?.(deviceId);
+        return forgetTypedLogin();
+      });
       onClose();
     }
   };

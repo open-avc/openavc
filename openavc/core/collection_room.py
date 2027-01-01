@@ -36,14 +36,16 @@ class Files:
     """A script's source by its id, None when it cannot be read; an image's
     bytes by its name, None when there is none; the source of a ``.py`` in the
     scripts folder by its file name, one no script of the project's runs from
-    included; a custom control's code by the file it opens; and whether
-    something has an image's name that is no image to read."""
+    included; a custom control's code by the file it opens; whether something
+    has an image's name that is no image to read; and the project's own themes
+    by their ids."""
 
     script: Callable[[str], str | None]
     image: Callable[[str], bytes | None]
     beside: Callable[[str], str | None] = lambda name: None
     code: Callable[[str], str] = lambda file: ""
     in_the_way: Callable[[str], bool] = lambda name: False
+    themes: Callable[[], Mapping[str, dict[str, Any]]] = dict
 
 
 #: What a project with no files beside it has, and one with no driver installed.

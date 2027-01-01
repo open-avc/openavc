@@ -122,7 +122,7 @@ def put_in(piece: Collection, room: ProjectConfig, answers: dict[str, str] | Non
 
 def recorded(piece: Collection, room: ProjectConfig, answers: dict[str, str] | None = None) -> AddedCollection:
     """Added, with its record kept in the project as the running system does."""
-    record = record_of(in_room(room), "one", piece.name, put_in(piece, room, answers))
+    record = record_of(in_room(room), "one", piece, put_in(piece, room, answers))
     room.added_collections.append(record)
     return record
 

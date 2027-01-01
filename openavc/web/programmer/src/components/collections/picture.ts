@@ -1,7 +1,7 @@
 /**
  * What the picture of a collection shows: its first page, or the loose
- * controls cut out of the screen they were on, drawn as this project's theme
- * draws them.
+ * controls cut out of the screen they were on, drawn in the page's own theme
+ * when it has one, and as this project's draws them when not.
  *
  * Only how it looks goes to the frame that draws it: no bindings, macros or
  * scripts, and none of this project's devices. A label that is only a reading
@@ -10,6 +10,7 @@
  * carries (web/panel/modules/base_path.js), and a web page is an empty box.
  */
 import type { CollectionDrawing, ScreenBox } from "../../api/collectionsClient";
+import type { ThemeDefinition } from "../../api/systemClient";
 import type { ProjectConfig, UIElement, UIPage } from "../../api/types";
 import { canvasBox, type ScreenSize } from "../ui-builder/canvasScreen";
 import { presetForOrientation } from "../ui-builder/uiBuilderHelpers";
@@ -18,6 +19,8 @@ export interface Picture {
   project: ProjectConfig;
   pageId: string;
   images: Record<string, string>;
+  /** The theme its page brings, by the id the page has for it here. */
+  themes: Record<string, ThemeDefinition>;
   /** The size the frame draws at. */
   screen: ScreenSize;
   /** The part of it to show, in percent. */
@@ -32,13 +35,13 @@ const IMAGE_TYPES: Record<string, string> = { svg: "svg+xml", jpg: "jpeg", ico: 
 
 /** The picture, or null for a collection with nothing to see in it. */
 export function pictureOf(
-  { pages, images }: CollectionDrawing,
+  { pages, images, themes }: CollectionDrawing,
   spans: Partial<Record<string, ScreenBox>>,
   source: ProjectConfig,
   chosen: ScreenSize | undefined,
 ): Picture | null {
-  const page = pages[0];
-  if (!page) return null;
+  if (!pages[0]) return null;
+  const { page, brought } = withItsTheme(pages[0], themes);
   const orientation = drawnOrientation(page);
   const screen = presetForOrientation(chosen, orientation);
   const loose = spans[orientation];
@@ -46,9 +49,19 @@ export function pictureOf(
     project: onlyLooks(page, source),
     pageId: page.id,
     images: addresses(images),
+    themes: brought,
     screen: loose ? screen : canvasBox(page, false, screen),
     box: loose ? withMargin(loose) : WHOLE,
   };
+}
+
+/** The page with the theme it brings under an id nothing in this project has,
+ *  where another theme may have the one it was saved with. */
+function withItsTheme(page: UIPage, themes: Record<string, ThemeDefinition> | undefined) {
+  const own = page.theme_id ? themes?.[page.theme_id] : undefined;
+  if (!own) return { page, brought: {} };
+  const id = `collection:${own.id}`;
+  return { page: { ...page, theme_id: id }, brought: { [id]: { ...own, id } } };
 }
 
 function drawnOrientation(page: UIPage): string {

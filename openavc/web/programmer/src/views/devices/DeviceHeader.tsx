@@ -20,7 +20,7 @@ import { useCallback, useState, type CSSProperties } from "react";
 import { ClipboardCheck, Copy, Pencil, Power, RefreshCw, Trash2, Wifi } from "lucide-react";
 import * as api from "../../api/restClient";
 import type { DeviceConfig, DeviceInfo } from "../../api/types";
-import { DriverCollectionsNote } from "../../components/collections/DriverCollectionsNote";
+import { DeviceCollections } from "../../components/collections/DeviceCollections";
 import { CopyButton } from "../../components/shared/CopyButton";
 import { DeviceStatusDot } from "../../components/shared/DeviceStatusDot";
 import { driverLabel } from "../../components/shared/driverLabel";
@@ -74,7 +74,7 @@ export function DeviceHeader(props: DeviceHeaderProps) {
       {manageable && away.presence !== "waiting_for_driver" && info?.driver && (
         <DriverUpdateLine driverId={info.driver} onUpdated={props.onDriverUpdated} />
       )}
-      {info?.driver && <DriverCollectionsNote driverId={info.driver} deviceId={deviceId} />}
+      {info?.driver && <DeviceCollections driverId={info.driver} deviceId={deviceId} />}
     </div>
   );
 }

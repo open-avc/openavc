@@ -84,11 +84,11 @@ log = get_logger(__name__)
 __all__ = [
     "BUILTIN_DIR", "CustomDir", "ID_PATTERN", "MODES", "SETTINGS_OVER_THEME", "VARIABLES",
     "SettingOverTheme", "ThemeRefused", "ThemeVariable", "all_themes",
-    "blank_settings_over_theme", "check_theme", "drawn_defaults", "find_theme", "for_older_panels",
+    "blank_settings_over_theme", "check_theme", "custom_themes", "drawn_defaults", "find_theme", "for_older_panels",
     "is_builtin", "light_fallback",
     "project_draws", "project_themes_dir", "settings_set_over_theme",
     "relative_luminance", "rgb_channels", "theme_file", "theme_mode",
-    "theme_values",
+    "theme_text", "theme_values",
 ]
 
 #: A theme id, which is also its file's name without ``.json``.
@@ -245,6 +245,19 @@ def find_theme(theme_id: str, custom_dir: CustomDir) -> dict[str, Any] | None:
         if path.exists():
             return _read(path, source)
     return None
+
+
+def custom_themes(folder: Path) -> dict[str, dict[str, Any]]:
+    """The themes in a project's own folder as their files have them, each by
+    the id it is found under, which is its file's name. One that cannot be
+    read has nothing in it."""
+    read = {path.stem: _read(path, "custom") or {} for path in sorted(folder.glob("*.json"))} if folder.is_dir() else {}
+    return {id_: {name: value for name, value in theme.items() if name != "_source"} for id_, theme in read.items()}
+
+
+def theme_text(theme: dict[str, Any]) -> str:
+    """What a theme's file holds."""
+    return json.dumps(theme, indent=4, ensure_ascii=False)
 
 
 def _themes_in(source: str, base: Path) -> list[dict[str, Any]]:

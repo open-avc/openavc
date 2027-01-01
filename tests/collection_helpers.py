@@ -6,17 +6,18 @@ from __future__ import annotations
 from typing import Any
 
 from openavc.core.collection_add import Added, add
+from openavc.core.collection_edit import changed, open_apart, waited
 from openavc.core.collection_file import Collection
 from openavc.core.collection_needs import needs_of
 from openavc.core.collection_match import Match, match
 from openavc.core.collection_place import Spot
 from openavc.core.collection_connect import connect
-from openavc.core.collection_names import IMAGE, SCRIPT
+from openavc.core.collection_names import IMAGE, SCRIPT, THEME
 from openavc.core.collection_record import record_of
 from openavc.core.collection_room import Files, Installed, Room
 from openavc.core.collection_save import Picked, Saved, save
 from openavc.core.collection_take_out import take_out
-from openavc.core.project_loader import ProjectConfig
+from openavc.core.project_loader import ProjectConfig, UIElement
 
 ZONE = {"type": "child_id", "child_type": "zone"}
 MIXER = {
@@ -94,8 +95,15 @@ def project(*pages: dict[str, Any], devices: tuple = (), **parts: Any) -> Projec
     })
 
 
-def files(scripts: dict[str, str] | None = None, images: dict[str, bytes] | None = None, code: str = "") -> Files:
-    return Files((scripts or {}).get, (images or {}).get, code=lambda file: code)
+def theme(id_: str = "acme-look", accent: str = "#00aa88", **fields: Any) -> dict[str, Any]:
+    return {"id": id_, "name": "Acme look", "version": "1.0.0", "variables": {"accent": accent, "panel_bg": "#102030"}, **fields}
+
+
+def files(
+    scripts: dict[str, str] | None = None, images: dict[str, bytes] | None = None, code: str = "",
+    themes: dict[str, dict[str, Any]] | None = None,
+) -> Files:
+    return Files((scripts or {}).get, (images or {}).get, code=lambda file: code, themes=lambda: dict(themes or {}))
 
 
 NO_FILES = files()
@@ -122,26 +130,28 @@ def element(room: ProjectConfig, id_: str) -> Any:
 class Place:
     """A project and the files beside it, added to and taken from as the server does."""
 
-    def __init__(self, room: ProjectConfig, scripts=None, images=None):
+    def __init__(self, room: ProjectConfig, scripts=None, images=None, themes=None):
         self.project, self.scripts, self.images, self.code = room, dict(scripts or {}), dict(images or {}), ""
+        self.themes = dict(themes or {})
 
     @property
     def room(self) -> Room:
-        return Room(self.project, INSTALLED, files(self.scripts, self.images, self.code))
+        return Room(self.project, INSTALLED, files(self.scripts, self.images, self.code, self.themes))
 
     def add(self, piece, id_: str = "one", spot: Spot | None = None, **answers: str):
         given = {key.replace("__", ":"): value for key, value in answers.items()}
         added = add(self.room, piece, match(piece, self.room, needs_of(piece), answers=given), spot or Spot("main"))
         self.scripts |= {name.removesuffix(".py"): source for name, source in added.scripts.items()}
         self.images |= added.images
-        record = record_of(self.room, id_, piece.name, added)
+        self.themes |= added.themes
+        record = record_of(self.room, id_, piece, added)
         self.project.added_collections.append(record)
         return record
 
     def take_out(self, record):
         done = take_out(self.room, record)
         for part in done.goes:
-            {SCRIPT: self.scripts, IMAGE: self.images}.get(part.kind, {}).pop(part.id, None)
+            {SCRIPT: self.scripts, IMAGE: self.images, THEME: self.themes}.get(part.kind, {}).pop(part.id, None)
         return done
 
     def connect(self, record, **answers: str):
@@ -151,3 +161,33 @@ class Place:
 
     def dump(self) -> dict:
         return self.project.model_dump(mode="json")
+
+
+class Opened(Place):
+    """A project with one collection open in it."""
+
+    def open(self, piece: Collection):
+        added, self.record = open_apart(self.room, piece, "edit-0001")
+        self.scripts |= {name.removesuffix(".py"): source for name, source in added.scripts.items()}
+        self.images |= added.images
+        self.themes |= added.themes
+        self.project.added_collections.append(self.record)
+        return self
+
+    @property
+    def page(self):
+        return next(page for page in self.project.ui.pages if page.id == self.record.editing.page)
+
+    def put_on(self, *controls: dict):
+        self.page.elements += [UIElement.model_validate(one) for one in controls]
+
+    def kept(self):
+        """What it is now, and what would stay behind."""
+        done = self._now()
+        return done.collection, done.left_out
+
+    def news(self):
+        return [tuple(one) for one in self._now().news]
+
+    def _now(self):
+        return changed(Room(self.project, INSTALLED, files(self.scripts, self.images, themes=self.themes), waited(self.record)), self.record)

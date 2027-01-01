@@ -36,6 +36,8 @@ export interface PanelFrameShows {
   showAs?: ShowAs;
   /** The images to draw with, as data addresses by name, in place of the project's. */
   images?: Record<string, string>;
+  /** Themes the project's pages name that are not among those saved here, by id. */
+  themes?: Record<string, ThemeDefinition>;
 }
 
 /** What the iframe that shows it is given. `vmin` is the type scale to draw
@@ -45,7 +47,7 @@ export function usePanelFrame(shows: PanelFrameShows, vmin?: number) {
   const latest = useRef(shows);
   useEffect(() => { latest.current = shows; });
 
-  const { project, pageId, inlineTheme = null, demoState, showAs, images } = shows;
+  const { project, pageId, inlineTheme = null, demoState, showAs, images, themes } = shows;
   const mode = showAs === undefined ? "edit=1" : "preview=1&tryout=1";
 
   const post = (type: string, what: PanelFrameShows, live: () => boolean) => {
@@ -66,10 +68,10 @@ export function usePanelFrame(shows: PanelFrameShows, vmin?: number) {
     if (!pageId) return;
     let live = true;
     const timer = setTimeout(() => {
-      post("openavc:editor-project", { project, pageId, inlineTheme, demoState, showAs, images }, () => live);
+      post("openavc:editor-project", { project, pageId, inlineTheme, demoState, showAs, images, themes }, () => live);
     }, 40);
     return () => { live = false; clearTimeout(timer); };
-  }, [project, pageId, demoState, inlineTheme, showAs, images]);
+  }, [project, pageId, demoState, inlineTheme, showAs, images, themes]);
 
   return {
     ref,

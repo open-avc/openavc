@@ -226,7 +226,7 @@ def test_another_collection_is_for_the_one_that_the_first_is_for():
     for piece in (level, mute, level, mute):
         found = asked(piece, room, installed=installed)
         done = add(in_room(room, installed), piece, found, Spot("main"))
-        room.added_collections.append(record_of(in_room(room, installed), f"add_{len(went)}", "Piece", done))
+        room.added_collections.append(record_of(in_room(room, installed), f"add_{len(went)}", piece, done))
         went.append(found.choices[CHILD].chosen)
     assert went == ["lamp:01", "lamp:01", "lamp:02", "lamp:02"]
 
@@ -348,6 +348,6 @@ def test_what_is_only_likely_is_never_connected_without_a_person():
     piece, room = saved_with(installed, slider(), go(tell("set_area", area=2, level=5))), rival_room()
     keys = asked(piece, room, installed=installed).choices.keys() - {"device:lights"}
     done = add(in_room(room, installed), piece, asked(piece, room, dict.fromkeys(keys, ""), installed), Spot("main"))
-    record = record_of(in_room(room, installed), "one", "Piece", done)
+    record = record_of(in_room(room, installed), "one", piece, done)
     connect(in_room(room, installed), record, {CHILD.replace("lights", "hall"): "fan:03"})
     assert [name for name, _params in does(room)] == ["not_connected_set_area"]

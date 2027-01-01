@@ -377,14 +377,16 @@ async def keep_changed(
 async def list_added() -> dict[str, Any]:
     """What has been added to this project, each with what is still not
     connected and what is left to do on the devices it is on. ``can_connect``
-    says that some of it can be chosen with ``connect``. One that is open to
+    says that some of it can be chosen with ``connect``. ``collection`` is the
+    one it was added from, and ``driver`` the name of the driver that is in,
+    empty for one of your own or a driver that is gone. One that is open to
     be changed is not among them: ``open`` has those, each with its parts,
     with what was made for it since, and the devices it ``lacks`` here."""
     ours = ours_now()
     room = ours.room()
     added = [record for record in room.project.added_collections if record.editing is None]
     return {
-        "added": [listed_answer(room, _stands(ours, record.id, room)) for record in added],
+        "added": [listed_answer(room, _stands(ours, record.id, room), ours.driver_named(record.collection)) for record in added],
         "open": [
             {
                 "id": record.id, "uses": uses_of(room, record), "lacks": lacks(record),

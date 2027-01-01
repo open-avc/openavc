@@ -24,7 +24,7 @@ from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from openavc.core import asset_tree
+from openavc.core import asset_tree, project_unit
 from openavc.core.collection_add import Added
 from openavc.core.collection_edit import open_apart
 from openavc.core.collection_file import Collection, CollectionUnusable
@@ -40,7 +40,7 @@ from openavc.core.project_changes import ProjectInvalidError
 from openavc.core.project_loader import DeviceConfig, ProjectConfig, UIPage, project_text
 from openavc.core.project_migration import CURRENT_VERSION
 from openavc.core.project_replace import read_as_loaded
-from openavc.core.themes import VARIABLES, ElementDefaults
+from openavc.core.themes import VARIABLES, ElementDefaults, theme_text
 from openavc.drivers.base import BaseDriver
 from openavc.drivers.configurable import create_configurable_driver_class
 from openavc.drivers.driver_loader import read_driver_file
@@ -183,6 +183,7 @@ def _opened(room: Room, collection: Collection, folder: Path) -> Wanted:
 def _write_beside(added: Added, folder: Path) -> None:
     files = {folder / "scripts" / name: source.encode() for name, source in added.scripts.items()}
     files |= {folder / asset_tree.ASSETS_DIR_NAME / name: data for name, data in added.images.items()}
+    files |= {folder / project_unit.THEMES_DIR / f"{id_}.json": theme_text(theme).encode() for id_, theme in added.themes.items()}
     for file, data in files.items():
         file.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_bytes(file, data)

@@ -2,15 +2,12 @@
 
 import pytest
 
-from openavc.core.collection_edit import changed, open_apart, waited
 from openavc.core.collection_file import Collection
-from openavc.core.collection_room import Room
-from openavc.core.project_loader import MacroConfig, PageBackground, UIElement
+from openavc.core.project_loader import MacroConfig, PageBackground
 from tests.collection_helpers import (
-    INSTALLED, Place, control, device, element, files, page, press, project, saved, send, shows,
+    Opened, Place, control, device, element, page, press, project, saved, send, shows,
 )
 
-EDIT = "edit-0001"
 HEAR = """from openavc import devices, on_event, state
 
 
@@ -19,35 +16,6 @@ async def hear(event):
     state.set("var.status", "on")
     await devices.send("display", "power_on")
 """
-
-
-class Opened(Place):
-    """A project with one collection open in it."""
-
-    def open(self, piece: Collection):
-        added, self.record = open_apart(self.room, piece, EDIT)
-        self.scripts |= {name.removesuffix(".py"): source for name, source in added.scripts.items()}
-        self.images |= added.images
-        self.project.added_collections.append(self.record)
-        return self
-
-    @property
-    def page(self):
-        return next(page for page in self.project.ui.pages if page.id == self.record.editing.page)
-
-    def put_on(self, *controls: dict):
-        self.page.elements += [UIElement.model_validate(one) for one in controls]
-
-    def kept(self):
-        """What it is now, and what would stay behind."""
-        done = self._now()
-        return done.collection, done.left_out
-
-    def news(self):
-        return [tuple(one) for one in self._now().news]
-
-    def _now(self):
-        return changed(Room(self.project, INSTALLED, files(self.scripts, self.images), waited(self.record)), self.record)
 
 
 def _home() -> Place:

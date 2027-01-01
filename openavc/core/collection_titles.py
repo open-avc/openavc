@@ -1,7 +1,8 @@
 """A heading that is the name of a child entity a collection was saved with, such
 as ``Bar`` over that zone's level: in another project it says what the one in
 its place is called there. Only text that is that name and nothing more is
-changed, and only where it can mean one of them.
+changed, and only where it can mean one of them. A page that is called what a
+device was is called what the one in its place is.
 """
 
 from __future__ import annotations
@@ -28,6 +29,13 @@ def retitle(room: Room, match: Match, roles: Mapping[str, DeviceRole], controls:
             new = titles.get(getattr(control, field, None) or "")
             if new:
                 setattr(control, field, new)
+
+
+def page_title(room: Room, match: Match, roles: Mapping[str, DeviceRole], name: str) -> str:
+    """What a page is called here."""
+    there = {match.chosen(device_key(id_)) for id_, role in roles.items() if name in (role.name, role.driver_name)}
+    names = {room.devices[device].name for device in there if device in room.devices}
+    return names.pop() if len(names) == 1 else name
 
 
 def _titles(room: Room, match: Match, roles: Mapping[str, DeviceRole], only: Set[str] | None) -> dict[str, str]:

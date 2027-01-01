@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Collection as Names, Iterable, Iterator, Mapping
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -30,14 +31,15 @@ from openavc.core.collection_needs import controls_in, roles_in, runs_in, shapes
 from openavc.core.collection_notes import Notes
 from openavc.core.collection_place import Spot, full_in, place
 from openavc.core.collection_names import (
-    CANCEL_GROUP, CHILD, CONTROL, DEVICE, EVENT, GROUP, IMAGE, MACRO, PAGE, READING, SCRIPT, SEND, VARIABLE, Ref,
-    script_calls,
+    CANCEL_GROUP, CHILD, CONTROL, DEVICE, EVENT, GROUP, IMAGE, MACRO, PAGE, READING, SCRIPT, SEND, THEME, VARIABLE,
+    Ref, script_calls,
 )
 from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames, to_check, words_in
 from openavc.core.collection_script_part import functions_in
-from openavc.core.collection_titles import retitle
+from openavc.core.collection_themes import comes_with_openavc, is_same_look, numbered_ids
+from openavc.core.collection_titles import page_title, retitle
 from openavc.core.collection_told import Said, Shown, Told
 from openavc.core.not_connected import open_name
 from openavc.core.project_loader import MacroConfig, MadeFor, ScriptConfig, UIPage, VariableConfig
@@ -55,9 +57,10 @@ class Added:
     controls: list[str] = field(default_factory=list)
     macros: list[str] = field(default_factory=list)
     variables: list[str] = field(default_factory=list)
-    #: The files to write: a script's name with its source, an image's with its bytes.
+    #: The files to write: a script's name with its source, an image's with its bytes, a theme by its id.
     scripts: dict[str, str] = field(default_factory=dict)
     images: dict[str, bytes] = field(default_factory=dict)
+    themes: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: What each thing it uses was connected to, by its choice's key, empty
     #: for one that waits: the answers that make this very add again.
     connected: dict[str, str] = field(default_factory=dict)
@@ -160,6 +163,8 @@ class _Names:
         walked(collection, References(names.visit, shapes(collection)))
         for script in collection.scripts.values():
             ScriptNames(script.source, References(names.visit), collection.devices.__contains__, str).rewritten()
+        for theme in collection.themes.values():
+            References(names.visit).theme(deepcopy(theme))
         return names
 
     @classmethod
@@ -187,7 +192,7 @@ class _Names:
             self.used[kind].update(words)
 
 
-_KINDS = (DEVICE, GROUP, MACRO, VARIABLE, PAGE, CONTROL, SCRIPT, IMAGE, EVENT, CANCEL_GROUP)
+_KINDS = (DEVICE, GROUP, MACRO, VARIABLE, PAGE, CONTROL, SCRIPT, IMAGE, THEME, EVENT, CANCEL_GROUP)
 
 
 class _Adder:
@@ -229,6 +234,9 @@ class _Adder:
         self._images()
         for name in here.used[IMAGE] - held.images.keys():
             self.new[IMAGE, name] = next(n for n in _numbered_file(name) if self._no_image(n))
+        self._themes(there.used[THEME])
+        for name in here.used[THEME] - held.themes.keys():
+            self.new[THEME, name] = name if comes_with_openavc(name) else ""
 
     def _held(self, kind: str) -> set[str]:
         """The ids of the project's own of one kind."""
@@ -262,6 +270,23 @@ class _Adder:
             self.new[IMAGE, name] = free
             if self._no_image(free):
                 self.added.images[free] = data
+
+    def _themes(self, named: set[str]) -> None:
+        """Each theme under its own id, or the project's own when that draws
+        the same. ``named`` are the ids the project uses, for one it has not too."""
+        held = self.room.files.themes()
+        taken, called = {id_.casefold() for id_ in held} | named, {str(theme.get("name")) for theme in held.values()}
+        for id_ in self._in_order(THEME, self.collection.themes):
+            theme = deepcopy(self.collection.themes[id_])
+            self.walk.theme(theme)
+            shared = {name for name, own in held.items() if is_same_look(own, theme)} if self.is_shared else set()
+            free = numbered_ids(self._name_for(THEME, id_))
+            name = next(n for n in free if n in shared or n not in taken and not comes_with_openavc(n))
+            self.new[THEME, id_] = name
+            if name not in shared:
+                theme |= {"id": name, "name": first_free(theme["name"], called, " ") if self.is_shared else theme["name"]}
+                self.added.themes[name] = theme
+                taken, called = taken | {name}, called | {theme["name"]}
 
     def _no_image(self, name: str) -> bool:
         return self.room.files.image(name) is None and not self.room.files.in_the_way(name)
@@ -410,6 +435,8 @@ class _Adder:
         names, is_all = {page.name for page in self.project.ui.pages}, len(content["pages"]) == 1 and not content["controls"]
         for data in content["pages"]:
             page = self.drawn(data)
+            if self.is_shared:
+                page.name = page_title(self.room, self.match, self.collection.devices, page.name)
             if is_all and (page.name in names or _SAYS_NOTHING.fullmatch(page.name)):
                 page.name = self.collection.name
             page.id, page.name = self.new[PAGE, page.id], self.page_name(page.name)

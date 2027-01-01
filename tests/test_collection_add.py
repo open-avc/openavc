@@ -482,6 +482,17 @@ def test_a_page_with_no_name_of_its_own_here_is_called_what_the_collection_is(na
     assert room.ui.pages[-1].name == called
 
 
+@pytest.mark.parametrize("name, answer, called", [
+    ("Screen", "display", "Bar TV"), ("Acme Display", "patio", "Patio TV"), ("Screen", "", "Screen"), ("Lights", "display", "Lights"),
+])
+def test_a_page_named_after_its_device_is_named_after_the_one_here(name, answer, called):
+    """By the name the device had, or what its driver is called."""
+    held = project(page("tv", control("go", bindings=press(send("tv", "power_on"))), name=name), devices=(device("tv", "acme_display", "Screen"),))
+    room = project(devices=(device("display", "acme_display", "Bar TV"), device("patio", "acme_display", "Patio TV")))
+    added(saved(held, page_id="tv").collection, room, answers={"device:tv": answer})
+    assert room.ui.pages[-1].name == called
+
+
 # --- What it is headed ---
 
 

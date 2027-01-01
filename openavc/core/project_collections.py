@@ -11,13 +11,13 @@ answered with what it did (``ProjectCollections.answered``).
 from __future__ import annotations
 
 import os
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Collection as Names, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from openavc.core import asset_tree, file_news
+from openavc.core import asset_tree, file_news, project_unit
 from openavc.core.change_files import ChangeFiles
 from openavc.core.collection_add import Added, add
 from openavc.core.collection_at_rest import MACRO, SCRIPT, Rests, Resting
@@ -34,7 +34,7 @@ from openavc.core.collection_needs import needs_of
 from openavc.core.collection_place import Spot
 from openavc.core.collection_problems import Left, left_in
 from openavc.core.collection_record import DONE, record_of
-from openavc.core.collection_names import IMAGE
+from openavc.core.collection_names import IMAGE, THEME
 from openavc.core.collection_room import Files, Installed, Room
 from openavc.core.collection_save import LeftOut, Offer, Picked, Saved, save
 from openavc.core.collection_shelf import Kept, NoSuchCollection, Shelf
@@ -47,7 +47,7 @@ from openavc.core.project_diff import ProjectDiff
 from openavc.core.project_loader import AddedCollection, DeviceConfig, ProjectConfig
 from openavc.core.project_revision import ProjectRevisionConflictError
 from openavc.core.saved_params import commands_of
-from openavc.core.themes import all_themes, project_themes_dir
+from openavc.core.themes import custom_themes, theme_text
 from openavc.drivers.child_ids import child_display_name
 from openavc.system_config import get_data_dir
 from openavc.utils.paths import is_safe_script_filename, safe_path_within
@@ -165,6 +165,10 @@ class ProjectCollections:
         driver = in_a_driver(id_)
         return self.drivers.of(driver) if driver else self.library
 
+    def driver_named(self, id_: str) -> str:
+        """What the driver a collection is in is called, empty for one in none that is here."""
+        return str(_declared_by(in_a_driver(id_)).get("name") or "")
+
     def _put_back(self, record: AddedCollection, collection: Collection, keeping: Keeping) -> Kept:
         """One that was open, in the place it was opened from: as one of your
         own when its driver is gone, or that was asked for."""
@@ -244,8 +248,8 @@ class ProjectCollections:
             if chosen.questions:
                 raise NeedsAnswer(chosen)
             added = add(room, collection, chosen, adding.spot)
-            self._write(files, added.scripts, added.images)
-            project.added_collections.append(record_of(room, adding.id, collection.name, added))
+            self._write(files, added.scripts, added.images, added.themes)
+            project.added_collections.append(record_of(room, adding.id, collection, added))
             done.append(added)
 
         try:
@@ -254,8 +258,7 @@ class ProjectCollections:
             self._refuse_again(adding.id, self._engine.project)
             raise
         self._last = _Last(("add", adding.id), (done[0], outcome), outcome.revision)
-        if done[0].images:
-            await file_news.assets_changed(self._engine)
+        await self._tell_of(done[0].images, done[0].themes)
         return done[0], outcome
 
     def _refuse_again(self, id_: str, project: ProjectConfig) -> None:
@@ -299,7 +302,7 @@ class ProjectCollections:
             connected = connect(self.room(project), record, answers)
             undo.append(before.connected(self.room(project), connected.scripts))
             names = {script.id: script.file for script in project.scripts}
-            self._write(files, {names[script]: source for script, source in connected.scripts.items()}, {})
+            self._write(files, {names[script]: source for script, source in connected.scripts.items()})
             done.append(connected)
 
         outcome = await self._change(change, expected)
@@ -312,15 +315,14 @@ class ProjectCollections:
 
     async def _undo(self, name: str, expected: str | None) -> tuple[Any, Any]:
         kept = self._undoable.of(name)
-        scripts, images = kept.files()
+        scripts, images, themes = kept.files()
 
         def change(project: ProjectConfig, files: ChangeFiles) -> None:
             kept.put_back(self.room(project))
-            self._write(files, scripts, images)
+            self._write(files, scripts, images, themes)
 
         outcome = await self._change(change, expected)
-        if images:
-            await file_news.assets_changed(self._engine)
+        await self._tell_of(images, themes)
         return outcome, outcome
 
     # --- Changing one that is kept ---
@@ -348,13 +350,12 @@ class ProjectCollections:
             if self.being_changed(collection.id, project) is not None:
                 raise AlreadyAdded
             added, record = open_apart(self.room(project), collection, id_)
-            self._write(files, added.scripts, added.images)
+            self._write(files, added.scripts, added.images, added.themes)
             project.added_collections.append(record)
             came.append(added)
 
         outcome = await self._change(change, expected)
-        if came[0].images:
-            await file_news.assets_changed(self._engine)
+        await self._tell_of(came[0].images, came[0].themes)
         return outcome
 
     async def keep_changed(self, id_: str, keeping: Keeping, expected: str | None) -> tuple[tuple[Kept, TakeOut], Any]:
@@ -437,18 +438,16 @@ class ProjectCollections:
 
         outcome = await self._change(change, expected)
         done[0].undo = self._undoable.keep(undo[0]) if undo else ""
-        if done[0].ids(IMAGE):
-            await file_news.assets_changed(self._engine)
+        await self._tell_of(done[0].ids(IMAGE), done[0].ids(THEME))
         return done[0], outcome
 
     def _out(self, project: ProjectConfig, files: ChangeFiles, record: AddedCollection, changed: bool) -> TakeOut:
         names = {script.id: script.file for script in project.scripts}
-        themes = all_themes(project_themes_dir(self._engine.project_path))
-        out = take_out(self.room(project), record, themes, changed)
+        out = take_out(self.room(project), record, changed)
         if record.editing:
             leave(project, record)
         still_run = {script.file for script in project.scripts}
-        self._remove(files, {names[id_] for id_ in out.ids(SCRIPT)} - still_run, out.ids(IMAGE))
+        self._remove(files, {names[id_] for id_ in out.ids(SCRIPT)} - still_run, out.ids(IMAGE), out.ids(THEME))
         return out
 
     # --- The same asked again ---
@@ -487,17 +486,31 @@ class ProjectCollections:
     def _folder(self, name: str) -> Path:
         return Path(self._engine.project_path).parent / name
 
-    def _write(self, files: ChangeFiles, scripts: Mapping[str, str], images: Mapping[str, bytes]) -> None:
+    def _write(
+        self, files: ChangeFiles, scripts: Mapping[str, str], images: Mapping[str, bytes] = _NOTHING,
+        themes: Mapping[str, dict[str, Any]] = _NOTHING,
+    ) -> None:
         for name, source in scripts.items():
             files.write(self._folder("scripts") / name, source)
         for name, data in images.items():
             files.write(self._folder(asset_tree.ASSETS_DIR_NAME) / name, data, 0o644)
+        for id_, theme in themes.items():
+            files.write(self._folder(project_unit.THEMES_DIR) / f"{id_}.json", theme_text(theme), 0o644)
 
-    def _remove(self, files: ChangeFiles, scripts: Iterable[str], images: Iterable[str]) -> None:
+    def _remove(self, files: ChangeFiles, scripts: Iterable[str], images: Iterable[str], themes: Iterable[str]) -> None:
         for name in scripts:
             files.remove(self._folder("scripts") / name)
         for name in images:
             files.remove(self._folder(asset_tree.ASSETS_DIR_NAME) / name)
+        for id_ in themes:
+            files.remove(self._folder(project_unit.THEMES_DIR) / f"{id_}.json")
+
+    async def _tell_of(self, images: Names[str], themes: Names[str]) -> None:
+        """Say that images or themes beside the project are others now."""
+        if images:
+            await file_news.assets_changed(self._engine)
+        if themes:
+            await file_news.themes_changed(self._engine)
 
 
 def driver_info(project: ProjectConfig, device: DeviceConfig) -> Mapping[str, Any]:
@@ -520,6 +533,7 @@ def files_beside(project: ProjectConfig, folder: Path) -> Files:
         lambda name: _script(folder, name),
         _code_in(folder / UI_DIR_NAME),
         lambda name: os.path.lexists(assets / name),
+        cache(lambda: custom_themes(folder / project_unit.THEMES_DIR)),
     )
 
 

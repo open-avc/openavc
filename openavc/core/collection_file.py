@@ -157,6 +157,8 @@ class Collection(_Strict):
     variables: list[VariableConfig] = Field(default_factory=list)
     scripts: dict[str, CollectionScript] = Field(default_factory=dict)
     images: dict[str, str] = Field(default_factory=dict)
+    #: The themes its pages have for their own, each by its id, but for those that come with OpenAVC.
+    themes: dict[str, dict[str, Any]] = Field(default_factory=dict)
     devices: dict[str, DeviceRole] = Field(default_factory=dict)
     groups: dict[str, GroupRole] = Field(default_factory=dict)
     #: Each by its kind and id (``page:lobby``).

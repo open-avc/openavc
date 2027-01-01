@@ -194,5 +194,72 @@ def test_the_device_and_the_driver_say_what_the_driver_has(server_factory, page:
     window.get_by_role("button", name="Cancel").click()
     page.locator('nav button[aria-label="Devices"]').click()
     page.get_by_text("Bar TV").first.click()
-    page.get_by_role("button", name="Do not show this again").click()
+    page.get_by_role("button", name="Not now").click()
     expect(page.get_by_text("of ready-made controls")).to_have_count(0)
+
+
+def _with_its_page(server_factory, page: Page) -> str:
+    """A system with no display in its project, whose display driver has a page for one."""
+    on = {"id": "on", "type": "button", "label": "Screen on", "bindings": {"do": {"press": [
+        {"action": "device.command", "device": "tv", "command": "power_on"}]}}}
+    home = _page("home", "Home", ({"id": "welcome", "type": "label", "text": "Welcome"}, (5, 2, 30, 8)))
+    its_own = _page("tv_page", "Acme Display", (on, (5, 25, 20, 15))) | {"theme_id": "light-modern"}
+    there = server_factory(
+        project_overrides=_project([home, its_own], [_device("tv", "acme_display", "Acme Display")]), drivers={"acme_display.py": DISPLAY}, env=SIGNED_IN,
+    ).base_url
+    mine = page.request.post(f"{there}/api/collections", headers=AUTH, data={"picked": {"page": "tv_page"}, "name": "Display page"}).json()
+    assert page.request.post(f"{there}/api/collections/{mine['id']}/copy", headers=AUTH, data={"driver": "acme_display"}).ok
+    left = page.request.get(f"{there}/api/project", headers=AUTH).json()
+    left["ui"]["pages"], left["devices"] = left["ui"]["pages"][:1], []
+    put = page.request.put(f"{there}/api/project", headers=AUTH, data=left)
+    assert put.ok, put.text()
+    return there
+
+
+def _sign_in(page: Page, base_url: str) -> None:
+    _builder(page, base_url, "welcome")
+    page.locator('nav button[aria-label="Devices"]').click()
+
+
+def _add_display(page: Page, name: str) -> None:
+    page.get_by_role("button", name="Add Device").first.click()
+    window = page.get_by_role("dialog", name="Add Device")
+    window.get_by_placeholder("Search drivers...").fill("Acme Display")
+    window.get_by_text("Acme Display", exact=True).first.click()
+    window.get_by_label("Display Name").fill(name)
+    window.get_by_role("button", name="Add Device").click()
+    window.wait_for(state="detached")
+
+
+def test_a_device_just_added_offers_its_page_and_one_press_adds_it_for_that_device(server_factory, page: Page) -> None:
+    there = _with_its_page(server_factory, page)
+    _sign_in(page, there)
+    _add_display(page, "Wall TV")
+    offer = page.get_by_role("region", name="Ready-made page")
+    offer.frame_locator("iframe").get_by_text("Screen on").wait_for()
+    offer.get_by_role("button", name="Add this page").click()
+    expect(page.get_by_text("Its ready-made page is in this project: Wall TV.")).to_be_visible()
+
+    page.get_by_role("button", name="Open page").click()
+    page.locator('[data-canvas-element="on"]').wait_for()
+    [_home, added] = page.request.get(f"{there}/api/project", headers=AUTH).json()["ui"]["pages"]
+    assert (added["name"], added["theme_id"]) == ("Wall TV", "light-modern")
+    device = next(one["do"]["press"][0]["device"] for one in [element["bindings"] for element in added["elements"] if element["id"] == "on"])
+    page.goto(f"{there}/panel?page={added['id']}")
+    _expect_state(page, there, f"device.{device}.connected", True)
+    page.get_by_text("Screen on").click()
+    _expect_state(page, there, f"device.{device}.power", "on")
+
+
+def test_a_second_device_is_offered_one_of_its_own_until_it_is_put_away(server_factory, page: Page) -> None:
+    there = _with_its_page(server_factory, page)
+    _sign_in(page, there)
+    for name in ("East TV", "West TV"):
+        _add_display(page, name)
+        page.get_by_role("button", name="Add this page").click()
+        expect(page.get_by_text(f"Its ready-made page is in this project: {name}.")).to_be_visible()
+    assert [one["name"] for one in page.request.get(f"{there}/api/project", headers=AUTH).json()["ui"]["pages"]] == ["Home", "East TV", "West TV"]
+    assert "not found" not in page.request.get(f"{there}/api/logs/recent", headers=AUTH).text()
+    _add_display(page, "Spare TV")
+    page.get_by_role("button", name="Not now").click()
+    expect(page.get_by_role("region", name="Ready-made page")).to_have_count(0)

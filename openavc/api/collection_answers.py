@@ -13,13 +13,13 @@ from openavc.core.collection_file import Collection
 from openavc.core.collection_place import spans
 from openavc.core.collection_problems import Left
 from openavc.core.collection_record import Part, words
-from openavc.core.collection_names import CHILD, CONTROL, DEVICE, GROUP, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, in_words
+from openavc.core.collection_names import CHILD, CONTROL, DEVICE, GROUP, IMAGE, MACRO, PAGE, SCRIPT, THEME, VARIABLE, in_words
 from openavc.core.collection_room import Room
 from openavc.core.collection_save import Saved
 from openavc.core.collection_shelf import Kept
 from openavc.core.collection_script_part import left_out_of
 from openavc.core.collection_take_out import TakeOut
-from openavc.core.collection_whereabouts import pages_of, uses_of
+from openavc.core.collection_whereabouts import connected_to, pages_of, uses_of
 from openavc.core.project_loader import AddedCollection
 
 
@@ -45,7 +45,7 @@ def _holds(held: Collection) -> dict[str, Any]:
     return {
         "counts": {
             CONTROL: len(held.controls.elements) if held.controls else 0, PAGE: len(held.pages),
-            MACRO: len(held.macros), SCRIPT: len(held.scripts), VARIABLE: len(held.variables), IMAGE: len(held.images),
+            MACRO: len(held.macros), SCRIPT: len(held.scripts), VARIABLE: len(held.variables), IMAGE: len(held.images), THEME: len(held.themes),
         },
         "devices": [
             {"id": id_, "name": role.name, "driver": role.driver, "driver_name": role.driver_name,
@@ -58,8 +58,8 @@ def _holds(held: Collection) -> dict[str, Any]:
 
 
 def drawn(held: Collection) -> dict[str, Any]:
-    """What draws it: its pages, the selection first, and its images."""
-    return {"pages": [page.model_dump(mode="json") for page in held.all_pages()], "images": held.images}
+    """What draws it: its pages, the selection first, its images, and the themes its pages have for their own."""
+    return {"pages": [page.model_dump(mode="json") for page in held.all_pages()], "images": held.images, "themes": held.themes}
 
 
 def kept_answer(kept: Kept) -> dict[str, Any]:
@@ -101,7 +101,7 @@ def _without(held: Collection, room: Room, kind: str, id_: str) -> list[str]:
 def _is_in(held: Collection, kind: str, id_: str) -> bool:
     return id_ in {
         MACRO: {macro.id for macro in held.macros}, VARIABLE: {variable.id for variable in held.variables},
-        PAGE: {page.id for page in held.pages}, SCRIPT: set(held.scripts), IMAGE: set(held.images),
+        PAGE: {page.id for page in held.pages}, SCRIPT: set(held.scripts), IMAGE: set(held.images), THEME: set(held.themes),
     }.get(kind, ())
 
 
@@ -150,9 +150,15 @@ class Stands(NamedTuple):
         ]
 
 
-def listed_answer(room: Room, stands: Stands) -> dict[str, Any]:
-    """One that has been added, as the list of them tells it from another of the same name."""
-    return {**stands.answer(), "pages": pages_of(room, stands.record), "uses": uses_of(room, stands.record)}
+def listed_answer(room: Room, stands: Stands, driver: str) -> dict[str, Any]:
+    """One that has been added, as the list of them tells it from another of
+    the same name: where it is, what it is on, the collection it was added from
+    and the name of the ``driver`` that one is in."""
+    record = stands.record
+    return {
+        **stands.answer(), "pages": pages_of(room, record), "uses": uses_of(room, record),
+        "devices": list(connected_to(room, record)), "collection": record.collection, "driver": driver,
+    }
 
 
 def take_out_answer(done: TakeOut) -> dict[str, Any]:

@@ -373,7 +373,7 @@ def later(piece):
     """Added to a project without the lights, which are then there."""
     room = project()
     done = add(in_room(room), piece, match(piece, in_room(room), needs_of(piece)), Spot("main"))
-    record = record_of(in_room(room), "one", "Piece", done)
+    record = record_of(in_room(room), "one", piece, done)
     room.devices.append(rival_room().devices[0])
     return room, record
 
@@ -505,7 +505,7 @@ def test_a_device_with_a_colon_in_its_id_is_asked_about_and_finished_like_any_ot
     lights = project(page("main", go({**tell("fade", seconds=2), "device": "rack:1"})), devices=(device("rack:1", "acme_dimmer", "Lights"),))
     piece, room = saved_from(lights), rival_room(device("hall:2", "rival_lights", "Hall"))
     choice, = [key for key in match(piece, in_room(room), needs_of(piece)).choices if key.startswith("device:")]
-    record = record_of(in_room(room), "one", "Piece", add(
+    record = record_of(in_room(room), "one", piece, add(
         in_room(room), piece, match(piece, in_room(room), needs_of(piece), answers={choice: "hall:2"}), Spot("main")))
     fade, = left(record, room)
     connect(in_room(room), record, {fade: "blackout_on"})
@@ -518,7 +518,7 @@ def test_half_an_answer_sets_nothing_and_the_rest_is_asked_later():
     piece, room = piece_of(go(tell("recall_look", look=3))), rival_room()
     given = {f"{DO}recall_look?look=3": "go_to"}
     done = add(in_room(room, installed), piece, asked(piece, room, given, installed), Spot("main"))
-    record = record_of(in_room(room, installed), "one", "Piece", done)
+    record = record_of(in_room(room, installed), "one", piece, done)
     assert does(room) == [("not_connected_recall_look", {"look": 3})]
     # What was picked is there to go on from.
     asks = {one.key: (one.chosen, one.unsure) for one in later_questions(in_room(room, installed), record, {})}

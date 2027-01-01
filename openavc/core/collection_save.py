@@ -7,7 +7,7 @@ It never refuses. What cannot come along is left out and said
 
 What comes along by itself:
 
-- each macro, variable and image that is named, and each function of a script
+- each macro, variable, image and theme that is named, and each function of a script
   that is called, with the part of the script it needs
   (``core/collection_script.part_of``);
 - a dialog, a sidebar or a sub-page that is opened, since it is part of what
@@ -17,12 +17,13 @@ What comes along by itself:
   macro picked by name brings its triggers.
 
 What stays behind: plugin and custom HTML controls, private values
-(``core/collection_private``), and the project's theme, master elements and CSS.
+(``core/collection_private``), and the project's own theme, master elements and CSS.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
@@ -37,12 +38,13 @@ from openavc.core.collection_private import take_private_out
 from openavc.core.collection_choice import Check
 from openavc.core.collection_names import (
     CHILD, COMMAND, CONTROL, DEVICE, EVENT, FOREIGN, GROUP, IMAGE, MACRO, PAGE, PICK, READ, READING, SCRIPT, SEND,
-    VARIABLE, WRITE, Ref, in_words,
+    THEME, VARIABLE, WRITE, Ref, in_words,
 )
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import ScriptNames, to_check
 from openavc.core.collection_script_part import part_of
 from openavc.core.collection_there import Setting
+from openavc.core.collection_themes import comes_with_openavc, theme_problem
 from openavc.core.collection_told import Said, Shown, Told, as_text, is_written
 from openavc.core.collection_starts import Here, Logic, Start, logic_in, what_starts
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS, STEP_FIELDS
@@ -118,6 +120,7 @@ class _Follower:
     variables: dict[str, dict[str, Any]] = field(default_factory=dict)
     functions: dict[str, set[str]] = field(default_factory=dict)
     images: dict[str, str] = field(default_factory=dict)
+    themes: dict[str, dict[str, Any]] = field(default_factory=dict)
     devices: dict[str, DeviceRole] = field(default_factory=dict)
     groups: dict[str, GroupRole] = field(default_factory=dict)
     used_by: dict[tuple[str, str], list[str]] = field(default_factory=dict)
@@ -207,6 +210,8 @@ class _Follower:
         page.elements = [UIElement.model_validate(element) for element in data["elements"]]
         if page.background is not None:
             page.background = PageBackground.model_validate(data["background"])
+        if page.theme_id not in self.themes and not comes_with_openavc(page.theme_id):
+            page.theme_id = ""  # said of it already
 
     def _keep_private(self, node: Any, where: str) -> None:
         self.left_out += [LeftOut(where, why) for why in take_private_out(self.room, node)]
@@ -375,6 +380,19 @@ class _Follower:
             return
         self.images[ref.name] = pack(data)
 
+    def _theme(self, ref: Ref, where: str) -> None:
+        """A page's own theme, with the images in it."""
+        self._use(THEME, ref.name, where)
+        if ref.name in self.themes or comes_with_openavc(ref.name):
+            return
+        theme = self.room.files.themes().get(ref.name)
+        problem = theme_problem(ref.name, theme) if theme is not None else "It is not in this project."
+        if problem or theme is None:
+            self.left_out.append(LeftOut(where, f"Its theme {ref.name} stays behind, and it is drawn in the project's. {problem}"))
+            return
+        self.themes[ref.name] = deepcopy(theme)
+        self.references.theme(self.themes[ref.name])
+
     def _event(self, ref: Ref, where: str) -> None:
         if ref.use == SEND:
             self.here.sends.add(f"custom.{ref.name}")
@@ -476,8 +494,8 @@ class _Follower:
             pages=list(self.pages.values()),
             macros=[MacroConfig.model_validate(m) for m in self.macros.values()],
             variables=[VariableConfig.model_validate(v) for v in self.variables.values()],
-            scripts=self._script_parts(), images=self.images, devices=self.devices, groups=self.groups,
-            outside=self._outside(),
+            scripts=self._script_parts(), images=self.images, themes=self.themes,
+            devices=self.devices, groups=self.groups, outside=self._outside(),
         )
         problem = problem_in(collection)
         if problem:
@@ -564,7 +582,7 @@ _TAKERS: dict[str, Callable[[_Follower, Ref, str], None]] = {
     DEVICE: _Follower._device, GROUP: _Follower._group, CHILD: _Follower._child,
     READING: _Follower._reading, COMMAND: _Follower._group_command, VARIABLE: _Follower._variable,
     MACRO: _Follower._macro, PAGE: _Follower._page, IMAGE: _Follower._image, SCRIPT: _Follower._script,
-    EVENT: _Follower._event, CONTROL: _used_control, FOREIGN: _Follower._foreign,
+    THEME: _Follower._theme, EVENT: _Follower._event, CONTROL: _used_control, FOREIGN: _Follower._foreign,
 }
 
 #: What a state key that is not the project's own is said to need.

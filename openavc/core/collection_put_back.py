@@ -54,7 +54,7 @@ def put_back(held: Collection, known: Known) -> Collection:
         controls=controls.model_copy(update={"id": SELECTION_PAGE, "name": held.controls.name}) if controls and held.controls else None,
         pages=pages, macros=empty.macros, variables=empty.variables,
         scripts={script.id: CollectionScript(source=added.scripts[script.file], description=script.description) for script in empty.scripts},
-        images={name: pack(data) for name, data in added.images.items()},
+        images={name: pack(data) for name, data in added.images.items()}, themes=added.themes,
         **_uses(held, outside, known),
     )
 

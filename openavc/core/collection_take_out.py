@@ -13,6 +13,7 @@ One that was open to be changed goes with all that was made for it
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from itertools import chain
 from typing import Any, NamedTuple
@@ -21,7 +22,7 @@ from uuid import uuid4
 from openavc.core.asset_references import asset_users
 from openavc.core.collection_elsewhere import Elsewhere, elsewhere
 from openavc.core.collection_record import Part, content, drop, is_changed, mark, parts_of, set_in, words
-from openavc.core.collection_names import CONTROL, EVENT, IMAGE, LISTEN, MACRO, PAGE, SCRIPT, VARIABLE, Ref, in_words
+from openavc.core.collection_names import CONTROL, EVENT, IMAGE, LISTEN, MACRO, PAGE, SCRIPT, THEME, VARIABLE, Ref, in_words
 from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
 from openavc.core.collection_script import words_in
@@ -92,9 +93,9 @@ def _needed(owner: Owner, everything: list[Owner], came_with_it: bool) -> set[Pa
     return owner.uses | woken
 
 
-def take_out(room: Room, record: AddedCollection, themes: Any = None, with_changed: bool = False) -> TakeOut:
+def take_out(room: Room, record: AddedCollection, with_changed: bool = False) -> TakeOut:
     """Take an add out of the room's project, its record too. The files that
-    go with it are the caller's to remove (its SCRIPT and IMAGE parts)."""
+    go with it are the caller's to remove (its SCRIPT, IMAGE and THEME parts)."""
     done, project = plan(room, record, with_changed), room.project
     went = set(done.goes)
     on_pages = {Part(CONTROL, element.id) for page in project.ui.pages if Part(PAGE, page.id) in went for element in page.elements}
@@ -103,6 +104,7 @@ def take_out(room: Room, record: AddedCollection, themes: Any = None, with_chang
         *(held for held in project.added_collections if held.id != record.id and not _went_with_it(room, held, went | on_pages)),
         *_left_of(room, record, went),
     ]
+    themes = {id_: theme for id_, theme in room.files.themes().items() if Part(THEME, id_) not in went}
     done.goes = [part for part in done.goes if part.kind != IMAGE or not asset_users(project, part.id, themes=themes)]
     return done
 
@@ -188,6 +190,8 @@ def _off_pages(room: Room) -> Iterator[Owner]:
     for script in project.scripts:
         own = Owner(Part(SCRIPT, script.id), f"{script.id}.py", may_use=_parts_called(words_in(room.source(script.id))))
         yield own.read(room, lambda walk, id_=script.id: room.read_script(id_, walk))
+    for id_, theme in room.files.themes().items():
+        yield Owner(Part(THEME, id_), f"The theme {theme.get('name') or id_}").read(room, lambda walk, held=theme: walk.theme(deepcopy(held)))
 
 
 def _named_in(other: Elsewhere) -> set[Part]:

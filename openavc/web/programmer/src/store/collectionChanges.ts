@@ -51,14 +51,18 @@ function samePress(press: string): boolean {
   return press === last.press && since >= 0 && since < SAME_PRESS_MS;
 }
 
-/** Add a collection where `spot` says, asking first only what has to be asked,
- *  or everything there is to choose when the person is `choosing`. */
-export async function addCollection(collection: CollectionSummary, spot: CollectionSpot, choosing = false): Promise<void> {
-  const press = JSON.stringify([collection.id, spot]);
+/** What is known of an add before anything is asked: that the person is
+ *  `choosing`, so everything there is to choose is asked, the device to pick
+ *  `first` before others as good, and the `answers` there are already. */
+export type HowToAdd = Partial<Pick<PendingAdd, "choosing" | "first" | "answers">>;
+
+/** Add a collection where `spot` says, asking first only what has to be asked. */
+export async function addCollection(collection: CollectionSummary, spot: CollectionSpot, how: HowToAdd = {}): Promise<void> {
+  const press = JSON.stringify([collection.id, spot, how.first]);
   if (samePress(press)) return;
   last = { press, at: Date.now() };
   const first = useCollectionsStore.getState().cameFrom || undefined;
-  const pending: PendingAdd = { collection, spot, choosing, first, answers: {}, questions: null, failure: null };
+  const pending: PendingAdd = { collection, spot, choosing: false, first, answers: {}, ...how, questions: null, failure: null };
   if (collection.unread) useCollectionsStore.setState({ adding: pending });
   else await tryToAdd(pending, {});
   // A window that opened has the focus; without one, the button has it back.

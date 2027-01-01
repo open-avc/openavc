@@ -17,24 +17,26 @@ from pydantic import BaseModel
 
 from openavc.core.collection_add import Added
 from openavc.core.collection_choice import Check
+from openavc.core.collection_file import Collection
 from openavc.core.collection_page import without
-from openavc.core.collection_names import CONTROL, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, Part, in_words
+from openavc.core.collection_names import CONTROL, IMAGE, MACRO, PAGE, SCRIPT, THEME, VARIABLE, Part, in_words
 from openavc.core.collection_refs import References
 from openavc.core.collection_room import Room
 from openavc.core.project_loader import AddedCollection, ProjectConfig
 
 
-def record_of(room: Room, id_: str, name: str, added: Added) -> AddedCollection:
-    """The record of an add that is in the room's project now."""
+def record_of(room: Room, id_: str, collection: Collection, added: Added) -> AddedCollection:
+    """The record of an add of ``collection`` that is in the room's project now."""
     in_project = {PAGE: added.pages, CONTROL: _apart(room, added), MACRO: added.macros, VARIABLE: added.variables}
     marks = {
         **{kind: {id_: mark(set_in(room, Part(kind, id_))) for id_ in ids} for kind, ids in in_project.items()},
         SCRIPT: {file.removesuffix(".py"): mark(source) for file, source in added.scripts.items()},
         IMAGE: {file: mark(data) for file, data in added.images.items()},
+        THEME: {id_: mark(theme) for id_, theme in added.themes.items()},
     }
     kept = [Check(choice.name, choice.note) for choice in added.unsure]
     return AddedCollection(
-        id=id_, name=name, parts={kind: held for kind, held in marks.items() if held}, waiting=added.wanted,
+        id=id_, name=collection.name, collection=collection.id, parts={kind: held for kind, held in marks.items() if held}, waiting=added.wanted,
         made_for=added.made_for, to_check=as_kept([*kept, *added.to_check]),
     )
 
@@ -96,7 +98,7 @@ def mark(held: Any) -> str:
 def set_in(room: Room, part: Part) -> Any:
     """A part as :func:`content` has it, with nothing that was left out of it:
     a later version's new setting, at its default, is no change of anybody's."""
-    if part.kind in (SCRIPT, IMAGE):
+    if part.kind in (SCRIPT, IMAGE, THEME):
         return content(room, part)
     held = _found(room, part)
     return None if held is None else what_is_set(held)
@@ -119,6 +121,8 @@ def content(room: Room, part: Part) -> Any:
         return room.files.script(part.id)
     if part.kind == IMAGE:
         return room.files.image(part.id)
+    if part.kind == THEME:
+        return room.files.themes().get(part.id)
     found = _found(room, part)
     return found.model_dump(mode="json") if found is not None else None
 

@@ -683,6 +683,7 @@ export function DeviceView() {
             setShowAddDialog(false);
             setDuplicateSource(null);
           }}
+          onAdded={setSelectedId}
           prefill={duplicateSource ?? undefined}
         />
       )}

@@ -24,7 +24,7 @@ folder, engine, client = running.folder, running.engine, running.client
 
 def test_what_saving_would_hold_is_shown_first_and_nothing_is_kept(client):
     shown = ok(client.post("/api/collections/preview", json={"picked": {"page": "main", "controls": ["go"]}}))
-    assert shown["counts"] == {"control": 1, "page": 0, "macro": 1, "script": 1, "variable": 0, "image": 1}
+    assert shown["counts"] == {"control": 1, "page": 0, "macro": 1, "script": 1, "variable": 0, "image": 1, "theme": 0}
     assert {(c["kind"], c["name"]) for c in shown["contents"]} == {("macro", "Start"), ("script", "room.py"), ("image", "go.png")}
     assert [d["name"] for d in shown["devices"]] == ["Display"] and shown["spans"].keys() == {"landscape", "portrait"}
     assert shown["images"].keys() == {"go.png"} and shown["pages"][0]["elements"][0]["id"] == "go"

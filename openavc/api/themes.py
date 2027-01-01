@@ -81,7 +81,7 @@ def _check(data: Any) -> None:
 
 
 def _write(path: Path, data: dict[str, Any]) -> None:
-    atomic_write_text(path, json.dumps(data, indent=4, ensure_ascii=False))
+    atomic_write_text(path, themes.theme_text(data))
 
 
 # --- Endpoints ---

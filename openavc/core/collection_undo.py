@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import uuid4
 
-from openavc.core.collection_names import CONTROL, IMAGE, MACRO, PAGE, SCRIPT, VARIABLE, Part
+from openavc.core.collection_names import CONTROL, IMAGE, MACRO, PAGE, SCRIPT, THEME, VARIABLE, Part
 from openavc.core.collection_record import content, parts_of
 from openavc.core.collection_room import Room
 from openavc.core.project_loader import AddedCollection, Layout, ProjectConfig, UIPage
@@ -54,13 +54,14 @@ class Undo:
     parts: set[Part]
     gone: set[Part] = field(default_factory=set)
 
-    def files(self) -> tuple[dict[str, str], dict[str, bytes]]:
-        """The scripts, by their file's name, and the images to write again."""
+    def files(self) -> tuple[dict[str, str], dict[str, bytes], dict[str, dict[str, Any]]]:
+        """The scripts, by their file's name, the images and the themes to write again."""
         names = {script.id: script.file for script in self.was.project.scripts}
         held = {part: self.was.parts[part] for part in self.parts}
         return (
             {names[part.id]: source for part, source in held.items() if part.kind == SCRIPT and part.id in names},
             {part.id: data for part, data in held.items() if part.kind == IMAGE},
+            {part.id: theme for part, theme in held.items() if part.kind == THEME},
         )
 
     def put_back(self, room: Room) -> None:

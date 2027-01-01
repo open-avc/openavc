@@ -107,7 +107,7 @@ describe("the collections kept here", () => {
     await show();
     await press("More for Zone audio");
     await press("Choose devices, then add");
-    expect(changes.addCollection).toHaveBeenCalledExactlyOnceWith(summary(), { page: "home", container: "" }, true);
+    expect(changes.addCollection).toHaveBeenCalledExactlyOnceWith(summary(), { page: "home", container: "" }, { choosing: true });
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
@@ -121,7 +121,7 @@ describe("the collections kept here", () => {
     ["a page of its own HTML", CUSTOM, /Open another page to add this/],
     ["no page", null, /Add a page first/],
   ])("refuses controls with %s open, saying what to do, and still adds a macro", async (_what, page, why) => {
-    const counts = { control: 0, page: 0, macro: 1, script: 0, variable: 0, image: 0 };
+    const counts = { control: 0, page: 0, macro: 1, script: 0, variable: 0, image: 0, theme: 0 };
     await show({ kept: [summary(), summary({ id: "c2", version: "v2", name: "Start", counts })], page });
     const [controls, macro] = screen.getAllByRole("button", { name: "Add" });
     expect(controls).toBeDisabled();
@@ -292,9 +292,10 @@ describe("what has been added", () => {
   });
 
   it("lists each by where it is and what it uses, and shows it", async () => {
-    await show({ here: [added(), added({ id: "a2", pages: ["Bar"], uses: [] })] });
-    await press("Added to this project (2)");
+    await show({ here: [added(), added({ id: "a2", pages: ["Bar"], uses: [] }), added({ id: "a3", driver: "Acme Mixer" })] });
+    await press("Added to this project (3)");
     expect(screen.getByText("On Home. Uses East Mixer.")).toBeInTheDocument();
+    expect(screen.getByText("On Home. Uses East Mixer. From the Acme Mixer driver.")).toBeInTheDocument();
     fireEvent.click(screen.getByText("On Bar."));
     expect(changes.showAdded).toHaveBeenCalledWith(expect.objectContaining({ id: "a2" }));
   });

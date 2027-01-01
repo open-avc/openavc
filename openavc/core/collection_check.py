@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from openavc.core.collection_images import unpack
 from openavc.core.collection_script_part import ScriptUnreadable, parse
+from openavc.core.collection_themes import theme_problem
 from openavc.core.macro_validation import BUILTIN_STEP_ACTIONS
 from openavc.core.project_loader import MacroStep, UIElement
 from openavc.ui.matrix_model import crosspoints
@@ -31,7 +32,7 @@ def problem_in(collection: Collection) -> str | None:
     """Why a collection cannot be used, None when it can."""
     if not any((collection.all_pages(), collection.macros, collection.scripts)):
         return "There is nothing in it."
-    checks = (_too_much, _repeated_name, _bad_script_name, _not_its_own, _unknown_step, _page_problem, _file_problem)
+    checks = (_too_much, _repeated_name, _bad_script_name, _not_its_own, _unknown_step, _page_problem, _bad_theme, _file_problem)
     return next((problem for check in checks if (problem := check(collection))), None)
 
 
@@ -46,6 +47,7 @@ def _too_much(collection: Collection) -> str | None:
     counts = {
         "pages": len(collection.pages), "macros": len(collection.macros), "variables": len(collection.variables),
         "scripts": len(collection.scripts), "images": len(collection.images),
+        "themes": len(collection.themes),
         "triggers": sum(len(macro.triggers) for macro in collection.macros),
     }
     most = next((kind for kind, count in counts.items() if count > MAX_OF_EACH), None)
@@ -75,6 +77,11 @@ def _bad_script_name(collection: Collection) -> str | None:
 
 def _page_problem(collection: Collection) -> str | None:
     return refusal(page_issues(collection.all_pages()))
+
+
+def _bad_theme(collection: Collection) -> str | None:
+    problems = ((theme.get("name") or id_, theme_problem(id_, theme)) for id_, theme in collection.themes.items())
+    return next((f"Its theme {name} cannot be used. {problem}" for name, problem in problems if problem), None)
 
 
 def _repeated_name(collection: Collection) -> str | None:

@@ -19,7 +19,7 @@ from openavc.drivers.child_ids import (
 from openavc.ui.matrix_inference import is_source_param
 
 DEVICE, GROUP, MACRO, VARIABLE = "device", "group", "macro", "variable"
-PAGE, CONTROL, SCRIPT, IMAGE = "page", "control", "script", "image"
+PAGE, CONTROL, SCRIPT, IMAGE, THEME = "page", "control", "script", "image", "theme"
 EVENT, CHILD, READING, COMMAND = "event", "child", "reading", "command"
 #: A whole key of a plugin's or of another system's, with which of the two as its ``device``.
 FOREIGN = "foreign"

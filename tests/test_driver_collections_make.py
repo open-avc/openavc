@@ -15,7 +15,7 @@ from openavc.core.collection_file import open_file
 from openavc.core.driver_collections_make import main
 from openavc.drivers.check import check_driver_file
 from openavc.drivers.registry import unregister_driver
-from tests.collection_helpers import control, page, press, send, shows
+from tests.collection_helpers import control, page, press, send, shows, theme
 
 ID = "acme_amp"
 YAML = """id: acme_amp
@@ -133,6 +133,21 @@ def test_controls_and_a_whole_page_are_put_in_the_driver(bench):
     assert mix.devices[ID].children["output"].used == {"01": ""}
     assert check_driver_file(bench.driver).errors == []
     assert sorted(one.name for one in bench.folder.iterdir()) == ["acme_amp.avcdriver", "acme_amp_collections.json", "work"]
+
+
+def test_a_page_with_a_theme_of_its_own_brings_it_and_it_is_beside_the_project_it_is_opened_in(bench):
+    look, themes = theme(page_defaults={"background_image": "assets://go.png"}), bench.project.parent / "themes"
+    for path, data in ((themes / "acme-look.json", json.dumps(look).encode()), (bench.project.parent / "assets" / "go.png", PNG)):
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    bench.write(page("mix", LEVEL, theme_id="acme-look"))
+    bench.save(*MIX)
+    (mix,) = bench.collections
+    assert mix.themes == {"acme-look": look} and mix.images.keys() == {"go.png"}
+    for path in (bench.project, themes / "acme-look.json"):
+        path.unlink()
+    bench.start()
+    assert json.loads((themes / "acme-look.json").read_text(encoding="utf-8")) == look
 
 
 def test_what_a_control_uses_comes_too_and_a_macro_or_a_script_can_be_one(bench):

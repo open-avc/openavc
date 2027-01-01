@@ -1,5 +1,6 @@
 """THE walk of what a piece of a project names: its devices, macros, variables,
-pages, controls, scripts, images, events, and the zones and channels of a device.
+pages, controls, scripts, images, themes, events, and the zones and channels of a
+device.
 
 A collection (``core/collection_file``) is controls, pages, macros, variables
 and scripts lifted out of one project and put in another. Saving one has to
@@ -38,7 +39,7 @@ from typing import Any
 from openavc.core.collection_lists import Lists
 from openavc.core.collection_names import (
     CANCEL_GROUP, CHILD, COMMAND, CONTROL, DEVICE, EVENT, FOREIGN, GROUP, IMAGE, LISTEN, MACRO, PAGE, PICK, READ,
-    READING, SCRIPT, SEND, STATUS, VARIABLE, WRITE, Part, Ref, Shape, as_written, commands_in, in_words, mapping,
+    READING, SCRIPT, SEND, STATUS, THEME, VARIABLE, WRITE, Part, Ref, Shape, as_written, commands_in, in_words, mapping,
 )
 from openavc.core.collection_told import Said, Shown, Told, as_text, is_written, shown_the_same, told_the_same
 from openavc.core.condition_eval import VALUELESS_OPERATORS, canonical_operator
@@ -48,7 +49,7 @@ from openavc.core.pattern_index import is_glob
 #: The fields that hold an id, and what each names.
 ID_FIELDS = {
     "device": DEVICE, "group": GROUP, "macro": MACRO, "page": PAGE, "container": CONTROL,
-    "target_page": PAGE, "default_page": PAGE,
+    "target_page": PAGE, "default_page": PAGE, "theme_id": THEME,
 }
 
 #: Fields whose text is for a person. A button that says "Preset 2" keeps saying it.
@@ -200,10 +201,12 @@ class References:
     # --- Pieces of a project ---
 
     def page(self, page: dict[str, Any]) -> None:
-        """A page's own images, what its own code is let use, and every control on it."""
-        self.at = PAGE, page["id"]
-        self._granted(page, page.get("name") or page["id"])
-        self._walk({k: v for k, v in page.items() if k == "background"}, page.get("name") or page["id"])
+        """A page's own images and theme, what its own code is let use, and every control on it."""
+        self.at, name = (PAGE, page["id"]), page.get("name") or page["id"]
+        self._granted(page, name)
+        self._walk({k: v for k, v in page.items() if k == "background"}, name)
+        if page.get("theme_id"):
+            page["theme_id"] = self.visit(Ref(THEME, page["theme_id"]), name)
         for element in page.get("elements") or []:
             self.control(element)
 
@@ -219,6 +222,18 @@ class References:
         self._granted(element, where)
         self._walk(element, where)
         self._picks, self._said, self.element = set(), {}, {}
+
+    def theme(self, theme: dict[str, Any]) -> None:
+        """A theme's own images. Everything else in it is how it looks."""
+        self.at = THEME, str(theme.get("id"))
+        self._images(theme, str(theme.get("name") or theme.get("id")))
+
+    def _images(self, node: Any, where: str) -> None:
+        for name, value in list(node.items() if isinstance(node, dict) else enumerate(node)):
+            if isinstance(value, (dict, list)):
+                self._images(value, where)
+            elif isinstance(value, str) and value.startswith(_ASSET):
+                node[name] = self.text(value, where)
 
     def _sources(self, element: dict[str, Any]) -> Iterator[tuple[Ref, Any]]:
         """Each source a control's commands route, whose it is and its value."""

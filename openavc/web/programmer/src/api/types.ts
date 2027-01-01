@@ -659,6 +659,8 @@ export interface ProjectConfig {
   added_collections?: {
     id: string;
     name: string;
+    /** The collection it was added from, by id. */
+    collection?: string;
     parts: Record<string, Record<string, string>>;
     waiting: Record<string, unknown>;
     /** Set on one that is open to be changed: the collection it is, the page

@@ -122,7 +122,7 @@ beforeEach(() => {
   setLive({});
   mocks.getDeviceSettings.mockResolvedValue({ settings: SETTINGS });
   mocks.setDeviceSetting.mockResolvedValue({});
-  mocks.getProject.mockResolvedValue({ devices: [], connections: {} });
+  mocks.getProject.mockResolvedValue({ devices: [], connections: {}, ui: { pages: [] } });
 });
 
 afterEach(() => vi.useRealTimers());

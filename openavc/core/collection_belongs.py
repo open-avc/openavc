@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from openavc.core.collection_names import CONTROL, EVENT, MACRO, PAGE, SCRIPT, VARIABLE
+from openavc.core.collection_names import CONTROL, EVENT, MACRO, PAGE, SCRIPT, THEME, VARIABLE
 from openavc.core.collection_record import Part, parts_of
 from openavc.core.collection_room import Room
 from openavc.core.collection_take_out import owners
@@ -26,15 +26,16 @@ from openavc.core.project_loader import AddedCollection, ProjectConfig
 _MADE_SINCE = ""
 
 
-def there(project: ProjectConfig) -> dict[str, list[str]]:
+def there(room: Room) -> dict[str, list[str]]:
     """What a project has of each kind that can be made for one, by id."""
+    project = room.project
     held = {PAGE: project.ui.pages, MACRO: project.macros, VARIABLE: project.variables, SCRIPT: project.scripts}
-    return {kind: [item.id for item in items] for kind, items in held.items()}
+    return {**{kind: [item.id for item in items] for kind, items in held.items()}, THEME: list(room.files.themes())}
 
 
 def with_its_own(room: Room, record: AddedCollection) -> AddedCollection:
     """The record of one that is open, with what was made for it since among its parts."""
-    mine, since = set(parts_of(record)), _made_since(room.project, record)
+    mine, since = set(parts_of(record)), _made_since(room, record)
     if not since:
         return record
     links = _links(room, mine | since)
@@ -50,8 +51,8 @@ def with_its_own(room: Room, record: AddedCollection) -> AddedCollection:
 def made_meanwhile(room: Room, record: AddedCollection) -> list[Part]:
     """The pages, macros and scripts made since one was opened that have
     nothing to do with it. ``record`` has its own."""
-    made = _made_since(room.project, record) - _brought_elsewhere(room.project, record)
-    return sorted(part for part in made if part.kind != VARIABLE)
+    made = _made_since(room, record) - _brought_elsewhere(room.project, record)
+    return sorted(part for part in made if part.kind not in (VARIABLE, THEME))
 
 
 def _brought_elsewhere(project: ProjectConfig, record: AddedCollection) -> set[Part]:
@@ -61,15 +62,15 @@ def _brought_elsewhere(project: ProjectConfig, record: AddedCollection) -> set[P
     return {part for held in project.added_collections if mine.isdisjoint(parts_of(held)) for part in parts_of(held)}
 
 
-def _made_since(project: ProjectConfig, record: AddedCollection) -> set[Part]:
+def _made_since(room: Room, record: AddedCollection) -> set[Part]:
     """What the project has now and did not have when this one was opened, but
     for the parts of the others that are open."""
     if record.editing is None:
         return set()
-    others = {part for held in project.added_collections if held.editing and held.id != record.id for part in parts_of(held)}
+    others = {part for held in room.project.added_collections if held.editing and held.id != record.id for part in parts_of(held)}
     before = record.editing.there
     return {
-        Part(kind, id_) for kind, ids in there(project).items() if kind in before for id_ in ids if id_ not in before[kind]
+        Part(kind, id_) for kind, ids in there(room).items() if kind in before for id_ in ids if id_ not in before[kind]
     } - others - set(parts_of(record))
 
 

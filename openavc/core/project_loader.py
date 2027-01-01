@@ -1207,6 +1207,9 @@ class AddedCollection(_ForwardCompatModel):
 
     id: str
     name: str
+    # The collection it was added from, by its address, which names the driver
+    # of one in a driver. It only says where this came from: nothing follows it.
+    collection: str = ""
     # Each part by its kind and id, with what it was when it came in.
     parts: dict[str, dict[str, str]] = Field(default_factory=dict)
     # What it uses that this project did not have, by the name written in its place.
