@@ -11,7 +11,7 @@ off, and a level could be anything.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from itertools import cycle
 from typing import Any
 
@@ -21,21 +21,28 @@ from openavc.core.collection_file import Collection
 
 def in_use(held: Collection) -> dict[str, Any]:
     """What its controls read, by state key."""
-    called = {
-        f"device.{device}.{type_}.{id_}": name or child_words(type_, id_, name)
-        for device, role in held.devices.items() for type_, uses in role.children.items() for id_, name in uses.used.items()
-    }
+    called = _names(held)
     controls = [element.model_dump(mode="json") for page in held.all_pages() for element in page.elements]
     shows = [shown for control in controls if (shown := (control.get("bindings") or {}).get("show"))]
-    state = _picked(shows) | _lists(shows, called)
+    state = _picked(shows) | _lists(shows, called) | _connected(shows, held)
     for control in controls:
         state |= _matrix(control.get("matrix_config") or {}, called)
-    connected = {f"device.{device}.connected" for device in held.devices}
-    return state | {key: True for shown in shows for key in _keys(shown) if key in connected}
+    return state
 
 
-def _keys(shown: Mapping[str, Any]) -> Iterator[str]:
-    yield from (reading["key"] for reading in shown.values() if isinstance(reading, dict) and reading.get("key"))
+def _names(held: Collection) -> dict[str, str]:
+    """What each child entity it uses is called, by the start of its state keys."""
+    called: dict[str, str] = {}
+    for device, role in held.devices.items():
+        for type_, uses in role.children.items():
+            called |= {f"device.{device}.{type_}.{id_}": name or child_words(type_, id_, name) for id_, name in uses.used.items()}
+    return called
+
+
+def _connected(shows: list[dict[str, Any]], held: Collection) -> dict[str, Any]:
+    """That each of its devices is connected, where a control shows it."""
+    read = {reading["key"] for shown in shows for reading in shown.values() if isinstance(reading, dict) and reading.get("key")}
+    return {key: True for device in held.devices if (key := f"device.{device}.connected") in read}
 
 
 def _picked(shows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -53,13 +60,18 @@ def _lists(shows: list[dict[str, Any]], called: Mapping[str, str]) -> dict[str, 
     """The rows of each list that has one for every child entity, and its first row picked."""
     state: dict[str, Any] = {}
     for shown in shows:
-        entity, star, name = ((shown.get("items") or {}).get("key_pattern") or "").partition("*")
-        rows = {of.removeprefix(entity): words for of, words in called.items() if star and of.startswith(entity)}
-        state |= {f"{entity}{id_}{name}": words for id_, words in rows.items()}
+        pattern = (shown.get("items") or {}).get("key_pattern") or ""
+        rows = _rows(pattern, called)
         picked = (shown.get("value") or {}).get("key")
-        if rows and picked:
-            state[picked] = next(iter(rows))
+        state |= {pattern.replace("*", id_, 1): words for id_, words in rows.items()}
+        state |= {picked: id_ for id_ in list(rows)[:1] if picked}
     return state
+
+
+def _rows(pattern: str, called: Mapping[str, str]) -> dict[str, str]:
+    """The child entities a list's pattern stands for, by id, and what each is called."""
+    entity, star, _name = pattern.partition("*")
+    return {of.removeprefix(entity): words for of, words in called.items() if star and of.startswith(entity)}
 
 
 def _matrix(config: dict[str, Any], called: Mapping[str, str]) -> dict[str, Any]:
