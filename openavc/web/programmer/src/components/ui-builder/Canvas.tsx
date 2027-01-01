@@ -28,19 +28,15 @@ import {
   withMasterPlacement,
   layoutOrientation,
   resolveHidden,
-  updateElementInPage,
-  updateMasterElement,
 } from "./uiBuilderHelpers";
-import { patchForTextPath } from "./textPathPatch";
+import { textEditOn } from "./textPathPatch";
 import { useCanvasWarnings } from "./canvasWarnings";
 import type { ThemeDefaultsOn } from "./themeReferences";
 import { masterDrawsOn } from "./reviewMasters";
 import { idTable } from "./pageGeometry";
 import { getTunnelPrefix } from "../../api/restClient";
-import { projectForPanel } from "./panelProject";
-import { useLiveCanvas } from "./useLiveCanvas";
-import { useUiFilesStore } from "../../store/uiFilesStore";
-import { useThemeFilesStore } from "../../store/themeFilesStore";
+import { takeCanvasReport } from "./canvasReports";
+import { useCanvasFrame } from "./useCanvasFrame";
 import { isCustomPage } from "./customPage";
 import { usePreviewPlace } from "./previewPlace";
 import { opensOver } from "../shared/pageType";
@@ -49,7 +45,7 @@ import { CanvasFrame } from "./CanvasFrame";
 import { canvasBox } from "./canvasScreen";
 import { bandAcross, bandPress, isClick, selectTouched } from "./canvasMarquee";
 import { followPointer } from "./followPointer";
-import { showError, showInfo } from "../../store/toastStore";
+import { showInfo } from "../../store/toastStore";
 
 interface CanvasProps {
   page: UIPage;
@@ -99,7 +95,6 @@ export function Canvas({
 }: CanvasProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
-  const [iframeReady, setIframeReady] = useState(false);
   const { setNodeRef } = useDroppable({ id: "canvas-drop" });
 
   const selectedElementIds = useUIBuilderStore((s) => s.selectedElementIds);
@@ -129,86 +124,23 @@ export function Canvas({
   const project = useProjectStore((s) => s.project);
   const update = useProjectStore((s) => s.update);
 
-  // Ref-based read of current project/page so the onLoad handler closure stays stable.
+  // Read through a ref by what must keep its identity while the project changes.
   const projectRef = useRef(project);
-  const shown = usePreviewPlace(page, project, previewMode);
-  const shownRef = useRef(shown);
   useEffect(() => { projectRef.current = project; }, [project]);
-  useEffect(() => { shownRef.current = shown; }, [shown]);
 
-  // Seed the iframe when it finishes loading. Panel.js has a parallel fetch fallback
-  // for the initial render, so missing this message only costs a minor render.
-  // The iframe always receives the in-memory project via postMessage — in edit
-  // mode this is the only source; in preview mode it takes priority over any
-  // WS ui.definition from the server so unsaved edits stay visible.
-  // The vmin the iframe should pin its type scale to. Read through a ref so the
-  // load handler's closure stays stable.
-  const vminRef = useRef(8);
-
-  // What the devices report beats invented numbers, for a custom control too:
-  // the panel scopes it per element through that element's grant exactly as it
-  // does on glass. Preview has a socket of its own.
-  const allValues = useLiveCanvas(iframeRef, !previewMode);
-  const uiFilesVersion = useUiFilesStore((s) => s.version);
-  const themesVersion = useThemeFilesStore((s) => s.version);
-
-  const handleIframeLoad = useCallback(() => {
-    const iframe = iframeRef.current;
-    const p = projectRef.current;
-    if (!iframe?.contentWindow || !p) return;
-    console.log("[canvas] iframe loaded, posting editor-init");
-    // Resolved, not raw: the canvas IS the panel, and the panel reads a matrix
-    // as two finished lists rather than expanding a generator itself (D6).
-    // Every message to the frame names this origin, which the panel is served
-    // from: if the frame were ever on another page, the project stays here.
-    // The post is a statement, never the arrow's value: Safari's engine drops
-    // a callback's frame when it ends in a call, and then names the frame the
-    // message went to as its sender, which the panel refuses (it takes only
-    // its parent's).
-    void projectForPanel(p).then((resolved) => {
-      iframe.contentWindow?.postMessage(
-        {
-          type: "openavc:editor-init",
-          project: resolved,
-          ...shownRef.current,
-          showGrid,
-          vmin: vminRef.current,
-          demoState: allValues(),
-          uiFilesVersion, themesVersion,
-        },
-        window.location.origin,
-      );
-    });
-    setIframeReady(true);
-  }, [showGrid, uiFilesVersion, themesVersion, allValues]);
-
-  // Push project → iframe on every edit (both edit and preview modes), and on
-  // every save into ui/ or of a theme — a custom control's markup and a theme
-  // are not project data, so that is the only thing that redraws them.
-  useEffect(() => {
-    if (!project) return;
-    const iframe = iframeRef.current;
-    if (!iframe?.contentWindow) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      void projectForPanel(project).then((resolved) => {
-        if (!live) return;
-        iframe.contentWindow?.postMessage(
-          {
-            type: "openavc:editor-project",
-            project: resolved,
-            ...shown,
-            showGrid,
-            vmin: vminRef.current,
-            demoState: allValues(),
-            uiFilesVersion, themesVersion,
-          },
-          window.location.origin,
-        );
-      });
-    }, 50);
-    return () => { live = false; clearTimeout(timer); };
-  }, [project, shown, showGrid, uiFilesVersion, themesVersion, allValues]);
+  const shown = usePreviewPlace(page, project, previewMode);
+  const handleIframeLoad = useCanvasFrame(iframeRef, {
+    project,
+    shown,
+    showGrid,
+    // Type scales with vmin, which on real glass resolves against the SCREEN —
+    // including inside an overlay, where screen-sized text is exactly right. The
+    // builder sizes an overlay preview to the overlay box, so without this the
+    // preview renders type against a 400x300 iframe and lands ~2.7x too small.
+    // This is the one place preview and runtime can silently disagree.
+    vmin: Math.min(screenWidth, screenHeight) / 100,
+    designing: !previewMode,
+  });
 
   // Double-click on the overlay: ask the panel to make that element's own text
   // node editable. The element goes over by id because the iframe takes no
@@ -227,109 +159,22 @@ export function Canvas({
   const commitTextEdit = useCallback(
     (elementId: string, path: (string | number)[], value: string) => {
       const p = projectRef.current;
-      if (!p) return;
-
-      const element = (page.elements || []).find((e) => e.id === elementId);
-      if (element) {
-        const patch = patchForTextPath(element, path, value);
-        if (!patch) return;
-        pushUndo({ pages: p.ui.pages }, "Edit text");
-        update({
-          ui: {
-            ...p.ui,
-            pages: updateElementInPage(p.ui.pages, page.id, elementId, patch),
-          },
-        });
-        touchMutation();
-        return;
-      }
-
-      // A master is not on this page, so it is written to its own list and
-      // snapshotted under its own undo scope. The words change on every page
-      // it appears on, which is the same reach dragging one already has.
-      const master = (p.ui.master_elements || []).find((m) => m.id === elementId);
-      if (!master) return;
-      const patch = patchForTextPath(master as never, path, value);
-      if (!patch) return;
-      pushUndo(
-        { master_elements: p.ui.master_elements || [] },
-        "Edit master element text",
-      );
-      update({
-        ui: {
-          ...p.ui,
-          master_elements: updateMasterElement(
-            p.ui.master_elements || [],
-            elementId,
-            patch as never,
-          ),
-        },
-      });
+      const edit = p && textEditOn(p.ui, page, elementId, path, value);
+      if (!edit) return;
+      pushUndo(edit.was, edit.says);
+      update({ ui: { ...p.ui, ...edit.now } });
       touchMutation();
     },
     [page, pushUndo, update, touchMutation],
   );
 
-  // A custom control runs in its own sandboxed frame, so a script error in it
-  // is invisible out here and invisible on a wall panel. The panel shows what
-  // it can in the element's box and forwards it; this is the half that puts it
-  // in front of the person who wrote it.
-  //
-  // The same channel carries what the panel drew each element's text at
-  // (`openavc:editor-text-defaults`, posted after every render). The Style
-  // panel shows that number as the Font Size placeholder; nothing on this side
-  // knows the panel's default any other way.
-  const setTextDefaultsRem = useUIBuilderStore((s) => s.setTextDefaultsRem);
-  const setEditableTextIds = useUIBuilderStore((s) => s.setEditableTextIds);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.source !== iframeRef.current?.contentWindow) return;
-      const msg = event.data as {
-        type?: string;
-        elementId?: string;
-        message?: string;
-        reason?: string;
-        path?: (string | number)[];
-        value?: string;
-        fontSizeRem?: Record<string, number>;
-        editableText?: string[];
-        textRefusals?: Record<string, string>;
-      };
-      if (msg?.type === "openavc:editor-text-defaults") {
-        if (msg.fontSizeRem && typeof msg.fontSizeRem === "object") {
-          setTextDefaultsRem(msg.fontSizeRem);
-        }
-        if (Array.isArray(msg.editableText)) {
-          setEditableTextIds(
-            new Set(msg.editableText),
-            (msg.textRefusals && typeof msg.textRefusals === "object")
-              ? msg.textRefusals
-              : {},
-          );
-        }
-        return;
-      }
-      if (msg?.type === "openavc:editor-text-commit") {
-        if (msg.elementId && Array.isArray(msg.path) && typeof msg.value === "string") {
-          commitTextEdit(msg.elementId, msg.path, msg.value);
-        }
-        return;
-      }
-      if (msg?.type === "openavc:editor-text-refused") {
-        // Not an error: the author double-clicked something whose words are not
-        // theirs to own here, and the sentence says where they are.
-        if (msg.reason) showInfo(msg.reason);
-        return;
-      }
-      if (msg?.type !== "openavc:element-error") return;
-      showError(`${msg.elementId || "Custom control"}: ${msg.message || "failed"}`);
+      if (event.source === iframeRef.current?.contentWindow) takeCanvasReport(event.data, commitTextEdit);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [setTextDefaultsRem, setEditableTextIds, commitTextEdit]);
-
-  // iframeReady is informational for now — kept to allow future gating if needed.
-  void iframeReady;
+  }, [commitTextEdit]);
 
   // Everything this arrangement will draw wrong, per element, for the badges.
   const warningsByElement = useCanvasWarnings(page, activeLayoutId, {
@@ -811,24 +656,6 @@ export function Canvas({
 
   const isOverlay = opensOver(page);
   const box = canvasBox(page, previewMode, { width: screenWidth, height: screenHeight });
-
-  // Type scales with vmin, which on real glass resolves against the SCREEN —
-  // including inside an overlay, where screen-sized text is exactly right. The
-  // builder sizes an overlay preview to the overlay box, so without this the
-  // preview renders type against a 400x300 iframe and lands ~2.7x too small.
-  // This is the one place preview and runtime can silently disagree.
-  const previewVmin = useMemo(
-    () => Math.min(screenWidth, screenHeight) / 100,
-    [screenWidth, screenHeight],
-  );
-
-  useEffect(() => {
-    vminRef.current = previewVmin;
-    iframeRef.current?.contentWindow?.postMessage(
-      { type: "openavc:editor-page", ...shown, vmin: previewVmin },
-      window.location.origin,
-    );
-  }, [previewVmin, shown]);
 
   const tunnelPrefix = getTunnelPrefix();
   // Trailing slash on /panel/ so the StaticFiles mount serves index.html

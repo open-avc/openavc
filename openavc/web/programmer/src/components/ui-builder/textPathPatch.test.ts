@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { patchForTextPath, emptyCommitDeletes } from "./textPathPatch";
-import type { UIElement } from "../../api/types";
+import { patchForTextPath, emptyCommitDeletes, textEditOn } from "./textPathPatch";
+import type { ProjectConfig, UIElement, UIPage } from "../../api/types";
 
 /**
  * The write half of in-place text editing.
@@ -252,5 +252,33 @@ describe("patchForTextPath: list positions", () => {
   it("replaces text a field name walks through with an object holding the written path", () => {
     const element = el({ label: "Power" });
     expect(JSON.stringify(patchForTextPath(element, ["label", "x"], "v"))).toBe(JSON.stringify({ label: { x: "v" } }));
+  });
+});
+
+describe("textEditOn", () => {
+  const page = { id: "main", elements: [{ id: "go", type: "button", label: "Go" }] } as unknown as UIPage;
+  const other = { id: "other", elements: [{ id: "go", type: "button", label: "Go" }] } as unknown as UIPage;
+  const ui = { pages: [page, other], master_elements: [{ id: "logo", type: "label", text: "Hall" }] } as unknown as ProjectConfig["ui"];
+
+  it("writes a control on the page that is open, and keeps the pages as they were for undo", () => {
+    const edit = textEditOn(ui, page, "go", ["label"], "Start")!;
+    expect(edit.says).toBe("Edit text");
+    expect(edit.was).toEqual({ pages: ui.pages });
+    expect(edit.now.pages!.map((one) => one.elements[0].label)).toEqual(["Start", "Go"]);
+    expect(edit.now.master_elements).toBeUndefined();
+  });
+
+  it("writes a master to the masters alone", () => {
+    const edit = textEditOn(ui, page, "logo", ["text"], "Lobby")!;
+    expect(edit.says).toBe("Edit master element text");
+    expect(edit.was).toEqual({ master_elements: ui.master_elements });
+    expect(edit.now.master_elements).toMatchObject([{ id: "logo", text: "Lobby" }]);
+    expect(edit.now.pages).toBeUndefined();
+  });
+
+  it("is nothing for a control that is not there, or a path that leads nowhere", () => {
+    expect(textEditOn(ui, page, "gone", ["label"], "Start")).toBeNull();
+    expect(textEditOn(ui, page, "go", [], "Start")).toBeNull();
+    expect(textEditOn(ui, page, "logo", [], "Start")).toBeNull();
   });
 });

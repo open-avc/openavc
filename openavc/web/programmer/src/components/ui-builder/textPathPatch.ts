@@ -2,10 +2,12 @@
  * In-place text editing on the design canvas: the authored field an edit writes.
  *
  * The panel records which authored field produced the text on screen and hands
- * that path back when an edit commits (`recordSource` in the panel's modules/text_edit.js). These two
- * turn such a path into a patch the element write door already takes.
+ * that path back when an edit commits (`recordSource` in the panel's modules/text_edit.js). These
+ * turn such a path into a patch the element write door already takes, and the patch into the
+ * project's pages or masters with the words in them.
  */
-import type { UIElement } from "../../api/types";
+import type { MasterElement, ProjectConfig, UIElement, UIPage } from "../../api/types";
+import { updateElementInPage, updateMasterElement } from "./uiBuilderHelpers";
 
 /**
  * Slots the renderer reads by TRUTHINESS rather than by `!== undefined`, so an
@@ -85,4 +87,37 @@ export function patchForTextPath(
   // walk covers a bare `label` and a five-deep look slot alike.
   const next = write(element, 0) as Record<string, unknown>;
   return { [top]: next[top] } as Partial<UIElement>;
+}
+
+/** An edit's words in the project: the list they are in, as it was for undo and as it is now. */
+export interface TextEdit {
+  says: string;
+  was: { pages?: UIPage[]; master_elements?: MasterElement[] };
+  now: { pages?: UIPage[]; master_elements?: MasterElement[] };
+}
+
+/** Words typed on the canvas with `page` open, or null when nothing there takes them. */
+export function textEditOn(
+  ui: ProjectConfig["ui"], page: UIPage, elementId: string, path: (string | number)[], value: string,
+): TextEdit | null {
+  const element = (page.elements || []).find((e) => e.id === elementId);
+  if (element) {
+    const patch = patchForTextPath(element, path, value);
+    return patch && {
+      says: "Edit text",
+      was: { pages: ui.pages },
+      now: { pages: updateElementInPage(ui.pages, page.id, elementId, patch) },
+    };
+  }
+  // A master is not on this page, so it is written to its own list and
+  // snapshotted under its own undo scope. The words change on every page
+  // it appears on, which is the same reach dragging one already has.
+  const masters = ui.master_elements || [];
+  const master = masters.find((m) => m.id === elementId);
+  const patch = master && patchForTextPath(master as never, path, value);
+  return patch ? {
+    says: "Edit master element text",
+    was: { master_elements: masters },
+    now: { master_elements: updateMasterElement(masters, elementId, patch as never) },
+  } : null;
 }
