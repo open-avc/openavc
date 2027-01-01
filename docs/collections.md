@@ -74,7 +74,7 @@ A driver can come with a ready-made page for its device. Open the device under *
 
 ![A device's page, with a picture of the ready-made page that comes with its driver and the button that adds it](images/collection-device-page.png)
 
-Each device has a page of its own, so a second one on the same driver is offered one too. The page is often in the manufacturer's colors: that is [a theme of its own](ui-builder.md#a-theme-for-one-page), which you can change or replace with your project's. The page is yours to edit.
+The page is yours to edit. It is often in the manufacturer's colors, which are [a theme of its own](ui-builder.md#a-theme-for-one-page) that you can change or swap for your project's. A second device on the same driver gets a page of its own.
 
 **Not now** puts the picture away for every device on that driver, in that browser. The page stays on the Collections tab.
 
