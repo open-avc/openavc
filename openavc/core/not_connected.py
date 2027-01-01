@@ -4,7 +4,7 @@ collection uses and the project has nothing for so far.
 
 Nothing has such a name, so what names it does nothing: a command that has one
 is refused before it is sent (``core/command_gates.refuse_not_connected``), and
-no status is ever equal to one. ``core/collection_connect`` finds it again by
+no status is ever equal to one. ``core/collection/connect`` finds it again by
 the name it was made from.
 """
 

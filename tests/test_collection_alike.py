@@ -3,7 +3,7 @@ something, and the signs."""
 
 import pytest
 
-from openavc.core.collection_alike import Named, closest_first, is_same_value, said, the_same
+from openavc.core.collection.alike import Named, closest_first, is_same_value, said, the_same
 
 
 @pytest.mark.parametrize("one, other", [

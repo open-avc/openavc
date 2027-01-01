@@ -5,7 +5,7 @@
  *
  * Only how it looks goes to the frame that draws it: nothing that acts, and
  * none of this project's devices. It looks as it does in use, as far as the
- * server says what it would be showing (core/collection_in_use.py): a control
+ * server says what it would be showing (core/collection/in_use.py): a control
  * goes with what it shows when that is among it, and a label that is only some
  * other reading keeps its sentence, with "--" for the number. Nothing is fetched to draw it,
  * since a file from anyone can name any address: the images are the ones it

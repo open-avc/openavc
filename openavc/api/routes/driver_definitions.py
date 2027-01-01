@@ -51,7 +51,7 @@ from openavc.api.routes.drivers import (
     definition_invalid,
     in_use_or_answer,
 )
-from openavc.core.driver_collections import NoSuchDriver
+from openavc.core.collection.driver import NoSuchDriver
 from openavc.core.host_policy import HostCategory
 from openavc.drivers import collections_beside
 from openavc.drivers.driver_change import (

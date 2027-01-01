@@ -29,23 +29,23 @@ from openavc.api.models import (
     CollectionAddRequest, CollectionAnswers, CollectionChangeRequest, CollectionChecked, CollectionList, CollectionPreviewRequest,
     CollectionKeepRequest, CollectionOpenRequest, CollectionQuestions, CollectionSaveRequest, PickedParts,
 )
-from openavc.core.collection_add import NoPage
-from openavc.core.collection_brought import changed_since
-from openavc.core.collection_connect import ChoiceGone
-from openavc.core.collection_controls import Controls
-from openavc.core.collection_every import NothingToList
-from openavc.core.collection_file import MAX_FILE, Collection, CollectionUnusable, open_one
-from openavc.core.collection_fit import NotForDriver
-from openavc.core.collection_place import Spot
-from openavc.core.collection_room import Room
-from openavc.core.collection_save import Picked
-from openavc.core.collection_shelf import Broken, Kept, NameTaken, NoSuchCollection
-from openavc.core.driver_collections import CannotChange, DriverShelf, in_a_driver
-from openavc.core.project_collections import (
+from openavc.core.collection.add import NoPage
+from openavc.core.collection.brought import changed_since
+from openavc.core.collection.connect import ChoiceGone
+from openavc.core.collection.controls import Controls
+from openavc.core.collection.every import NothingToList
+from openavc.core.collection.file import MAX_FILE, Collection, CollectionUnusable, open_one
+from openavc.core.collection.fit import NotForDriver
+from openavc.core.collection.place import Spot
+from openavc.core.collection.room import Room
+from openavc.core.collection.save import Picked
+from openavc.core.collection.shelf import Broken, Kept, NameTaken, NoSuchCollection
+from openavc.core.collection.driver import CannotChange, DriverShelf, in_a_driver
+from openavc.core.collection.project import (
     Adding, AlreadyAdded, Keeping, LookFirst, Looked, NeedsAnswer, NotInProject, ProjectCollections, Wording,
 )
-from openavc.core.collection_undo import CannotUndo
-from openavc.core.collection_whereabouts import lacks, uses_of
+from openavc.core.collection.undo import CannotUndo
+from openavc.core.collection.whereabouts import lacks, uses_of
 from openavc.core.project_revision import ProjectRevisionConflictError
 from openavc.drivers.driver_change import announce, holding
 

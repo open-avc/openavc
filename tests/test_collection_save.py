@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from openavc.core.collection_file import open_one, write_file
-from openavc.core.collection_room import Room
-from openavc.core.collection_save import Picked, save
+from openavc.core.collection.file import open_one, write_file
+from openavc.core.collection.room import Room
+from openavc.core.collection.save import Picked, save
 from tests.collection_helpers import (
     INSTALLED, control, device, files, page, press, project, saved, send, shows,
 )

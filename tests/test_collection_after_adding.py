@@ -3,9 +3,9 @@
 import pytest
 from pydantic import BaseModel, Field
 
-from openavc.core.collection_connect import ChoiceGone, questions, waiting
-from openavc.core.collection_record import mark, parts_of, what_is_set
-from openavc.core.collection_take_out import plan
+from openavc.core.collection.connect import ChoiceGone, questions, waiting
+from openavc.core.collection.record import mark, parts_of, what_is_set
+from openavc.core.collection.take_out import plan
 from openavc.core.project_loader import MonitorConfig, PageGroup, ScriptConfig
 from tests.collection_helpers import (
     Place, control, device, element, files, page, press, project, saved, send, shows,

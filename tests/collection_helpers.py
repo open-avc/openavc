@@ -5,18 +5,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from openavc.core.collection_add import Added, add
-from openavc.core.collection_edit import changed, open_apart, waited
-from openavc.core.collection_file import Collection
-from openavc.core.collection_needs import needs_of
-from openavc.core.collection_match import Match, match
-from openavc.core.collection_place import Spot
-from openavc.core.collection_connect import connect
-from openavc.core.collection_names import IMAGE, SCRIPT, THEME
-from openavc.core.collection_record import record_of
-from openavc.core.collection_room import Files, Installed, Room
-from openavc.core.collection_save import Picked, Saved, save
-from openavc.core.collection_take_out import take_out
+from openavc.core.collection.add import Added, add
+from openavc.core.collection.edit import changed, open_apart, waited
+from openavc.core.collection.file import Collection
+from openavc.core.collection.needs import needs_of
+from openavc.core.collection.match import Match, match
+from openavc.core.collection.place import Spot
+from openavc.core.collection.connect import connect
+from openavc.core.collection.names import IMAGE, SCRIPT, THEME
+from openavc.core.collection.record import record_of
+from openavc.core.collection.room import Files, Installed, Room
+from openavc.core.collection.save import Picked, Saved, save
+from openavc.core.collection.take_out import take_out
 from openavc.core.project_loader import ProjectConfig, UIElement
 
 ZONE = {"type": "child_id", "child_type": "zone"}

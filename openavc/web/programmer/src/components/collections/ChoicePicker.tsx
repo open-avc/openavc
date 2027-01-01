@@ -75,7 +75,7 @@ function takes({ is_number: isNumber, is_id: isId, low, high }: TypedValue, text
   return Number.isFinite(value) && (!isId || Number.isInteger(value)) && value >= (low ?? -Infinity) && value <= (high ?? Infinity);
 }
 
-/** What the id of a child entity can be (`core/collection_choice.py`). */
+/** What the id of a child entity can be (`core/collection/choice.py`). */
 const AN_ID = /^[A-Za-z0-9_-]+$/;
 
 function rangeOf({ low, high }: TypedValue): string {

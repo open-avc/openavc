@@ -17,10 +17,10 @@ from collections.abc import Iterable, Mapping
 from copy import deepcopy
 from typing import Any, NamedTuple
 
-from openavc.core.collection_children import child_words, children_of
-from openavc.core.collection_lists import Lists
-from openavc.core.collection_names import CHILD, PICK, Ref, mapping
-from openavc.core.collection_room import Room
+from openavc.core.collection.children import child_words, children_of
+from openavc.core.collection.lists import Lists
+from openavc.core.collection.names import CHILD, PICK, Ref, mapping
+from openavc.core.collection.room import Room
 from openavc.core.condition_eval import match_key
 from openavc.core.ui_events import VALUE_MAP_ENTRIES, action_slots
 from openavc.ui.live_names import ROWS, SLOT, NameKey, key_of, name_key, plain

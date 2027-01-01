@@ -1164,9 +1164,9 @@ class ProjectSettings(_ForwardCompatModel):
 
 class MadeFor(_ForwardCompatModel):
     """What a device an added collection is on is instead of the kind it was
-    saved with, for setting what is still to set (``core/collection_unset.py``)."""
+    saved with, for setting what is still to set (``core/collection/unset.py``)."""
 
-    # The device it was saved with, as the collection has it (core/collection_file.DeviceRole).
+    # The device it was saved with, as the collection has it (core/collection/file.DeviceRole).
     role: dict[str, Any] = Field(default_factory=dict)
     # Which type of its child entities stands for each the collection uses.
     types: dict[str, str] = Field(default_factory=dict)
@@ -1177,7 +1177,7 @@ class MadeFor(_ForwardCompatModel):
 
 
 class OpenCollection(_ForwardCompatModel):
-    """A collection that is open to be changed (``core/collection_edit.py``)."""
+    """A collection that is open to be changed (``core/collection/edit.py``)."""
 
     # The one kept on this system, and the page it is on here.
     id: str
@@ -1192,7 +1192,7 @@ class OpenCollection(_ForwardCompatModel):
     # along, by kind and id: neither is anything new.
     left_out: list[list[str]] = Field(default_factory=list)
     offered: list[list[str]] = Field(default_factory=list)
-    # By kind, what the project had (core/collection_belongs.py).
+    # By kind, what the project had (core/collection/belongs.py).
     there: dict[str, list[str]] = Field(default_factory=dict)
     # A mark of the collection as it was opened, to know one changed since.
     opened: str = ""
@@ -1203,7 +1203,7 @@ class OpenCollection(_ForwardCompatModel):
 
 class AddedCollection(_ForwardCompatModel):
     """What one add of a collection brought, so that it can be taken out again
-    or connected later (``core/collection_record.py``)."""
+    or connected later (``core/collection/record.py``)."""
 
     id: str
     name: str
@@ -1216,7 +1216,7 @@ class AddedCollection(_ForwardCompatModel):
     waiting: dict[str, dict[str, Any]] = Field(default_factory=dict)
     # Each device it is on that is not the kind it was saved with.
     made_for: dict[str, MadeFor] = Field(default_factory=dict)
-    # What a person has to look at, until they say it is done (core/collection_choice.Check).
+    # What a person has to look at, until they say it is done (core/collection/choice.Check).
     to_check: list[dict[str, str]] = Field(default_factory=list)
     # Here to be changed and kept again, and not one that was added.
     editing: OpenCollection | None = None

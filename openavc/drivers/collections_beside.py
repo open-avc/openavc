@@ -7,7 +7,7 @@ was changed here since, and which of its scripts somebody here has read.
 All of it goes with the driver when that is removed (``forget``) and to its new
 name when it gets another (``move``). A Python driver and a definition of the
 same name have one file between them, which stays while either does. What is in
-the file is ``core/driver_collections``'s.
+the file is ``core/collection/driver``'s.
 """
 
 from __future__ import annotations

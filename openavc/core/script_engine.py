@@ -225,7 +225,7 @@ class ScriptEngine:
         self.macro_engine = macro_engine
         # The running project, handed on to the script API (``configure``).
         self.project_provider = project_provider
-        # The scripts nothing starts by itself (core/collection_at_rest): a control can call them.
+        # The scripts nothing starts by itself (core/collection/at_rest): a control can call them.
         self.at_rest: Callable[[], Collection[str]] = tuple
         self.project_dir = project_dir
         self.scripts_dir = project_dir / "scripts"

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from openavc.core.collection_calls import runs_of
-from openavc.core.collection_file import Collection, CollectionScript
+from openavc.core.collection.calls import runs_of
+from openavc.core.collection.file import Collection, CollectionScript
 from openavc.core.project_loader import MacroConfig, UIPage
 from tests.collection_helpers import control, press
 

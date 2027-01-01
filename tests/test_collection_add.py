@@ -2,11 +2,11 @@
 
 import pytest
 
-from openavc.core.collection_children import child_words
-from openavc.core.collection_match import match
-from openavc.core.collection_needs import needs_of
-from openavc.core.collection_place import Spot, spans
-from openavc.core.collection_room import Files, Installed, Room
+from openavc.core.collection.children import child_words
+from openavc.core.collection.match import match
+from openavc.core.collection.needs import needs_of
+from openavc.core.collection.place import Spot, spans
+from openavc.core.collection.room import Files, Installed, Room
 from openavc.ui.page_geometry import absolute_placements
 from openavc.ui.page_structure import page_issues
 from tests.collection_helpers import (

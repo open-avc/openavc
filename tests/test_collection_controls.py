@@ -1,12 +1,12 @@
 """What is left to do is found from the control it is on: a control itself, and
 what it runs, and what there is to choose for that control alone."""
 
-from openavc.core.collection_connect import connect, questions, waiting
-from openavc.core.collection_controls import Controls
-from openavc.core.collection_needs import needs_of
-from openavc.core.collection_problems import left_in
-from openavc.core.collection_room import Room
-from openavc.core.collection_told import Use
+from openavc.core.collection.connect import connect, questions, waiting
+from openavc.core.collection.controls import Controls
+from openavc.core.collection.needs import needs_of
+from openavc.core.collection.problems import left_in
+from openavc.core.collection.room import Room
+from openavc.core.collection.told import Use
 from tests.collection_helpers import control, device, files, press, project
 from tests.collection_makes import INSTALLED, does, go, in_room, piece_of, recorded, rival_room, tell
 

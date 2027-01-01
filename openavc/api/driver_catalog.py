@@ -44,7 +44,7 @@ from urllib.parse import urlparse
 from fastapi import HTTPException
 
 from openavc.api.errors import api_error as _api_error
-from openavc.core.collection_brought import Arrived, bring
+from openavc.core.collection.brought import Arrived, bring
 from openavc.drivers.driver_file_kind import collections_file
 from openavc.drivers.driver_file_name import DRIVER_FILE_STEM
 from openavc.drivers.driver_loader import (

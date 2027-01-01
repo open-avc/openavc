@@ -9,7 +9,7 @@ names), and each goes in as one change through ``drivers/driver_change.admit``:
 the platform floor its file declares, a staged copy the loader must take, then
 the swap and the register. A refused driver leaves nothing of itself in the
 folder, and the rest still go in. Its collections go in after it
-(``core/collection_brought``).
+(``core/collection/brought``).
 
 **A project never replaces a driver here** (``install``). A driver whose file
 is already in the folder, or whose id a driver here already serves, is kept as
@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Collection
 
-from openavc.core.collection_brought import bring
+from openavc.core.collection.brought import bring
 from openavc.drivers import collections_beside
 from openavc.drivers.driver_change import DriverChange, DriverRefused, Gates, admit
 from openavc.drivers.driver_file_kind import COLLECTIONS_SUFFIX, collections_file

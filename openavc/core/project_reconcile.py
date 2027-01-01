@@ -64,7 +64,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from openavc.core.collection_at_rest import MACRO
+from openavc.core.collection.at_rest import MACRO
 from openavc.core.device_sync import (
     add_devices,
     delete_device_keys,

@@ -3,11 +3,11 @@ device it is added for, with nobody asked about any of them."""
 
 import pytest
 
-from openavc.core.collection_every import NothingToList, chosen_in, list_all, list_every
-from openavc.core.collection_add import add
-from openavc.core.collection_place import Spot
-from openavc.core.collection_problems import left_in
-from openavc.core.collection_record import record_of
+from openavc.core.collection.every import NothingToList, chosen_in, list_all, list_every
+from openavc.core.collection.add import add
+from openavc.core.collection.place import Spot
+from openavc.core.collection.problems import left_in
+from openavc.core.collection.record import record_of
 from tests.collection_helpers import Opened, Place, control, device, element, page, press, project, saved, send
 
 ROUTE = send("router", "route", input="$input", output="$output")

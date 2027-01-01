@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from openavc.core.collection_file import CollectionUnusable, open_one, write_file
-from openavc.core.collection_undo import Before, CannotUndo
+from openavc.core.collection.file import CollectionUnusable, open_one, write_file
+from openavc.core.collection.undo import Before, CannotUndo
 from openavc.core.themes import find_theme
 from tests import collections_running as running
 from tests.collection_helpers import Opened, Place, control, files, page, project, saved, theme

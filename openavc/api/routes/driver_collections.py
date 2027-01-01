@@ -19,8 +19,8 @@ from openavc.api.models import CollectionCopyRequest
 from openavc.api.routes.drivers import requested_update_url
 from openavc.api.routes.python_drivers import bundle_answer
 from openavc.api.routes.saved_collections import answered, asked, changing, ours_now
-from openavc.core.collection_brought import Arrived, as_it_came, put_back, put_one_back
-from openavc.core.collection_shelf import Kept
+from openavc.core.collection.brought import Arrived, as_it_came, put_back, put_one_back
+from openavc.core.collection.shelf import Kept
 from openavc.drivers.driver_change import announce, holding
 
 router = APIRouter(route_class=ProgrammerRoute)

@@ -3,7 +3,7 @@ against what the driver has, and a device of any other driver is refused."""
 
 import pytest
 
-from openavc.core.collection_fit import NotForDriver, misfits, refuse_other_devices
+from openavc.core.collection.fit import NotForDriver, misfits, refuse_other_devices
 from tests.collection_helpers import DISPLAY, MIXER, control, device, page, press, project, saved, send, shows
 
 SCRIPT = 'from openavc import devices\n\n\nasync def loud():\n    await devices.send("mixer", "set_level", {"zone": 1, "level": 5})\n'

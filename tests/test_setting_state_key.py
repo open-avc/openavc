@@ -332,8 +332,8 @@ _OWN_READING_ALLOWED = {
     "core/connection_hold.py": "a state-change trigger's key, for a rebuilt device's connection",
     "core/condition_eval.py": "a state-change trigger's key, in its own condition",
     "core/reference_migration.py": "a state-change trigger's key, in a saved project",
-    "core/collection_refs.py": "a state-change trigger's key, in a macro a collection takes",
-    "core/collection_runs.py": "a state-change trigger's key, for what sets a macro off",
+    "core/collection/refs.py": "a state-change trigger's key, in a macro a collection takes",
+    "core/collection/runs.py": "a state-change trigger's key, for what sets a macro off",
     "audit/command_text.py": "the audit's own effect and query records",
 }
 

@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from openavc.core.collection_check import problem_in
-from openavc.core.collection_file import Children, Collection, CollectionUnusable, open_file, open_one, write_file
+from openavc.core.collection.check import problem_in
+from openavc.core.collection.file import Children, Collection, CollectionUnusable, open_file, open_one, write_file
 from openavc.core.project_migration import CURRENT_VERSION
 from tests.collection_helpers import control, page, project, saved
 

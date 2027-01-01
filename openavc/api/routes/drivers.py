@@ -50,7 +50,7 @@ from openavc.api.driver_catalog import (
     refuse_another_id,
     require_catalog_url,
 )
-from openavc.core.collection_brought import bring
+from openavc.core.collection.brought import bring
 from openavc.core.installed_equipment import InstalledEquipmentError
 from openavc.drivers.collections_beside import file_beside, library_copy
 from openavc.drivers.driver_change import (

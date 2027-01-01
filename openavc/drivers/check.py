@@ -39,7 +39,7 @@ the save doors, the loader and the catalog already call:
                  driver, each finding opening with its file's name) and for
                  a simulator named on its own; an unknown key there is a
                  warning, not an error (the module says why)
-    _collections.json   core/driver_collections_check.collection_errors, for the
+    _collections.json   core/collection/driver_check.collection_errors, for the
                  collections beside a driver of either kind, checked with the
                  driver, each finding opening with their file's name
 
@@ -202,7 +202,7 @@ def _add_collection_findings(result: FileCheckResult, info: dict) -> None:
     if not result.path.with_name(name).is_file():
         return
     # Here for the reason above: only a driver with collections needs them read.
-    from openavc.core.driver_collections_check import collection_errors
+    from openavc.core.collection.driver_check import collection_errors
 
     is_whole = not any(holds_unread(info.get(section)) for section in _WHAT_A_DRIVER_HAS)
     found = collection_errors(result.path, info, is_whole=is_whole)

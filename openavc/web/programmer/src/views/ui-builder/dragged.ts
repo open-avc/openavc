@@ -54,7 +54,7 @@ function ofCollection(collection: CollectionSummary, { page, layoutId }: Place):
 
 /** The size its controls take on a page. A collection keeps sizes of the whole
  *  screen, and a dialog covers part of it; one too large is made to fit
- *  (openavc/core/collection_place.py does both as it adds). */
+ *  (openavc/core/collection/place.py does both as it adds). */
 function sizeOn(page: UIPage, span: ScreenBox): Size {
   const covers = canvasBox(page, false, { width: 100, height: 100 });
   const w = (span.w / covers.width) * 100;

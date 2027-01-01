@@ -4,14 +4,14 @@ did not see."""
 
 import pytest
 
-from openavc.core.collection_add import add
-from openavc.core.collection_choice import Typed
-from openavc.core.collection_connect import connect
-from openavc.core.collection_place import Spot
-from openavc.core.collection_problems import left_in
-from openavc.core.collection_record import record_of
-from openavc.core.collection_room import Installed
-from openavc.core.collection_save import Picked, save
+from openavc.core.collection.add import add
+from openavc.core.collection.choice import Typed
+from openavc.core.collection.connect import connect
+from openavc.core.collection.place import Spot
+from openavc.core.collection.problems import left_in
+from openavc.core.collection.record import record_of
+from openavc.core.collection.room import Installed
+from openavc.core.collection.save import Picked, save
 from tests.collection_helpers import control, device, element, page, project, shows
 from tests.collection_makes import asked, child, children, command, does, go, in_room, listing, number, rival_room, tell
 

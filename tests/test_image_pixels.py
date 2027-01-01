@@ -4,7 +4,7 @@ import struct
 
 import pytest
 
-from openavc.core.collection_images import image_problem
+from openavc.core.collection.images import image_problem
 from openavc.core.image_pixels import pixels
 
 

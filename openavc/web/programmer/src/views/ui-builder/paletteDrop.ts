@@ -88,7 +88,7 @@ export function landingAt(pointer: Point, rect: DOMRect, size: Size, place: Aim)
   return place.whole ? keptWhole(outcome) : outcome;
 }
 
-/** The box moved to be all on the page, as openavc/core/collection_place.py
+/** The box moved to be all on the page, as openavc/core/collection/place.py
  *  keeps it, without the guide of a line it is no longer on. */
 function keptWhole({ placement: box, guidesX, guidesY }: SnapOutcome): SnapOutcome {
   const x = Math.max(0, Math.min(box.x, 100 - box.w));

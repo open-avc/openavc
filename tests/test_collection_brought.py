@@ -3,8 +3,8 @@ here stays, the rest follows the driver, and nothing is lost without a word."""
 
 import pytest
 
-from openavc.core.collection_brought import as_it_came, bring, changed_since, put_back, put_one_back
-from openavc.core.collection_file import MAX_COLLECTIONS, open_file, write_file
+from openavc.core.collection.brought import as_it_came, bring, changed_since, put_back, put_one_back
+from openavc.core.collection.file import MAX_COLLECTIONS, open_file, write_file
 from openavc.drivers.collections_beside import file_beside, library_copy
 from tests.collection_helpers import control, device, page, press, project, saved, send
 
@@ -173,5 +173,5 @@ def test_one_that_cannot_be_written_is_said_and_stops_nothing(main, monkeypatch)
     def full(*_args, **_how):
         raise OSError("disk full")
 
-    monkeypatch.setattr("openavc.core.collection_brought.atomic_write_bytes", full)
+    monkeypatch.setattr("openavc.core.collection.brought.atomic_write_bytes", full)
     assert "could not be saved" in _library(main, A).problem

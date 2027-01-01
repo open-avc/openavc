@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from openavc.core.collection_room import Installed
+from openavc.core.collection.room import Installed
 from openavc.core.device_references import find_device_references
 from openavc.core.live_name_choices import choices_for, chosen_name, name_choices, row_names
 from openavc.core.project_diff import ProjectDiff

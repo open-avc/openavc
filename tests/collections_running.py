@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from openavc.api import rest
-from openavc.core.collection_library import Library
+from openavc.core.collection.library import Library
 from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
 from openavc.drivers.base import BaseDriver

@@ -2,10 +2,10 @@
 
 import pytest
 
-from openavc.core.collection_names import CHILD, READING, Shape
-from openavc.core.collection_refs import References
-from openavc.core.collection_script import ScriptNames, to_check
-from openavc.core.collection_script_part import ScriptUnreadable, functions_in, handlers_in, part_of
+from openavc.core.collection.names import CHILD, READING, Shape
+from openavc.core.collection.refs import References
+from openavc.core.collection.script import ScriptNames, to_check
+from openavc.core.collection.script_part import ScriptUnreadable, functions_in, handlers_in, part_of
 from tests.collection_helpers import MIXER
 
 SHAPES = {"mixer": Shape.of(MIXER["commands"], MIXER["child_entity_types"])}

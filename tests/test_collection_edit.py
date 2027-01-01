@@ -2,7 +2,7 @@
 
 import pytest
 
-from openavc.core.collection_file import Collection
+from openavc.core.collection.file import Collection
 from openavc.core.project_loader import MacroConfig, PageBackground
 from tests.collection_helpers import (
     Opened, Place, control, device, element, page, press, project, saved, send, shows,

@@ -351,7 +351,7 @@ Use plain, numbered names for what each installation names for itself: "Source 1
 If you write drivers in a text editor, you can make the collections there too, for a YAML or a Python driver. Start a project for them:
 
 ```bash
-python -m openavc.core.driver_collections_make start acme_sw4.avcdriver work/room.avc
+python -m openavc.core.collection.driver_make start acme_sw4.avcdriver work/room.avc
 ```
 
 The project has one device on your driver, with the driver's ID as its own, and an empty page. If the driver has collections, each one is open in the project, and the command prints the one that saves them again.
@@ -407,7 +407,7 @@ Give each collection a page in the project's `ui.pages`. This one is for the [Ac
 Then put it in the driver, with the page's ID, a name and a description:
 
 ```bash
-python -m openavc.core.driver_collections_make save acme_sw4.avcdriver work/room.avc \
+python -m openavc.core.collection.driver_make save acme_sw4.avcdriver work/room.avc \
     --controls sources "Sources and volume" "An input, mute and volume."
 ```
 

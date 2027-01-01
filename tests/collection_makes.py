@@ -3,15 +3,15 @@ for the tests of a collection made with one and added to the other."""
 
 from typing import Any
 
-from openavc.core.collection_add import Added, add
-from openavc.core.collection_file import Collection
-from openavc.core.collection_match import Match, match
-from openavc.core.collection_needs import needs_of
-from openavc.core.collection_place import Spot
-from openavc.core.collection_problems import problems_in
-from openavc.core.collection_record import record_of
-from openavc.core.collection_room import Installed, Room
-from openavc.core.collection_save import Picked, save
+from openavc.core.collection.add import Added, add
+from openavc.core.collection.file import Collection
+from openavc.core.collection.match import Match, match
+from openavc.core.collection.needs import needs_of
+from openavc.core.collection.place import Spot
+from openavc.core.collection.problems import problems_in
+from openavc.core.collection.record import record_of
+from openavc.core.collection.room import Installed, Room
+from openavc.core.collection.save import Picked, save
 from openavc.core.project_loader import AddedCollection, ProjectConfig
 from tests.collection_helpers import NO_FILES, control, device, element, files, page, press, project, send
 

@@ -3,16 +3,16 @@ and used without asking, what is asked, and what is written."""
 
 import pytest
 
-from openavc.core.collection_connect import connect, waiting
-from openavc.core.collection_connect import questions as later_questions
-from openavc.core.collection_match import match
-from openavc.core.collection_needs import needs_of
-from openavc.core.collection_place import Spot
-from openavc.core.collection_add import add
-from openavc.core.collection_problems import problems_in
-from openavc.core.collection_record import record_of
-from openavc.core.collection_room import Installed
-from openavc.core.collection_save import Picked, save
+from openavc.core.collection.connect import connect, waiting
+from openavc.core.collection.connect import questions as later_questions
+from openavc.core.collection.match import match
+from openavc.core.collection.needs import needs_of
+from openavc.core.collection.place import Spot
+from openavc.core.collection.add import add
+from openavc.core.collection.problems import problems_in
+from openavc.core.collection.record import record_of
+from openavc.core.collection.room import Installed
+from openavc.core.collection.save import Picked, save
 from tests.collection_helpers import control, device, element, page, project, shows
 from tests.collection_makes import (
     ACME, INSTALLED, LIGHTS, RIVAL, asked, command, does, go, in_room, listing, number, piece_of, problems, put_in, questions,

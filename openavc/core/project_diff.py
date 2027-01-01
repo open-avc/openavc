@@ -53,7 +53,7 @@ class ProjectDiff:
     scripts: bool = False
     isc: bool = False
     project_meta: bool = False
-    # A macro starts to rest, or no longer does (core/collection_at_rest). A
+    # A macro starts to rest, or no longer does (core/collection/at_rest). A
     # script that does is among those to reload.
     resting: bool = False
     # A name typed for a child entity that a control shows as its live name,

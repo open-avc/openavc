@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 import openavc
-from openavc.core.collection_file import open_file
-from openavc.core.driver_collections_make import main
+from openavc.core.collection.file import open_file
+from openavc.core.collection.driver_make import main
 from openavc.drivers.check import check_driver_file
 from openavc.drivers.registry import unregister_driver
 from tests.collection_helpers import control, page, press, send, shows, theme
@@ -197,7 +197,7 @@ def test_those_the_driver_has_are_started_with_and_go_back_as_they_were(bench):
     before = bench.collections
     bench.project = bench.folder / "again" / "room.avc"
     command = shlex.split(bench.start().splitlines()[-1])
-    assert command[:3] == ["python", "-m", "openavc.core.driver_collections_make"]
+    assert command[:3] == ["python", "-m", "openavc.core.collection.driver_make"]
     assert (bench.folder / "again/assets/go.png").read_bytes() == PNG
     bench.run(*command[3:])
     after = bench.collections
@@ -232,7 +232,7 @@ def test_the_one_the_driver_guide_shows_is_made_as_it_says(tmp_path, capsys):
     bench.driver, bench.project = driver, project
     bench.start()
     bench.write(json.loads(block("#### Ready-made controls from a terminal", "json")))
-    save = guide.partition("driver_collections_make save ")[2].partition("```")[0].replace("\\\n", " ")
+    save = guide.partition("driver_make save ")[2].partition("```")[0].replace("\\\n", " ")
     assert "note" not in bench.save(*shlex.split(save)[2:])
     made, = open_file((tmp_path / "acme_sw4_collections.json").read_bytes()).collections
     assert (made.name, len(made.controls.elements), sorted(made.devices["acme_sw4"].readings)) == ("Sources and volume", 3, ["input", "mute", "volume"])

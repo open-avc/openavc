@@ -17,8 +17,8 @@ from openavc.api import driver_catalog
 from openavc.api.routes import drivers as doors
 from openavc.audit.driver_choice import driver_files
 from openavc.core import project_drivers, whole_project
-from openavc.core.collection_file import open_file, write_file
-from openavc.core.driver_collections_make import main as make_from_terminal
+from openavc.core.collection.file import open_file, write_file
+from openavc.core.collection.driver_make import main as make_from_terminal
 from openavc.drivers.check import check_driver_file
 from openavc.drivers.driver_loader import load_driver_files, load_python_drivers
 from openavc.drivers.python_modules import forget_module

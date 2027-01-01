@@ -5,22 +5,22 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any, NamedTuple
 
-from openavc.core.collection_calls import runs_of
-from openavc.core.collection_children import child_words
-from openavc.core.collection_choice import LIST, Check, Choice
-from openavc.core.collection_controls import Controls
-from openavc.core.collection_file import Collection
-from openavc.core.collection_in_use import in_use
-from openavc.core.collection_place import spans
-from openavc.core.collection_problems import Left
-from openavc.core.collection_record import Part, words
-from openavc.core.collection_names import CHILD, CONTROL, DEVICE, GROUP, IMAGE, MACRO, PAGE, SCRIPT, THEME, VARIABLE, in_words
-from openavc.core.collection_room import Room
-from openavc.core.collection_save import Saved
-from openavc.core.collection_shelf import Kept
-from openavc.core.collection_script_part import left_out_of
-from openavc.core.collection_take_out import TakeOut
-from openavc.core.collection_whereabouts import connected_to, pages_of, uses_of
+from openavc.core.collection.calls import runs_of
+from openavc.core.collection.children import child_words
+from openavc.core.collection.choice import LIST, Check, Choice
+from openavc.core.collection.controls import Controls
+from openavc.core.collection.file import Collection
+from openavc.core.collection.in_use import in_use
+from openavc.core.collection.place import spans
+from openavc.core.collection.problems import Left
+from openavc.core.collection.record import Part, words
+from openavc.core.collection.names import CHILD, CONTROL, DEVICE, GROUP, IMAGE, MACRO, PAGE, SCRIPT, THEME, VARIABLE, in_words
+from openavc.core.collection.room import Room
+from openavc.core.collection.save import Saved
+from openavc.core.collection.shelf import Kept
+from openavc.core.collection.script_part import left_out_of
+from openavc.core.collection.take_out import TakeOut
+from openavc.core.collection.whereabouts import connected_to, pages_of, uses_of
 from openavc.core.project_loader import AddedCollection
 
 
