@@ -8,12 +8,13 @@ it too, and guesses sent together are counted as they are checked.
 
 import asyncio
 import base64
+import socket
 
 import httpx
 import pytest
 
 from openavc import config
-from openavc.api import auth
+from openavc.api import auth, simulator_proxy
 from openavc.main import app
 from openavc.middleware import rate_limit
 
@@ -41,6 +42,15 @@ def _limited(monkeypatch):
     yield
     rate_limit._ip_buckets.clear()
     rate_limit._warn_dedup.clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_simulator(monkeypatch):
+    """The simulator's address is one where nothing answers, even on a computer running one."""
+    with socket.socket() as held:
+        held.bind(("127.0.0.1", 0))
+        monkeypatch.setattr(simulator_proxy, "active_simulator_ui_port", lambda: held.getsockname()[1])
+        yield
 
 
 @pytest.fixture
