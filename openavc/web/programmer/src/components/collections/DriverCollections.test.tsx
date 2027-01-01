@@ -395,6 +395,7 @@ describe("on a device's page", () => {
   it("puts the offer away for every device on that driver, and no other", async () => {
     await show(controls(), withPage);
     await press("Not now");
+    expect(said()).toEqual(["Hidden here. It stays on the UI Builder's Collections tab."]);
     cleanup();
     await show(controls({ deviceId: "West Mixer" }), withPage);
     expect(screen.queryByRole("region")).toBeNull();

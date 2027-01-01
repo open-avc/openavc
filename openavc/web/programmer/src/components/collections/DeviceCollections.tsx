@@ -11,6 +11,7 @@ import { showBuilder, showBuilderTab } from "../../store/builderSidebarStore";
 import { addCollection, showAdded } from "../../store/collectionChanges";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import { useProjectStore } from "../../store/projectStore";
+import { showInfo } from "../../store/toastStore";
 import { useAddedKept } from "./AddedCollections";
 import { CollectionFace } from "./CollectionFace";
 import { Misfits } from "./Misfits";
@@ -108,7 +109,7 @@ function addFor(page: CollectionSummary, { driverId, deviceId }: DeviceCollectio
 
 function NotNow({ onPress }: { onPress: () => void }) {
   return (
-    <button className={styles.button} title="Hide this on devices that use this driver. It stays on the UI Builder's Collections tab." onClick={onPress}>
+    <button className={styles.button} title="Hide this on devices that use this driver" onClick={onPress}>
       Not now
     </button>
   );
@@ -131,6 +132,10 @@ const keyOf = (driver: string) => `openavc-collections-note-${driver}`;
 
 function usePutAway(driver: string) {
   const [pressed, setPressed] = useState("");
-  const putAway = () => { localStorage.setItem(keyOf(driver), "1"); setPressed(driver); };
+  const putAway = () => {
+    localStorage.setItem(keyOf(driver), "1");
+    setPressed(driver);
+    showInfo("Hidden here. It stays on the UI Builder's Collections tab.", 5000);
+  };
   return { isPutAway: pressed === driver || localStorage.getItem(keyOf(driver)) === "1", putAway };
 }
