@@ -223,12 +223,14 @@ def refusing_tcp_port() -> Iterator[int]:
     under test turns into a timeout.
 
     A socket connected to something else owns the number without listening on
-    it: a new connection is refused at once, and the kernel does not hand the
-    number out while it is held.
+    it, so a new connection is refused at once. It is bound before it connects:
+    Linux gives a number that only ``connect`` picked to other connections as
+    their source port too, the one dialing it included.
     """
     listener = socket.create_server(("127.0.0.1", 0))
     holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
+        holder.bind(("127.0.0.1", 0))
         holder.connect(listener.getsockname())
         peer, _ = listener.accept()
         try:
