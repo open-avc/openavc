@@ -138,6 +138,20 @@ def test_a_heading_says_what_the_zone_here_is_called_once_it_is_connected():
     assert place.take_out(record).stays == []
 
 
+def test_what_stands_in_for_a_live_name_follows_once_it_is_connected():
+    live = {"show": {"label": {"source": "state", "key": "device.mixer.zone.02.label"}}}
+    piece = saved(project(page("main", control("title", "label", text="Room 2", bindings=live)), devices=(device("mixer", "acme_mixer", zones=4),)), "title").collection
+    place = _empty()
+    place.project.devices = []
+    record = place.add(piece)
+    assert element(place.project, "title").text == "Room 2"
+    _join(place, device("mixer", "acme_mixer", zones=4))
+    place.connect(record, device__not_connected_mixer="mixer", child__not_connected_mixer__zone__02="03")
+    title = element(place.project, "title")
+    assert (title.text, title.bindings["show"]["label"]["key"]) == ("Room 3", "device.mixer.zone.03.label")
+    assert place.take_out(record).stays == []
+
+
 def test_a_page_that_is_the_home_page_stays():
     held, place = _whole(), _empty()
     record = place.add(saved(held.project, held=held.room.files).collection)

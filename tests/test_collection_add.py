@@ -525,6 +525,66 @@ def test_a_heading_with_the_name_of_a_zone_says_what_the_one_here_is_called():
         assert (title.text, level.label) == (says, "Bar level")
 
 
+def _names_of(zone: int, words: str):
+    """A heading, a button and a list's row that show the name of one zone live, over ``words``."""
+    key = f"device.mixer.zone.{zone:02d}.label"
+    live = {"show": {"label": {"source": "state", "key": key}}}
+    return (
+        control(f"title_{zone}", "label", text=words, bindings=live),
+        control(f"go_{zone}", label=words, bindings={**press(send("mixer", "set_level", zone=zone, level=1)), **live}),
+        control(f"pick_{zone}", "select", options=[{"label": words, "value": "1", "label_key": key}]),
+    )
+
+
+def _words_of(room, id_: str) -> set[str]:
+    page_ = room.ui.pages[-1].elements
+    named = {one.id.rpartition(f"_{id_}")[0]: one for one in page_ if one.id.endswith(f"_{id_}")}
+    return {named["title"].text, named["go"].label, named["pick"].options[0]["label"]}
+
+
+@pytest.mark.parametrize("words, here, says", [
+    ("Bar", "02", "Bar"), ("Bar", "01", "Lobby"), ("Bar", "03", "Zone 03"), ("Bar", "", "Bar"),
+    ("Room 2", "02", "Room 2"), ("Room 2", "01", "Room 1"), ("Room 2", "03", "Room 3"), ("Room 02", "03", "Room 03"),
+    ("Room 2", "", "Room 2"), ("Room 1", "03", "Room 1"), ("Patio", "03", "Patio"),
+])
+def test_what_stands_in_for_a_live_name_follows_to_another_zone_and_stays_on_the_same_one(words, here, says):
+    piece = saved(project(page("main", *_names_of(2, words)), devices=_headed(z02="Bar").model_dump()["devices"]), "title_2", "go_2", "pick_2").collection
+    room = _headed(z01="Lobby", z02="Hall")
+    room.ui.pages[0].elements = []
+    added(piece, room, answers={"child:mixer:zone:02": here})
+    assert _words_of(room, "2") == {says}
+
+
+def test_a_numbered_name_it_was_saved_with_has_the_number_of_the_one_here():
+    piece = saved(project(page("main", *_names_of(2, "Room 2")), devices=_headed(z02="Room 2").model_dump()["devices"])).collection
+    for named, here in (({}, "03"), ({"z03": "Lobby"}, "03")):
+        room = _headed(**named)
+        added(piece, room, answers={"child:mixer:zone:02": here})
+        assert _words_of(room, "2") == {"Room 3"}
+
+
+def test_two_that_are_one_here_each_have_its_number():
+    mixer = (device("mixer", "acme_mixer", zones=4),)
+    piece = saved(project(page("main", *_names_of(1, "Room 1"), *_names_of(2, "Room 2")), devices=mixer)).collection
+    room = project(page("main"), devices=mixer)
+    added(piece, room, answers={"child:mixer:zone:01": "02", "child:mixer:zone:02": "01"})
+    assert [_words_of(room, "1"), _words_of(room, "2")] == [{"Room 2"}, {"Room 1"}]
+    room = project(page("main"), devices=mixer)
+    added(piece, room, answers={"child:mixer:zone:01": "03", "child:mixer:zone:02": "03"})
+    assert [_words_of(room, "1"), _words_of(room, "2")] == [{"Room 3"}, {"Room 3"}]
+
+
+def test_what_stands_in_for_something_else_a_device_says_stays():
+    """A preset's own number is not the zone's it is on."""
+    live = {"show": {"label": {"source": "state", "key": "device.mixer.zone.02.level"}}}
+    mixer = (device("mixer", "acme_mixer", zones=4),)
+    piece = saved(project(page("main", control("go", label="Level 2", bindings=live)), devices=mixer)).collection
+    room = project(page("main"), devices=mixer)
+    added(piece, room, answers={"child:mixer:zone:02": "03"})
+    only = room.ui.pages[-1].elements[0]
+    assert (only.label, only.bindings["show"]["label"]["key"]) == ("Level 2", "device.mixer.zone.03.level")
+
+
 def test_dropped_in_a_container_it_keeps_its_size_and_moves_with_it():
     room = project(page("main", control("box", "group")), devices=(device("display", "acme_display"),))
     for layout in room.ui.pages[0].layouts:
