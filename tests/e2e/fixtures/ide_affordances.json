@@ -393,6 +393,16 @@
     "DIV Page Nav: Button that navigates to another page or overlay Click to add, or drag to place",
     "DIV Sub-page Container: Shows a sub-page in its box; a Show Sub-page action switches which one Click to add, or drag to place",
     "DIV Camera Preset: Button to recall a PTZ camera preset position Click to add, or drag to place",
+    "BUTTON Project",
+    "BUTTON This page",
+    "BUTTON Switch to \"Dark Default\"",
+    "BUTTON Switch to \"High Contrast\"",
+    "BUTTON Switch to \"Light Modern\"",
+    "BUTTON Switch to \"Luxury\"",
+    "BUTTON Switch to \"Midnight Blue\"",
+    "BUTTON Switch to \"Minimal\"",
+    "BUTTON Switch to \"Slate\"",
+    "BUTTON Switch to \"Warm Charcoal\"",
     "SELECT select",
     "SELECT select",
     "INPUT type: checkbox",
@@ -402,15 +412,7 @@
     "INPUT placeholder: Theme default",
     "BUTTON Choose Image",
     "INPUT type: checkbox",
-    "CLICKABLE Main: 1 element. Double-click to rename, right-click for more.",
-    "CLICKABLE Switch to \"Dark Default\"",
-    "CLICKABLE Switch to \"High Contrast\"",
-    "CLICKABLE Switch to \"Light Modern\"",
-    "CLICKABLE Switch to \"Luxury\"",
-    "CLICKABLE Switch to \"Midnight Blue\"",
-    "CLICKABLE Switch to \"Minimal\"",
-    "CLICKABLE Switch to \"Slate\"",
-    "CLICKABLE Switch to \"Warm Charcoal\""
+    "CLICKABLE Main: 1 element. Double-click to rename, right-click for more."
   ],
   "Updates": [
     "BUTTON Check for Updates"
