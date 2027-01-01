@@ -25,12 +25,12 @@ from openavc.core.collection_belongs import with_its_own
 from openavc.core.collection_connect import Connected, connect, questions, waiting
 from openavc.core.collection_controls import Controls
 from openavc.core.collection_edit import and_these, changed as as_changed, leave, mark_of, open_apart, waited
+from openavc.core.collection_every import chosen_in, list_all, list_every
 from openavc.core.collection_file import Collection
 from openavc.core.collection_images import read_image
 from openavc.core.collection_library import Library
 from openavc.core.collection_choice import Choice
-from openavc.core.collection_match import Match, match
-from openavc.core.collection_needs import needs_of
+from openavc.core.collection_match import Match
 from openavc.core.collection_place import Spot
 from openavc.core.collection_problems import Left, left_in
 from openavc.core.collection_record import DONE, record_of
@@ -226,7 +226,7 @@ class ProjectCollections:
     # --- Adding ---
 
     def questions(self, collection: Collection, first: str = "", answers: Mapping[str, str] | None = None) -> Match:
-        return match(collection, self.room(), needs_of(collection), first=first, answers=answers)
+        return chosen_in(self.room(), collection, first, answers)
 
     def record(self, id_: str, project: ProjectConfig | None = None) -> AddedCollection:
         held = (project or self._engine.project).added_collections
@@ -244,10 +244,11 @@ class ProjectCollections:
         def change(project: ProjectConfig, files: ChangeFiles) -> None:
             self._refuse_again(adding.id, project)
             room = self.room(project)
-            chosen = match(collection, room, needs_of(collection), first=adding.first, answers=adding.answers)
+            chosen = chosen_in(room, collection, adding.first, adding.answers)
             if chosen.questions:
                 raise NeedsAnswer(chosen)
             added = add(room, collection, chosen, adding.spot)
+            list_every(room, collection, chosen, added)
             self._write(files, added.scripts, added.images, added.themes)
             project.added_collections.append(record_of(room, adding.id, collection, added))
             done.append(added)
@@ -288,6 +289,23 @@ class ProjectCollections:
                     one |= {DONE: "yes"} if looked.done else {}
 
         return await self._change(change, expected)
+
+    async def list_all(self, id_: str, control: str, expected: str | None) -> tuple[str, Any]:
+        """List every child entity its device has in a matrix it brought, in
+        place of the examples. Answers what undoing it is asked with."""
+        return await self._once(("list", id_, control), lambda: self._list_all(id_, control, expected))
+
+    async def _list_all(self, id_: str, control: str, expected: str | None) -> tuple[Any, Any]:
+        undo: list[Undo] = []
+
+        def change(project: ProjectConfig, files: ChangeFiles) -> None:
+            record, room = self.record(id_, project), self.room(project)
+            before = Before.of(room, record)
+            list_all(room, record, control)
+            undo.append(before.connected(self.room(project), ()))
+
+        outcome = await self._change(change, expected)
+        return (self._undoable.keep(undo[0]), outcome), outcome
 
     async def connect(self, id_: str, answers: Mapping[str, str], expected: str | None) -> tuple[Connected, Any]:
         return await self._once(("connect", id_, dict(answers)), lambda: self._connect(id_, answers, expected))

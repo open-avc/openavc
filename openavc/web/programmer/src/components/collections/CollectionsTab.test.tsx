@@ -15,7 +15,7 @@ const { api, changes, edits, saving } = vi.hoisted(() => ({
   },
   changes: {
     addCollection: vi.fn(), connectAdded: vi.fn(), removeAdded: vi.fn(), showAdded: vi.fn(), showPart: vi.fn(),
-    markChecked: vi.fn(), planRemoval: vi.fn(),
+    listAll: vi.fn(), markChecked: vi.fn(), planRemoval: vi.fn(),
   },
   edits: { editCollection: vi.fn(), saveEdit: vi.fn() },
   saving: { saveControls: vi.fn(), savePage: vi.fn() },
@@ -400,6 +400,14 @@ describe("what is left to do", () => {
     expect(left().queryByRole("button", { name: "Zone 02" })).toBeNull();
     fireEvent.click(left().getAllByRole("button", { name: "Checked" })[0]);
     expect(changes.markChecked).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "a1" }), [level]);
+  });
+
+  it("lists all a device has in a matrix of examples, once it has said what that is", async () => {
+    const routes = leftToDo("Routes", { note: "These rows are examples.", list: true });
+    await show({ here: [added({ to_check: [routes] })] });
+    await press("Added to this project (1)");
+    fireEvent.click(left().getByRole("button", { name: "List them all" }));
+    expect(changes.listAll).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "a1" }), [routes]);
   });
 
   it("opens a window to connect what is not connected, with what the device picked brings up", async () => {

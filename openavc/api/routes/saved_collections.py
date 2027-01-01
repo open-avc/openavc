@@ -26,13 +26,14 @@ from openavc.api.error_messages import describe_not_running
 from openavc.api.errors import StructuredApiError, api_error, change_failure_error, failed_write_answered
 from openavc.api.host_policy import ProgrammerRoute
 from openavc.api.models import (
-    CollectionAddRequest, CollectionAnswers, CollectionChangeRequest, CollectionChecked, CollectionPreviewRequest,
+    CollectionAddRequest, CollectionAnswers, CollectionChangeRequest, CollectionChecked, CollectionList, CollectionPreviewRequest,
     CollectionKeepRequest, CollectionOpenRequest, CollectionQuestions, CollectionSaveRequest, PickedParts,
 )
 from openavc.core.collection_add import NoPage
 from openavc.core.collection_brought import changed_since
 from openavc.core.collection_connect import ChoiceGone
 from openavc.core.collection_controls import Controls
+from openavc.core.collection_every import NothingToList
 from openavc.core.collection_file import MAX_FILE, Collection, CollectionUnusable, open_one
 from openavc.core.collection_fit import NotForDriver
 from openavc.core.collection_place import Spot
@@ -64,7 +65,7 @@ def answered() -> Iterator[None]:
 
 
 def _asks(problem: NeedsAnswer) -> StructuredApiError:
-    choices = [choice_answer(choice) for choice in problem.match.choices.values()]
+    choices = [choice_answer(choice) for choice in problem.match.to_see]
     return StructuredApiError(409, str(problem), code="needs_answer", choices=choices)
 
 
@@ -81,6 +82,7 @@ _ANSWERS: dict[type[Exception], Callable[[Any], Exception]] = {
     NoSuchCollection: lambda gone: api_error(404, str(gone)),
     NotInProject: lambda gone: api_error(404, str(gone)),
     CannotUndo: lambda gone: api_error(404, str(gone)),
+    NothingToList: lambda gone: api_error(404, str(gone)),
     NameTaken: lambda taken: StructuredApiError(409, str(taken), code="name_taken", id=taken.id),
     NotForDriver: lambda why: StructuredApiError(422, str(why), code="not_for_driver", others=places(why.others)),
     CannotChange: lambda why: StructuredApiError(409, str(why), code="cannot_change"),
@@ -265,7 +267,7 @@ async def collection_questions(collection_id: str, body: CollectionAnswers) -> d
     ours = ours_now()
     kept = await asked(lambda: ours.shelf(collection_id).get(collection_id))
     chosen = ours.questions(kept.collection, body.first, body.answers)
-    return {"choices": [choice_answer(choice) for choice in chosen.choices.values()]}
+    return {"choices": [choice_answer(choice) for choice in chosen.to_see]}
 
 
 @router.post("/collections/{collection_id}/add")
@@ -427,6 +429,17 @@ async def undo_change(change: str, response: Response, if_match: IfMatch = None)
     404 when it is no longer known, or something else is in its place."""
     with answered():
         return _applied(response, await ours_now().undo(change, _revision(if_match)))
+
+
+@router.post("/project/collections/{add_id}/list")
+async def list_in_added(add_id: str, body: CollectionList, response: Response, if_match: IfMatch = None) -> dict[str, Any]:
+    """List everything its device has in a matrix of this add that lists
+    examples (``list`` in its ``to_check``). ``undo`` is what undoing it is
+    asked with. 404 when there is nothing more to list."""
+    ours = ours_now()
+    with answered():
+        undo, outcome = await ours.list_all(add_id, body.control, _revision(if_match))
+        return {**_stands(ours, add_id).answer(), "undo": undo, **_applied(response, outcome)}
 
 
 @router.post("/project/collections/{add_id}/checked")

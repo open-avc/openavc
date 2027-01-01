@@ -19,7 +19,7 @@ import { primaryLayout } from "../components/ui-builder/pageGeometry";
 import { showBuilder, showBuilderTab } from "./builderSidebarStore";
 import { answeredOver, forTheNext } from "./collectionAnswers";
 import { firstControl, howMuch, things } from "./collectionLeft";
-import { sendAdd, sendChecked, sendConnect, sendTakeOut, sendUndo, Unsaved, why } from "./collectionRequests";
+import { sendAdd, sendChecked, sendConnect, sendListAll, sendTakeOut, sendUndo, Unsaved, why } from "./collectionRequests";
 import { addingWindow, allCollections, connectingWindow, useCollectionsStore, type CollectionSpot, type PendingAdd } from "./collectionsStore";
 import { useNavigationStore } from "./navigationStore";
 import { useProjectStore } from "./projectStore";
@@ -384,6 +384,21 @@ export async function connectAdded(id: string, name: string, answers: Collection
   } catch (e) {
     return why(e, "nothing was connected");
   }
+}
+
+/** List everything its device has in each matrix `about` is on, in place of the examples. */
+export async function listAll({ id, name }: AddedCollection, about: LeftToDo[]): Promise<void> {
+  if (useCollectionsStore.getState().busy) return;
+  for (const control of about.filter((one) => one.list).map((one) => one.id)) {
+    const list = async () => (await sendListAll(id, name, control)).undo;
+    try {
+      keepInHistory(`List them all in ${name}`, { id, name }, await list(), list, () => select({ control: [control] }));
+    } catch (e) {
+      showError(why(e, "the list is as it was"));
+      return;
+    }
+  }
+  noLongerSaid(id);
 }
 
 /** Take one note about what an add brought off the list, for each it is about.

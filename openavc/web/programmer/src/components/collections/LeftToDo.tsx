@@ -5,7 +5,7 @@
  * on it in the UI Builder too (LeftOnControl.tsx).
  */
 import type { AddedCollection, LeftToDo as Item } from "../../api/collectionsClient";
-import { markChecked, showPart } from "../../store/collectionChanges";
+import { listAll, markChecked, showPart } from "../../store/collectionChanges";
 import { howMuch, type Left } from "../../store/collectionLeft";
 import { useCollectionsStore } from "../../store/collectionsStore";
 import styles from "./collections.module.css";
@@ -42,7 +42,8 @@ export function Notes({ one, left, onShow, here }: {
   one: AddedCollection; left: Pick<Left, "problems" | "to_check">; onShow: (part: Item) => void; here?: string;
 }) {
   const note = (about: Item[], onDone?: () => void) => (
-    <Note key={about[0].note} about={about} named={about.filter(({ kind, id }) => kind !== "control" || id !== here)} onShow={onShow} onDone={onDone} />
+    <Note key={about[0].note} about={about} named={about.filter(({ kind, id }) => kind !== "control" || id !== here)} onShow={onShow}
+      onList={about.some(({ list }) => list) ? () => void listAll(one, about) : undefined} onDone={onDone} />
   );
   return (
     <>
@@ -53,7 +54,9 @@ export function Notes({ one, left, onShow, here }: {
 }
 
 /** One note, and the parts of the project it is about that are to be named. */
-function Note({ about, named, onShow, onDone }: { about: Item[]; named: Item[]; onShow: (part: Item) => void; onDone?: () => void }) {
+function Note({ about, named, onShow, onList, onDone }: {
+  about: Item[]; named: Item[]; onShow: (part: Item) => void; onList?: () => void; onDone?: () => void;
+}) {
   return (
     <div className={styles.todo}>
       <div>{about[0].note}</div>
@@ -61,6 +64,7 @@ function Note({ about, named, onShow, onDone }: { about: Item[]; named: Item[]; 
         {named.map((part, i) => part.kind
           ? <button key={i} className={styles.link} onClick={() => onShow(part)} title="Show it">{part.name}</button>
           : <span key={i} className={styles.muted}>{part.name}</span>)}
+        {onList && <button className={styles.primary} onClick={onList}>List them all</button>}
         {onDone && <button className={styles.button} onClick={onDone} title="Take this off the list">Checked</button>}
       </div>
     </div>

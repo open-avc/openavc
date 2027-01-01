@@ -328,7 +328,7 @@ class _Children:
         return [(i, child_id_text(id_format, i), "", None) for i in ids]
 
 
-def _entry_label(
+def entry_label(
     explicit: str, type_schema: Mapping[str, Any], ctype: str, n: int, *, live: bool,
 ) -> str:
     """One port's caption, or "" to leave it to the device.
@@ -663,7 +663,7 @@ def _sources_from(
             children.entries(source_ctype, schema),
         ):
             entry: dict[str, Any] = {"value": local}
-            caption = _entry_label(
+            caption = entry_label(
                 label, schema, source_ctype, position + 1, live=bool(name_prop),
             )
             if caption:
@@ -1134,7 +1134,7 @@ def _proposal(
                 "value": local,
                 "route_key": f"device.{device_id}.{dest_ctype}.{padded}.{plane.prop}",
             }
-            caption = _entry_label(
+            caption = entry_label(
                 label, schema, dest_ctype, position + 1, live=bool(name_prop),
             )
             if caption:

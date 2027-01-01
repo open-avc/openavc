@@ -58,7 +58,7 @@ export const listed = (added: AddedCollection[], open: OpenParts[] = []) => ({ a
 /** One thing left to do, on the control it names. */
 export function leftToDo(name: string, over: Partial<LeftToDo> = {}): LeftToDo {
   const id = name.toLowerCase();
-  return { name, note: `${name} is not set yet.`, kind: "control", id, choose: false, controls: [id], ...over };
+  return { name, note: `${name} is not set yet.`, kind: "control", id, choose: false, list: false, controls: [id], ...over };
 }
 
 export const refused = (status: number, body: Record<string, unknown>) => new ApiError(status, JSON.stringify(body));

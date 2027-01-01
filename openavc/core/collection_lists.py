@@ -73,12 +73,15 @@ class Lists:
 
     # --- What they are of ---
 
+    def of_children(self) -> Iterator[tuple[Ref, list[Row]]]:
+        """Each list of child entities a command is given, and whose they are."""
+        for one in self._sent:
+            yield from ((_child(one, name), rows) for name, rows in one.rows.items() if name in one.children)
+
     def children(self) -> Iterator[tuple[Ref, Any]]:
         """Each child entity that is listed, whose it is and its value."""
-        for one in self._sent:
-            for name, rows in one.rows.items():
-                if name in one.children:
-                    yield from ((_child(one, name), row["value"]) for row in rows)
+        for ref, rows in self.of_children():
+            yield from ((ref, row["value"]) for row in rows)
 
     @property
     def lit(self) -> Shown | None:

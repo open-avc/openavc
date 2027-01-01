@@ -13,7 +13,7 @@ from openavc.api import rest
 from openavc.core.engine import Engine
 from openavc.core.project_loader import load_project
 from tests import collections_running as running
-from tests.collection_helpers import MIXER, device
+from tests.collection_helpers import MIXER, control, device, send
 from tests.collections_running import ADD, PNG, SCRIPT, add, ok, on_disk, page_in, put, save
 
 folder, engine, client = running.folder, running.engine, running.client
@@ -411,7 +411,7 @@ def test_zones_kept_without_a_device_to_check_them_against_are_said_on_adding(cl
     engine.project.devices[1].config = {}
     added = ok(add(client, kept))
     assert added["waiting"] == []
-    kept_as_saved = {"name": "Zone 02", "note": "Mixer has not reported any zone yet. Check that this is the right one.", "kind": "", "id": "", "choose": False, "controls": []}
+    kept_as_saved = {"name": "Zone 02", "note": "Mixer has not reported any zone yet. Check that this is the right one.", "kind": "", "id": "", "choose": False, "list": False, "controls": []}
     assert added["to_check"] == [kept_as_saved]
     ok(client.post(f"/api/project/collections/{ADD}/take-out"))
     assert ok(add(client, kept, answers=added["connected"]))["to_check"] == added["to_check"]
@@ -432,6 +432,31 @@ def test_what_was_looked_at_goes_off_the_list_and_stays_off(client, engine):
     assert len(ok(client.get("/api/project/collections"))["added"][0]["to_check"]) == 1
     gone = client.post("/api/project/collections/gone/checked", json={"note": note, "names": []})
     assert gone.status_code == 404
+
+
+def test_a_matrix_lists_all_a_device_has_once_it_has_said(client, engine, folder):
+    zones = [{"value": n, "route_key": f"device.mixer.zone.{n:02}.level"} for n in range(1, 5)]
+    matrix = control("routes", "matrix", matrix_config={"sources": [{"value": 1}], "destinations": zones}, bindings={
+        "do": {"route": [send("mixer", "set_level", zone="$output", level="$input")]}})
+    put(client, folder, lambda document: page_in(document, "main")["elements"].append(matrix))
+    kept = save(client, "routes")
+    put(client, folder, lambda document: document["devices"][1].update(config={}))
+
+    def rows():
+        return [row["value"] for page in engine.project.ui.pages for e in page.elements if e.id == "routes_2" for row in e.matrix_config["destinations"]]
+
+    def lists():
+        return client.post(f"/api/project/collections/{ADD}/list", json={"control": "routes_2"})
+
+    line, = ok(add(client, kept))["to_check"]
+    assert (line["kind"], line["id"], line["list"], line["controls"], lists().status_code) == ("control", "routes_2", False, ["routes_2"], 404)
+    put(client, folder, lambda document: document["devices"][1].update(config={"zones": 6}))
+    assert ok(client.get("/api/project/collections"))["added"][0]["to_check"][0]["list"]
+    done = ok(lists())
+    # Asked again, as after an answer that was lost, it says what it did.
+    assert (rows(), done["to_check"], ok(lists())) == ([1, 2, 3, 4, 5, 6], [], done)
+    ok(_undo(client, done))
+    assert rows() == [1, 2, 3, 4] and ok(client.get("/api/project/collections"))["added"][0]["to_check"][0]["list"]
 
 
 def test_what_does_not_work_is_listed_until_it_is_put_right(client, folder, monkeypatch):

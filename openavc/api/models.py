@@ -739,6 +739,12 @@ class CollectionQuestions(CollectionAnswers):
     control: str = ""
 
 
+class CollectionList(BaseModel):
+    """The control of an add to list everything its device has in."""
+
+    control: str
+
+
 class CollectionChecked(BaseModel):
     """One thing a person had to look at, as it is listed, and the names of
     what it was listed for. ``done`` false puts it back on the list."""

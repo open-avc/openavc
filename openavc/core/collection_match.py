@@ -99,6 +99,11 @@ class Match:
         return chosen.partition(":")[2] if is_typed else chosen
 
     @property
+    def to_see(self) -> list[Choice]:
+        """All but what a list of every one there is has in it."""
+        return [choice for choice in self.choices.values() if not choice.listed]
+
+    @property
     def questions(self) -> list[Choice]:
         return [choice for choice in self.choices.values() if choice.ask]
 

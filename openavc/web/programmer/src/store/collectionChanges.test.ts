@@ -14,6 +14,7 @@ const { api, getProject, saveProject } = vi.hoisted(() => ({
     takeOutAddedCollection: vi.fn(),
     connectAddedCollection: vi.fn(),
     checkedAddedCollection: vi.fn(),
+    listAllInCollection: vi.fn(),
     undoCollectionChange: vi.fn(),
     collectionQuestions: vi.fn(),
     listCollections: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock("../api/collectionsClient", async (orig) => ({ ...(await orig<object>())
 vi.mock("../api/restClient", () => ({ getProject, saveProject, ConflictError: class ConflictError extends Error {} }));
 
 import { useBuilderSidebarStore } from "./builderSidebarStore";
-import { addCollection, connectAdded, markChecked, planRemoval, removeAdded, showAdded, showPart, tryToAdd } from "./collectionChanges";
+import { addCollection, connectAdded, listAll, markChecked, planRemoval, removeAdded, showAdded, showPart, tryToAdd } from "./collectionChanges";
 import { useCollectionsStore } from "./collectionsStore";
 import { useNavigationStore } from "./navigationStore";
 import { useProjectStore } from "./projectStore";
@@ -573,6 +574,20 @@ describe("the list of what was added", () => {
     api.checkedAddedCollection.mockRejectedValue(CONFLICT);
     await done(markChecked(added(), [note("Bar")]));
     expect(said()).toEqual(["The project was just changed somewhere else, so it is still on the list. Try again."]);
+  });
+
+  it("lists all a device has in each matrix it is said of, and undoes that", async () => {
+    server.added.set("a1", {});
+    api.listAllInCollection.mockImplementation(async (id) => ({ ...server.connect(id, {}) }));
+    const [routes, other] = [leftToDo("Routes", { list: true }), leftToDo("Other")];
+    await done(listAll(added(), [routes, other]));
+    expect(api.listAllInCollection).toHaveBeenCalledExactlyOnceWith("a1", "routes", '"r1"');
+    expect(entries()).toEqual({ undo: ["List them all in Zone audio"], redo: [] });
+    await press("undo");
+    expect(api.undoCollectionChange).toHaveBeenCalledExactlyOnceWith("on a1", '"r2"');
+    api.listAllInCollection.mockRejectedValue(refused(404, { detail: "There is nothing more to list in this control yet." }));
+    await done(listAll(added(), [routes]));
+    expect(said()).toContain("There is nothing more to list in this control yet.");
   });
 
   it("puts a note back on the list when saying it is done is undone", async () => {

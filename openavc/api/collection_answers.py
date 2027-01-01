@@ -7,7 +7,7 @@ from typing import Any, NamedTuple
 
 from openavc.core.collection_calls import runs_of
 from openavc.core.collection_children import child_words
-from openavc.core.collection_choice import Check, Choice
+from openavc.core.collection_choice import LIST, Check, Choice
 from openavc.core.collection_controls import Controls
 from openavc.core.collection_file import Collection
 from openavc.core.collection_place import spans
@@ -141,11 +141,12 @@ class Stands(NamedTuple):
 
     def _each_once(self, checks: list[Check]) -> list[dict[str, Any]]:
         """Each as it is said, one said of two things in the same place once.
-        ``choose`` is on what is put right by choosing where it is connected."""
+        ``choose`` is on what is put right by choosing where it is connected,
+        and ``list`` on a matrix that can list all its device has."""
         said = dict.fromkeys(one._replace(about="") for one in checks)
         return [
             {"name": one.name, "note": one.note, "kind": one.kind, "id": one.id,
-             "choose": one in self.left.to_choose, "controls": self.controls.of([one.part])}
+             "choose": one in self.left.to_choose, "list": one.fix == LIST, "controls": self.controls.of([one.part])}
             for one in said
         ]
 

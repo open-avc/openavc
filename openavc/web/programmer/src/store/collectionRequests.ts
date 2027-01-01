@@ -141,6 +141,14 @@ export function sendConnect(id: string, name: string, answers: CollectionAnswers
   });
 }
 
+/** List everything its device has in a matrix. Listed already, it is not on the list any more. */
+export const sendListAll = (id: string, name: string, control: string): Promise<api.ListedAll> => change({
+  doing: `Updating ${name}`,
+  ask: (etag) => api.listAllInCollection(id, control, etag),
+  made: () => false,
+  asMade: () => ({ ...asParts(inProject(id)!), undo: "" }),
+});
+
 /** Undo connecting one or taking one out, by the name that change has. */
 export const sendUndo = (made: string, name: string): Promise<ProjectChanged> => change({
   doing: `Undoing the change to ${name}`,

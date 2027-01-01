@@ -100,7 +100,8 @@ def add(room: Room, collection: Collection, match: Match, spot: Spot | None = No
     adder.added.waiting, adder.added.unsure, adder.added.wanted = match.waiting, match.unsure, adder.wanted()
     adder.added.made_for = match.made_for(collection.devices)
     adder.added.to_check = adder.notes.named(adder.named)
-    adder.added.connected = {key: choice.chosen for key, choice in match.choices.items()}
+    adder.added.connected = {key: choice.chosen for key, choice in match.choices.items() if not choice.listed}
+    adder.added.names = adder.new
     return adder.added
 
 

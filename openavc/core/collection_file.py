@@ -76,6 +76,8 @@ class Children(_Strict):
     used: dict[str, str] = Field(default_factory=dict)
     #: Those only picked from, as a matrix's rows are, which uses none of them up.
     picked: list[str] = Field(default_factory=list)
+    #: The matrices that list every one the device had, each control with a mark of every such list of it.
+    every: dict[str, list[str]] = Field(default_factory=dict)
     #: Why these stay the ones it was saved with, or empty when they are chosen on adding.
     fixed: str = ""
 

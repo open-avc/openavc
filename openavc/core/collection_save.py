@@ -29,6 +29,7 @@ from typing import Any, NamedTuple
 
 from openavc.core.collection_check import DRAWN_ELSEWHERE, problem_in
 from openavc.core.collection_children import children_of
+from openavc.core.collection_every import note_every
 from openavc.core.collection_file import (
     Children, Collection, CollectionScript, CommandInfo, DeviceRole, GroupRole, OutsideRole, SettingInfo, write_file,
 )
@@ -497,6 +498,7 @@ class _Follower:
             scripts=self._script_parts(), images=self.images, themes=self.themes,
             devices=self.devices, groups=self.groups, outside=self._outside(),
         )
+        note_every(collection, self.room)
         problem = problem_in(collection)
         if problem:
             raise ValueError(problem)

@@ -132,6 +132,8 @@ export interface ToCheck {
 export interface LeftToDo extends ToCheck {
   /** Put right by choosing, where the collection is connected. */
   choose: boolean;
+  /** A matrix of examples, whose device has said what it has to list. */
+  list: boolean;
   /** The controls it is on, by way of a macro or a script they run too. */
   controls: string[];
 }
@@ -426,6 +428,12 @@ export const addedCollectionQuestions = async (id: string, answers: CollectionAn
 
 export const connectAddedCollection = (id: string, answers: CollectionAnswers, etag: string | null) =>
   request<CollectionConnected>(`${added(id)}/connect`, json("POST", { answers }, etag));
+
+export interface ListedAll extends AddedParts, ProjectChanged, CanUndo {}
+
+/** List everything its device has in a matrix that lists examples. */
+export const listAllInCollection = (id: string, control: string, etag: string | null) =>
+  request<ListedAll>(`${added(id)}/list`, json("POST", { control }, etag));
 
 /** One note on the list, for the parts of the project in `names`: `done` takes it off, else it is put back. */
 export interface Checked {

@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
-from openavc.core.collection_choice import Check, trace
+from openavc.core.collection_choice import LIST, Check, trace
+from openavc.core.collection_every import still_examples
 from openavc.core.collection_lists import Lists
 from openavc.core.collection_names import CONTROL, READING, SCRIPT, Ref
 from openavc.core.collection_record import DONE, parts_of, read_parts
@@ -60,8 +61,14 @@ class _Problems:
     def read(self) -> Left:
         read_parts(self.room, parts_of(self.record), self.walk)
         kept = [Check(**one) for one in self.record.to_check if not one.get(DONE)]
-        to_check = [one for one in kept if not one.about or one.about in self._does]
+        to_check = [one for one in map(self._still, kept) if one]
         return Left(list(self.found), to_check, frozenset(self._to_choose))
+
+    def _still(self, line: Check) -> Check | None:
+        """A line as it is now, none once what it says is no more."""
+        if line.fix == LIST:
+            return still_examples(self.room, line)
+        return line if not line.about or line.about in self._does else None
 
     def _say(self, where: str, *notes: str) -> None:
         self.found |= {self._check(where, note): None for note in notes if where}

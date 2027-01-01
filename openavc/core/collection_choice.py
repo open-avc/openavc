@@ -76,6 +76,8 @@ class Choice:
     optional: bool = False
     #: Connected already, and not to be chosen again: there to say what the rest is about.
     settled: bool = False
+    #: In a list of every one there is, which nobody chooses.
+    listed: bool = False
     #: The controls, macros and scripts it is for.
     used_by: list[str] = field(default_factory=list)
     #: The parts of the project that wait for it, by kind and id, for what is not connected.
@@ -138,11 +140,16 @@ def outside_key(kind: str, name: str) -> str:
     return f"{kind}:{name}"
 
 
+#: What can be done about a :class:`Check` for a person: list all its device has.
+LIST = "list"
+
+
 class Check(NamedTuple):
     """Something for a person to look at, and why: ``kind`` and ``id`` are the
     control, macro or script it is in, as the project calls it, ``about``
     marks what is said there (:func:`trace`): once that is no more, neither is
-    this; and ``function`` is the one it is in, of a script."""
+    this; ``function`` is the one it is in, of a script; and ``fix`` is what
+    can be done about it for them (:data:`LIST`)."""
 
     name: str
     note: str
@@ -150,6 +157,7 @@ class Check(NamedTuple):
     id: str = ""
     about: str = ""
     function: str = ""
+    fix: str = ""
 
     @property
     def part(self) -> Part:

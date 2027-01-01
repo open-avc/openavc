@@ -6,7 +6,7 @@ import { added, choice, leftToDo } from "../../test/collectionFixtures";
 
 const { api, changes } = vi.hoisted(() => ({
   api: { addedCollectionQuestions: vi.fn() },
-  changes: { connectAdded: vi.fn(), markChecked: vi.fn(), showPart: vi.fn() },
+  changes: { connectAdded: vi.fn(), listAll: vi.fn(), markChecked: vi.fn(), showPart: vi.fn() },
 }));
 vi.mock("../../api/collectionsClient", () => api);
 vi.mock("../../store/collectionChanges", () => changes);

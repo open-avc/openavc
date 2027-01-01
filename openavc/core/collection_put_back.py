@@ -14,6 +14,7 @@ from typing import Any
 
 from openavc.core.collection_add import add_apart, first_free
 from openavc.core.collection_choice import Choice, device_key, outside_key
+from openavc.core.collection_every import keep_only_every
 from openavc.core.collection_file import (
     SELECTION_PAGE, Children, Collection, CollectionScript, DeviceRole, GroupRole, OutsideRole,
 )
@@ -49,14 +50,24 @@ def put_back(held: Collection, known: Known) -> Collection:
     _call(empty, {(name[0], added.names[name]): called for name, called in known.called.items() if name in added.names})
     pages = empty.ui.pages
     controls = pages.pop() if held.controls or not held.pages else None
-    return Collection(
+    collection = Collection(
         name=known.about.name, description=known.about.description,
         controls=controls.model_copy(update={"id": SELECTION_PAGE, "name": held.controls.name}) if controls and held.controls else None,
         pages=pages, macros=empty.macros, variables=empty.variables,
         scripts={script.id: CollectionScript(source=added.scripts[script.file], description=script.description) for script in empty.scripts},
         images={name: pack(data) for name, data in added.images.items()}, themes=added.themes,
-        **_uses(held, outside, known),
+        **_uses(_with_controls_named(held, added.names), outside, known),
     )
+    keep_only_every(collection)
+    return collection
+
+
+def _with_controls_named(held: Collection, names: Mapping[_Name, str]) -> Collection:
+    """``held``, with what it says of its controls under the names of its own."""
+    held = held.model_copy(update={"devices": {id_: role.model_copy(deep=True) for id_, role in held.devices.items()}})
+    for uses in (uses for role in held.devices.values() for uses in role.children.values()):
+        uses.every = {names.get((CONTROL, control), control): ids for control, ids in uses.every.items()}
+    return held
 
 
 def _call(project: ProjectConfig, called: Mapping[_Name, tuple[str, str]]) -> None:
@@ -147,4 +158,5 @@ def _same_children(now: Children, was: Children | None) -> Children:
         return now
     return now.model_copy(update={
         "used": {id_: was.used.get(id_, name) for id_, name in now.used.items()}, "fixed": was.fixed or now.fixed,
+        "every": was.every | now.every,
     })
