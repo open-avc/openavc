@@ -36,17 +36,10 @@ import { useStatusLine, orStepFailed, importFailed, type StatusLine } from "./st
 import { FileActionBar, FileActionLine, type FileActions } from "./FileActionBar";
 import { OverridesBanner } from "./OverridesBanner";
 import { galleryPage, GALLERY_PAGE_ID, GALLERY_DEMO_STATE } from "./themeGallery";
-import { projectThemeId, settingsOverThemeBlank } from "../../views/ui-builder/builderTheme";
+import { projectThemeId, settingsOverThemeBlank, type ChosenTheme } from "../../views/ui-builder/builderTheme";
 import { leavingTheme } from "./themeLeaving";
 
 // --- Main component ---
-
-/** A theme a file action chose: its id, and the server's light or dark answer
- *  for one the action's save just made (the list may not hold it yet). */
-interface ChosenTheme {
-  id: string;
-  mode?: ThemeMode;
-}
 
 export interface ThemeStudioProps {
   open: boolean;
@@ -159,7 +152,7 @@ export function ThemeStudio({
   const isCustom = working?._source === "custom";
   const isDirty = working ? JSON.stringify(working) !== savedJson : false;
   // Where a delete leaves the project and its pages.
-  const leaving = leavingTheme(project, currentThemeId, (id) => themes.find((t) => t.id === id)?.name ?? id);
+  const leaving = leavingTheme(project, currentThemeId, themes);
 
   // Every edit is a rule of themeEdits.ts (or Quick Adjust's surface style)
   // applied to the working copy; each section applies its own through the draft.
@@ -188,13 +181,13 @@ export function ThemeStudio({
 
   /** The load of the theme a file action goes to keeps the action's line (the
    *  effect above), which the Builder runs at once. */
-  const keepLineFor = (themeId: string) => {
-    if (themeId !== currentThemeId) chosenByAction.current = themeId;
+  const keepLineFor = ({ id }: ChosenTheme) => {
+    if (id !== currentThemeId) chosenByAction.current = id;
   };
 
   /** Choose the theme a file action made. */
   const chooseForAction = (chosen: ChosenTheme) => {
-    keepLineFor(chosen.id);
+    keepLineFor(chosen);
     onChangeTheme(chosen.id, chosen.mode);
   };
 
@@ -267,7 +260,7 @@ export function ThemeStudio({
       keepLine: true,
       failure: orStepFailed("Delete"),
       work: async () => {
-        keepLineFor(leaving.next);
+        keepLineFor({ id: leaving.next });
         onLeaveTheme(id);
         if (!(await onSaveProject())) throw new Error(notSaved);
         await deleteTheme(id);

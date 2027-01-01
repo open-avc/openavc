@@ -31,11 +31,11 @@ export function DeviceCollections({ driverId, deviceId }: DeviceCollectionsProps
   useAddedKept();
   const page = collections.find(isWholePage);
   const has = usePageOf(page, deviceId);
-  const isKnown = useIsKnown(page);
+  const isHeldBack = !useIsKnown(page) || isPutAway;
   const all = <AllOfThem count={collections.length} deviceId={deviceId} />;
 
   if (has) return <ItsPage {...has}>{all}</ItsPage>;
-  if (collections.length === 0 || isPutAway || !isKnown) return null;
+  if (isHeldBack || collections.length === 0) return null;
   const notNow = <NotNow onPress={putAway} />;
   if (page) return <Offer page={page} device={{ driverId, deviceId }}>{notNow}{all}</Offer>;
   return (

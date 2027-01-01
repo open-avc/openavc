@@ -45,7 +45,7 @@ import { blankDrawn } from "../../api/projectValues";
 import { PROJECT_VALUES } from "../../api/projectValues.gen";
 import { THEME_VALUES } from "../../api/themeValues.gen";
 import { getTunnelPrefix, listThemes } from "../../api/restClient";
-import { themeAddress, type ThemeSummary } from "../../api/systemClient";
+import { themeAddress, type ThemeMode, type ThemeSummary } from "../../api/systemClient";
 import type { UIConfig, UIPage, UISettings } from "../../api/types";
 import { showError } from "../../store/toastStore";
 import { useThemeFilesStore } from "../../store/themeFilesStore";
@@ -174,6 +174,11 @@ function drawnThemeId(page: UIPage | null, settings: ThemeSettings, files: Theme
   return own && files[own] !== null ? own : projectThemeId(settings as ThemeChoice);
 }
 
+/** Whether the theme a page is drawn in is its own. */
+function isItsOwn(page: UIPage | null, drawn: string): boolean {
+  return !!page?.theme_id && page.theme_id === drawn;
+}
+
 /** The settings painted over a theme: the project's, and only over the project's theme. */
 function settingsOver(themeId: string, settings: ThemeSettings): ThemeSettings {
   return themeId === projectThemeId(settings as ThemeChoice) ? settings : undefined;
@@ -284,6 +289,13 @@ export function blankLook(variables: Record<string, unknown> | null, settings: T
   };
 }
 
+/** A theme somebody chose: its id, and the server's light or dark answer for
+ *  one a save just made (the list may not hold it yet). */
+export interface ChosenTheme {
+  id: string;
+  mode?: ThemeMode;
+}
+
 /** A project's light or dark setting and its theme id, as written: either may be absent. */
 export type ThemeChoice = Partial<Pick<UISettings, "theme" | "theme_id">> | undefined;
 
@@ -350,22 +362,19 @@ export function useBuilderTheme(ui: ThemedUi, page: UIPage | null = null) {
   const projectId = projectThemeId(settings);
   const id = drawnThemeId(page, settings, files);
   const theme = files[id];
-  const isProjects = id === projectId;
+  const painted = settingsOver(id, settings);
 
-  const defaults = useMemo(
-    () => (theme === undefined ? {} : effectiveThemeDefaults(theme, isProjects ? settings : undefined)),
-    [theme, settings, isProjects],
-  );
+  const defaults = useMemo(() => (theme === undefined ? {} : effectiveThemeDefaults(theme, painted)), [theme, painted]);
   // Before the stylesheet's colours are filled in.
   const onPage = useMemo(() => defaultsOn(files, settings), [files, settings]);
   // Which of those follow a variable, and which: `{ gauge: { gauge_color: "accent" } }`.
   const follows = useMemo(() => followedVariables(theme?.element_defaults), [theme]);
   const projects = files[projectId];
   const variables = useMemo(() => (projects ? projects.variables ?? {} : null), [projects]);
-  const over = useMemo(() => (isProjects ? variablesSetOver(settings) : {}), [settings, isProjects]);
+  const over = useMemo(() => variablesSetOver(painted), [painted]);
   const refetch = useCallback(() => setFetchKey((k) => k + 1), []);
   return {
     themes, loadThemes, refetch, projectId, variables,
-    id, ofPage: !!page?.theme_id && page.theme_id === id, over, defaults, ownDefaults: onPage(page), follows, defaultsOn: onPage,
+    id, ofPage: isItsOwn(page, id), over, defaults, ownDefaults: onPage(page), follows, defaultsOn: onPage,
   };
 }

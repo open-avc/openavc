@@ -279,7 +279,7 @@ class _Adder:
         for id_ in self._in_order(THEME, self.collection.themes):
             theme = deepcopy(self.collection.themes[id_])
             self.walk.theme(theme)
-            shared = {name for name, own in held.items() if is_same_look(own, theme)} if self.is_shared else set()
+            shared = self._drawing_as(theme)
             free = numbered_ids(self._name_for(THEME, id_))
             name = next(n for n in free if n in shared or n not in taken and not comes_with_openavc(n))
             self.new[THEME, id_] = name
@@ -287,6 +287,11 @@ class _Adder:
                 theme |= {"id": name, "name": first_free(theme["name"], called, " ") if self.is_shared else theme["name"]}
                 self.added.themes[name] = theme
                 taken, called = taken | {name}, called | {theme["name"]}
+
+    def _drawing_as(self, theme: dict[str, Any]) -> set[str]:
+        """The project's own themes that draw the same, which one stands for."""
+        held = self.room.files.themes().items() if self.is_shared else ()
+        return {name for name, own in held if is_same_look(own, theme)}
 
     def _no_image(self, name: str) -> bool:
         return self.room.files.image(name) is None and not self.room.files.in_the_way(name)

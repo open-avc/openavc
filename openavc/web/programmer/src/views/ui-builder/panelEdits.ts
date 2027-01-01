@@ -21,17 +21,19 @@ import type { ProjectConfig, UIPage, UISettings } from "../../api/types";
 import { PROJECT_VALUES } from "../../api/projectValues.gen";
 import type { ThemeMode } from "../../api/systemClient";
 import { showSuccess } from "../../store/toastStore";
-import { blankThemeId, projectThemeId, settingsOverThemeBlank, type ThemeDefaults, type ThemeSummary } from "./builderTheme";
+import {
+  blankThemeId, projectThemeId, settingsOverThemeBlank, type ChosenTheme, type ThemeDefaults, type ThemeSummary,
+} from "./builderTheme";
 import { projectEdit, type EditRun, type ProjectEdit } from "./useEditRun";
 
 /**
  * The light or dark treatment a project falls back on when its theme cannot
  * be found: the one the server's theme rule gave the theme, as the server's
- * answer to the save that made it (`given`) or in the list (its `mode`), and
+ * answer to the save that made it or in the list (its `mode`), and
  * the project schema's default for a theme the list lacks.
  */
-function themeFallbackMode(themes: ThemeSummary[], id: string, given?: ThemeMode): string {
-  return given ?? themes.find((t) => t.id === id)?.mode ?? PROJECT_VALUES.UISettings.theme.default;
+function themeFallbackMode(themes: ThemeSummary[], { id, mode }: ChosenTheme): string {
+  return mode ?? themes.find((t) => t.id === id)?.mode ?? PROJECT_VALUES.UISettings.theme.default;
 }
 
 /** A page with each control's style overrides removed wherever its type's
@@ -53,30 +55,30 @@ function withoutThemeStyles(page: UIPage, defaults: ThemeDefaults): UIPage {
 }
 
 /** A project's settings with a theme chosen. */
-function settingsWith(settings: UISettings, themes: ThemeSummary[], id: string, mode?: ThemeMode): UISettings {
-  const theme = themeFallbackMode(themes, id, mode);
-  return { ...settings, theme_id: id, theme, ...settingsOverThemeBlank() };
+function settingsWith(settings: UISettings, themes: ThemeSummary[], chosen: ChosenTheme): UISettings {
+  const theme = themeFallbackMode(themes, chosen);
+  return { ...settings, theme_id: chosen.id, theme, ...settingsOverThemeBlank() };
 }
 
-function chooseTheme(project: ProjectConfig, themes: ThemeSummary[], id: string, mode?: ThemeMode): ProjectEdit {
-  return projectEdit(project, { settings: settingsWith(project.ui.settings, themes, id, mode) }, "Change theme");
+function chooseTheme(project: ProjectConfig, themes: ThemeSummary[], chosen: ChosenTheme): ProjectEdit {
+  return projectEdit(project, { settings: settingsWith(project.ui.settings, themes, chosen) }, "Change theme");
 }
 
-/** The pages with each one `of` says so given the theme `id` for its own. */
-function pagesIn(pages: UIPage[], id: string, of: (page: UIPage) => boolean): UIPage[] {
-  return pages.map((page) => (of(page) ? { ...page, theme_id: id } : page));
+/** The pages with each one `of` says so given `own`, the theme that is its own. */
+function pagesIn(pages: UIPage[], own: Pick<UIPage, "theme_id">, of: (page: UIPage) => boolean): UIPage[] {
+  return pages.map((page) => (of(page) ? { ...page, ...own } : page));
 }
 
 function choosePageTheme(project: ProjectConfig, pageId: string, id: string): ProjectEdit {
-  return projectEdit(project, { pages: pagesIn(project.ui.pages, id, (page) => page.id === pageId) }, "Change page theme");
+  return projectEdit(project, { pages: pagesIn(project.ui.pages, { theme_id: id }, (page) => page.id === pageId) }, "Change page theme");
 }
 
 /** Nothing in the project draws the theme `id` any more (themeLeaving.ts says it in words). */
 function leaveTheme(project: ProjectConfig, themes: ThemeSummary[], id: string): ProjectEdit {
   const { settings, pages } = project.ui;
   return projectEdit(project, {
-    settings: projectThemeId(settings) === id ? settingsWith(settings, themes, blankThemeId(settings)) : settings,
-    pages: pagesIn(pages, "", (page) => page.theme_id === id),
+    settings: projectThemeId(settings) === id ? settingsWith(settings, themes, { id: blankThemeId(settings) }) : settings,
+    pages: pagesIn(pages, { theme_id: "" }, (page) => page.theme_id === id),
   }, "Change theme");
 }
 
@@ -128,7 +130,7 @@ interface ThemeRead {
 export function usePanelEdits(project: ProjectConfig | null, run: EditRun, theme: ThemeRead): PanelEdits {
   const { themes } = theme;
   const choose = useCallback((id: string, mode?: ThemeMode) => {
-    if (project) run.commit(chooseTheme(project, themes, id, mode));
+    if (project) run.commit(chooseTheme(project, themes, { id, mode }));
   }, [project, themes, run]);
   const clearOverrides = useCallback(() => {
     if (project) run.join(clearThemeOverrides(project));

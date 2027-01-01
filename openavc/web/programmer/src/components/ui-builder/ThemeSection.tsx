@@ -4,7 +4,7 @@
  * A page starts out with none of its own and is drawn in the project's, which
  * is the first choice under "This page" and puts it back. The switch starts on
  * the page for one with a theme of its own, since that is the theme on the
- * canvas; the Properties panel draws this again for each page.
+ * canvas; `ThemeSection` draws the list again for each page.
  */
 import { useState, type ReactNode } from "react";
 import type { UIPage } from "../../api/types";
@@ -17,25 +17,39 @@ export interface ThemeCard {
   preview_colors: string[];
 }
 
+type Choose = (themeId: string) => void;
+
 interface ThemeSectionProps {
-  themes: ThemeCard[];
+  /** Without any, or without `onProjectTheme`, there is no list. */
+  themes: ThemeCard[] | undefined;
   /** The theme the project draws (builderTheme.ts projectThemeId). */
   projectThemeId: string | undefined;
-  onProjectTheme: (themeId: string) => void;
+  onProjectTheme: Choose | undefined;
   /** The page on screen; without one there is only the project's. */
   page: UIPage | null;
   /** Gives the page a theme of its own; blank is the project's again. */
-  onPageTheme: ((themeId: string) => void) | undefined;
+  onPageTheme: Choose | undefined;
 }
 
 type Scope = "project" | "page";
 
 const SCOPES: ReadonlyArray<[Scope, string]> = [["project", "Project"], ["page", "This page"]];
 
-export function ThemeSection({ themes, projectThemeId, onProjectTheme, page, onPageTheme }: ThemeSectionProps) {
-  const own = page?.theme_id || "";
-  const [chosen, setScope] = useState<Scope>(own ? "page" : "project");
-  const ofPage = page && onPageTheme && chosen === "page" ? { page, choose: onPageTheme } : null;
+export function ThemeSection({ themes = [], projectThemeId, onProjectTheme, page, onPageTheme }: ThemeSectionProps) {
+  if (themes.length === 0 || !onProjectTheme) return null;
+  const ofPage = page && onPageTheme ? { page, choose: onPageTheme } : null;
+  return <ThemeList key={page?.id} themes={themes} ofProject={{ id: projectThemeId, choose: onProjectTheme }} ofPage={ofPage} />;
+}
+
+interface ThemeListProps {
+  themes: ThemeCard[];
+  ofProject: { id: string | undefined; choose: Choose };
+  ofPage: { page: UIPage; choose: Choose } | null;
+}
+
+function ThemeList({ themes, ofProject, ofPage }: ThemeListProps) {
+  const own = ofPage?.page.theme_id || "";
+  const [scope, setScope] = useState<Scope>(own ? "page" : "project");
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "var(--space-xs)" }}>
@@ -50,7 +64,7 @@ export function ThemeSection({ themes, projectThemeId, onProjectTheme, page, onP
         >
           Theme
         </span>
-        {page && onPageTheme && <ScopeSwitch scope={chosen} onChange={setScope} />}
+        {ofPage && <ScopeSwitch scope={scope} onChange={setScope} />}
       </div>
 
       <div
@@ -61,38 +75,47 @@ export function ThemeSection({ themes, projectThemeId, onProjectTheme, page, onP
           marginBottom: 8,
         }}
       >
-        {ofPage && (
-          <Card
-            name={isSubpage(ofPage.page) ? "Same as its page" : "Same as project"}
-            colors={themes.find((t) => t.id === projectThemeId)?.preview_colors}
-            title={isSubpage(ofPage.page) ? "Draw it in the theme of the page it is on" : "Draw this page in the project's theme"}
-            selected={!own}
-            onChoose={() => ofPage.choose("")}
-          />
-        )}
-        {themes.map((t) => (
-          <Card
-            key={t.id}
-            name={t.name}
-            colors={t.preview_colors}
-            title={ofPage ? `Draw this page in "${t.name}"` : `Switch to "${t.name}"`}
-            selected={(ofPage ? own : projectThemeId) === t.id}
-            onChoose={() => (ofPage ? ofPage.choose(t.id) : onProjectTheme(t.id))}
-          />
-        ))}
+        {ofPage && scope === "page"
+          ? <PageCards themes={themes} projectThemeId={ofProject.id} {...ofPage} />
+          : <ProjectCards themes={themes} {...ofProject} />}
       </div>
 
-      <Note>{scopeNote(!!ofPage, own, themes)}</Note>
+      <Note>{scopeNote(scope, own, themes)}</Note>
 
       <div style={{ height: 1, background: "var(--border-color)", margin: "4px 0 8px" }} />
     </>
   );
 }
 
+function ProjectCards({ themes, id, choose }: { themes: ThemeCard[] } & ThemeListProps["ofProject"]) {
+  return themes.map((t) => <Card key={t.id} theme={t} title={`Switch to "${t.name}"`} selected={id === t.id} onChoose={choose} />);
+}
+
+interface PageCardsProps {
+  themes: ThemeCard[];
+  projectThemeId: string | undefined;
+  page: UIPage;
+  choose: Choose;
+}
+
+function PageCards({ themes, projectThemeId, page, choose }: PageCardsProps) {
+  const own = page.theme_id || "";
+  const [name, title] = isSubpage(page)
+    ? ["Same as its page", "Draw it in the theme of the page it is on"]
+    : ["Same as project", "Draw this page in the project's theme"];
+  const preview_colors = themes.find((t) => t.id === projectThemeId)?.preview_colors ?? [];
+  return (
+    <>
+      <Card theme={{ id: "", name, preview_colors }} title={title} selected={!own} onChoose={choose} />
+      {themes.map((t) => <Card key={t.id} theme={t} title={`Draw this page in "${t.name}"`} selected={own === t.id} onChoose={choose} />)}
+    </>
+  );
+}
+
 /** What the list cannot show about the page on screen, or nothing. */
-function scopeNote(ofPage: boolean, own: string, themes: ThemeCard[]): string | null {
+function scopeNote(scope: Scope, own: string, themes: ThemeCard[]): string | null {
   if (!own) return null;
-  if (!ofPage) return "The page on screen has its own theme and keeps it.";
+  if (scope === "project") return "The page on screen has its own theme and keeps it.";
   if (themes.some((t) => t.id === own)) return null;
   return `This page's theme ("${own}") is not in this project, so the page is drawn in the project's theme.`;
 }
@@ -128,18 +151,17 @@ function ScopeSwitch({ scope, onChange }: { scope: Scope; onChange: (scope: Scop
 }
 
 interface CardProps {
-  name: string;
-  colors: string[] | undefined;
+  theme: ThemeCard;
   title: string;
   selected: boolean;
-  onChoose: () => void;
+  onChoose: Choose;
 }
 
-function Card({ name, colors, title, selected, onChoose }: CardProps): ReactNode {
+function Card({ theme, title, selected, onChoose }: CardProps): ReactNode {
   return (
     <button
       type="button"
-      onClick={onChoose}
+      onClick={() => onChoose(theme.id)}
       title={title}
       aria-pressed={selected}
       style={{
@@ -152,14 +174,14 @@ function Card({ name, colors, title, selected, onChoose }: CardProps): ReactNode
       }}
     >
       <div style={{ display: "flex", gap: 2, justifyContent: "center", marginBottom: 3 }}>
-        {(colors || []).slice(0, 4).map((c, i) => (
+        {(theme.preview_colors || []).slice(0, 4).map((c, i) => (
           <div
             key={i}
             style={{ width: 14, height: 14, borderRadius: 3, backgroundColor: c, border: "1px solid rgba(128,128,128,0.3)" }}
           />
         ))}
       </div>
-      <div style={{ fontSize: 10, fontWeight: selected ? 600 : 400, color: "var(--text-primary)" }}>{name}</div>
+      <div style={{ fontSize: 10, fontWeight: selected ? 600 : 400, color: "var(--text-primary)" }}>{theme.name}</div>
     </button>
   );
 }

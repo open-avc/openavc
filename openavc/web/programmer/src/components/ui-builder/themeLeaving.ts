@@ -6,6 +6,7 @@
  * project's. The edit that does it is panelEdits.ts `leaveTheme`; these are
  * the words for it and the theme the Studio is left on.
  */
+import type { ThemeSummary } from "../../api/systemClient";
 import type { ProjectConfig } from "../../api/types";
 import { blankThemeId, projectThemeId } from "../../views/ui-builder/builderTheme";
 
@@ -22,20 +23,23 @@ function pagesWith(project: ProjectConfig, id: string): string[] {
   return project.ui.pages.filter((page) => page.theme_id === id).map((page) => `"${page.name || page.id}"`);
 }
 
-export function leavingTheme(project: ProjectConfig, id: string, nameOf: (id: string) => string): Leaving {
-  const settings = project.ui.settings;
-  const drawn = projectThemeId(settings) === id;
-  const next = drawn ? blankThemeId(settings) : projectThemeId(settings);
+const WILL = { project: "switches to", page: "goes back to", pages: "go back to" };
+const DID = { project: "now uses", page: "now uses", pages: "now use" };
+
+/** What becomes of the project, which goes to the theme called `next` if it goes to any, and of the pages. */
+function told(verbs: typeof WILL, next: string | null, pages: string[]): string {
+  const said: string[] = [];
+  if (next) said.push(`The project ${verbs.project} ${next}.`);
+  if (pages.length === 1) said.push(`The page ${pages[0]} ${verbs.page} the project's theme.`);
+  if (pages.length > 1) said.push(`The pages ${pages.join(", ")} ${verbs.pages} the project's theme.`);
+  return said.join(" ");
+}
+
+export function leavingTheme(project: ProjectConfig, id: string, themes: ThemeSummary[]): Leaving {
+  const drawn = projectThemeId(project.ui.settings);
   const pages = pagesWith(project, id);
-  const named = pages.join(", ");
-  const many = pages.length > 1;
-  const will = [
-    drawn && `The project switches to ${nameOf(next)}.`,
-    pages.length > 0 && (many ? `The pages ${named} go back to the project's theme.` : `The page ${named} goes back to the project's theme.`),
-  ];
-  const did = [
-    drawn && `The project now uses ${nameOf(next)}.`,
-    pages.length > 0 && (many ? `The pages ${named} now use the project's theme.` : `The page ${named} now uses the project's theme.`),
-  ];
-  return { next, will: will.filter(Boolean).join(" "), did: did.filter(Boolean).join(" ") };
+  if (drawn !== id) return { next: drawn, will: told(WILL, null, pages), did: told(DID, null, pages) };
+  const next = blankThemeId(project.ui.settings);
+  const name = themes.find((t) => t.id === next)?.name ?? next;
+  return { next, will: told(WILL, name, pages), did: told(DID, name, pages) };
 }

@@ -274,16 +274,7 @@ export function PropertiesPanel({
         }}
       >
         {/* Theme Section */}
-        {themes && themes.length > 0 && onThemeChange && (
-          <ThemeSection
-            key={page?.id}
-            themes={themes}
-            projectThemeId={currentThemeId}
-            onProjectTheme={onThemeChange}
-            page={page}
-            onPageTheme={onPageTheme}
-          />
-        )}
+        <ThemeSection themes={themes} projectThemeId={currentThemeId} onProjectTheme={onThemeChange} page={page} onPageTheme={onPageTheme} />
 
         {/* Page Properties */}
         {page && onPageChange ? (

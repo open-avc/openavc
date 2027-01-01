@@ -480,9 +480,10 @@ export class PanelTheme {
      */
     takeChange(themeId) {
         if (!this.firstSettled) return;
-        const isAPages = this._letGo(themeId ?? null);
+        const changed = themeId ?? null;
+        const isAPages = this._letGo(changed);
         const settings = this._host.settings() || {};
-        if (themeId != null && themeId !== themeIdOf(settings) && !isAPages) return;
+        if (!isAPages && ![null, themeIdOf(settings)].includes(changed)) return;
         this.apply(settings, { repaint: false }).then(() => this._host.draw());
     }
 
