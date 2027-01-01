@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from itertools import cycle
 from typing import Any, NamedTuple
 
@@ -71,14 +71,19 @@ def _routed(held: Collection, pages: list[dict[str, Any]]) -> dict[str, Any]:
         f"device.{device}.{type_}.{id_}": name or child_words(type_, id_, name)
         for device, role in held.devices.items() for type_, uses in role.children.items() for id_, name in uses.used.items()
     }
-    state: dict[str, Any] = {}
-    for config in (element["matrix_config"] for page in pages for element in page["elements"] if element.get("matrix_config")):
-        sources, destinations = (rows if isinstance(rows := config.get(axis), list) else [] for axis in ("sources", "destinations"))
-        routed = [source["value"] for source in sources if source["value"] not in (0, "0")]  # which is no source
-        keys = [row["label_key"] for row in (*sources, *destinations) if row.get("label_key")]
-        state |= {key: called[of] for key in keys if (of := key.rpartition(".")[0]) in called}
-        state |= {row["route_key"]: value for row, value in zip(destinations, cycle(routed)) if row.get("route_key")}
-    return state
+    configs = (element["matrix_config"] for page in pages for element in page["elements"] if element.get("matrix_config"))
+    return {key: value for config in configs for key, value in _in_use(config, called).items()}
+
+
+def _in_use(config: dict[str, Any], called: Mapping[str, str]) -> dict[str, Any]:
+    """What one matrix reads: the name of each child entity in it, and a source on each destination."""
+    sources, destinations = (rows if isinstance(rows := config.get(axis), list) else [] for axis in ("sources", "destinations"))
+    routed = [source["value"] for source in sources if source["value"] not in (0, "0")]  # which is no source
+    keys = [row["label_key"] for row in (*sources, *destinations) if row.get("label_key")]
+    return {
+        **{key: called[of] for key in keys if (of := key.rpartition(".")[0]) in called},
+        **{row["route_key"]: value for row, value in zip(destinations, cycle(routed)) if row.get("route_key")},
+    }
 
 
 def kept_answer(kept: Kept) -> dict[str, Any]:

@@ -14,7 +14,7 @@ such a line too.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Set
 from typing import Any, NamedTuple
 
 from openavc.core.collection_add import Added
@@ -117,13 +117,27 @@ def _alike_on(element: Mapping[str, Any], walk: References, shape_of: Callable[[
 def _read(rows: list[Row], texts: list[str | None], start: str) -> tuple[Any, ...] | None:
     """The ids a list is of and what its rows are, None where one says something the others do not."""
     of = [(text, row) for text, row in zip(texts, rows) if text]
-    ids, first = [text for text, _ in of], next((n for n, text in enumerate(texts) if text), 0)
-    forms = [form for form in _FORMS if all(_is_written(form(text), row["value"]) for text, row in of)]
-    keys = {_keys(row, f"{start}{text}.") for text, row in of}
-    if not forms or len(keys) != 1 or None in keys or len(set(ids)) != len(ids):
+    ids, form, keys = [text for text, _ in of], _form_of(of), _keys_of(of, start)
+    if form is None or keys is None or len(set(ids)) != len(ids):
         return None
-    others = [row for text, row in zip(texts[:first], rows)], [row for text, row in zip(texts[first:], rows[first:]) if not text]
-    return ids, [str(row.get("label") or "") for _, row in of], forms[0], keys.pop(), others
+    return ids, [str(row.get("label") or "") for _, row in of], form, keys, _of_none(rows, texts)
+
+
+def _form_of(of: list[tuple[str, Row]]) -> Callable[[str], Any] | None:
+    """How each row writes its id, None where they do not all write it one way."""
+    return next((form for form in _FORMS if all(_is_written(form(text), row["value"]) for text, row in of)), None)
+
+
+def _keys_of(of: list[tuple[str, Row]], start: str) -> tuple[tuple[str, str], ...] | None:
+    """The statuses each row reads of its own, None where they do not all read the same."""
+    keys = {_keys(row, f"{start}{text}.") for text, row in of}
+    return keys.pop() if len(keys) == 1 else None
+
+
+def _of_none(rows: list[Row], texts: list[str | None]) -> tuple[list[Row], list[Row]]:
+    """The rows of no child entity, those before the first one and the rest."""
+    first = next(n for n, text in enumerate(texts) if text)
+    return rows[:first], [row for row, text in zip(rows[first:], texts[first:]) if not text]
 
 
 def _is_written(form: Any, value: Any) -> bool:
@@ -212,19 +226,24 @@ def list_every(room: Room, collection: Collection, found: Match, added: Added) -
     """Make each list of every one in what was ``added`` from what its device
     here has, or say that it is of examples where that is not known."""
     called = {element.id: in_words(element.model_dump()) for page in collection.all_pages() for element in page.elements}
-    is_known: dict[tuple[str, str], list[bool]] = {}
-    for one in _alike(collection):
-        device, control = found.chosen(device_key(one.device)), added.names.get((CONTROL, one.control), one.control)
-        if not _is_every(collection, one) or (device and not _is_same_driver(room, collection, found, one)):
-            continue
+    is_known: dict[str, list[bool]] = {}
+    for one, device in _every_here(room, collection, found):
         there = children_of(room, device, one.child_type) if device else {}
-        if there:
-            _list(room, control, one._replace(device=device), there)
-        is_known.setdefault((one.control, control), []).append(bool(there))
-    for (was, control), known in is_known.items():
+        _list(room, added.names.get((CONTROL, one.control), one.control), one._replace(device=device), there)
+        is_known.setdefault(one.control, []).append(bool(there))
+    for was, known in is_known.items():
+        control = added.names.get((CONTROL, was), was)
         # As they were saved where there is no device here to read them by, which is the same.
         lists = _listed_by(_element(room, control), room) or [one for one in _alike(collection) if one.control == was]
         added.to_check.append(_line(called[was], control, lists, all(known)))
+
+
+def _every_here(room: Room, collection: Collection, found: Match) -> Iterator[tuple[_Alike, str]]:
+    """Each list of every one that is one here too, and its device here, blank while there is none."""
+    for one in _alike(collection):
+        device = found.chosen(device_key(one.device))
+        if _is_every(collection, one) and (not device or _is_same_driver(room, collection, found, one)):
+            yield one, device
 
 
 def _line(name: str, control: str, lists: list[_Alike], is_known: bool) -> Check:
@@ -241,8 +260,9 @@ def _mark(lists: list[_Alike]) -> str:
 
 
 def _list(room: Room, control: str, one: _Alike, there: Has) -> None:
+    """Make the list again from what is ``there``, and leave it as it is where nothing is."""
     element = _element(room, control)
-    if element is not None:
+    if there and element is not None:
         element.matrix_config = {**(element.matrix_config or {}), one.axis: one.rows(there, _schema(room, *one.type))}
 
 
@@ -260,9 +280,14 @@ def still_to_list(room: Room, line: Check) -> Check | None:
     both = [(set(one.ids), children_of(room, *one.type).keys()) for one in lists]
     if line.fix == LIST_MORE:
         return line._replace(fix=LIST) if any(there - listed for listed, there in both) else None
-    if all(there == listed for listed, there in both):
+    return _still_examples(line, [there for listed, there in both if there != listed])
+
+
+def _still_examples(line: Check, others: list[Set[str]]) -> Check | None:
+    """The line of a matrix that lists examples, by what the devices of the lists that are not theirs have."""
+    if not others:
         return None
-    return line if any(there and there != listed for listed, there in both) else line._replace(fix="")
+    return line if any(others) else line._replace(fix="")
 
 
 class NothingToList(LookupError):
@@ -273,15 +298,19 @@ def list_all(room: Room, record: AddedCollection, control: str) -> None:
     """List every child entity its device has in a matrix the add brought,
     with a line for when that has more."""
     lines = [one for one in record.to_check if one.get("id") == control and one.get("fix") in _NOTES]
-    still = [still_to_list(room, Check(**one)) for one in lines if DONE not in one]
-    if not any(line and line.fix for line in still):
+    if not any(_can_list(room, one) for one in lines):
         raise NothingToList("There is nothing more to list in this control yet.")
     has = [(one, children_of(room, *one.type)) for one in _listed_by(_element(room, control), room)]
     for one, there in has:
-        if there:
-            _list(room, control, one, there)
+        _list(room, control, one, there)
     line = _line(lines[0]["name"], control, _listed_by(_element(room, control), room), all(there for _, there in has))
     record.to_check = [*(one for one in record.to_check if one not in lines), *as_kept([line])]
+
+
+def _can_list(room: Room, line: Mapping[str, Any]) -> bool:
+    """Whether a line the add keeps is one that List them all is on."""
+    still = None if DONE in line else still_to_list(room, Check(**line))
+    return still is not None and bool(still.fix)
 
 
 def _element(room: Room, control: str) -> UIElement | None:
