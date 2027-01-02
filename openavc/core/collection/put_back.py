@@ -144,6 +144,7 @@ def _same_device(now: DeviceRole, was: DeviceRole | None) -> DeviceRole:
         commands=now.commands, readings=now.readings, command_info=commands,
         reading_info=_still(was.reading_info, now.reading_info, shown),
         child_params=_still(was.child_params, now.child_params, now.commands),
+        child_readings=_still(was.child_readings, now.child_readings, now.readings),
         children={type_: _same_children(held, was.children.get(type_)) for type_, held in now.children.items()},
     )
 
@@ -158,5 +159,5 @@ def _same_children(now: Children, was: Children | None) -> Children:
         return now
     return now.model_copy(update={
         "used": {id_: was.used.get(id_, name) for id_, name in now.used.items()}, "fixed": was.fixed or now.fixed,
-        "every": was.every | now.every,
+        "every": was.every | now.every, "examples": was.examples and not now.fixed,
     })

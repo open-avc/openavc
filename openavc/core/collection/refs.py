@@ -110,6 +110,8 @@ class References:
     shown: Callable[[Shown, str], Any] = shown_the_same
     #: The child entity to write in the place of one, in the form its device takes, given how it was written and how a state key spells it.
     child_form: Callable[[Ref, Any, str, str], Any] = lambda one, value, text, new: as_written(value, text, new)
+    #: Whether what a reading says is one of the device's child entities, and not its word for none of them.
+    is_child: Callable[[Ref], bool] = lambda child: True
     #: Told of each child entity something is read of, with what: ``zone.*.level``.
     child_read: Callable[[Ref, str], None] = lambda child, reading: None
     #: Told of each command given to a device group, by the group's id.
@@ -341,14 +343,28 @@ class References:
             node |= {name: self._looks(looks, one, where) for name in _LOOKS if (looks := mapping(node.get(name)))}
         for holder, name in places:
             if is_written(holder.get(name)):
-                holder[name] = self.shown(one._replace(value=holder[name]), where)
+                holder[name] = self.compared(one._replace(value=holder[name]), where)
+
+    def compared(self, one: Shown, where: str) -> Any:
+        """A value a reading is compared with: a child entity, where that is what the reading says."""
+        child_type = self.shape(one.device).child_readings.get(one.reading, "")
+        child = Ref(CHILD, "", PICK, one.device, child_type)
+        return self.child(child, one.value, where) if self._says_one(child, one.value) else self.shown(one, where)
+
+    def _says_one(self, child: Ref, value: Any) -> bool:
+        """Whether a value is one of the child entities ``child`` is the type of."""
+        shape = self.shape(child.device)
+        if child.child_type not in shape.child_types or is_open(value):
+            return child.child_type in shape.child_types
+        text = shape.child_text(child.child_type, value)
+        return bool(text) and self.is_child(child._replace(name=text))
 
     def _looks(self, looks: Mapping[str, Any], one: Shown, where: str) -> dict[str, Any]:
         """What a look has for each value. Two that are now the same keep the
         first, and the other under the name it had."""
         found: dict[str, Any] = {}
         for value, look in looks.items():
-            new = as_text(self.shown(one._replace(value=value), where))
+            new = as_text(self.compared(one._replace(value=value), where))
             found.setdefault(value if new in found else new, look)
         return found
 

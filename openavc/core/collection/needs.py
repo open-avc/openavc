@@ -61,7 +61,8 @@ def shapes(collection: Collection) -> Callable[[str], Shape]:
 
 
 def shape_of(role: DeviceRole) -> Shape:
-    return Shape({type_: {"id_format": held.id_format} for type_, held in role.children.items()}, role.child_params)
+    types = {type_: {"id_format": held.id_format} for type_, held in role.children.items()}
+    return Shape(types, role.child_params, role.child_readings)
 
 
 def roles_in(collection: Collection) -> CallRoles:

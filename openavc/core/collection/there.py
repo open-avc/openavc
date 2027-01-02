@@ -25,6 +25,7 @@ from openavc.drivers.spec import CHILD_RESERVED_PROPS, NUMERIC_TYPES, PLATFORM_D
 from openavc.drivers.truth_words import read_truth
 from openavc.drivers.usable_number import usable_number
 from openavc.ui.live_names import name_variable
+from openavc.ui.matrix_inference import declared_routes
 
 
 class Listed(NamedTuple):
@@ -207,7 +208,7 @@ class There:
 
     @cached_property
     def shape(self) -> Shape:
-        return Shape.of(self.defined, self.child_types)
+        return Shape.of(self.defined, self.child_types, declared_routes(self._info))
 
     @property
     def defined(self) -> Mapping[str, Any]:

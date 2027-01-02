@@ -29,7 +29,7 @@ from typing import Any, NamedTuple
 from openavc.core import asset_tree, project_unit
 from openavc.core.collection.add import Added
 from openavc.core.collection.edit import open_apart
-from openavc.core.collection.file import KEEPS_ITS_OWN, Collection, CollectionUnusable
+from openavc.core.collection.file import Collection, CollectionUnusable
 from openavc.core.collection.fit import NotForDriver, misfits, refuse_other_devices
 from openavc.core.collection.names import MACRO, PAGE, SCRIPT
 from openavc.core.collection.room import Installed, Room
@@ -241,7 +241,7 @@ def _made(shelf: DriverShelf, room: Room, wanted: Wanted, folder: Path) -> Made:
 def _as_an_example(collection: Collection, wanted: Wanted) -> None:
     next(page for page in collection.pages if page.id == wanted.id).name = wanted.name
     for uses in (uses for role in collection.devices.values() for uses in role.children.values()):
-        uses.fixed = uses.fixed or KEEPS_ITS_OWN
+        uses.examples = not uses.fixed
 
 
 def _does_not_fit(shelf: DriverShelf, collection: Collection) -> list[str]:

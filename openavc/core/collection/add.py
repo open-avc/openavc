@@ -210,6 +210,7 @@ class _Adder:
         self.added = Added()
         self.walk = References(
             self.visit, shapes(collection), self._in_call, tell=self.tell, shown=self.shown, child_form=match.child_form,
+            is_child=lambda child: child.name in collection.devices[child.device].children[child.child_type].used,
         )
         self.notes = Notes(match, collection.devices, self.walk)
         self.new: dict[tuple[str, str], str] = {}

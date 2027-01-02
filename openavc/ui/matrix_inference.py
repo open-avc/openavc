@@ -38,7 +38,7 @@ engine behind it.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 from openavc.drivers.child_entities import child_id_text
@@ -1045,6 +1045,15 @@ def _declared_planes(
             typed=True,
         ))
     return planes or None
+
+
+def declared_routes(info: Mapping[str, Any]) -> Iterator[tuple[str, str, str]]:
+    """Each reading a driver's ``routing:`` block says a route shows in, as
+    ``decoder.*.source_video`` (``source_video`` for the device's own), with the
+    command that routes there and the parameter that takes the source."""
+    for plane in _declared_planes(info, _as_mapping(info.get("child_entity_types")), _as_mapping(info.get("commands"))) or ():
+        reading = f"{plane.dest_ctype}.*.{plane.prop}" if plane.dest_ctype else plane.prop
+        yield reading, plane.command or "", plane.source_param
 
 
 def _guessed_planes(

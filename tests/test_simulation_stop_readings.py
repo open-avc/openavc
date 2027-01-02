@@ -226,3 +226,53 @@ def test_an_ordinary_reconnect_leaves_a_childs_readings_alone():
     driver.register_blocks()
 
     assert _block(driver) == {"name": "Renamed", "channels": 2, "level": -3.0}
+
+
+# ── Which children the equipment itself has ──
+
+
+class _AcmeHub(_AcmeMatrix):
+    """A hub whose senders it lists by address, with nothing else read of them."""
+
+    DRIVER_INFO: dict[str, Any] = {
+        **_AcmeMatrix.DRIVER_INFO,
+        "id": "acme_hub",
+        "name": "Acme Hub",
+        "child_entity_types": {
+            "sender": {"label": "Sender", "id_format": {"type": "string"}, "state_variables": {}},
+        },
+    }
+
+
+def _own(driver: BaseDriver, child_type: str) -> list[int | str]:
+    assert set(driver.list_own_children(child_type)) <= set(driver.list_children(child_type))
+    return driver.list_own_children(child_type)
+
+
+def _stopped(driver: BaseDriver, *children: tuple[str, int | str]) -> BaseDriver:
+    for child_type, local_id in children:
+        driver.register_child(child_type, local_id)
+    driver.forget_child_readings()
+    return driver
+
+
+def test_a_child_only_the_simulator_had_is_not_the_equipments_until_it_is_listed():
+    driver = _stopped(_AcmeHub("hub1", {}, StateStore(), EventBus()), ("sender", "aa1"), ("sender", "aa2"))
+    assert driver.list_children("sender") == ["aa1", "aa2"] and _own(driver, "sender") == []
+
+    driver.register_child("sender", "aa2")
+    driver.register_child("sender", "s1")
+
+    assert _own(driver, "sender") == ["aa2", "s1"]
+
+
+def test_a_child_the_equipment_reports_on_is_its_own_without_being_listed():
+    """A driver that registers what its settings say does so once, before the
+    first connection, so its reports are all that is heard of them."""
+    driver = _stopped(_AcmeMatrix("mx3", {}, StateStore(), EventBus()), ("output", 1), ("output", 2))
+    assert _own(driver, "output") == []
+
+    driver.set_child_state("output", 2, "input", 0)
+    driver.set_child_state("output", 1, "online", True)
+
+    assert _own(driver, "output") == [2]

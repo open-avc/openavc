@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Any, NamedTuple
 
-from openavc.core.collection.children import child_words, children_of
+from openavc.core.collection.children import can_be_one, child_words, children_of
 from openavc.core.collection.choice import LIST, LIST_MORE, THERE, Check, child_key, child_of, trace
 from openavc.core.collection.every import still_to_list
 from openavc.core.collection.lists import Lists
@@ -72,6 +72,7 @@ class _Problems:
         self.found: dict[Check, None] = {}
         self.walk = self.room.walk(self._visit, self._tell, self._shown)
         self.walk.to_group = self._group
+        self.walk.is_child = lambda child: can_be_one(self.room, child)
         self._to_choose: set[Check] = set()
         self._does: set[str] = set()  # a mark of each thing that is done or looked at
         self._drawn: set[tuple[str, str]] = set()  # the controls whose list and scale are read

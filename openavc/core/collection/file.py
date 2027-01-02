@@ -84,6 +84,8 @@ class Children(_Strict):
     every: dict[str, list[str]] = Field(default_factory=dict)
     #: Why these stay the ones it was saved with, or empty when they are chosen on adding.
     fixed: str = ""
+    #: Whether they only stand for those a device has, as on a driver's whole page (``core/collection/examples``).
+    examples: bool = False
 
     @field_validator("id_format", mode="after")
     @classmethod
@@ -131,6 +133,8 @@ class DeviceRole(_Strict):
     reading_info: dict[str, SettingInfo] = Field(default_factory=dict)
     #: Which parameters of a command take a zone or channel, and of which type.
     child_params: dict[str, dict[str, str]] = Field(default_factory=dict)
+    #: Which of those readings say one, as what is routed to an output, and of which type.
+    child_readings: dict[str, str] = Field(default_factory=dict)
 
 
 class GroupRole(_Strict):

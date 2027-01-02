@@ -411,7 +411,7 @@ python -m openavc.core.collection.driver_make save acme_sw4.avcdriver work/room.
     --controls sources "Sources and volume" "An input, mute and volume."
 ```
 
-- **`--controls`** saves the controls of a page, to go on any page. **`--page`** saves the page itself, with the dialogs it opens. It keeps the child entities it was made with, so whoever adds it is not asked about them. **`--macro`** and **`--script`** save one of those. Repeat them to save several at once.
+- **`--controls`** saves the controls of a page, to go on any page. **`--page`** saves the page itself, with the dialogs it opens. Whoever adds it is not asked about child entities: the ones it was made with stand for those their device has. **`--macro`** and **`--script`** save one of those. Repeat them to save several at once.
 - Saving one under a name the driver already has replaces it.
 - Whatever would not work with the driver is an error, and nothing is saved. A line that starts with "note" is something to look at: a status the driver does not declare, a control too small to touch, controls that overlap.
 
@@ -421,7 +421,7 @@ What to know when you write one:
 - **A button that turns something on and off** is a `toggle`, which lights up on its own. A button for one of several choices, like Input 1 here, lights up through `show.look`.
 - **Colors** are codes like `#4CAF50`, or the theme's own as `var(--panel-accent)`.
 - **A whole page's own theme** is a theme file, as the Theme Studio exports it, in a `themes` folder beside the project: `work/themes/acme.json`, with `"theme_id": "acme"` on the page. Give a dialog the page opens the same `theme_id`.
-- **For a device with [child entities](devices-and-drivers.md#child-entities)**, make the controls for one of them, the first the device has. Whoever adds the collection picks which one theirs are for. On a whole page, use the first few.
+- **For a device with [child entities](devices-and-drivers.md#child-entities)**, make the controls for one of them, the first the device has. Whoever adds the collection picks which one theirs are for. On a whole page, use the first few, numbered in the order of their IDs: "Source 1" is the lowest. On each system the page takes the ones that device has, in the same order, so it also works where the IDs are hardware addresses.
 - **For a matrix of all of them**, give the project's device a few as examples, `"child_entities": {"output": {"1": {"label": "Output 1"}, "2": {"label": "Output 2"}}}`, and list those, each with a `label_key` and no `label`. Added to a project, the matrix lists every one that device has.
 - **For any other control**, make one in the UI Builder and look at how it is written in the project file.
 

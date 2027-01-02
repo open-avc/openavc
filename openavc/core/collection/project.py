@@ -20,12 +20,14 @@ from typing import Any, NamedTuple
 from openavc.core import asset_tree, file_news, project_unit
 from openavc.core.change_files import ChangeFiles
 from openavc.core.collection.add import Added, add
+from openavc.core.collection.arrivals import Arrivals
 from openavc.core.collection.at_rest import MACRO, SCRIPT, Rests, Resting
 from openavc.core.collection.belongs import with_its_own
 from openavc.core.collection.connect import Connected, connect, questions, waiting
 from openavc.core.collection.controls import Controls
 from openavc.core.collection.edit import and_these, changed as as_changed, leave, mark_of, open_apart, waited
 from openavc.core.collection.every import chosen_in, list_all, list_every
+from openavc.core.collection.examples import keep_waiting, settle
 from openavc.core.collection.file import KEEPS_ITS_OWN, Collection
 from openavc.core.collection.images import read_image
 from openavc.core.collection.library import Library
@@ -153,6 +155,8 @@ class ProjectCollections:
         self.drivers = DriverCollections(_driver_folders, _declared_by)
         self._rests = Rests(self.room, self._scripts_written)
         self._undoable = Undoable()
+        #: What settles the examples of a driver's page once their device has said what it has.
+        self.arrivals = Arrivals(engine, self._settle)
 
     @property
     def library(self) -> Library:
@@ -187,7 +191,7 @@ class ProjectCollections:
         project = project or self._engine.project
         return Room(
             project,
-            Installed(lambda device: driver_info(project, device), self._children, self._reports),
+            Installed(lambda device: driver_info(project, device), self._children, self._reports, self._own_children),
             files_beside(project, Path(self._engine.project_path).parent),
             waited(being_changed) if being_changed else None,
         )
@@ -203,6 +207,14 @@ class ProjectCollections:
             driver.format_child_id(child_type, id_): child_display_name("", driver.get_child_state(child_type, id_), definition)
             for id_ in driver.list_children(child_type)
         }
+
+    def _own_children(self, device: str, child_type: str) -> list[str]:
+        """Those of a type the equipment has said it has."""
+        driver = self._engine.devices.get_driver(device)
+        if driver is None or self._engine.devices.redirected_to_simulator(device):
+            return []
+        own = driver.list_own_children(child_type) if child_type in driver.get_child_entity_types() else ()
+        return [driver.format_child_id(child_type, id_) for id_ in own]
 
     def _reports(self, device: str, reading: str) -> bool:
         """Whether a device has reported something, for any of its child entities."""
@@ -256,6 +268,7 @@ class ProjectCollections:
                 raise NeedsAnswer(chosen)
             added = add(room, collection, chosen, adding.spot)
             list_every(room, collection, chosen, added)
+            keep_waiting(room, collection.devices, chosen)
             self._write(files, added.scripts, added.images, added.themes)
             project.added_collections.append(record_of(room, adding.id, collection, added))
             done.append(added)
@@ -268,6 +281,12 @@ class ProjectCollections:
         self._last = _Last(("add", adding.id), (done[0], outcome), outcome.revision)
         await self._tell_of(done[0].images, done[0].themes)
         return done[0], outcome
+
+    async def _settle(self) -> None:
+        """Put the examples that wait on what their devices have by now, with
+        no change made when that is nothing new."""
+        if settle(self.room(self._engine.project.model_copy(deep=True))):
+            await self._change(lambda project, files: settle(self.room(project)), None)
 
     def _refuse_again(self, id_: str, project: ProjectConfig) -> None:
         if any(record.id == id_ for record in project.added_collections):

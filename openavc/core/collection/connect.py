@@ -19,7 +19,8 @@ from openavc.core.collection.file import Children, Collection, DeviceRole, Group
 from openavc.core.collection.match import Match, match
 from openavc.core.collection.needs import Needs
 from openavc.core.collection.notes import Notes
-from openavc.core.collection.record import DONE, Part, as_kept, drop, is_changed, mark, parts_of, read_parts, set_in
+from openavc.core.collection.examples import keep_waiting
+from openavc.core.collection.record import DONE, Part, as_kept, drop, mark_again, parts_of, read_parts, rewritten, unchanged
 from openavc.core.collection.names import CHILD, CONTROL, DEVICE, GROUP, MACRO, PAGE, READING, SCRIPT, VARIABLE, Ref
 from openavc.core.collection.refs import References
 from openavc.core.collection.room import Room
@@ -29,7 +30,7 @@ from openavc.core.collection.told import Said, Shown, Told
 from openavc.core.collection.unset import Unset, knowing, unset_in
 from openavc.core.collection.wants import Want, Wants
 from openavc.core.not_connected import is_open, open_name
-from openavc.core.project_loader import AddedCollection, MacroConfig, MadeFor, UIElement, UIPage, VariableConfig
+from openavc.core.project_loader import AddedCollection, MadeFor, UIElement
 
 
 class ChoiceGone(LookupError):
@@ -75,11 +76,12 @@ def connect(room: Room, record: AddedCollection, answers: Mapping[str, str]) -> 
     still = _Open(room, record)
     chosen = _matched(still, answers)
     new = _settled(chosen, answers, still.others)
-    untouched = [part for part in parts_of(record) if not is_changed(room, record, part)]
+    untouched = unchanged(room, record)
     writer = _Writer(still, chosen, new)
     scripts = writer.write()
     retitle(room, chosen, still.roles, _controls_of(room, record), new.keys())
-    _mark(room, record, untouched, scripts)
+    mark_again(room, record, untouched, scripts)
+    keep_waiting(room, still.roles, chosen, new.keys())
     record.waiting = {key: about for key, about in still.waits.items() if key not in new} | _left_open(chosen, new)
     _keep_made_for(record, chosen, still.roles)
     _keep_checks(record, [*(check for key, check in chosen.unsure.items() if key in new), *writer.notes.found])
@@ -147,13 +149,6 @@ def _both(one: Any, other: Any) -> Any:
     if isinstance(one, list) and isinstance(other, list):
         return [*one, *(held for held in other if held not in one)]
     return other
-
-
-def _mark(room: Room, record: AddedCollection, parts: list[Part], scripts: Mapping[str, str]) -> None:
-    """Take ``parts`` as they are now for what the add brought."""
-    for part in parts:
-        held = scripts.get(part.id) if part.kind == SCRIPT else None
-        record.parts[part.kind][part.id] = mark(held if held is not None else set_in(room, part))
 
 
 def _kind(key: str) -> str:
@@ -453,21 +448,13 @@ class _Writer:
 
 def _rewrite_logic(room: Room, walk: References, ids: Mapping[str, set[str]]) -> None:
     project, macros, variables = room.project, ids.get(MACRO, set()), ids.get(VARIABLE, set())
-    project.macros = [_read(walk.macro, m, MacroConfig) if m.id in macros else m for m in project.macros]
-    project.variables = [_read(walk.variable, v, VariableConfig) if v.id in variables else v for v in project.variables]
+    project.macros = [rewritten(walk.macro, m) if m.id in macros else m for m in project.macros]
+    project.variables = [rewritten(walk.variable, v) if v.id in variables else v for v in project.variables]
 
 
 def _rewrite_pages(room: Room, walk: References, ids: Mapping[str, set[str]]) -> None:
     controls, pages = ids.get(CONTROL, set()), ids.get(PAGE, set())
     for index, page in enumerate(room.project.ui.pages):
-        page.elements = [_read(walk.control, e, UIElement) if e.id in controls else e for e in page.elements]
+        page.elements = [rewritten(walk.control, e) if e.id in controls else e for e in page.elements]
         if page.id in pages:
-            data = page.model_dump(mode="json")
-            walk.page(data)
-            room.project.ui.pages[index] = UIPage.model_validate(data)
-
-
-def _read(walk: Any, held: Any, model: Any) -> Any:
-    data = held.model_dump(mode="json")
-    walk(data)
-    return model.model_validate(data)
+            room.project.ui.pages[index] = rewritten(walk.page, page)

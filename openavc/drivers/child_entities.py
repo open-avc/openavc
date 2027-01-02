@@ -623,15 +623,15 @@ class ChildEntities(ChildRegistration):
         tells it from a value the simulator supplied; the driver says it again
         when it next registers the child (``_fill_forgotten``)."""
         taken_back: list[_ChildWrite] = []
-        for child_type, local_id in self._registered_children():
+        children = list(self._registered_children())
+        self._forgotten_children.update(children)
+        for child_type, local_id in children:
             schema = self._effective_child_schema(child_type, local_id)
             readings = {prop: None for prop in schema if prop not in self._CHILD_RESERVED_PROPS}
             if readings:
                 taken_back.append((child_type, local_id, readings))
-        if not taken_back:
-            return
-        self.set_children_state_batch(taken_back)
-        self._forgotten_children.update((child_type, local_id) for child_type, local_id, _ in taken_back)
+        if taken_back:
+            self.set_children_state_batch(taken_back)
 
     def _fill_forgotten(
         self, child_type: str, local_id: int | str, initial_state: dict[str, Any],
@@ -896,6 +896,18 @@ class ChildEntities(ChildRegistration):
         if bucket is None:
             return []
         return list(bucket.keys())
+
+    def list_own_children(self, child_type: str) -> list[int | str]:
+        """:meth:`list_children` without those that only a simulator said
+        there are: each one kept when it stopped (``forget_child_readings``)
+        that the equipment has neither listed nor reported on since."""
+        return [local_id for local_id in self.list_children(child_type) if self._is_its_own(child_type, local_id)]
+
+    def _is_its_own(self, child_type: str, local_id: int | str) -> bool:
+        if (child_type, local_id) not in self._forgotten_children:
+            return True
+        held = self.get_child_state(child_type, local_id)
+        return any(value is not None for prop, value in held.items() if prop not in self._CHILD_RESERVED_PROPS)
 
     def is_child_registered(self, child_type: str, local_id: int | str) -> bool:
         """True if ``register_child(child_type, local_id)`` has been called

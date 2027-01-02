@@ -51,6 +51,7 @@ STAGES: dict[str, str | None] = {
     "loading the triggers": None,
     "starting live macro and plugin updates": None,
     "starting the settings devices report": "filled_in_settings",
+    "starting the example pages that wait for their device": "example_pages",
     "starting the network services": "network_services",
     "starting the periodic backup and clean-up": "periodic_tasks",
     "clearing files left by earlier commands": "staged_files",

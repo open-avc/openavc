@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable, Set
-from typing import Any
+from collections.abc import Callable, Iterable, Mapping, Set
+from typing import Any, TypeVar
 
 from pydantic import BaseModel
 
@@ -23,6 +23,8 @@ from openavc.core.collection.names import CONTROL, IMAGE, MACRO, PAGE, SCRIPT, T
 from openavc.core.collection.refs import References
 from openavc.core.collection.room import Room
 from openavc.core.project_loader import AddedCollection, ProjectConfig
+
+_Held = TypeVar("_Held", bound=BaseModel)
 
 
 def record_of(room: Room, id_: str, collection: Collection, added: Added) -> AddedCollection:
@@ -83,6 +85,25 @@ def _functions(room: Room, parts: list[Part]) -> dict[str, list[str]]:
 def is_changed(room: Room, record: AddedCollection, part: Part) -> bool:
     """Whether somebody has changed a part that is still here since it came in."""
     return mark(set_in(room, part)) != record.parts[part.kind][part.id]
+
+
+def unchanged(room: Room, record: AddedCollection) -> list[Part]:
+    """The parts that are as they came in."""
+    return [part for part in parts_of(record) if not is_changed(room, record, part)]
+
+
+def mark_again(room: Room, record: AddedCollection, parts: Iterable[Part], scripts: Mapping[str, str]) -> None:
+    """Take ``parts`` as they are now for what the add brought, a script by its source in ``scripts``."""
+    for part in parts:
+        held = scripts.get(part.id) if part.kind == SCRIPT else None
+        record.parts[part.kind][part.id] = mark(held if held is not None else set_in(room, part))
+
+
+def rewritten(walk: Callable[[dict[str, Any]], None], held: _Held) -> _Held:
+    """A piece of the project with the names in it that ``walk`` writes."""
+    data = held.model_dump(mode="json")
+    walk(data)
+    return type(held).model_validate(data)
 
 
 def mark(held: Any) -> str:

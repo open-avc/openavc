@@ -141,7 +141,7 @@ class Lists:
         do, lit = mapping(self.element.get("bindings")).get("do"), self.lit
         if lit is None or _gives(do, _VALUE):
             return
-        now = {as_text(row["value"]): self.walk.shown(lit._replace(value=row["value"]), self.where) for row in rows if is_written(row["value"])}
+        now = {as_text(row["value"]): self.walk.compared(lit._replace(value=row["value"]), self.where) for row in rows if is_written(row["value"])}
         for row in rows:
             row["value"] = now.get(as_text(row["value"]), row["value"])
         for action in actions_in(do, "value_map"):

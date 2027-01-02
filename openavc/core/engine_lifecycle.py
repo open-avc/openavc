@@ -342,6 +342,11 @@ _FILLED_IN_SETTINGS = GoOn(
     "Settings that devices fill in, such as a model or a MAC address, are not "
     "being saved from the equipment. Check the server log for the reason.",
 )
+_EXAMPLES = GoOn(
+    "example_pages", "starting the example pages that wait for their device",
+    "A page that came with a driver is not being put on the inputs, outputs or "
+    "units its device has. Check the server log for the reason.",
+)
 _NETWORK_SERVICES = GoOn(
     "network_services", "starting the network services",
     "The network services did not finish starting, so the cloud connection, "
@@ -466,6 +471,8 @@ class EngineLifecycleMixin:
         await run.run("starting live macro and plugin updates", self._bridge_events_to_ws)
         # Save a value a device reports into a config field that asks for it
         await run.go_on(_FILLED_IN_SETTINGS, self.learned_config.start)
+        # Put an example page on the child entities its device says it has
+        await run.go_on(_EXAMPLES, self.collections.arrivals.start)
         for part in await run.go_on(_NETWORK_SERVICES, self._start_network_services) or ():
             run.kept(_NETWORK_PARTS[part])
         await run.go_on(_PERIODIC_TASKS, self._start_background_tasks)
@@ -748,6 +755,7 @@ class EngineLifecycleMixin:
         await run.run("the update manager", self._stop_update_manager)
         await run.run("panel software updates", self._stop_panel_software)
         await run.run("learned config", self.learned_config.stop)
+        await run.run("the example pages that wait", self.collections.arrivals.stop)
         # Unsubscribe all event/state handlers to prevent leaks on reload
         await run.run("the engine's subscriptions", self._drop_subscriptions)
         # What was set before the stop is written now, before any stage can

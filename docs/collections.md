@@ -98,7 +98,9 @@ It goes in as a page of its own, connected to the device. Use it as it is, or ta
 
 Each group on it works on its own, so you can copy one to another page, where it takes that page's [theme](ui-builder.md#a-theme-for-one-page).
 
-The page has controls for the first few sources, outputs or zones, however many your device has. Nothing is asked about those it does not have yet: their controls start working once it does.
+The page has controls for the first few sources, outputs or zones. Nothing is asked about those. Once the device is connected, the page takes the ones it has, in order, and shows their names where the device has them. So does anything you copied from the page before then. If the device has fewer than the page has room for, the rest of the controls wait, and each takes the next one you add. To use a different one on a control, change it in the UI Builder like on any other page.
+
+While the device is simulated, the page works with the simulator's. It takes the real ones when you stop the simulation and the device connects.
 
 ### When the Driver Is Updated
 

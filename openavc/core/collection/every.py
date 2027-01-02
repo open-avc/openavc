@@ -169,7 +169,7 @@ def _children(collection: Collection, one: _Alike) -> Children:
 
 def _is_every(collection: Collection, one: _Alike) -> bool:
     uses = _children(collection, one)
-    return not uses.fixed and one.mark in uses.every.get(one.control, ())
+    return not (uses.fixed or uses.examples) and one.mark in uses.every.get(one.control, ())
 
 
 def note_every(collection: Collection, room: Room) -> None:

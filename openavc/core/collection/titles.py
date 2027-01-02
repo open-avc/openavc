@@ -51,24 +51,41 @@ class _Moved(NamedTuple):
         return self.now or words if words == self.was else words
 
 
-def retitle(room: Room, match: Match, roles: Mapping[str, DeviceRole], controls: Iterable[Any], only: Set[str] | None = None) -> None:
-    """Change it on each of ``controls``, for ``only`` those choices when they are given."""
-    titles, moved = _titles(room, match, roles, only), _moved(room, match, roles, only)
+class _Words(NamedTuple):
+    """What becomes of words: what each title is here, and the child entities that are other ones here."""
 
-    def here(words: str, live: str) -> str:
+    room: Room
+    titles: Mapping[str, str]
+    moved: Mapping[NameKey | None, list[_Moved]]
+
+    def here(self, words: str, live: str) -> str:
         """Some words as they are here, over the live name they stand in for, if any."""
         if not live:
-            return titles.get(words) or words
-        of = name_key(live, lambda device: room.info(device).get("child_entity_types"))
+            return self.titles.get(words) or words
+        of = name_key(live, lambda device: self.room.info(device).get("child_entity_types"))
         # Two that are one here: the words say which of them they were written for.
-        return next((new for new in (one.stands_in(words) for one in moved.get(of, ())) if new != words), words)
+        return next((new for new in (one.stands_in(words) for one in self.moved.get(of, ())) if new != words), words)
 
+
+def retitle(room: Room, match: Match, roles: Mapping[str, DeviceRole], controls: Iterable[Any], only: Set[str] | None = None) -> None:
+    """Change it on each of ``controls``, for ``only`` those choices when they are given."""
+    _write(controls, _Words(room, _titles(room, match, roles, only), _moved(room, match, roles, only)))
+
+
+def renumber(room: Room, controls: Iterable[Any], new: Mapping[NameKey, str]) -> None:
+    """Change the number in what stands in for a live name on each of
+    ``controls``: ``new`` has the id each child entity's place had before, by the one it is."""
+    numbers = {here: (int(was), int(here.child)) for here, was in new.items() if (was + here.child).isdecimal()}
+    _write(controls, _Words(room, {}, {here: [_Moved("", "", *both)] for here, both in numbers.items()}))
+
+
+def _write(controls: Iterable[Any], words: _Words) -> None:
     for control in controls:
         live = live_name_key(control.bindings)
         for field in (one for one in _WRITTEN if getattr(control, one, None)):
-            setattr(control, field, here(getattr(control, field), live))
+            setattr(control, field, words.here(getattr(control, field), live))
         for _, key, row in (one for one in named_rows(control) if isinstance(one[2].get("label"), str)):
-            row["label"] = here(row["label"], key)
+            row["label"] = words.here(row["label"], key)
 
 
 def _moved(room: Room, match: Match, roles: Mapping[str, DeviceRole], only: Set[str] | None) -> dict[NameKey | None, list[_Moved]]:

@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
 from openavc.core.collection.check import DRAWN_ELSEWHERE, problem_in
-from openavc.core.collection.children import children_of
+from openavc.core.collection.children import can_be_one, children_of
 from openavc.core.collection.every import note_every
 from openavc.core.collection.file import (
     Children, Collection, CollectionScript, CommandInfo, DeviceRole, GroupRole, OutsideRole, SettingInfo, write_file,
@@ -134,6 +134,7 @@ class _Follower:
     def __post_init__(self) -> None:
         self.project = self.room.project
         self.references = self.room.walk(self.visit, self.tell, self.shown)
+        self.references.is_child = lambda child: can_be_one(self.room, child)
 
     # --- What was picked ---
 
@@ -279,6 +280,8 @@ class _Follower:
         _add(role.readings, ref.name)
         if there is not None:
             role.reading_info.setdefault(ref.name, _info(there))
+        if child_type := self.room.shape(ref.device).child_readings.get(ref.name):
+            role.child_readings[ref.name] = child_type
 
     def _group_command(self, ref: Ref, where: str) -> None:
         _add(self._group_role(ref.device).commands, ref.name)

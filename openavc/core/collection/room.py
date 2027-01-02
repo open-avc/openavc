@@ -23,12 +23,14 @@ from openavc.core.project_loader import DeviceConfig, ProjectConfig
 class Installed:
     """A device's ``DRIVER_INFO`` with its own commands, empty when its driver
     is not installed, and the zones or channels of a type it has now, by the
-    text state keys spell them with, each with its label, and whether it
-    reports something its driver does not declare."""
+    text state keys spell them with, each with its label, whether it
+    reports something its driver does not declare, and those of a type the
+    equipment itself has said it has, a simulator's left out."""
 
     info: Callable[[DeviceConfig], Mapping[str, Any]]
     children: Callable[[str, str], Mapping[str, str]] = lambda device, child_type: {}
     reports: Callable[[str, str], bool] = lambda device, reading: False
+    own_children: Callable[[str, str], Collection[str]] = lambda device, child_type: ()
 
 
 @dataclass(frozen=True)

@@ -274,6 +274,10 @@ class DeviceConfig(_ForwardCompatModel):
     child_entities: dict[str, dict[str, ChildEntityConfig]] = Field(
         default_factory=dict
     )
+    # The child entities an example page was made on, by type and id, while the
+    # device has not said that it has as many: each with the one that took its
+    # place, empty for one that waits (core/collection/examples.py).
+    examples: dict[str, dict[str, str]] = Field(default_factory=dict)
 
     @field_validator("id")
     @classmethod

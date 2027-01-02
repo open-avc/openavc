@@ -6,7 +6,7 @@ to be known to read one (``core/collection/refs`` is the walk that finds them).
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from itertools import chain
 from typing import Any, NamedTuple
@@ -65,15 +65,18 @@ class Part(NamedTuple):
 @dataclass(frozen=True)
 class Shape:
     """What the walk has to know of one device's driver: its child types with
-    how each spells an id, and which parameters of each command take one: those
-    it declares to, and any it calls by the type's own name."""
+    how each spells an id, which parameters of each command take one: those it
+    declares to, and any it calls by the type's own name, and which readings
+    say one: what a route it declares goes from."""
 
     child_types: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     child_params: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    child_readings: Mapping[str, str] = field(default_factory=dict)
 
     @classmethod
-    def of(cls, commands: Any, child_types: Any) -> Shape:
-        """From a driver's ``commands`` and ``child_entity_types``."""
+    def of(cls, commands: Any, child_types: Any, routes: Iterable[tuple[str, str, str]] = ()) -> Shape:
+        """From a driver's ``commands`` and ``child_entity_types``, and the
+        ``routes`` it declares (``ui/matrix_inference.declared_routes``)."""
         types = {name: d for name, d in mapping(child_types).items() if isinstance(d, Mapping)}
         params = {
             command: {
@@ -82,7 +85,11 @@ class Shape:
             }
             for command, definition in mapping(commands).items()
         }
-        return cls(types, {command: found for command, found in params.items() if found})
+        says = {reading: params.get(command, {}).get(source) for reading, command, source in routes}
+        return cls(
+            types, {command: found for command, found in params.items() if found},
+            {reading: child_type for reading, child_type in says.items() if child_type},
+        )
 
     def beside(self, saved: Shape) -> Shape:
         """This device's, with what another make of it had, each type and
@@ -92,7 +99,12 @@ class Shape:
             open_name(command): {name: open_name(type_) for name, type_ in held.items()}
             for command, held in saved.child_params.items()
         }
-        return Shape({**self.child_types, **types}, {**self.child_params, **params})
+        says = {open_name(reading): open_name(type_) for reading, type_ in saved.child_readings.items()}
+        return Shape({**self.child_types, **types}, {**self.child_params, **params}, {**self.child_readings, **says})
+
+    def is_numbered(self, child_type: str) -> bool:
+        """Whether those of a type are 1, 2, 3, and not known by a name or an address."""
+        return child_id_kind(dict(self.child_types[child_type])) == DEFAULT_CHILD_ID_KIND
 
     def child_text(self, child_type: str, value: Any) -> str | None:
         """A child's id as its state keys spell it, None when it is not one, as
