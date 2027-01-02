@@ -62,6 +62,22 @@ def test_a_route_uses_up_its_output_and_not_its_input():
     assert (choices["child:router:output:01"].chosen, choices["child:router:input:01"].chosen) == ("02", "01")
 
 
+def _to_all(id_: str, n: int, reading: str):
+    return control(id_, bindings=press(send("router", "route_all", input=n), label={"source": "state", "key": f"device.router.input.{n:02}.{reading}"}))
+
+
+def test_an_input_sent_everywhere_is_picked_like_any_source_and_stays_when_it_is_added_again():
+    room = project(page("main", *(_to_all(f"own_{n}", n, "label") for n in (1, 2))), devices=(_router(),))
+    found = matched(_piece(*(_to_all(f"all_{n}", n, "label") for n in (1, 2))), room)
+    assert [found.choices[f"child:router:input:0{n}"].chosen for n in (1, 2)] == ["01", "02"]
+    assert not found.questions
+
+
+def test_an_input_that_more_is_shown_of_than_its_name_is_worked_and_the_next_one_is_suggested():
+    room = project(page("main", _to_all("own", 1, "input")), devices=(_router(),))
+    assert matched(_piece(_to_all("all", 1, "input")), room).choices["child:router:input:01"].chosen == "02"
+
+
 def test_a_parameter_that_only_looks_like_one_stays_as_it_is():
     room = project(devices=(_router(),))
     added(_piece(control("go", bindings=press(send("router", "mute_output", output_id=2, audio_level=7)))), room,

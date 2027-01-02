@@ -32,19 +32,21 @@ JSON and is rewritten in place.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 from openavc.core.collection.lists import Lists
 from openavc.core.collection.names import (
     CANCEL_GROUP, CHILD, COMMAND, CONTROL, DEVICE, EVENT, FOREIGN, GROUP, IMAGE, LISTEN, MACRO, PAGE, PICK, READ,
-    READING, SCRIPT, SEND, STATUS, THEME, VARIABLE, WRITE, Part, Ref, Shape, as_written, commands_in, in_words, mapping,
+    READING, SCRIPT, SEND, STATUS, THEME, VARIABLE, WRITE, Part, Ref, Shape, as_written, in_words, mapping,
 )
+from openavc.core.collection.picks import One, picked
 from openavc.core.collection.told import Said, Shown, Told, as_text, is_written, shown_the_same, told_the_same
 from openavc.core.condition_eval import VALUELESS_OPERATORS, canonical_operator
 from openavc.core.not_connected import closed_name, is_open, open_name
 from openavc.core.pattern_index import is_glob
+from openavc.ui.matrix_inference import is_source_param
 
 #: The fields that hold an id, and what each names.
 ID_FIELDS = {
@@ -121,7 +123,7 @@ class References:
     _said: dict[int, Said | None] = field(default_factory=dict)
     #: The zones the control being read picks from, by device, type and id:
     #: showing one of those as well (what is on each output) does not work it.
-    _picks: set[tuple[str, str, str | None]] = field(default_factory=set)
+    _picks: set[One] = field(default_factory=set)
 
     @property
     def part(self) -> Part:
@@ -214,9 +216,8 @@ class References:
         self.at, self.element = (CONTROL, element["id"]), element
         where = in_words(element)
         lists = Lists(self, element, where)
-        self._picks = {
-            (one.device, one.child_type, self.shape(one.device).child_text(one.child_type, value))
-            for one, value in (*lists.children(), *self._sources(element))
+        self._picks = picked(element, self.shape) | {
+            (one.device, one.child_type, self.shape(one.device).child_text(one.child_type, value)) for one, value in lists.children()
         }
         self._said = lists.write()
         self._granted(element, where)
@@ -234,13 +235,6 @@ class References:
                 self._images(value, where)
             elif isinstance(value, str) and value.startswith(_ASSET):
                 node[name] = self.text(value, where)
-
-    def _sources(self, element: dict[str, Any]) -> Iterator[tuple[Ref, Any]]:
-        """Each source a control's commands route, whose it is and its value."""
-        for node in commands_in(element):
-            for name, (child_type, use) in self.shape(node["device"]).takes(node["command"]).items():
-                if use == PICK and name in mapping(node.get("params")):
-                    yield Ref(CHILD, "", PICK, node["device"], child_type), node["params"][name]
 
     def _granted(self, holder: dict[str, Any], where: str) -> None:
         """The devices and variables a custom control's code is let use."""
@@ -376,10 +370,9 @@ class References:
         if not isinstance(device, str) or not isinstance(command, str):
             return set()
         params = mapping(node.get("params"))
-        takes = self.shape(device).takes(command)
         named = {
-            name: self.child(Ref(CHILD, "", use, device, child_type), params[name], where)
-            for name, (child_type, use) in takes.items() if name in params
+            name: self._given(name, Ref(CHILD, "", use, device, child_type), params[name], where)
+            for name, (child_type, use) in self.shape(device).takes(command).items() if name in params
         }
         said = self._said[id(node)] if id(node) in self._said else self.tell(Told(device, command, params), where)
         node["command"] = said.command if said else open_name(command)
@@ -389,6 +382,13 @@ class References:
             held = {**params, **named}
             node["params"] = {**{new: held[name] for name, new in said.names.items() if name in held}, **said.values}
         return set()
+
+    def _given(self, name: str, one: Ref, value: Any, where: str) -> Any:
+        """A child entity a command is given, as its setting called ``name``."""
+        text = self.shape(one.device).child_text(one.child_type, value)
+        if is_source_param(name) and (one.device, one.child_type, text) in self._picks:
+            one = one._replace(use=PICK)
+        return self.child(one, value, where)
 
     def _group_command(self, node: dict[str, Any], where: str) -> set[str]:
         if isinstance(node.get("group"), str) and isinstance(node.get("command"), str):

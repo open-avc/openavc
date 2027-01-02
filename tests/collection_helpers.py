@@ -43,6 +43,7 @@ ROUTER = {
     "name": "Acme Router",
     "commands": {
         "route": {"params": {"input": {"type": "integer"}, "output": {"type": "integer"}}},
+        "route_all": {"params": {"input": {"type": "integer"}}},
         "mute_output": {"params": {"output_id": {"type": "integer"}, "audio_level": {"type": "integer"}}},
     },
     "child_entity_types": {
