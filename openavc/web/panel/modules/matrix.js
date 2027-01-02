@@ -720,7 +720,9 @@ class ListMatrix extends MatrixControl {
                 },
             }));
         }
-        row.appendChild(select);
+        const pick = div('matrix-list-pick');
+        pick.appendChild(select);
+        row.appendChild(pick);
         return row;
     }
 

@@ -578,13 +578,35 @@
     color: inherit;
 }
 .panel-select select {
+    font-size: inherit;
+}
+/* What a Select and a list matrix's row both draw: a box with an arrow at its
+   right edge. `appearance: none` takes the browser's own arrow away, and a
+   <select> has no ::after, so the arrow is two background layers, the halves of
+   a chevron, over the surface; each runs half a pixel past the middle, or the
+   browser's rounding leaves a gap between them. `currentColor` is the select's
+   own, so an option's colors from the Appearance card reach the arrow too.
+   The right padding keeps a long option clear of the arrow. Where the box is too
+   narrow for all of it, the padding gives way (100% is the box the select fills),
+   so the arrow never makes a select wider than its box, and the arrow moves to
+   the middle (in a background position, 100% is the room beside one half). */
+.panel-select select,
+.panel-matrix .matrix-list-select {
+    --arrow-half: 0.28em;
+    --arrow-size: calc(var(--arrow-half) + 0.5px) calc(var(--arrow-half) + 0.16em + 1px);
+    --arrow-right: max(0px, min(0.5714rem, calc((100% - var(--arrow-half)) / 2)));
+    --arrow-stroke: transparent calc(50% - 0.055em - 0.5px), currentColor calc(50% - 0.055em + 0.5px),
+        currentColor calc(50% + 0.055em - 0.5px), transparent calc(50% + 0.055em + 0.5px);
     width: 100%;
     padding: 0.4286rem 0.5714rem;
+    padding-right: max(0.5714rem, min(calc(0.5714rem + 2 * var(--arrow-half) + 0.4em), calc(100% - 0.5714rem - 2px)));
     border-radius: 0.4286rem;
     border: 1px solid var(--el-surface-border, var(--panel-surface-border));
-    background: var(--el-surface, var(--panel-surface));
+    background:
+        linear-gradient(45deg, var(--arrow-stroke)) right calc(var(--arrow-right) + var(--arrow-half) - 0.5px) center / var(--arrow-size) no-repeat,
+        linear-gradient(-45deg, var(--arrow-stroke)) right var(--arrow-right) center / var(--arrow-size) no-repeat,
+        var(--el-surface, var(--panel-surface));
     color: inherit;
-    font-size: inherit;
     cursor: pointer;
     -webkit-appearance: none;
     appearance: none;
@@ -872,19 +894,17 @@
    item's default `min-width: auto` is its min-content, which for a <select> is
    the widest source name in it -- so the smallest box a list matrix fitted in
    moved with whatever the sources happened to be called, and no floor could be
-   stated for it. */
-.panel-matrix .matrix-list-select {
+   stated for it. The flex item is a box around the dropdown, which the select
+   fills, so the room its arrow takes is measured against the dropdown and not
+   against the whole row. */
+.panel-matrix .matrix-list-pick {
+    display: flex;
     flex: 1;
     min-width: 0;
-    padding: 0.4286rem 0.5714rem;
-    border-radius: 0.4286rem;
-    border: 1px solid var(--el-surface-border, var(--panel-surface-border));
-    background: var(--el-surface, var(--panel-surface));
-    color: inherit;
+}
+.panel-matrix .matrix-list-select {
+    min-width: 0;
     font-size: 0.9em;
-    cursor: pointer;
-    -webkit-appearance: none;
-    appearance: none;
 }
 /* Tile wall — one card per destination, naming what is on it in large type.
    The tracks are minmax(floor, 1fr) (modules/matrix.js), so a tile grows
