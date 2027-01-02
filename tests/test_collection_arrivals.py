@@ -83,15 +83,17 @@ async def _connect(engine: Engine, senders: str, receivers: str) -> None:
 
 
 async def test_it_is_put_on_what_the_device_lists_in_one_save(engine):
+    before = engine._revision_counter
     await _connect(engine, "s1 s2 s3", "r1 r2")
-    driver, applied = engine.devices.get_driver("hub"), engine._revision_counter
-    await wait_for_condition(lambda: _on(engine) == four(("s1", "s2"), ("r1", "r2")), message="the page was never settled")
-    assert engine._revision_counter == applied + 1
+    driver = engine.devices.get_driver("hub")
+    # Nothing is watched for once the file holds the change, a moment after the page is on them.
+    await wait_for_condition(lambda: not engine.collections.arrivals._watched, message="the page was never settled")
+    assert _on(engine) == four(("s1", "s2"), ("r1", "r2"))
+    assert engine._revision_counter == before + 2  # the device turned on, and this
     on_disk = load_project(engine.project_path)
     assert [says(element) for element in on_disk.ui.pages[-1].elements] == _on(engine) and on_disk.devices[0].examples == {}
     # The device runs on: nothing of it was set up again.
     assert engine.devices.get_driver("hub") is driver and driver.list_children("sender") == ["s1", "s2", "s3"]
-    assert not engine.collections.arrivals._watched
 
 
 async def test_what_is_still_missing_is_waited_for(engine):
@@ -124,8 +126,8 @@ async def test_a_save_that_fails_is_tried_again(engine, monkeypatch):
             raise OSError("The disk is full")
         return await edit(*args, **kwargs)
 
-    await _connect(engine, "s1 s2", "r1 r2")
     monkeypatch.setattr(engine, "apply_project_edit", once_refused)
+    await _connect(engine, "s1 s2", "r1 r2")
     await wait_for_condition(lambda: _on(engine) == four(("s1", "s2"), ("r1", "r2")), message="it was not tried again")
     assert len(tried) == 2
 
